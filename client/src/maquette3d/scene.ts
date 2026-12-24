@@ -53,6 +53,16 @@ export async function loadActors() {
 /** Copie violette du chevalier, dessinée seulement là où quelque chose le cache. */
 export function addGhost(root: THREE.Object3D): THREE.Mesh[] {
   const material = new THREE.MeshBasicMaterial({ color: 0x5fd4ff, depthFunc: THREE.GreaterDepth, depthWrite: false });
+  const copies = copyMeshes(root, material);
+  for (const copy of copies) {
+    copy.renderOrder = 1; // après le décor et le monstre…
+    for (const mesh of copy.parent!.children) if (!copies.includes(mesh as THREE.Mesh)) mesh.renderOrder = 2; // …mais avant le chevalier, pour qu'il ne se « cache » pas lui-même
+  }
+  return copies;
+}
+
+/** Double des maillages visibles d'un modèle, qui suit le même squelette avec une autre matière. */
+function copyMeshes(root: THREE.Object3D, material: THREE.Material): THREE.Mesh[] {
   const meshes: THREE.Mesh[] = [];
   root.traverse((o) => { if (o instanceof THREE.Mesh && o.visible) meshes.push(o); });
   return meshes.map((mesh) => {
@@ -66,11 +76,22 @@ export function addGhost(root: THREE.Object3D): THREE.Mesh[] {
     copy.quaternion.copy(mesh.quaternion);
     copy.scale.copy(mesh.scale);
     copy.frustumCulled = false;
-    copy.renderOrder = 1; // après le décor et le monstre…
-    mesh.renderOrder = 2; // …mais avant le chevalier, pour qu'il ne se « cache » pas lui-même
     mesh.parent?.add(copy);
     return copy;
   });
+}
+
+/** Ombre portée à la verticale : elle dit exactement où est un monstre en vol (celle du soleil tombe à côté). */
+export function addDropShadow(root: THREE.Object3D): THREE.Mesh[] {
+  const material = new THREE.MeshBasicMaterial({ color: 0x2c2729 });
+  material.onBeforeCompile = (shader) => { // tous les points du modèle sont ramenés au ras du sol
+    shader.vertexShader = shader.vertexShader.replace('#include <project_vertex>', `
+      vec4 onGround = modelMatrix * vec4(transformed, 1.0);
+      onGround.y = 0.06;
+      vec4 mvPosition = viewMatrix * onGround;
+      gl_Position = projectionMatrix * mvPosition;`);
+  };
+  return copyMeshes(root, material);
 }
 
 /** Sol dallé, muret et piliers au bord. Rien au milieu : on doit pouvoir sprinter tout droit. Renvoie le soleil. */

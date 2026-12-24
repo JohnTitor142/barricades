@@ -2,7 +2,7 @@
 // Aucune règle de jeu définitive ici (les vraies iront dans shared/).
 import * as THREE from 'three';
 import { type Attack, type Foe, behemoth, vouivre } from './foes.ts';
-import { ARENA, RUN, SPRINT, addGhost, buildArena, createPixelRenderer, loadActors, moveSun } from './scene.ts';
+import { ARENA, RUN, SPRINT, addDropShadow, addGhost, buildArena, createPixelRenderer, loadActors, moveSun } from './scene.ts';
 
 const $ = <T extends HTMLElement = HTMLInputElement>(id: string) => document.getElementById(id) as T;
 const TICK = 1000 / 60;
@@ -16,10 +16,15 @@ class Actor {
   private readonly mixer: THREE.AnimationMixer;
   private readonly actions = new Map<string, THREE.AnimationAction>();
   private current: THREE.AnimationAction | null = null;
+  private readonly bodies: THREE.Mesh[] = [];
+  private readonly shadows: THREE.Mesh[];
 
   constructor(foe: Foe) {
     this.foe = foe;
     this.mixer = new THREE.AnimationMixer(foe.model.scene);
+    foe.model.scene.traverse((o) => { if (o instanceof THREE.Mesh) this.bodies.push(o); });
+    this.shadows = addDropShadow(foe.model.scene);
+    this.fly(false);
     for (const clip of foe.model.animations) this.actions.set(clip.name, this.mixer.clipAction(clip));
     for (const name of ['idle', 'walk', ...foe.attacks.flatMap((a) => a.clips)]) this.action(name);
   }
@@ -55,6 +60,12 @@ class Actor {
       action.setEffectiveWeight(attack.clips.length === 1 ? 1 : i ? near : 1 - near);
     });
     this.mixer.update(0);
+  }
+
+  /** En vol, l'ombre du soleil laisse la place à l'ombre verticale. */
+  fly(on: boolean): void {
+    for (const m of this.bodies) m.castShadow = !on;
+    for (const m of this.shadows) m.visible = on;
   }
 
   end(): void { this.mixer.stopAllAction(); }
@@ -124,6 +135,7 @@ async function start(): Promise<void> {
     boss.foe.model.scene.updateMatrixWorld(true);
     return attack ? attack.discs(boss.foe.model.scene, size()) : [];
   };
+  const flying = () => Boolean(attack?.flight && time >= attack.flight.from && time < attack.flight.to);
   const window = (ms: number) => attack?.active.findIndex(([a, b]) => ms >= a && ms < b) ?? -1;
 
   function begin(next: Attack): void {
@@ -218,11 +230,16 @@ async function start(): Promise<void> {
     const distance = toHero.length();
     const want = Math.atan2(toHero.x, toHero.z);
     const body = 1.7 * size();
-    if (distance < body) hero.pos.addScaledVector(toHero.clone().normalize(), body - distance);
+    if (distance < body && !flying()) hero.pos.addScaledVector(toHero.clone().normalize(), body - distance);
 
     if (attack) {
       if (attack.aims(time)) {
-        boss.facing = turn(boss.facing, want, 2.2 * dt);
+        const flight = flying() ? attack.flight : undefined;
+        if (!flight || distance > 4) boss.facing = turn(boss.facing, want, 2.2 * dt); // presque à la verticale : il ne pivote plus
+        if (flight && time < flight.lock) {
+          const goal = new THREE.Vector3(Math.sin(boss.facing), 0, Math.cos(boss.facing)).multiplyScalar(-flight.ahead * size()).add(hero.pos).sub(boss.pos);
+          boss.pos.add(goal.clampLength(0, flight.speed * dt));
+        }
         near = THREE.MathUtils.clamp((11 * (size() / 1.39) - distance) / 2.3, 0, 1); // morsure : du museau à 11 m jusqu'à 8,7 m
       }
       boss.show(attack, time, near);
@@ -233,7 +250,8 @@ async function start(): Promise<void> {
       const stride = boss.foe.walkSpeed * size();
       const pace = Math.min(6.5, Math.max(stride, (distance - 8) / 2));
       if (walking) boss.pos.addScaledVector(toHero.normalize(), pace * dt);
-      boss.pos.clampLength(0, ARENA - 6);
+      const out = boss.pos.length() - (ARENA - 6); // un piqué le long du mur peut finir trop près : il s'en écarte sans sauter
+      if (out > 0) boss.pos.setLength(boss.pos.length() - Math.min(out, 7 * dt));
       boss.loop(walking ? 'walk' : 'idle', walking ? pace / stride : 1, dt);
       cooldown -= ms;
       if ($('auto').checked && cooldown <= 0) {
@@ -282,6 +300,7 @@ async function start(): Promise<void> {
   }
 
   function draw(): void {
+    for (const actor of Object.values(actors)) actor.fly(actor === boss && flying());
     knight.scene.position.copy(hero.pos);
     knight.scene.rotation.y = hero.facing;
     for (const actor of Object.values(actors)) actor.place(size());
@@ -302,6 +321,7 @@ async function start(): Promise<void> {
     // La caméra se décale vers le monstre, mais jamais au point de perdre le chevalier.
     const view = Number($('view-width').value); // largeur de sol visible, en mètres
     const toBoss = boss.pos.clone().sub(hero.pos);
+    if (flying()) toBoss.multiplyScalar(0.6); // en vol, il est déjà plus haut dans l'image
     focus.copy(toBoss).multiplyScalar(0.55).clampLength(0, view / 5).add(hero.pos).setY(2.2); // marge en haut quand il se dresse
     arrow.visible = toBoss.length() > view * 0.5;
     arrow.rotation.y = Math.atan2(-toBoss.z, toBoss.x);
@@ -348,6 +368,7 @@ async function start(): Promise<void> {
     begin: (id: string) => begin(attackNamed(id)),
     show(id: string, ms: number) { begin(attackNamed(id)); time = ms; paused = true; },
     place(hx: number, hz: number, bx: number, bz: number, facing: number) { hero.pos.set(hx, 0, hz); boss.pos.set(bx, 0, bz); boss.facing = facing; },
+    boss: () => boss.pos,
     state: () => ({ attack: attack?.id, time, touched: [...touched], hits, dodges }),
   } });
 }

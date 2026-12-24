@@ -32,7 +32,11 @@ Deux dragons, silhouettes VALIDÉES par l'utilisateur (24/12/2026) :
     il finit de dos et se retourne jusqu'à 3400 = punition. Portée 14 m. Refuge : contre ses pattes (moins de 4 m).
   - `bite` + `bite_near` (mélangées selon la distance, 9 à 11,5 m) : impacts à 800, 1600, 2850 ms. La gueule s'ouvre 450 ms
     avant chaque impact et il cesse alors de viser : c'est le signal.
-  - `idle`, `walk`. Les ailes s'ouvrent par les os des doigts (paramètre `open`), prêt pour l'envol et le piqué.
+  - `dive` (envol et piqué, de 13,5 à 38 m) : décolle à 700 ms, plane au-dessus de sa cible (16 m/s), ailes refermées et ombre
+    figée à 3000 = signal, impact à 3650, cornes plantées jusqu'à 5200 = punition. Le clip fait la hauteur, `flight` dans
+    `foes.ts` le déplacement. En vol, `addDropShadow` remplace l'ombre du soleil par une ombre à la verticale.
+    Mesuré : 167 ms de marge à l'arrêt ; qui court ou sprinte déjà de côté y échappe sans rouler (à trancher en jouant).
+  - `idle`, `walk`. Reste à faire : un coup contre ceux qui restent collés à ses pattes (idée : battement d'ailes).
 - Long des marées (dragon chinois) : modèle fixe `long.py` (poses ondule, traverse). Prévu : traversées d'arène où seule la
   tête blesse, le corps fait mur ; perle = point faible.
 - `tools/blender/kit.py` : outils communs, dont `follow()` (quels os suit une pièce), `Rig` (squelette, poids, clés) et `track()`.

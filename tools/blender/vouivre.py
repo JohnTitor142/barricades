@@ -1,4 +1,4 @@
-# La Vouivre de cendre : modèle, squelette et animations (idle, walk, cleave, bite, bite_near).
+# La Vouivre de cendre : modèle, squelette et animations (idle, walk, cleave, bite, bite_near, dive).
 # Usage : python tools/blender/vouivre.py client/src/maquette3d/assets/vouivre.glb
 import sys, os; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from kit import *
@@ -125,12 +125,13 @@ rig = Rig(BONES, IK); rig.skin()
 # Inclinaisons ABSOLUES (degrés au-dessus de l'horizontale) pour le cou, la tête et la queue : on dit où ils pointent,
 # quelle que soit la position du corps.
 STAND = dict(root=0, hips=(0,0,0), pitch=0, yaw=0, roll=0, chest=0, neck=[rig.slope(n) for n in NECKS], neck_yaw=0, head=-12, head_yaw=0, head_roll=0, gape=10,
-    tail=[rig.slope(n) for n in TAILS], tail_yaw=0, whip=0, hand_L=(0,0,0), hand_R=(0,0,0), open=0, foot_L=(0,0,0), foot_R=(0,0,0), heel_L=0, heel_R=0)
+    tail=[rig.slope(n) for n in TAILS], tail_yaw=0, whip=0, hand_L=(0,0,0), hand_R=(0,0,0), open=0, glide=0, flap=0, up=0, forth=0, tilt=0, foot_L=(0,0,0), foot_R=(0,0,0), heel_L=0, heel_R=0)
 LAG = [0.10, 0.17, 0.22, 0.25, 0.26]  # le bout de la queue plie plus que la base
 
 def pose(**changes):
     p = {**STAND, **changes}
-    rig.turn('root', yaw=p['root']); rig.move('hips', p['hips'])
+    rig.turn('root', p['tilt'], p['root']); rig.move('root', (0, p['forth'], p['up']));  # tilt : tout le corps pique du nez
+    rig.move('hips', p['hips'])
     rig.turn('hips', p['pitch'], p['yaw'], p['roll']); rig.turn('spine', p['chest']*0.4, p['yaw']*-0.5); rig.turn('chest', p['chest']*0.6, p['yaw']*-0.5)
     bent = p['pitch'] + p['chest']
     for n, want in zip(NECKS, p['neck']):
@@ -142,7 +143,9 @@ def pose(**changes):
     for n, s in (('L', 1), ('R', -1)):
         rig.move(f'ik_hand_{n}', V(p[f'hand_{n}'])); o = p['open']
         rig.turn(f'ik_hand_{n}', -25*o, -62*s*o)                       # l'aile s'écarte du corps…
-        for i, fan in enumerate((38, 8, -22, -52)): rig.turn(f'finger{i}a_{n}', fan*o); rig.turn(f'finger{i}b_{n}', (12-6*i)*o)  # …et les doigts en éventail
+        g = p['glide']  # en vol : aile à plat, du premier doigt vers le côté au dernier vers l'arrière ; flap = battement
+        for i, (fan, side) in enumerate(((38, 82), (8, 58), (-22, 34), (-52, 10))):               # …et les doigts en éventail
+            rig.turn(f'finger{i}a_{n}', fan*o + (p['flap'] - (33, 28, 22, 19)[i])*g, -side*s*g); rig.turn(f'finger{i}b_{n}', (12-6*i)*o + p['flap']*0.4*g)
         rig.move(f'ik_foot_{n}', V(p[f'foot_{n}'])); rig.turn(f'ik_foot_{n}', p[f'heel_{n}']); rig.turn(f'toe_{n}', -p[f'heel_{n}'])
 
 wave = lambda ms, period, shift=0.0: math.sin(2*math.pi*(ms/period - shift))
@@ -198,6 +201,40 @@ def bite(near):
         pose(**{**{k: T(k) for k in coil}, 'gape': jaw}, neck_yaw=side, head_roll=side*1.5, tail_yaw=-2*side, whip=4*wave(ms, 1400))
     return f
 rig.action('bite', 4300, bite(False)); rig.action('bite_near', 4300, bite(True))
+
+# Envol et piqué. Le jeu déplace la bête au-dessus de sa cible jusqu'à 3000 ms ; le clip ne fait que la hauteur.
+# 3000 : les ailes se referment, elle ne suit plus. 3650 : impact. Ses cornes restent plantées jusqu'à 5200.
+LOCK, IMPACT, FREE, HIGH = 3000, 3650, 5200, 9.0
+STUCK = {**STAND, 'neck': [40,-5,-50,-70], 'head': -80, 'hips': (0,-0.5,-0.75), 'chest': 13, 'gape': 5, 'tail': [2,0,2,6,10]}
+FALL = {**STAND, 'neck': [0,-6,-10,-12], 'head': -14, 'chest': 4, 'gape': 8, 'tilt': 52, 'tail': [-4,0,4,6,6], 'glide': 0.4, 'flap': 8,
+    'hand_L': (0.5,2.6,3.6), 'hand_R': (-0.5,2.6,3.6), 'foot_L': (0,1.1,0.9), 'foot_R': (0,1.1,0.9), 'heel_L': 45, 'heel_R': 45}
+rig.ob.animation_data.action = None  # sinon la dernière animation écrase la pose qu'on mesure
+def snout(p): pose(**p); bpy.context.view_layer.update(); return V(rig.pb['head'].tail)
+gap = snout(STUCK) - snout(FALL); FALL['up'], FALL['forth'] = gap.z, gap.y  # la tête touche le sol là où elle restera plantée
+print('piqué : museau planté', [round(x, 2) for x in snout(STUCK)], 'chute', [round(x, 2) for x in snout(FALL)])
+
+def dive(ms):
+    T = lambda *keys: track(keys, ms); mix = lambda a, b, k: [x+(y-x)*k for x, y in zip(a, b)] if hasattr(a, '__len__') else a+(b-a)*k
+    beat = 2*math.pi*(ms-700)/560; stroke = math.cos(beat); lag = math.cos(beat-0.7)  # ailes en haut à 700 ms : le premier coup d'aile l'arrache au sol
+    if ms < LOCK:
+        air, wing = T((650,0),(1100,1)), T((150,0),(650,1)); lift = wing*(3.6+2.9*(stroke if ms > 700 else 1))
+        return pose(up=HIGH*T((700,0),(1500,1)) + 0.45*air*-math.sin(beat), hips=(0,0,T((0,0),(450,-0.85),(650,-0.8),(850,0))), chest=T((0,0),(500,8),(800,-12),(1500,-3)),
+            neck=mix(T((0,REST),(500,[15,30,25,0]),(900,[50,60,40,10])), [18,14,6,-4], T((1000,0),(1700,1))), head=T((0,-12),(500,5),(900,10),(1700,-32)), gape=T((0,10),(600,14),(850,46),(1300,40),(1700,14)),
+            tail=T((0,STAND['tail']),(500,[-14,-18,-14,-2,14]),(1000,[-30,-34,-28,-18,-8]),(1700,[-8,-6,-2,2,4])), whip=6*air*math.sin(beat*0.5), glide=wing, flap=wing*32*lag,
+            hand_L=(2.8*wing,1.0*wing,lift), hand_R=(-2.8*wing,1.0*wing,lift), foot_L=(0,1.0*air,0.6*air), foot_R=(0,1.1*air,0.5*air), heel_L=40*air, heel_R=40*air)
+    if ms < IMPACT:  # ailes refermées, un temps suspendu, puis la chute accélère
+        a = T((LOCK,0),(LOCK+230,1)); k = max(0, (ms-LOCK-200)/(IMPACT-LOCK-200))**2.2
+        cruise = {**STAND, 'neck': [18,14,6,-4], 'head': -32, 'gape': 14, 'chest': -3, 'tail': [-8,-6,-2,2,4], 'glide': 1, 'flap': 30, 'hand_L': (2.8,1.0,6.0), 'hand_R': (-2.8,1.0,6.0),
+            'foot_L': (0,1.0,0.6), 'foot_R': (0,1.1,0.5), 'heel_L': 40, 'heel_R': 40}
+        p = {n: mix(cruise[n], FALL[n], a) for n in STAND}
+        p['up'] = (HIGH+0.8*a)*(1-k) + FALL['up']*k; p['forth'] = FALL['forth']*k; p['tilt'] = FALL['tilt']*(0.35*a+0.65*min(1, k*1.6)); return pose(**p)
+    k = T((IMPACT,0),(IMPACT+260,1)); out = T((FREE-80,0),(FREE+90,1)); back = T((FREE+90,0),(6000,1))
+    tug = T((4100,0),(4280,1),(4420,0),(4620,0),(4800,1),(4940,0)); p = {n: mix(FALL[n], STUCK[n], k) for n in STAND}
+    pop = {**STAND, 'neck': [70,95,70,35], 'head': 15, 'gape': 44, 'chest': -12, 'hips': (0,0.7,-0.2)}
+    p = {n: mix(mix(p[n], pop[n], out), STAND[n], back) for n in STAND}
+    p['hips'] = (p['hips'][0], p['hips'][1]+0.55*tug, p['hips'][2]+0.25*tug); p['chest'] -= 9*tug; p['tail_yaw'] = 26*math.sin((ms-IMPACT)/190)*k*(1-back); p['yaw'] = 5*tug*math.sin(ms/45)
+    p['glide'] = max(p['glide'], 0.35*tug); pose(**p)
+rig.action('dive', 6000, dive)
 
 for clip in ('bite', 'bite_near'): rig.show(clip, 800); print(clip, 'museau', rig.where('head', True), 'mâchoire', rig.where('jaw', True))
 for ms in (1000, 1400, 1600, 1700, 1800): rig.show('cleave', ms); print('cleave', ms, 'bout de queue', rig.where('tail5', True))

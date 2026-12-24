@@ -16,6 +16,8 @@ export interface Attack {
   shakes: number[];
   range: (distance: number, angle: number) => boolean; // quand il la choisit ; angle = écart à son axe, en radians
   discs: (root: THREE.Object3D, scale: number) => Disc[];
+  /** En l'air de `from` à `to` : il survole sa cible jusqu'à `lock`, à `speed` m/s ; `ahead` = où il tombe devant lui (modèle). */
+  flight?: { from: number; lock: number; to: number; speed: number; ahead: number };
 }
 
 export interface Foe {
@@ -75,6 +77,20 @@ export const vouivre = (model: GLTF): Foe => ({
       shakes: BITES,
       range: (d, a) => d >= 8 && d < 13.5 && a < 0.6,
       discs: (root, s) => along(root, [['head', 0], ['head', 2.5]], 0.85, s),
+    },
+    {
+      id: 'dive',
+      name: 'Envol et piqué',
+      tell: 'Son ombre te suit. Quand les ailes se referment, elle se fige : sors de son axe ou roule. Ses cornes restent plantées, punis-la.',
+      clips: ['dive'],
+      total: 6000,
+      active: [[3600, 3700]],
+      aims: (ms) => ms < 3000,
+      shakes: [3650],
+      range: (d) => d > 13.5 && d < 38,
+      // Un couloir sous le corps, plus le choc là où la tête s'écrase.
+      discs: (root, s) => [...along(root, [['chest', 0], ['neck1', 0], ['head', 0]], 1.2, s), ...along(root, [['head', 2], ['head', 2.5]], 2.3, s)],
+      flight: { from: 700, lock: 3000, to: 3650, speed: 16, ahead: 5.28 },
     },
   ],
 });
