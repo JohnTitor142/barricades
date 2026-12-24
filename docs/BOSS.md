@@ -17,6 +17,25 @@ Dernière version « zombies » : commit `914ad57` (`zombies-final`).
   (principe de `tools/build_drake.py` de Commandants). `npm run maquette` en fait une page unique. Pas en ligne sur le
   site du jeu, pas relié à `shared/`. EN ATTENTE de l'avis de l'utilisateur.
 
+## REPRISE (24/12/2026)
+Avis de l'utilisateur sur le béhémoth animé : « c'est pas mal », on repart de cette base.
+
+Demandé pour la suite (pas commencé) :
+1. Quelques autres idées de monstres (« mobs »).
+2. Au moins un modèle de joueur fabriqué par nous aussi (Blender), avec quelques mouvements. Il remplacera le
+   chevalier KayKit.
+
+Comment travailler :
+- Branche `claude/adoring-brahmagupta-7urq62`. Rien sur `main` sans accord (un push y remplace le jeu en ligne).
+- Blender : `uv venv -p 3.13 <dossier> && VIRTUAL_ENV=<dossier> uv pip install bpy` (~1 Go, hors dépôt), puis
+  `<dossier>/bin/python tools/blender/behemoth.py client/src/maquette3d/assets/behemoth.glb [dossier_images]`.
+- Juger à l'œil : images de contrôle Blender, puis captures de la page avec Playwright (Chromium, rendu SwiftShader).
+- Maquette partagée avec l'utilisateur : https://claude.ai/artifact/LNW2E77TbMDap2NMEsDdtT (`npm run maquette3d`,
+  puis mettre à jour cet artefact-là).
+- Pas encore vérifié : évitement par la roulade, fluidité sur une vraie machine.
+- Points faibles connus du béhémoth : peau « pâte à modeler », tête petite et basse, pattes arrière maigres.
+- Idée proposée, pas encore validée : ajouter un coup de queue.
+
 ## Maquette 3D et premier monstre (24/12/2026, en attente d'avis)
 - `client/maquette3d.html` + `client/src/maquette3d/` : Three.js, image calculée petite puis agrandie, contours,
   silhouette du chevalier quand il est caché. `npm run maquette3d` = page unique. Pas reliée à `shared/`, pas en ligne.
