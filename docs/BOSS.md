@@ -1,6 +1,6 @@
 # Jeu de boss en coop : décisions et état
 
-Remplace à terme Barricade (zombies). Source : `docs/HANDOVER_BARRICADE.md` du dépôt public `JohnTitor142/commandants`.
+Remplace Barricade (zombies). Source : `docs/HANDOVER_BARRICADE.md` du dépôt public `JohnTitor142/commandants`.
 Dernière version « zombies » : commit `914ad57` (`zombies-final`).
 
 ## Décidé avec l'utilisateur (24/12/2026)
@@ -17,13 +17,14 @@ Dernière version « zombies » : commit `914ad57` (`zombies-final`).
 - `shared/src/content/` : valeurs de jeu (`hunter.ts` : personnage et coups ; `brute.ts` : boss et attaques).
 - `shared/src/hunter.ts`, `world.ts` : règles, à 60 ticks/s, sans affichage ni horloge. `shapes.ts` : zones de touche.
 - `shared/tools/robot.ts` : robot qui vérifie que chaque attaque est évitable avec 250 ms de réaction.
-- `proto/` : PixiJS. Arrêt à l'impact et secousse sont côté client (au réseau, ils ne doivent pas figer les autres).
+- `client/` : PixiJS. Arrêt à l'impact et secousse sont côté client (au réseau, ils ne doivent pas figer les autres).
 - Écart au handover : saut écrasant annoncé 1 200 ms (et non 900) et rayon 100 px. À 900 ms, il restait 77 px de
   marche après réaction pour sortir d'une zone qui en demande 126.
 
 ## Pas encore fait
 Relever un allié (il faut 2 joueurs : P1), jauge de déséquilibre, parties cassables, phases, projectiles.
-L'ancien jeu (`server/`, `client/`) est intact : il sera retiré quand le serveur Node le remplacera (P1), en adaptant
-Dockerfile, compose, Caddyfile et CI.
+Barricade a été effacé le 24/12/2026 (accord de l'utilisateur) : P0 est en ligne à sa place. `server/` (Node) ne répond
+qu'à `/health` ; le Caddyfile relaie déjà `/ws` pour P1. À reprendre en P1 : la version de protocole qui fait recharger
+un client périmé.
 
 Critère de sortie de P0 : « ça pèse et les coups reçus sont justes » (à juger en jouant).

@@ -7,9 +7,10 @@
     "node": ">=22.18"
   },
   "scripts": {
-    "dev": "vite proto",
-    "build": "vite build proto",
-    "test": "node --test shared/test/*.test.ts",
+    "dev": "vite client",
+    "build": "vite build client",
+    "test": "node --test shared/test/*.test.ts server/test/*.test.ts",
+    "server": "node server/src/main.ts",
     "typecheck": "tsc -p tsconfig.json",
     "windows": "node shared/tools/windows.ts"
   },

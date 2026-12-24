@@ -1,16 +1,18 @@
 services:
   server:
-    build: ./server
+    build:
+      context: .
+      dockerfile: server/Dockerfile
     restart: unless-stopped
     environment:
-      ROUND_SECONDS: ${ROUND_SECONDS:-150}
-      FREEZE_SECONDS: ${FREEZE_SECONDS:-30}
-      FILL_TO: ${FILL_TO:-0}
+      SOURCE_COMMIT: ${SOURCE_COMMIT:-}
     expose:
       - "8000"
 
   caddy:
-    build: ./client          # construit le client Vite puis le sert avec Caddy
+    build:                   # construit le client Vite puis le sert avec Caddy
+      context: .
+      dockerfile: client/Dockerfile
     restart: unless-stopped
     depends_on:
       - server

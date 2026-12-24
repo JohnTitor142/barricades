@@ -18,43 +18,32 @@ env:
   APP_URL: https://barricade.212.227.181.202.sslip.io
 
 jobs:
-  server:
-    name: Serveur (pytest + ruff)
+  test:
+    name: Types, tests et build
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: server
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-          cache: pip
-          cache-dependency-path: server/requirements*.txt
-      - run: pip install -r requirements-dev.txt
-      - run: ruff check .
-      - run: python -m pytest -q
-
-  client:
-    name: Client (tests + build)
-    runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: client
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
           cache: npm
-          cache-dependency-path: client/package-lock.json
       - run: npm ci
+      - run: npm run typecheck
       - run: npm test
       - run: npm run build
 
+  docker:
+    name: Images Docker + /health
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: SOURCE_COMMIT=$GITHUB_SHA docker compose -f docker-compose.coolify.yml up -d --build --wait
+      - name: /health à travers Caddy
+        run: docker compose -f docker-compose.coolify.yml exec -T caddy wget -qO- http://localhost/health | grep -F "$GITHUB_SHA"
+
   deploy:
     name: Déploiement (Coolify)
-    needs: [server, client]
+    needs: [test, docker]
     # push sur main, ou bouton « Run workflow » (onglet Actions) lancé sur main
     if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest

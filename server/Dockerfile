@@ -1,10 +1,9 @@
-FROM python:3.12-slim
-ENV PYTHONUNBUFFERED=1
+# Contexte de construction : la racine du dépôt (le serveur utilisera shared/ à l'étape P1).
+FROM node:22-alpine
 WORKDIR /srv
-COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
-COPY app ./app
-RUN useradd --create-home app
-USER app
-# UN SEUL worker : l'état du jeu vit en mémoire dans le processus.
-CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "1"]
+COPY package.json ./
+COPY shared/src ./shared/src
+COPY server/src ./server/src
+USER node
+# Node exécute le TypeScript directement. UN SEUL processus : l'état des parties vivra en mémoire.
+CMD ["node", "server/src/main.ts"]

@@ -5,22 +5,24 @@
 # (docker-compose.yml reste la version autonome, avec Caddy sur 80/443, pour un VPS vierge.)
 services:
   server:
-    build: ./server
+    build:
+      context: .
+      dockerfile: server/Dockerfile
     restart: unless-stopped
     environment:
-      ROUND_SECONDS: ${ROUND_SECONDS:-150}      # 2 min 30
-      FREEZE_SECONDS: ${FREEZE_SECONDS:-30}
-      FILL_TO: ${FILL_TO:-24}         # 24 bots : salon plein (ils cèdent leur place aux vrais joueurs)
+      SOURCE_COMMIT: ${SOURCE_COMMIT:-}
     expose:
       - "8000"
     healthcheck:
-      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8000/health"]
       interval: 15s
       timeout: 5s
       retries: 3
 
   caddy:
-    build: ./client          # construit le client Vite puis le sert avec Caddy (HTTP seul derrière Traefik)
+    build:                   # construit le client Vite puis le sert avec Caddy
+      context: .
+      dockerfile: client/Dockerfile
     restart: unless-stopped
     depends_on:
       - server
