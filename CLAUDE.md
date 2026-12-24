@@ -23,3 +23,4 @@ avance par petites étapes testables, mesure avant de conclure. On parle frança
 ## Déploiement
 En ligne : https://barricade.212.227.181.202.sslip.io (Coolify, `docker-compose.coolify.yml`). Un push sur `main`
 teste (`.github/workflows/ci.yml`) puis REMPLACE le jeu en ligne. Ne jamais toucher aux autres services du VPS.
+Ne pas déclarer `SOURCE_COMMIT` dans les compose : Coolify le fournit, et le déclarer le vide (vu le 24/12).

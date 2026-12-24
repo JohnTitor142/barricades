@@ -37,9 +37,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: SOURCE_COMMIT=$GITHUB_SHA docker compose -f docker-compose.coolify.yml up -d --build --wait
+      - run: docker compose -f docker-compose.coolify.yml up -d --build --wait
       - name: /health à travers Caddy
-        run: docker compose -f docker-compose.coolify.yml exec -T caddy wget -qO- http://localhost/health | grep -F "$GITHUB_SHA"
+        run: docker compose -f docker-compose.coolify.yml exec -T caddy wget -qO- http://localhost/health | grep -F '"ok":true'
 
   deploy:
     name: Déploiement (Coolify)
