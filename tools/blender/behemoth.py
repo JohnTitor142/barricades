@@ -1,7 +1,9 @@
 # Béhémoth original : boules reliées -> maillage fusionné -> facettes. Face vers -Y, Z en haut, unités = mètres.
-# Usage (Python 3.13 + `pip install bpy`) : python tools/blender/behemoth.py client/src/maquette3d/assets/knight.glb <dossier_images>
+# Modèle, squelette et animations (attente, marche, écrasement), exportés en GLB.
+# Usage (Python 3.13 + `pip install bpy`) :
+#   python tools/blender/behemoth.py client/src/maquette3d/assets/behemoth.glb [dossier_images_de_controle]
 import bpy, bmesh, math, random, sys
-from mathutils import Vector, noise
+from mathutils import Vector, Quaternion, noise
 random.seed(7)
 bpy.ops.wm.read_factory_settings(use_empty=True)
 sc = bpy.context.scene
@@ -106,38 +108,147 @@ for s in (-1,1):
     for k in range(4):
         p = V((s*(1.05+0.12*k), -0.95+0.3*k, 3.85-0.12*k)); spike(p, p+V((s*0.06,0.22,-0.42)), 0.055, EMBER, sides=4)
 
-# --- chevalier (1,8 m) pour l'échelle
-before = set(sc.objects)
-bpy.ops.import_scene.gltf(filepath=sys.argv[1])
-new = [o for o in sc.objects if o not in before]
-for o in new:
-    if o.name.split('.')[0] in ('1H_Sword_Offhand','Badge_Shield','Rectangle_Shield','Spike_Shield','2H_Sword') or o.name.startswith('Icosphere'): o.hide_render = True
-root = bpy.data.objects.new('echelle', None); sc.collection.objects.link(root)
-for o in new:
-    if o.parent is None: o.parent = root
-    o.animation_data_clear()
-root.location = (-4.3,-2.2,0); root.scale = (0.72,)*3
+# ---------------------------------------------------------------- squelette
+def freeze(o):  # applique les modificateurs : le poids se calcule sur le maillage final
+    dg = bpy.context.evaluated_depsgraph_get()
+    me = bpy.data.meshes.new_from_object(o.evaluated_get(dg)); o.modifiers.clear(); o.data = me
+parts = [o for o in sc.objects if o.type == 'MESH']
+for o in parts: freeze(o)
 
-bm = bmesh.new(); bmesh.ops.create_circle(bm, cap_ends=True, radius=30, segments=48); obj('sol', bm, mat('sol',(96,88,80),1.0))
-w = bpy.data.worlds.new('w'); sc.world = w; w.use_nodes = True
-bg = w.node_tree.nodes['Background']; bg.inputs['Color'].default_value = (0.09,0.1,0.16,1); bg.inputs['Strength'].default_value = 1.6
-def sun(e, col, rx, rz):
-    l = bpy.data.lights.new('s','SUN'); l.energy = e; l.color = col; l.angle = 0.02
-    o = bpy.data.objects.new('s', l); sc.collection.objects.link(o); o.rotation_euler = (math.radians(rx), 0, math.radians(rz))
-sun(4.5,(1,0.85,0.66),48,-38); sun(2.5,(0.45,0.6,1),60,140)
-cam = bpy.data.cameras.new('c'); cam.type = 'ORTHO'
-co = bpy.data.objects.new('c', cam); sc.collection.objects.link(co); sc.camera = co
-sc.render.engine = 'CYCLES'; sc.view_settings.view_transform = 'Standard'
-def shot(name, az, el, width, w_, h_, samples, filt=1.0, look=(0,0.3,2.2)):
-    a, e = math.radians(az), math.radians(el)
-    d = V((math.sin(a)*math.cos(e), -math.cos(a)*math.cos(e), math.sin(e)))
-    co.location = V(look) + d*40; co.rotation_euler = (-d).to_track_quat('-Z','Y').to_euler()
-    cam.ortho_scale = width; sc.cycles.samples = samples; sc.cycles.filter_width = filt
-    sc.render.resolution_x, sc.render.resolution_y = w_, h_
-    sc.render.filepath = f'{sys.argv[2]}/{name}.png'; bpy.ops.render.render(write_still=True)
-shot("face", -28, 16, 11.4, 900, 700, 48)
-shot("profil", -90, 8, 12, 900, 560, 32)
-shot("jeu", -25, 38, 15, 390, 280, 16, 0.01, (-0.5,0,1.6))
-shot('dos', 145, 30, 11, 600, 450, 24)
-dg = bpy.context.evaluated_depsgraph_get()
-print('triangles', sum(sum(len(p.vertices)-2 for p in o.evaluated_get(dg).data.polygons) for o in sc.objects if o.type=='MESH' and o.parent is None))
+BONES = {'root': ((0,1.2,0), (0,1.2,0.5), None), 'hips': ((0,1.5,1.9), (0,0.7,2.3), 'root'), 'spine': ((0,0.7,2.3), (0,-0.2,3.0), 'hips'),
+    'chest': ((0,-0.2,3.0), (0,-1.2,3.0), 'spine'), 'neck': ((0,-1.2,3.0), (0,-1.7,2.95), 'chest'), 'head': ((0,-1.7,2.95), (0,-2.7,2.7), 'neck'),
+    'jaw': ((0,-1.75,2.45), (0,-2.65,2.2), 'head'), 'tail1': ((0,1.7,1.85), (0,2.8,1.45), 'hips'), 'tail2': ((0,2.8,1.45), (0.35,3.8,1.2), 'tail1'),
+    'tail3': ((0.35,3.8,1.2), (1.15,4.95,1.3), 'tail2')}
+TARGETS = {}
+for n, s in (('L', 1), ('R', -1)):
+    BONES[f'upperarm_{n}'] = ((s*1.2,-0.55,3.3), (s*2.05,-0.9,1.75), 'chest')
+    BONES[f'forearm_{n}'] = ((s*2.05,-0.9,1.75), (s*2.15,-1.6,0.6), f'upperarm_{n}')
+    BONES[f'hand_{n}'] = ((s*2.15,-1.6,0.6), (s*2.15,-2.3,0.4), f'forearm_{n}')
+    BONES[f'thigh_{n}'] = ((s*0.65,1.45,1.9), (s*1.05,0.9,1.15), 'hips')
+    BONES[f'shin_{n}'] = ((s*1.05,0.9,1.15), (s*1.05,1.6,0.55), f'thigh_{n}')
+    BONES[f'foot_{n}'] = ((s*1.08,1.6,0.55), (s*1.08,1.0,0.2), f'shin_{n}')
+    TARGETS[f'ik_hand_{n}'] = f'hand_{n}'; TARGETS[f'ik_foot_{n}'] = f'foot_{n}'
+for t, b in TARGETS.items(): BONES[t] = (BONES[b][0], BONES[b][1], 'root')
+
+arm = bpy.data.armatures.new('squelette'); rig = bpy.data.objects.new('squelette', arm); sc.collection.objects.link(rig)
+bpy.context.view_layer.objects.active = rig; bpy.ops.object.mode_set(mode='EDIT')
+for n, (h, t, parent) in BONES.items():
+    b = arm.edit_bones.new(n); b.head, b.tail = V(h), V(t)
+    if parent: b.parent = arm.edit_bones[parent]
+    b.use_deform = not n.startswith('ik_') and n != 'root'
+bpy.ops.object.mode_set(mode='OBJECT')
+
+# --- poids : chaque sommet suit les deux os les plus proches parmi ceux permis pour sa pièce
+def dist(p, n):
+    a, b = V(BONES[n][0]), V(BONES[n][1]); t = max(0, min(1, (p-a).dot(b-a)/(b-a).length_squared))
+    return (p - a.lerp(b, t)).length
+DEFORM = [n for n in BONES if not n.startswith('ik_') and n != 'root']
+def allowed(o):
+    kind = o.name.split('.')[0]
+    side = 'L' if sum(v.co.x for v in o.data.vertices) > 0 else 'R'
+    return {'tronc': ['hips','spine','chest','neck'], 'ventre': ['hips','spine','chest'], 'bras': ['chest', f'upperarm_{side}'],
+        'avantbras': [f'upperarm_{side}', f'forearm_{side}', f'hand_{side}'], 'jambe': ['hips', f'thigh_{side}', f'shin_{side}', f'foot_{side}'],
+        'queue': ['hips','tail1','tail2','tail3'], 'massue': ['tail3'], 'tete': ['neck','head'], 'machoire': ['jaw'], 'gueule': ['jaw'], 'oeil': ['head']}.get(kind)
+for o in parts:
+    names = allowed(o)
+    if names is None:  # pointe, griffe, dent : rigide, sur l'os le plus proche de sa base (les premiers sommets)
+        base = sum((v.co for v in list(o.data.vertices)[:4]), V()) / 4
+        names = [min(DEFORM, key=lambda n: dist(base, n))]
+    groups = {n: o.vertex_groups.new(name=n) for n in names}
+    for v in o.data.vertices:
+        w = sorted(((1/(dist(v.co, n)+0.05)**6, n) for n in names), reverse=True)[:2]
+        total = sum(x for x, _ in w)
+        for x, n in w: groups[n].add([v.index], x/total, 'REPLACE')
+
+bpy.ops.object.select_all(action='DESELECT')
+for o in parts: o.select_set(True)
+bpy.context.view_layer.objects.active = parts[0]; bpy.ops.object.join()
+body = parts[0]; body.name = 'behemoth'; body.parent = rig
+body.modifiers.new('arm', 'ARMATURE').object = rig
+
+pb = rig.pose.bones
+for n in 'LR':
+    c = pb[f'forearm_{n}'].constraints.new('IK'); c.target = rig; c.subtarget = f'ik_hand_{n}'; c.chain_count = 2
+    c = pb[f'shin_{n}'].constraints.new('IK'); c.target = rig; c.subtarget = f'ik_foot_{n}'; c.chain_count = 2
+    for part in ('hand', 'foot'):  # poing et pied gardent l'orientation de leur cible
+        c = pb[f'{part}_{n}'].constraints.new('COPY_ROTATION'); c.target = rig; c.subtarget = f'ik_{part}_{n}'
+for b in pb: b.rotation_mode = 'QUATERNION'
+
+# ---------------------------------------------------------------- animations (60 images/s)
+sc.render.fps = 60
+def rest(n): return arm.bones[n].matrix_local.to_3x3()
+def turn(n, pitch=0.0, yaw=0.0):  # degrés, repère du monde : pitch > 0 = vers l'avant/le bas
+    q = Quaternion((0,0,1), math.radians(yaw)) @ Quaternion((1,0,0), math.radians(pitch))
+    r = rest(n).to_quaternion()
+    pb[n].rotation_quaternion = r.inverted() @ q @ r
+def move(n, world_offset): pb[n].location = rest(n).inverted() @ V(world_offset)
+
+def pose(frame, hips=(0,0,0), pitch=None, yaw=None, hands=None, hand_pitch=0, feet=None):
+    pitch, yaw = pitch or {}, yaw or {}
+    for n in DEFORM:
+        if n.startswith(('upperarm','forearm','thigh','shin','hand','foot')): continue
+        turn(n, pitch.get(n, 0), yaw.get(n, 0)); pb[n].keyframe_insert('rotation_quaternion', frame=frame)
+    move('hips', hips); pb['hips'].keyframe_insert('location', frame=frame)
+    for i, n in enumerate('LR'):
+        s = 1 if n == 'L' else -1
+        h = V(hands[i]) if hands else V(BONES[f'hand_{n}'][0])
+        move(f'ik_hand_{n}', h - V(BONES[f'hand_{n}'][0])); turn(f'ik_hand_{n}', hand_pitch)
+        f = V(feet[i]) if feet else V((0,0,0))
+        move(f'ik_foot_{n}', f); turn(f'ik_foot_{n}')
+        for t in (f'ik_hand_{n}', f'ik_foot_{n}'):
+            pb[t].keyframe_insert('location', frame=frame); pb[t].keyframe_insert('rotation_quaternion', frame=frame)
+
+def action(name, keys):
+    rig.animation_data_create(); a = bpy.data.actions.new(name); a.use_fake_user = True; rig.animation_data.action = a
+    for ms, args in keys: pose(round(ms*0.06), **args)
+
+H = lambda x, y, z: [(x, y, z), (-x, y, z)]  # les deux poings, en miroir
+breath = dict(hips=(0,0,-0.12), pitch={'chest': 4, 'head': -3, 'jaw': 6, 'tail2': 4}, yaw={'tail1': 6, 'tail2': 8})
+action('idle', [(0, {}), (1200, breath), (2400, {})])
+
+def step(t):  # marche sur les poings : une diagonale avance pendant que l'autre pousse
+    keys = []
+    for i in range(9):
+        u = i/8; a = u*2*math.pi
+        def foot(phase): return V((0, -math.cos(a+phase)*0.55, max(0, math.sin(a+phase))*0.6))
+        hl = V(BONES['hand_L'][0]) + foot(0); hr = V(BONES['hand_R'][0]) + foot(math.pi)
+        keys.append((u*t, dict(hips=(0,0,-0.1+0.12*abs(math.sin(a))), pitch={'head': 4*math.sin(2*a)}, yaw={'chest': 5*math.sin(a), 'tail1': -9*math.sin(a), 'tail2': -9*math.sin(a-0.6)},
+            hands=[hl, hr], feet=[foot(math.pi), foot(0)])))
+    return keys
+action('walk', step(1400))
+
+apex = dict(hips=(0,0.35,-0.15), pitch={'hips': -10, 'spine': -34, 'chest': -16, 'neck': 6, 'head': -14, 'jaw': 38, 'tail1': 22, 'tail2': 10},
+    hands=H(1.35,-0.7,6.3), hand_pitch=-75)
+higher = dict(apex, pitch=dict(apex['pitch'], spine=-37, jaw=42), hands=H(1.3,-0.45,6.45))
+hit = dict(hips=(0,-0.35,-0.5), pitch={'hips': 3, 'spine': 10, 'chest': 8, 'neck': 8, 'head': 6, 'jaw': 24, 'tail1': -12, 'tail2': -8}, hands=H(1.15,-3.05,0.5), hand_pitch=8)
+stuck = dict(hit, hips=(0,-0.3,-0.55), pitch=dict(hit['pitch'], head=16, jaw=12, neck=12))
+action('slam', [
+    (0, {}),
+    (260, dict(hips=(0,0.25,-0.45), pitch={'spine': 8, 'chest': 6, 'head': 8, 'tail1': -6}, hand_pitch=0)),  # il se ramasse
+    (900, apex), (1150, higher),                                                                              # dressé, temps marqué
+    (1250, dict(apex, pitch=dict(apex['pitch'], spine=-18, chest=-4), hands=H(1.25,-2.6,4.6), hand_pitch=-35)),
+    (1350, hit), (1480, dict(hit, hips=(0,-0.35,-0.62))), (1650, stuck), (2400, stuck),                        # impact puis coincé
+    (2750, dict(hips=(0,0,-0.25), pitch={'spine': -6}, hands=H(1.9,-2.0,1.4))), (3000, {})])
+
+out = sys.argv[1]
+if len(sys.argv) > 2:  # images de contrôle, de profil et vue du jeu
+    bm = bmesh.new(); bmesh.ops.create_circle(bm, cap_ends=True, radius=30, segments=48); ground = obj('sol', bm, mat('sol',(96,88,80),1.0))
+    w = bpy.data.worlds.new('w'); sc.world = w; w.use_nodes = True
+    bg = w.node_tree.nodes['Background']; bg.inputs['Color'].default_value = (0.09,0.1,0.16,1); bg.inputs['Strength'].default_value = 1.6
+    l = bpy.data.lights.new('s','SUN'); l.energy = 4.5; l.color = (1,0.85,0.66)
+    lo = bpy.data.objects.new('s', l); sc.collection.objects.link(lo); lo.rotation_euler = (math.radians(48), 0, math.radians(-38))
+    cam = bpy.data.cameras.new('c'); cam.type = 'ORTHO'; co = bpy.data.objects.new('c', cam); sc.collection.objects.link(co); sc.camera = co
+    sc.render.engine = 'CYCLES'; sc.cycles.samples = 8; sc.view_settings.view_transform = 'Standard'
+    sc.render.resolution_x, sc.render.resolution_y = 480, 400
+    rig.animation_data.action = bpy.data.actions['slam']
+    for view, az, el in (('profil', -90, 8), ('jeu', -20, 38)):
+        a, e = math.radians(az), math.radians(el); d = V((math.sin(a)*math.cos(e), -math.cos(a)*math.cos(e), math.sin(e)))
+        co.location = V((0,0,3)) + d*40; co.rotation_euler = (-d).to_track_quat('-Z','Y').to_euler(); cam.ortho_scale = 13.5
+        for i, ms in enumerate((0, 260, 900, 1150, 1250, 1350, 1900, 2750)):
+            sc.frame_set(round(ms*0.06)); sc.render.filepath = f'{sys.argv[2]}/{view}{i}.png'; bpy.ops.render.render(write_still=True)
+    bpy.data.objects.remove(ground)
+
+bpy.ops.object.select_all(action='DESELECT'); rig.select_set(True); body.select_set(True)
+bpy.ops.export_scene.gltf(filepath=out, use_selection=True, export_format='GLB', export_animation_mode='ACTIONS',
+    export_def_bones=True, export_force_sampling=True, export_optimize_animation_size=True)
+print('triangles', sum(len(p.vertices)-2 for p in body.data.polygons), 'os', len(DEFORM))

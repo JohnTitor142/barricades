@@ -17,17 +17,14 @@ Dernière version « zombies » : commit `914ad57` (`zombies-final`).
   (principe de `tools/build_drake.py` de Commandants). `npm run maquette` en fait une page unique. Pas en ligne sur le
   site du jeu, pas relié à `shared/`. EN ATTENTE de l'avis de l'utilisateur.
 
-## Maquette 3D (24/12/2026, en attente d'avis)
+## Maquette 3D et premier monstre (24/12/2026, en attente d'avis)
 - `client/maquette3d.html` + `client/src/maquette3d/` : Three.js, image calculée petite puis agrandie, contours,
-  silhouette du chevalier quand il est caché. Caméra inclinable et tournante. `npm run maquette3d` = page unique.
-- Modèles KayKit (CC0), réduits par `tools/trim-models.mjs`. Le squelette géant ne sert qu'à l'essai (style cartoon).
-- Constat : ses animations d'origine préparent à peine les coups (hache contre la poitrine). `windups.ts` ajoute nos
-  préparations par-dessus en orientant quelques os ; case « Préparations renforcées » pour comparer.
-- Pas reliée à `shared/`, pas en ligne sur le site du jeu.
-
-## Monstres (24/12/2026)
-- Modèles du commerce écartés (rien de payant ; le gratuit ne convainc pas). On les fabrique avec Blender en Python.
-- Premier jet : `tools/blender/behemoth.py` (images seulement : ni squelette, ni animation, ni export). En attente d'avis.
+  silhouette du chevalier quand il est caché. `npm run maquette3d` = page unique. Pas reliée à `shared/`, pas en ligne.
+- Modèles du commerce écartés (rien de payant ; le gratuit ne convainc pas). Les monstres sont les nôtres, faits avec
+  Blender en Python ; le chevalier reste celui de KayKit (CC0, réduit par `tools/trim-models.mjs`).
+- Béhémoth : `tools/blender/behemoth.py` génère modèle, squelette (21 os) et animations `idle`, `walk`, `slam` dans
+  `assets/behemoth.glb`. Écrasement : impact à 1350 ms, il cesse de viser à 900 ms.
+- Essai précédent (squelette KayKit agrandi) : ses animations préparaient à peine les coups.
 
 ## P0 (hors ligne, 2D, formes simples)
 `npm install` puis `npm run dev` -> http://localhost:5180 (Node >= 22.18). `npm test`, `npm run typecheck`,

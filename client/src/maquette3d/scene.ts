@@ -1,10 +1,9 @@
 // Décor, modèles et rendu « pixel art » : image calculée petite puis agrandie, aplats de couleur, contours.
-// Modèles : KayKit (CC0), voir assets/LICENSE-KayKit.txt.
+// Chevalier : KayKit (CC0), voir assets/LICENSE-KayKit.txt. Monstre : le nôtre (tools/blender/behemoth.py).
 import * as THREE from 'three';
 import { GLTFLoader, type GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import knightUrl from './assets/knight.glb?inline';
-import skeletonUrl from './assets/skeleton.glb?inline';
-import axeUrl from './assets/axe.glb?inline';
+import behemothUrl from './assets/behemoth.glb?inline';
 
 export const ARENA = 17;
 
@@ -19,12 +18,15 @@ async function load(dataUrl: string): Promise<GLTF> {
   return new GLTFLoader().parseAsync(bytes.buffer, '');
 }
 
-function dress(root: THREE.Object3D, tint: number): void {
+function dress(root: THREE.Object3D): void {
   root.traverse((o) => {
     if (!(o instanceof THREE.Mesh)) return;
     const old = o.material as THREE.MeshStandardMaterial;
-    o.material = toon(tint, old.map);
-    o.castShadow = true;
+    const flat = toon(0xffffff, old.map);
+    flat.color.copy(old.color);
+    flat.emissive.copy(old.emissive); // les braises et les yeux brillent
+    o.material = flat;
+    o.castShadow = o.receiveShadow = true;
     o.frustumCulled = false; // les boîtes englobantes d'un squelette animé sont fausses
   });
 }
@@ -32,23 +34,15 @@ function dress(root: THREE.Object3D, tint: number): void {
 export async function loadActors() {
   // Une page publiée n'a pas le droit de « télécharger » les textures internes : on passe par des <img>.
   (window as { createImageBitmap?: unknown }).createImageBitmap = undefined;
-  const [knight, skeleton, axe] = await Promise.all([load(knightUrl), load(skeletonUrl), load(axeUrl)]);
+  const [knight, monster] = await Promise.all([load(knightUrl), load(behemothUrl)]);
   // Le modèle du chevalier contient toutes ses armes : on n'en garde qu'une et un bouclier.
   for (const name of ['1H_Sword_Offhand', 'Badge_Shield', 'Rectangle_Shield', 'Spike_Shield', '2H_Sword']) {
     const o = knight.scene.getObjectByName(name);
     if (o) o.visible = false;
   }
-  const hand = skeleton.scene.getObjectByName('handslot.r') ?? skeleton.scene.getObjectByName('handslotr');
-  if (!hand) throw new Error('main droite du squelette introuvable');
-  const weapon = axe.scene;
-  const box = new THREE.Box3().setFromObject(weapon); // mesurée avant de la mettre en main : repère de la hache
-  const tip = new THREE.Object3D(); // bout de la hache : sert à trouver le moment de la frappe et la portée
-  tip.position.set((box.min.x + box.max.x) / 2, box.max.y, (box.min.z + box.max.z) / 2);
-  weapon.add(tip);
-  hand.add(weapon);
-  dress(knight.scene, 0xffffff);
-  dress(skeleton.scene, 0xd9cdbd);
-  return { knight, skeleton, tip };
+  dress(knight.scene);
+  dress(monster.scene);
+  return { knight, monster };
 }
 
 /** Copie violette du chevalier, dessinée seulement là où quelque chose le cache. */

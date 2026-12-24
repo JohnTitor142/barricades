@@ -2,18 +2,15 @@
 // Aucune règle de jeu définitive ici (les vraies iront dans shared/).
 import * as THREE from 'three';
 import { ARENA, addGhost, buildArena, createPixelRenderer, loadActors } from './scene.ts';
-import { WINDUPS, createPoser } from './windups.ts';
 
 const $ = <T extends HTMLElement = HTMLInputElement>(id: string) => document.getElementById(id) as T;
 
-type Shape = { half: number; circle?: boolean };
-type Attack = { id: string; name: string; clip: string; windup: number; strike: number; recovery: number; leap?: boolean; shape: Shape; tell: string };
-const ATTACKS: Attack[] = [
-  { id: 'chop', name: 'Coup de hache', clip: '2H_Melee_Attack_Chop', windup: 1000, strike: 180, recovery: 900, shape: { half: 25 }, tell: 'La hache monte au-dessus de la tête : sors de la ligne, sur le côté.' },
-  { id: 'slice', name: 'Balayage', clip: '2H_Melee_Attack_Slice', windup: 900, strike: 220, recovery: 800, shape: { half: 85 }, tell: 'La hache part sur le côté, le torse tourne : recule ou passe dans son dos.' },
-  { id: 'spin', name: 'Tourbillon', clip: '2H_Melee_Attack_Spin', windup: 1100, strike: 450, recovery: 1100, shape: { half: 180 }, tell: 'Tout le corps se ramasse : éloigne-toi, aucun angle n’est sûr.' },
-  { id: 'leap', name: 'Saut écrasant', clip: '1H_Melee_Attack_Jump_Chop', windup: 1100, strike: 250, recovery: 1200, leap: true, shape: { half: 180, circle: true }, tell: 'Il fléchit les jambes puis décolle : quitte le point de chute.' },
-];
+// Les temps (ms) viennent de l'animation « slam » écrite dans tools/blender/behemoth.py.
+const SLAM = { windup: 1150, fall: 200, recovery: 1650 };
+const IMPACT = SLAM.windup + SLAM.fall;
+const TOTAL = IMPACT + SLAM.recovery - SLAM.fall;
+const LOCK = 900; // il cesse de te suivre ici, 450 ms avant l'impact
+const ZONE = { forward: 2.9, radius: 2.3 }; // en unités du modèle : là où tombent les poings, plus l'onde de choc
 
 async function start(): Promise<void> {
   const canvas = $<HTMLCanvasElement>('view');
@@ -22,49 +19,22 @@ async function start(): Promise<void> {
   scene.background = new THREE.Color(0x1b1714);
   buildArena(scene);
 
-  const { knight, skeleton, tip } = await loadActors();
-  scene.add(knight.scene, skeleton.scene);
+  const { knight, monster } = await loadActors();
+  scene.add(knight.scene, monster.scene);
   const ghosts = addGhost(knight.scene);
 
-  const poser = createPoser(skeleton.scene);
-  let strength = 0; // force de la préparation ajoutée, de 0 à 1
-  let squash = 0;
-  const boss = { pos: new THREE.Vector3(0, 0, -3), facing: 0, from: new THREE.Vector3(), to: new THREE.Vector3() };
+  const boss = { pos: new THREE.Vector3(0, 0, -5), facing: 0 };
   const hero = { pos: new THREE.Vector3(0, 0, 9), facing: Math.PI, rollT: -1, dir: new THREE.Vector3(0, 0, -1) };
-  const bossMixer = new THREE.AnimationMixer(skeleton.scene);
+  const bossMixer = new THREE.AnimationMixer(monster.scene);
   const heroMixer = new THREE.AnimationMixer(knight.scene);
-  const find = (clips: THREE.AnimationClip[], name: string) => {
+  const loop = (mixer: THREE.AnimationMixer, clips: THREE.AnimationClip[], name: string) => {
     const clip = THREE.AnimationClip.findByName(clips, name);
     if (!clip) throw new Error(`animation absente : ${name}`);
-    return clip;
+    return mixer.clipAction(clip);
   };
-
-  // Pour chaque attaque : l'instant où le bout de la hache va le plus vite (= la frappe) et la portée.
-  const measures = new Map(ATTACKS.map((attack) => {
-    const clip = find(skeleton.animations, attack.clip);
-    const action = bossMixer.clipAction(clip).play();
-    const N = 90;
-    const points: THREE.Vector3[] = [];
-    for (let i = 0; i <= N; i++) {
-      action.time = Math.min(clip.duration - 1e-4, (i / N) * clip.duration);
-      bossMixer.update(0);
-      skeleton.scene.updateMatrixWorld(true);
-      points.push(tip.getWorldPosition(new THREE.Vector3()));
-    }
-    action.stop();
-    const speed = points.map((p, i) => (i ? p.distanceTo(points[i - 1]!) : 0));
-    const peak = speed.indexOf(Math.max(...speed));
-    let a = peak;
-    let b = peak;
-    while (a > 1 && speed[a - 1]! > speed[peak]! * 0.4) a--;
-    while (b < N && speed[b + 1]! > speed[peak]! * 0.4) b++;
-    const reach = Math.max(...points.slice(a - 1, b + 1).map((p) => Math.hypot(p.x, p.z)));
-    return [attack.id, { clip, from: ((a - 1) / N) * clip.duration, to: (b / N) * clip.duration, reach }];
-  }));
-
-  const loop = (mixer: THREE.AnimationMixer, clips: THREE.AnimationClip[], name: string) => mixer.clipAction(find(clips, name));
-  const bossIdle = loop(bossMixer, skeleton.animations, 'Idle_Combat');
-  const bossWalk = loop(bossMixer, skeleton.animations, 'Walking_D_Skeletons');
+  const bossIdle = loop(bossMixer, monster.animations, 'idle');
+  const bossWalk = loop(bossMixer, monster.animations, 'walk');
+  const bossSlam = loop(bossMixer, monster.animations, 'slam');
   const heroIdle = loop(heroMixer, knight.animations, 'Idle');
   const heroRun = loop(heroMixer, knight.animations, 'Running_A');
   const heroRoll = loop(heroMixer, knight.animations, 'Dodge_Forward');
@@ -73,63 +43,57 @@ async function start(): Promise<void> {
   const swap = (current: THREE.AnimationAction | null, next: THREE.AnimationAction) => {
     if (current === next) return next;
     next.reset().play();
-    if (current) next.crossFadeFrom(current, 0.12, false);
+    if (current) next.crossFadeFrom(current, 0.15, false);
     return next;
   };
 
-  let attack: Attack | null = null;
+  let attacking = false;
   let time = 0;
   let paused = false;
-  let hidden = false;
   let wasHit = false;
   let hits = 0;
   let dodges = 0;
   let cooldown = 1500;
   let flash = 0;
+  let shake = 0;
   let yaw = 0;
-  const total = (a: Attack) => a.windup + a.strike + a.recovery;
-  const size = () => Number($('size').value) / 10;
+  // Le chevalier du modèle Blender mesure 0,72 fois celui affiché ici : 1,39 rend les mêmes proportions.
+  const size = () => (Number($('size').value) / 32) * 1.39;
 
-  const zone = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ color: 0xff9a3c, transparent: true, opacity: 0.3, depthWrite: false }));
-  zone.renderOrder = 0.5;
-  scene.add(zone);
+  const flatDisc = (geometry: THREE.BufferGeometry, color: number) => {
+    const mesh = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.3, depthWrite: false, side: THREE.DoubleSide }));
+    mesh.renderOrder = 0.5;
+    scene.add(mesh);
+    return mesh;
+  };
+  const zone = flatDisc(new THREE.CircleGeometry(ZONE.radius, 40).rotateX(-Math.PI / 2), 0xff9a3c);
+  const wave = flatDisc(new THREE.RingGeometry(0.82, 1, 40).rotateX(-Math.PI / 2), 0xe8d6b0); // poussière de l'impact
+  const zoneCentre = () => new THREE.Vector3(Math.sin(boss.facing), 0, Math.cos(boss.facing)).multiplyScalar(ZONE.forward * size()).add(boss.pos);
 
-  function begin(next: Attack, unnamed = false): void {
-    attack = next;
+  function begin(): void {
+    attacking = true;
     time = 0;
     paused = false;
-    hidden = unnamed;
     wasHit = false;
-    boss.from.copy(boss.pos);
-    boss.to.copy(boss.pos);
-    const reach = measures.get(next.id)!.reach * size();
-    const half = THREE.MathUtils.degToRad(next.shape.half);
-    zone.geometry.dispose();
-    // CircleGeometry part de l'axe +X ; après rotation à plat, -90° pointe vers l'avant (+Z).
-    zone.geometry = new THREE.CircleGeometry(next.shape.circle ? reach * 0.85 : reach, 40, -Math.PI / 2 - half, half * 2).rotateX(-Math.PI / 2);
-    $('phases').innerHTML = ([['#c98a2b', next.windup], ['#d4402f', next.strike], ['#4d7896', next.recovery]] as const)
+    bossAction = null;
+    bossMixer.stopAllAction();
+    bossSlam.reset().play();
+    $('phases').innerHTML = ([['#c98a2b', SLAM.windup], ['#d4402f', SLAM.fall], ['#4d7896', TOTAL - IMPACT]] as const)
       .map(([color, ms]) => `<i style="background:${color};flex:${ms}"></i>`).join('');
-    label();
+    $('name').textContent = 'Écrasement des deux poings';
   }
-  function label(): void {
-    $('name').textContent = !attack ? 'Approche du monstre' : hidden ? '???' : attack.name;
-    $('tell').textContent = !attack ? 'Lance une attaque, ou passe derrière lui.' : hidden ? 'Devine avant la frappe.' : attack.tell;
+  function finish(): void {
+    attacking = false;
+    bossMixer.stopAllAction();
+    cooldown = 1500;
+    $('name').textContent = 'Le Béhémoth approche';
   }
-
-  for (const a of ATTACKS) {
-    const button = document.createElement('button');
-    button.textContent = a.name;
-    button.onclick = () => { begin(a); button.blur(); };
-    $('attacks').append(button);
-  }
-  const pickRandom = () => ATTACKS[Math.floor(Math.random() * ATTACKS.length)]!;
-  $('random').onclick = () => { begin(pickRandom(), true); $('random').blur(); };
-  $('answer').onclick = () => { hidden = false; label(); };
+  $('slam').onclick = () => { begin(); $('slam').blur(); };
   $('pause').onclick = () => { paused = !paused; $('pause').blur(); };
   $('time').oninput = () => {
-    if (!attack) return;
+    if (!attacking) begin();
     paused = true;
-    time = (Number($('time').value) / 1000) * total(attack);
+    time = (Number($('time').value) / 1000) * TOTAL;
   };
 
   const keys = new Set<string>();
@@ -144,7 +108,7 @@ async function start(): Promise<void> {
   addEventListener('keyup', (e) => keys.delete(e.code));
   addEventListener('blur', () => keys.clear());
 
-  const view = 30; // largeur de sol visible, en mètres
+  const view = 34; // largeur de sol visible, en mètres
   const camera = new THREE.OrthographicCamera(-view / 2, view / 2, view / 3, -view / 3, 1, 120);
   const focus = new THREE.Vector3();
   canvas.addEventListener('pointerdown', (e) => {
@@ -178,106 +142,76 @@ async function start(): Promise<void> {
     hero.pos.clampLength(0, ARENA - 0.8);
     const toHero = hero.pos.clone().sub(boss.pos).setY(0);
     const distance = toHero.length();
-    const body = 0.55 * size();
-    if (distance < body && !(attack?.leap && time > attack.windup * 0.6 && time < attack.windup)) {
-      hero.pos.addScaledVector(toHero.normalize(), body - distance);
-    }
+    const body = 1.7 * size();
+    if (distance < body) hero.pos.addScaledVector(toHero.clone().normalize(), body - distance);
 
     let walking = false;
-    if (attack) {
-      // Il cesse de te suivre 250 ms avant de frapper (plus tôt pour le saut, qui doit décoller).
-      const lock = attack.leap ? attack.windup * 0.6 : attack.windup - 250;
-      if (time < lock) boss.facing = turn(boss.facing, Math.atan2(toHero.x, toHero.z), 3.5 * dt);
-      if (attack.leap) {
-        if (time < lock) { boss.from.copy(boss.pos); boss.to.copy(hero.pos); }
-        const k = THREE.MathUtils.clamp((time - lock) / (attack.windup + attack.strike * 0.5 - lock), 0, 1);
-        boss.pos.lerpVectors(boss.from, boss.to, k);
-      }
-    } else {
-      boss.facing = turn(boss.facing, Math.atan2(toHero.x, toHero.z), 2 * dt);
-      walking = distance > 2.4 * size();
-      if (walking) boss.pos.addScaledVector(toHero.normalize(), 2.4 * dt);
-      cooldown -= ms;
-      if ($('auto').checked && cooldown <= 0) begin(pickRandom(), true);
-    }
-
-    if (attack) {
-      bossIdle.stop();
-      bossWalk.stop();
-      const m = measures.get(attack.id)!;
-      const action = bossMixer.clipAction(m.clip);
-      if (bossAction !== action) { bossMixer.stopAllAction(); bossAction = action.reset().play(); }
-      const u = time / attack.windup;
-      // Le saut reste accroupi la première moitié de la préparation avant de décoller.
-      const rise = attack.leap ? THREE.MathUtils.clamp((u - 0.45) / 0.55, 0, 1) : u;
-      // La préparation ralentit en fin de course (l'arme « marque un temps »), la frappe est sèche.
-      action.time = u < 1 ? m.from * (1 - (1 - rise) ** 2)
-        : time < attack.windup + attack.strike ? THREE.MathUtils.lerp(m.from, m.to, (time - attack.windup) / attack.strike)
-        : THREE.MathUtils.lerp(m.to, m.clip.duration - 1e-4, Math.min(1, (time - attack.windup - attack.strike) / attack.recovery));
-      const boost = $('boost').checked;
-      const release = attack.leap ? (time - attack.windup * 0.45) / 150 : (time - attack.windup) / 100;
-      const built = THREE.MathUtils.smoothstep(u, 0, attack.leap ? 0.3 : 0.6);
-      strength = boost ? built * THREE.MathUtils.clamp(1 - release, 0, 1) : 0;
-      squash = WINDUPS[attack.id]!.squash * strength;
-      poser.restore();
+    if (attacking) {
+      if (time < LOCK) boss.facing = turn(boss.facing, Math.atan2(toHero.x, toHero.z), 2.2 * dt);
+      bossSlam.time = Math.min(time / 1000, bossSlam.getClip().duration - 1e-4);
       bossMixer.update(0);
-      poser.apply(WINDUPS[attack.id]!, strength);
-      const striking = time >= attack.windup && time < attack.windup + attack.strike;
-      if (striking && !wasHit && !paused) {
-        const reach = m.reach * size() * (attack.shape.circle ? 0.85 : 1);
-        const d = hero.pos.clone().sub(boss.pos).setY(0);
-        const off = Math.abs(Math.atan2(Math.sin(Math.atan2(d.x, d.z) - boss.facing), Math.cos(Math.atan2(d.x, d.z) - boss.facing)));
-        const safe = hero.rollT >= 40 && hero.rollT <= 290; // invulnérable au début de la roulade
-        if (!safe && d.length() < reach + 0.4 && off <= THREE.MathUtils.degToRad(attack.shape.half)) {
-          wasHit = true;
-          flash = 300;
-          hits++;
-        }
-      }
     } else {
-      poser.restore();
-      squash = 0;
+      boss.facing = turn(boss.facing, Math.atan2(toHero.x, toHero.z), 1.6 * dt);
+      walking = distance > 4 * size();
+      if (walking) boss.pos.addScaledVector(toHero.normalize(), 2.2 * dt);
+      boss.pos.clampLength(0, ARENA - 6);
       bossAction = swap(bossAction, walking ? bossWalk : bossIdle);
       bossMixer.update(dt);
+      cooldown -= ms;
+      if ($('auto').checked && cooldown <= 0 && distance < 6 * size()) begin();
     }
 
     heroAction = swap(heroAction, hero.rollT >= 0 ? heroRoll : move.lengthSq() ? heroRun : heroIdle);
     heroRoll.timeScale = heroRoll.getClip().duration / 0.5;
     heroMixer.update(dt);
 
-    if (attack && !paused) {
+    if (attacking && !paused) {
+      const before = time;
       time += ms;
-      if (time >= total(attack)) {
+      if (before < IMPACT && time >= IMPACT) {
+        shake = 350;
+        const safe = hero.rollT >= 40 && hero.rollT <= 290; // invulnérable au début de la roulade
+        if (!safe && hero.pos.distanceTo(zoneCentre()) < ZONE.radius * size() + 0.3) {
+          wasHit = true;
+          flash = 300;
+          hits++;
+        }
+      }
+      if (time >= TOTAL) {
         if (!wasHit) dodges++;
-        attack = null;
-        bossAction = null;
-        bossMixer.stopAllAction();
-        cooldown = 1200;
-        hidden = false;
-        label();
+        finish();
       }
     }
+    shake = Math.max(0, shake - ms);
     flash = Math.max(0, flash - ms);
   }
 
   function draw(): void {
     knight.scene.position.copy(hero.pos);
     knight.scene.rotation.y = hero.facing;
-    skeleton.scene.position.copy(boss.pos);
-    skeleton.scene.rotation.y = boss.facing;
-    skeleton.scene.scale.set(size() * (1 + squash * 0.4), size() * (1 - squash), size() * (1 + squash * 0.4));
+    monster.scene.position.copy(boss.pos);
+    monster.scene.rotation.y = boss.facing;
+    monster.scene.scale.setScalar(size());
     for (const g of ghosts) g.visible = $('ghost').checked;
-    zone.visible = !!attack && $('zones').checked;
-    zone.position.copy(attack?.leap ? boss.to : boss.pos).setY(0.05);
-    zone.rotation.y = boss.facing;
-    focus.copy(hero.pos).lerp(boss.pos, 0.55);
+    zone.visible = attacking && $('zones').checked;
+    zone.position.copy(zoneCentre()).setY(0.05);
+    zone.scale.setScalar(size());
+    const since = time - IMPACT;
+    wave.visible = attacking && since >= 0 && since < 350;
+    if (wave.visible) {
+      wave.position.copy(zoneCentre()).setY(0.1);
+      wave.scale.setScalar(ZONE.radius * size() * (0.35 + since / 500));
+      wave.material.opacity = 0.8 * (1 - since / 350);
+    }
+    focus.copy(hero.pos).lerp(boss.pos, 0.55).setY(2.2); // de la marge en haut quand il se dresse
     const tilt = THREE.MathUtils.degToRad(Number($('tilt').value));
     camera.position.set(Math.sin(yaw) * Math.cos(tilt), Math.sin(tilt), Math.cos(yaw) * Math.cos(tilt)).multiplyScalar(50).add(focus);
     camera.lookAt(focus);
+    if (shake > 0 && !paused) camera.position.y += Math.sin(shake / 18) * shake / 1200; // secousse à l'impact
     scene.background = new THREE.Color(flash > 0 ? 0x5a1a14 : 0x1b1714);
     pixels.render(scene, camera, $('outline').checked);
-    $('clock').textContent = attack ? `${Math.round(time)} ms · ${time < attack.windup ? 'préparation' : time < attack.windup + attack.strike ? 'frappe' : 'récupération'}` : '';
-    $('time').value = String(attack ? Math.round((time / total(attack)) * 1000) : 0);
+    $('clock').textContent = attacking ? `${Math.round(time)} ms · ${time < SLAM.windup ? 'préparation' : time < IMPACT ? 'frappe' : 'récupération (il est coincé)'}` : '';
+    $('time').value = String(attacking ? Math.round((time / TOTAL) * 1000) : 0);
     $('score').textContent = `Touché ${hits} · Évité ${dodges}${flash > 0 ? ' · TOUCHÉ !' : ''}`;
   }
 
@@ -296,9 +230,8 @@ async function start(): Promise<void> {
 
   // Pour les captures automatiques.
   (window as { maquette3d?: unknown }).maquette3d = {
-    show(id: string, ms: number) { begin(ATTACKS.find((a) => a.id === id)!); time = ms; paused = true; },
+    show(ms: number) { begin(); time = ms; paused = true; },
     place(hx: number, hz: number, bx: number, bz: number, facing: number) { hero.pos.set(hx, 0, hz); boss.pos.set(bx, 0, bz); boss.facing = facing; },
-    measures: () => [...measures].map(([id, m]) => ({ id, duration: m.clip.duration, from: m.from, to: m.to, reach: m.reach })),
   };
 }
 
