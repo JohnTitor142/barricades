@@ -114,6 +114,7 @@ async function start(): Promise<void> {
   let hits = 0;
   let dodges = 0;
   let cooldown = 1500;
+  let lastTwo: string[] = [];
   let flash = 0;
   let shake = 0;
   let yaw = 0;
@@ -173,6 +174,7 @@ async function start(): Promise<void> {
   function choose(id: string): void {
     if (attack) finish();
     boss = actors[id];
+    lastTwo = [];
     for (const other of Object.values(actors)) if (other !== boss) { other.pos.set(-34, 0, 4); other.facing = 0; }
     boss.pos.set(0, 0, -4);
     boss.facing = 0;
@@ -271,7 +273,13 @@ async function start(): Promise<void> {
       if ($('auto').checked && cooldown <= 0) {
         const angle = Math.abs(delta(boss.facing, want));
         const options = boss.foe.attacks.filter((a) => a.range(distance, angle));
-        if (options.length) begin(options[Math.floor(Math.random() * options.length)]);
+        const fresh = options.filter((a) => lastTwo.length < 2 || lastTwo.some((id) => id !== a.id)); // pas trois fois de suite…
+        const from = fresh.length ? fresh : options; // …sauf s'il n'a rien d'autre
+        if (from.length) {
+          const next = from[Math.floor(Math.random() * from.length)];
+          lastTwo = [...lastTwo, next.id].slice(-2);
+          begin(next);
+        }
       }
     }
     for (const other of Object.values(actors)) if (other !== boss) other.loop('idle', 1, dt);

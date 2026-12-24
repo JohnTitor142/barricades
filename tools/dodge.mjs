@@ -12,7 +12,7 @@ const CASES = {
     ...[-9, 9].map((x) => ({ id: 'cleave', label: `côté ${x < 0 ? 'droit' : 'gauche'}, 9 m`, x, z: 0, pass: 0, signal: 400, until: 1850, face: true })),
     { id: 'cleave', label: 'derrière, 9 m', x: 0, z: -9, pass: 0, signal: 400, until: 1850, face: true },
     { id: 'cleave', label: 'collé aux pattes, 3 m', x: 0, z: 3, pass: 0, signal: 400, until: 1850 },
-    ...[800, 1600, 2850].flatMap((b, pass) => [9, 11].map((d) => ({ id: 'bite', label: `morsure ${pass + 1}, ${d} m`, x: 0, z: d, pass, signal: b - 450, until: b + 40 }))),
+    ...[800, 1600, 2850].flatMap((b, pass) => [6.5, 9, 11].map((d) => ({ id: 'bite', label: `morsure ${pass + 1}, ${d} m`, x: 0, z: d, pass, signal: b - 450, until: b + 40 }))),
     ...[[0, 2.5], [0, 5], [3, 0], [-3, 0], [0, -3], [9, 0], [-9, 0], [0, 8]].map(([x, z]) => ({ id: 'gust', label: `souffle, place (${x}, ${z})`, x, z, pass: 0, signal: 780, until: 1240 })),
     ...[14, 20, 30].map((d) => ({ id: 'dive', label: `piqué, ${d} m`, x: 0, z: d, pass: 0, signal: 3000, until: 3700 })),
     ...['course', 'sprint'].map((run) => ({ id: 'dive', label: `piqué, fuite en ${run}`, x: 0, z: 15, pass: 0, signal: 3000, until: 3700, run })),

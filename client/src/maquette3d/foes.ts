@@ -78,7 +78,7 @@ export const vouivre = (model: GLTF): Foe => ({
       active: BITES.map((b) => [b - 50, b + 40]),
       aims: (ms) => ms < 2850 && !BITES.some((b) => ms > b - 450 && ms < b + 180), // la gueule s'ouvre = il ne vise plus
       shakes: BITES,
-      range: (d, a) => d >= 8 && d < 13.5 && a < 0.6,
+      range: (d, a) => d >= 6 && d < 13.5 && a < 0.6,
       discs: (root, s) => along(root, [['head', 0], ['head', 2.5]], 0.85, s),
     },
     {

@@ -30,7 +30,7 @@ Deux dragons, silhouettes VALIDÉES par l'utilisateur (24/12/2026) :
   `<dossier>/bin/python tools/blender/vouivre.py client/src/maquette3d/assets/vouivre.glb` (environ 20 s).
   - `cleave` : queue enroulée à sa gauche jusqu'à 1000 ms, demi-tour, elle blesse de 1050 à 1850 (devant lui vers 1700),
     il finit de dos et se retourne jusqu'à 3400 = punition. Portée 14 m. Refuge : contre ses pattes (moins de 4 m).
-  - `bite` + `bite_near` (mélangées selon la distance, 9 à 11,5 m) : impacts à 800, 1600, 2850 ms. La gueule s'ouvre 450 ms
+  - `bite` + `bite_near` (mélangées selon la distance, choisies de 6 à 13,5 m) : impacts à 800, 1600, 2850 ms. La gueule s'ouvre 450 ms
     avant chaque impact et il cesse alors de viser : c'est le signal.
   - `dive` (envol et piqué, de 13,5 à 38 m) : décolle à 700 ms, plane au-dessus de sa cible (16 m/s), ailes refermées et ombre
     figée à 3000 = signal, impact à 3650, cornes plantées jusqu'à 5200 = punition. Le clip fait la hauteur, `flight` dans
