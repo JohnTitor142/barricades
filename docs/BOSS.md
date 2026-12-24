@@ -25,6 +25,15 @@ Demandé pour la suite (pas commencé) :
 2. Au moins un modèle de joueur fabriqué par nous aussi (Blender), avec quelques mouvements. Il remplacera le
    chevalier KayKit.
 
+Silhouettes de deux dragons (24/12/2026, EN ATTENTE d'avis, ni squelette ni animation) :
+- Vouivre de cendre (ailée, marche sur ses poignets, queue en hallebarde pour un cleave d'environ 240°) et Long des marées
+  (dragon chinois ; traversées d'arène où seule la tête blesse, le corps fait mur ; perle = point faible).
+- `tools/blender/vouivre.py` (poses marche, ailes, queue) et `long.py` (ondule, traverse), outils communs dans `kit.py` :
+  `<dossier>/bin/python tools/blender/vouivre.py sortie.glb ailes`. Environ 20 000 et 16 000 triangles.
+- `tools/planche.mjs` photographie un modèle dans le rendu du jeu, avec le chevalier pour l'échelle.
+- Taille à décider : à l'échelle du béhémoth, la Vouivre fait 27 m et le Long 41 m (arène : 34 m, béhémoth : 12 m).
+- Autres idées proposées, non retenues pour l'instant : Tarasque, Hydre, Loup-drake, Basilic fouisseur.
+
 Comment travailler :
 - Branche `claude/adoring-brahmagupta-7urq62`. Rien sur `main` sans accord (un push y remplace le jeu en ligne).
 - Blender : `uv venv -p 3.13 <dossier> && VIRTUAL_ENV=<dossier> uv pip install bpy` (~1 Go, hors dépôt), puis

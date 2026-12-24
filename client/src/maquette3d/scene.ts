@@ -18,7 +18,7 @@ async function load(dataUrl: string): Promise<GLTF> {
   return new GLTFLoader().parseAsync(bytes.buffer, '');
 }
 
-function dress(root: THREE.Object3D): void {
+export function dress(root: THREE.Object3D): void {
   root.traverse((o) => {
     if (!(o instanceof THREE.Mesh)) return;
     const old = o.material as THREE.MeshStandardMaterial;
@@ -96,6 +96,7 @@ export function buildArena(scene: THREE.Scene): void {
   sun.position.set(-12, 24, 10);
   sun.castShadow = true;
   sun.shadow.mapSize.set(1024, 1024);
+  sun.shadow.normalBias = 0.08; // sans ça, les surfaces éclairées de biais se couvrent de petites rayures
   Object.assign(sun.shadow.camera, { left: -22, right: 22, top: 22, bottom: -22, far: 70 });
   sun.shadow.camera.updateProjectionMatrix();
   scene.add(sun);
