@@ -17,6 +17,14 @@ Dernière version « zombies » : commit `914ad57` (`zombies-final`).
   (principe de `tools/build_drake.py` de Commandants). `npm run maquette` en fait une page unique. Pas en ligne sur le
   site du jeu, pas relié à `shared/`. EN ATTENTE de l'avis de l'utilisateur.
 
+## Maquette 3D (24/12/2026, en attente d'avis)
+- `client/maquette3d.html` + `client/src/maquette3d/` : Three.js, image calculée petite puis agrandie, contours,
+  silhouette du chevalier quand il est caché. Caméra inclinable et tournante. `npm run maquette3d` = page unique.
+- Modèles KayKit (CC0), réduits par `tools/trim-models.mjs`. Le squelette géant ne sert qu'à l'essai (style cartoon).
+- Constat : ses animations d'origine préparent à peine les coups (hache contre la poitrine). `windups.ts` ajoute nos
+  préparations par-dessus en orientant quelques os ; case « Préparations renforcées » pour comparer.
+- Pas reliée à `shared/`, pas en ligne sur le site du jeu.
+
 ## P0 (hors ligne, 2D, formes simples)
 `npm install` puis `npm run dev` -> http://localhost:5180 (Node >= 22.18). `npm test`, `npm run typecheck`,
 `npm run windows` (à quels instants la roulade évite chaque attaque).

@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <title>Maquette 3D : le Géant d’os</title>
+  <meta name="claude:search" content="Maquette 3D en pixel art : un chevalier tourne autour d’un squelette géant dont on lit les attaques au mouvement. On se déplace, on roule, on change l’angle de la caméra et la taille du monstre.">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <style>
+    body { margin: 0; background: #15120f; color: #e8ddc8; font: 14px system-ui, sans-serif; display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 10px; }
+    .row { display: flex; flex-wrap: wrap; gap: 6px 12px; justify-content: center; align-items: center; }
+    button, select { background: #2a241e; color: inherit; border: 1px solid #6b5a45; border-radius: 4px; padding: 6px 9px; font: inherit; cursor: pointer; }
+    #view { width: min(100%, 960px, calc((100vh - 230px) * 1.5)); aspect-ratio: 3 / 2; image-rendering: pixelated; border: 2px solid #5a4a38; touch-action: none; }
+    #phases, #time { width: min(100%, 900px); }
+    #phases { display: flex; height: 6px; }
+    #help, #tell { color: #b4a58c; text-align: center; min-height: 1.2em; margin: 0; }
+  </style>
+</head>
+<body>
+  <div class="row">
+    <span id="attacks" class="row"></span>
+    <button id="random">🎲 Au hasard, sans le nom</button>
+    <button id="answer">Réponse</button>
+    <label><input type="checkbox" id="auto"> Enchaîner tout seul</label>
+  </div>
+  <canvas id="view"></canvas>
+  <p id="help">ZQSD ou flèches : marcher · Espace : roulade · A / E : tourner la caméra · clic sur le sol : placer le chevalier</p>
+  <div id="phases"></div>
+  <input id="time" type="range" min="0" max="1000" value="0" aria-label="Temps de l’attaque">
+  <div class="row">
+    <button id="pause">Pause / reprendre</button>
+    <select id="speed" aria-label="Vitesse"><option value="1">Vitesse normale</option><option value="0.5">Moitié</option><option value="0.25">Quart</option></select>
+    <label>Inclinaison <input type="range" id="tilt" min="25" max="75" value="38"></label>
+    <label>Taille du monstre <input type="range" id="size" min="15" max="50" value="32"></label>
+    <select id="res" aria-label="Finesse des pixels"><option value="360">Gros pixels</option><option value="480" selected>Pixels moyens</option><option value="720">Pixels fins</option></select>
+    <label><input type="checkbox" id="boost" checked> <strong>Préparations renforcées</strong></label>
+    <label><input type="checkbox" id="outline" checked> Contours</label>
+    <label><input type="checkbox" id="ghost" checked> Silhouette cachée</label>
+    <label><input type="checkbox" id="zones"> Zones (dév.)</label>
+  </div>
+  <div class="row"><strong id="name">Approche du monstre</strong><span id="clock"></span><span id="score"></span></div>
+  <p id="tell">Lance une attaque, ou passe derrière lui.</p>
+  <p id="error" style="color:#ff8f7a"></p>
+  <script type="module" src="/src/maquette3d/main.ts"></script>
+</body>
+</html>
