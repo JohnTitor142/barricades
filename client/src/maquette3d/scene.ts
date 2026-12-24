@@ -1,11 +1,17 @@
 // Décor, modèles et rendu « pixel art » : image calculée petite puis agrandie, aplats de couleur, contours.
-// Chevalier : KayKit (CC0), voir assets/LICENSE-KayKit.txt. Monstre : le nôtre (tools/blender/behemoth.py).
+// Chevalier : KayKit (CC0), voir assets/LICENSE-KayKit.txt. Monstres : les nôtres (tools/blender/).
 import * as THREE from 'three';
 import { GLTFLoader, type GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import knightUrl from './assets/knight.glb?inline';
 import behemothUrl from './assets/behemoth.glb?inline';
+import vouivreUrl from './assets/vouivre.glb?inline';
+import longUrl from './assets/long.glb?inline';
 
-export const ARENA = 17;
+// Vitesses du chevalier (m/s). Rayon de l'arène : la traverser en sprintant prend 20 secondes.
+export const RUN = 6.5;
+export const SPRINT = 9;
+export const ARENA = (SPRINT * 20) / 2 + 1;
+const SUN = new THREE.Vector3(-24, 48, 20);
 
 // Aplats : 4 niveaux de lumière au lieu d'un dégradé.
 const ramp = new THREE.DataTexture(new Uint8Array([70, 120, 185, 255]), 4, 1, THREE.RedFormat);
@@ -45,6 +51,12 @@ export async function loadActors() {
   return { knight, monster };
 }
 
+/** Les deux dragons, encore immobiles : pour juger leur taille dans l'arène. */
+export async function loadStatues(): Promise<THREE.Object3D[]> {
+  const models = await Promise.all([load(vouivreUrl), load(longUrl)]);
+  return models.map(({ scene }) => { dress(scene); return scene; });
+}
+
 /** Copie violette du chevalier, dessinée seulement là où quelque chose le cache. */
 export function addGhost(root: THREE.Object3D): THREE.Mesh[] {
   const material = new THREE.MeshBasicMaterial({ color: 0x5fd4ff, depthFunc: THREE.GreaterDepth, depthWrite: false });
@@ -68,38 +80,63 @@ export function addGhost(root: THREE.Object3D): THREE.Mesh[] {
   });
 }
 
-export function buildArena(scene: THREE.Scene): void {
-  const floor = new THREE.Mesh(new THREE.CylinderGeometry(ARENA, ARENA, 1, 48), toon(0x55504a));
+/** Sol dallé, muret et piliers au bord. Rien au milieu : on doit pouvoir sprinter tout droit. Renvoie le soleil. */
+export function buildArena(scene: THREE.Scene): THREE.DirectionalLight {
+  const floor = new THREE.Mesh(new THREE.CylinderGeometry(ARENA + 0.7, ARENA + 0.7, 1, 96), toon(0x55504a));
   floor.position.y = -0.5;
   floor.receiveShadow = true;
   scene.add(floor);
+
+  // Une dalle dessinée des milliers de fois en un seul ordre (« instances »). Les anneaux et les allées plus clairs
+  // servent de repères : sur un sol uniforme, on ne sent ni sa vitesse ni où l'on est.
+  const cells: { x: number; z: number; color: number }[] = [];
   for (let x = -ARENA; x < ARENA; x += 2.4) {
     for (let z = -ARENA; z < ARENA; z += 2.4) {
-      if (Math.hypot(x + 1.2, z + 1.2) > ARENA - 1.8) continue;
-      const shade = [0x5d5750, 0x58534d, 0x625b52][Math.abs(Math.round(x * 7 + z * 13)) % 3];
-      const slab = new THREE.Mesh(new THREE.BoxGeometry(2.25, 0.1, 2.25), toon(shade));
-      slab.position.set(x + 1.2, -0.04, z + 1.2);
-      slab.receiveShadow = true;
-      scene.add(slab);
+      const [cx, cz] = [x + 1.2, z + 1.2];
+      const r = Math.hypot(cx, cz);
+      if (r > ARENA - 1.8) continue;
+      const mark = r % 30 < 2.4 || (r > 8 && Math.min(Math.abs(cx), Math.abs(cz)) < 1.3);
+      const shades = mark ? [0x7d7160, 0x786c5c, 0x827665] : [0x5d5750, 0x58534d, 0x625b52];
+      cells.push({ x: cx, z: cz, color: shades[Math.abs(Math.round(x * 7 + z * 13)) % 3] });
     }
   }
-  for (let i = 0; i < 8; i++) {
-    const a = (i / 8) * Math.PI * 2 + Math.PI / 8;
+  const slabs = new THREE.InstancedMesh(new THREE.BoxGeometry(2.25, 0.1, 2.25), toon(0xffffff), cells.length);
+  cells.forEach((c, i) => {
+    slabs.setMatrixAt(i, new THREE.Matrix4().makeTranslation(c.x, -0.04, c.z));
+    slabs.setColorAt(i, new THREE.Color(c.color));
+  });
+  slabs.receiveShadow = true;
+  scene.add(slabs);
+
+  const wall = new THREE.Mesh(new THREE.CylinderGeometry(ARENA + 0.6, ARENA + 0.6, 1.4, 96, 1, true), toon(0x6d655b));
+  (wall.material as THREE.MeshToonMaterial).side = THREE.DoubleSide;
+  wall.position.y = 0.7;
+  scene.add(wall);
+  const count = Math.round((ARENA * 2 * Math.PI) / 12);
+  for (let i = 0; i < count; i++) {
+    const a = ((i + 0.5) / count) * Math.PI * 2;
     const h = i % 3 === 0 ? 3 : 5.5;
     const pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.8, 1, h, 8), toon(0x7a7166));
-    pillar.position.set(Math.cos(a) * (ARENA - 2.5), h / 2, Math.sin(a) * (ARENA - 2.5));
+    pillar.position.set(Math.cos(a) * (ARENA + 0.6), h / 2, Math.sin(a) * (ARENA + 0.6));
     pillar.castShadow = pillar.receiveShadow = true;
     scene.add(pillar);
   }
   scene.add(new THREE.HemisphereLight(0xcdd6ff, 0x5a4030, 2.1));
   const sun = new THREE.DirectionalLight(0xffe2bd, 2.8);
-  sun.position.set(-12, 24, 10);
+  sun.position.copy(SUN);
   sun.castShadow = true;
-  sun.shadow.mapSize.set(1024, 1024);
+  sun.shadow.mapSize.set(2048, 2048);
   sun.shadow.normalBias = 0.08; // sans ça, les surfaces éclairées de biais se couvrent de petites rayures
-  Object.assign(sun.shadow.camera, { left: -22, right: 22, top: 22, bottom: -22, far: 70 });
+  Object.assign(sun.shadow.camera, { left: -34, right: 34, top: 34, bottom: -34, far: 110 });
   sun.shadow.camera.updateProjectionMatrix();
-  scene.add(sun);
+  scene.add(sun, sun.target);
+  return sun;
+}
+
+/** Les ombres ne sont calculées qu'autour d'un point : le soleil suit la caméra (par pas entiers, sinon elles tremblent). */
+export function moveSun(sun: THREE.DirectionalLight, at: THREE.Vector3): void {
+  sun.target.position.set(Math.round(at.x), 0, Math.round(at.z));
+  sun.position.copy(sun.target.position).add(SUN);
 }
 
 export function createPixelRenderer(canvas: HTMLCanvasElement) {

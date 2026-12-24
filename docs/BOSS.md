@@ -31,8 +31,16 @@ Silhouettes de deux dragons (24/12/2026, EN ATTENTE d'avis, ni squelette ni anim
 - `tools/blender/vouivre.py` (poses marche, ailes, queue) et `long.py` (ondule, traverse), outils communs dans `kit.py` :
   `<dossier>/bin/python tools/blender/vouivre.py sortie.glb ailes`. Environ 20 000 et 16 000 triangles.
 - `tools/planche.mjs` photographie un modèle dans le rendu du jeu, avec le chevalier pour l'échelle.
-- Taille à décider : à l'échelle du béhémoth, la Vouivre fait 27 m et le Long 41 m (arène : 34 m, béhémoth : 12 m).
+- Tailles DÉCIDÉES : on ne réduit pas les monstres (béhémoth 12 m, Vouivre 27 m, Long 41 m), on agrandit l'arène : au moins
+  20 s de sprint en ligne droite sans toucher un mur.
 - Autres idées proposées, non retenues pour l'instant : Tarasque, Hydre, Loup-drake, Basilic fouisseur.
+
+Grande arène (maquette 3D seulement) : 182 m de diamètre, 20,1 s de sprint mesurées d'un bord à l'autre (180 m).
+- Le sprint (Maj, 9 m/s ; course 6,5 m/s) n'existait pas : vitesse à valider, l'arène en découle (`scene.ts`). Pas d'endurance.
+- Milieu vide, dallage clair en repère, flèche vers le monstre hors de l'image, caméra et ombres qui suivent le chevalier.
+- Les dragons y sont posés, immobiles. Le béhémoth accélère jusqu'à 6 m/s quand il est loin (provisoire).
+- P0 (`shared/`) garde sa petite arène. À revoir au passage en 3D : le boss y marche à 90 px/s contre 220 pour le joueur
+  et n'attaque pas au-delà de 900 px ; l'assommer contre un mur sera rare ; prévoir de quoi punir la fuite.
 
 Comment travailler :
 - Branche `claude/adoring-brahmagupta-7urq62`. Rien sur `main` sans accord (un push y remplace le jeu en ligne).
