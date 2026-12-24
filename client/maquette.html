@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Maquette : le Colosse</title>
+  <meta name="claude:search" content="Maquette en pixel art d’un grand monstre à cornes dont on lit les attaques au mouvement du corps. On lance une attaque, on la ralentit ou on la fige, on déplace le chevalier et on peut afficher les zones de dégâts.">
+  <style>
+    body { margin: 0; background: #14100e; color: #e8dfd0; font: 14px system-ui, sans-serif; display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 10px; }
+    #view { width: min(100%, 1440px, calc((100vh - 190px) * 1.5)); min-width: 320px; aspect-ratio: 3 / 2; image-rendering: pixelated; border: 2px solid #5a4a3a; touch-action: none; cursor: grab; }
+    .row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; justify-content: center; max-width: 900px; }
+    button, select { background: #2c231e; color: inherit; border: 1px solid #6b5a48; border-radius: 4px; padding: 6px 10px; font: inherit; cursor: pointer; }
+    button:hover { background: #45362c; }
+    #name { font-weight: 700; font-size: 17px; }
+    #tell { color: #b9a98f; text-align: center; min-height: 20px; }
+    #timeline { width: min(900px, 100%); }
+    #phases { height: 6px; background: #2c231e; }
+    #time { width: 100%; margin: 2px 0; }
+  </style>
+</head>
+<body>
+  <div class="row">
+    <button data-attack="claw">Revers de griffe</button>
+    <button data-attack="leap">Saut écrasant</button>
+    <button data-attack="charge">Charge</button>
+    <button data-attack="tail">Coup de queue</button>
+    <button id="random">🎲 Au hasard, sans le nom</button>
+    <button id="answer">Réponse</button>
+  </div>
+  <canvas id="view"></canvas>
+  <div id="timeline"><div id="phases"></div><input id="time" type="range" min="0" max="1000" value="0"></div>
+  <div class="row">
+    <button id="pause">Pause / reprendre</button>
+    <select id="speed"><option value="1">Vitesse normale</option><option value="0.5">Moitié</option><option value="0.25">Quart</option></select>
+    <label><input id="zones" type="checkbox"> Zones de dégâts (développement)</label>
+    <span id="clock"></span>
+  </div>
+  <div class="row"><span id="name">Le Colosse</span></div>
+  <div id="tell">Fais glisser le chevalier : le monstre se tourne vers lui. Puis lance une attaque.</div>
+  <script type="module" src="/src/maquette/main.ts"></script>
+</body>
+</html>

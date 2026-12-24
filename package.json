@@ -10,6 +10,7 @@
     "dev": "vite client",
     "build": "vite build client",
     "test": "node --test shared/test/*.test.ts server/test/*.test.ts",
+    "maquette": "node tools/build-maquette.mjs maquette-colosse.html",
     "server": "node server/src/main.ts",
     "typecheck": "tsc -p tsconfig.json",
     "windows": "node shared/tools/windows.ts"

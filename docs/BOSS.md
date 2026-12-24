@@ -10,6 +10,13 @@ Dernière version « zombies » : commit `914ad57` (`zombies-final`).
 - Combat de 8 à 12 min. Progression : équipement façon Monster Hunter (étape P3).
 - 1 à 4 joueurs, boss uniquement. Étapes P0, P0 bis, P1, P2, P3 : voir le handover § 6.
 
+## Direction artistique (24/12/2026)
+- Pixel art, rien de repris de Barricade. Monstres imposants. Les attaques se lisent au corps du boss ; les zones au
+  sol restent seulement comme aide de développement.
+- Essai : `client/src/maquette/` (`maquette.html`) : monstre fait de boules sur un squelette, rendu en 4 tons en direct
+  (principe de `tools/build_drake.py` de Commandants). `npm run maquette` en fait une page unique. Pas en ligne sur le
+  site du jeu, pas relié à `shared/`. EN ATTENTE de l'avis de l'utilisateur.
+
 ## P0 (hors ligne, 2D, formes simples)
 `npm install` puis `npm run dev` -> http://localhost:5180 (Node >= 22.18). `npm test`, `npm run typecheck`,
 `npm run windows` (à quels instants la roulade évite chaque attaque).

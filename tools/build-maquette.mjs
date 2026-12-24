@@ -1,0 +1,9 @@
+// Fabrique une page unique (JavaScript inclus) de la maquette : client/dist-maquette/maquette.html
+import { readFileSync, writeFileSync } from 'node:fs';
+import { build } from 'vite';
+
+const out = await build({ root: 'client', logLevel: 'warn', build: { outDir: 'dist-maquette', write: false, modulePreload: false, rollupOptions: { input: 'client/maquette.html' } } });
+const js = out.output.filter((o) => o.type === 'chunk').map((o) => o.code).join('\n');
+const html = readFileSync('client/maquette.html', 'utf8').replace(/\s*<script type="module" src="[^"]+"><\/script>/, () => '').replace('</body>', () => `<script type="module">${js}</script>\n</body>`);
+writeFileSync(process.argv[2], html);
+console.log(process.argv[2], Math.round(html.length / 1024), 'Ko');
