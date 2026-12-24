@@ -3,6 +3,10 @@
 Mock jouable d'un jeu d'infection multijoueur en navigateur (inspiré de « Tag, you're a ZOMBIE ! »).
 Vue de dessus 2D pour l'instant ; une version 3D à la troisième personne est envisagée plus tard.
 
+> **Changement de jeu en cours (24/12/2026)** : Barricade (ci-dessous) sera remplacé par un jeu de boss en coop.
+> Prototype P0 dans `shared/` et `proto/` : lire [docs/BOSS.md](docs/BOSS.md). Dernière version « zombies » :
+> `914ad57`. Ne rien pousser sur `main` sans accord (un push sur `main` remplace le jeu en ligne).
+
 ## Qui travaille avec toi
 Ingénieur QA qui connaît Python mais débute en développement de jeu : explique brièvement les notions de
 jeu (tick, interpolation, autorité serveur…) quand elles apparaissent, et avance par petites étapes testables.

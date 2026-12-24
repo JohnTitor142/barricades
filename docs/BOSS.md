@@ -1,0 +1,29 @@
+# Jeu de boss en coop : décisions et état
+
+Remplace à terme Barricade (zombies). Source : `docs/HANDOVER_BARRICADE.md` du dépôt public `JohnTitor142/commandants`.
+Dernière version « zombies » : commit `914ad57` (`zombies-final`).
+
+## Décidé avec l'utilisateur (24/12/2026)
+- TypeScript partout (`shared/` = simulation pure, utilisée par le client puis par un serveur Node).
+- Clavier-souris. Médiéval-fantastique. Personnages et dessins originaux.
+- Mort : joueur à terre relevable, 3 vies d'équipe.
+- Combat de 8 à 12 min. Progression : équipement façon Monster Hunter (étape P3).
+- 1 à 4 joueurs, boss uniquement. Étapes P0, P0 bis, P1, P2, P3 : voir le handover § 6.
+
+## P0 (hors ligne, 2D, formes simples)
+`npm install` puis `npm run dev` -> http://localhost:5180 (Node >= 22.18). `npm test`, `npm run typecheck`,
+`npm run windows` (à quels instants la roulade évite chaque attaque).
+
+- `shared/src/content/` : valeurs de jeu (`hunter.ts` : personnage et coups ; `brute.ts` : boss et attaques).
+- `shared/src/hunter.ts`, `world.ts` : règles, à 60 ticks/s, sans affichage ni horloge. `shapes.ts` : zones de touche.
+- `shared/tools/robot.ts` : robot qui vérifie que chaque attaque est évitable avec 250 ms de réaction.
+- `proto/` : PixiJS. Arrêt à l'impact et secousse sont côté client (au réseau, ils ne doivent pas figer les autres).
+- Écart au handover : saut écrasant annoncé 1 200 ms (et non 900) et rayon 100 px. À 900 ms, il restait 77 px de
+  marche après réaction pour sortir d'une zone qui en demande 126.
+
+## Pas encore fait
+Relever un allié (il faut 2 joueurs : P1), jauge de déséquilibre, parties cassables, phases, projectiles.
+L'ancien jeu (`server/`, `client/`) est intact : il sera retiré quand le serveur Node le remplacera (P1), en adaptant
+Dockerfile, compose, Caddyfile et CI.
+
+Critère de sortie de P0 : « ça pèse et les coups reçus sont justes » (à juger en jouant).

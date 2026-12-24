@@ -1,0 +1,24 @@
+{
+  "name": "boss-coop",
+  "private": true,
+  "version": "0.0.1",
+  "type": "module",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "dev": "vite proto",
+    "build": "vite build proto",
+    "test": "node --test shared/test/*.test.ts",
+    "typecheck": "tsc -p tsconfig.json",
+    "windows": "node shared/tools/windows.ts"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.8",
+    "typescript": "~5.9",
+    "vite": "^8.4.6"
+  },
+  "dependencies": {
+    "pixi.js": "^8.24.0"
+  }
+}
