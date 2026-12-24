@@ -41,8 +41,8 @@ export async function loadActors() {
   // Une page publiée n'a pas le droit de « télécharger » les textures internes : on passe par des <img>.
   (window as { createImageBitmap?: unknown }).createImageBitmap = undefined;
   const [knight, behemoth, vouivre, long] = await Promise.all([knightUrl, behemothUrl, vouivreUrl, longUrl].map(load));
-  // Le modèle du chevalier contient toutes ses armes : on n'en garde qu'une et un bouclier.
-  for (const name of ['1H_Sword_Offhand', 'Badge_Shield', 'Rectangle_Shield', 'Spike_Shield', '2H_Sword']) {
+  // Le modèle du chevalier contient toutes ses armes : on garde l'épée lourde, à deux mains.
+  for (const name of ['1H_Sword', '1H_Sword_Offhand', 'Badge_Shield', 'Rectangle_Shield', 'Round_Shield', 'Spike_Shield']) {
     const o = knight.scene.getObjectByName(name);
     if (o) o.visible = false;
   }

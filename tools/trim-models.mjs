@@ -17,4 +17,5 @@ async function trim(src, name, keep) {
   await doc.transform(resample(), prune(), unpartition());
   await io.write(`${OUT}/${name}.glb`, doc);
 }
-await trim(knight, 'knight', ['Idle', 'Running_A', 'Dodge_Forward', '1H_Melee_Attack_Slice_Horizontal', 'Hit_A']);
+await trim(knight, 'knight', ['Idle', '2H_Melee_Idle', 'Running_A', 'Dodge_Forward', 'Hit_A', 'Death_A',
+  '2H_Melee_Attack_Slice', '1H_Melee_Attack_Slice_Diagonal', '2H_Melee_Attack_Chop', '2H_Melee_Attack_Spin']);

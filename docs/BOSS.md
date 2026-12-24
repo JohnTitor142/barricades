@@ -32,7 +32,7 @@ Deux dragons, silhouettes VALIDÉES par l'utilisateur (24/12/2026) :
     il finit de dos et se retourne jusqu'à 3400 = punition. Portée 14 m. Refuge : contre ses pattes (moins de 4 m).
   - `bite` + `bite_near` (mélangées selon la distance, choisies de 6 à 13,5 m) : impacts à 800, 1600, 2850 ms. La gueule s'ouvre 450 ms
     avant chaque impact et il cesse alors de viser : c'est le signal.
-  - `dive` (envol et piqué, de 13,5 à 38 m) : décolle à 700 ms, plane au-dessus de sa cible (16 m/s), ailes refermées et ombre
+  - `dive` (envol et piqué, de 13,5 à 38 m, et parfois contre un joueur collé) : décolle à 700 ms, plane au-dessus de sa cible (16 m/s), ailes refermées et ombre
     figée à 3000 = signal, impact à 3650, cornes plantées jusqu'à 5200 = punition. Le clip fait la hauteur, `flight` dans
     `foes.ts` le déplacement. En vol, `addDropShadow` remplace l'ombre du soleil par une ombre à la verticale.
     Mesuré : 167 ms de marge à l'arrêt ; qui court ou sprinte déjà de côté y échappe sans rouler (à trancher en jouant).
@@ -40,13 +40,21 @@ Deux dragons, silhouettes VALIDÉES par l'utilisateur (24/12/2026) :
     (plus sous les ailes) ; repousse de 7 m en 450 ms (`push` dans `foes.ts`). Rouler à travers garde au contact, ailes à plat
     jusqu'à 2100 = punition. Mesuré : 150 ms de marge ; courir après le signal ne suffit pas, partir dès 400 ms suffit.
     Contre une cible collée (moins de 4,5 m), il tente encore parfois le cleave (40 %), qui la rate : ouverture voulue.
-  - `idle`, `walk`.
+  - `idle`, `walk`, `death`.
 - Long des marées (dragon chinois) : modèle fixe `long.py` (poses ondule, traverse). Prévu : traversées d'arène où seule la
   tête blesse, le corps fait mur ; perle = point faible.
 - `tools/blender/kit.py` : outils communs, dont `follow()` (quels os suit une pièce), `Rig` (squelette, poids, clés) et `track()`.
 - `client/src/maquette3d/foes.ts` : attaques et temps par monstre ; les touches sont lues sur les os (ce qu'on voit touche).
 - `node tools/dodge.mjs [vouivre|behemoth]` (Playwright requis) : marge d'appui de la roulade après 250 ms de réaction, par
   attaque et par place. Mesuré : au moins 133 ms partout, 167 ms pour le béhémoth.
+- Combat de la maquette (24/12/2026, EN ATTENTE d'avis) : `knight.ts` branche le chevalier sur `shared/` (mêmes coups, combos,
+  charge, endurance, recul, 3 vies que P0 ; 1 m = 33,8 px). Épée lourde à deux mains, sans bouclier. Clic gauche léger, clic droit
+  lourd. Chaque animation est étirée pour que la lame touche pendant la phase active.
+  - Zones frappables lues sur les os (`parts` dans `foes.ts`), sous 3,2 m de haut ; tête = dégâts x 1,5 (nouveau, à valider).
+  - Points de vie : Vouivre 4000, béhémoth 2500 (provisoires). Dégâts : cleave 35, morsure 25, piqué 40, souffle 15, poings 35.
+  - `node tools/duel.mjs [vouivre|behemoth] [secondes]` : robot qui esquive et frappe (très bon joueur, donc borne haute).
+    Mesuré : Vouivre battue en 2 min 15 à 2 min 35 ; coups placés par punition : piqué 3 à 4, cleave 3, souffle 1 à 1,5.
+    Environ la moitié de ses dégâts vient des 1,2 s de pause entre deux attaques. Béhémoth : 1 min.
 - `tools/planche.mjs` photographie un modèle dans le rendu du jeu, avec le chevalier pour l'échelle.
 - Tailles DÉCIDÉES : on ne réduit pas les monstres (béhémoth 12 m, Vouivre 27 m, Long 41 m), on agrandit l'arène : au moins
   20 s de sprint en ligne droite sans toucher un mur.

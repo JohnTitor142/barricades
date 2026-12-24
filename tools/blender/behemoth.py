@@ -230,6 +230,11 @@ action('slam', [
     (1350, hit), (1480, dict(hit, hips=(0,-0.35,-0.62))), (1650, stuck), (2400, stuck),                        # impact puis coincé
     (2750, dict(hips=(0,0,-0.25), pitch={'spine': -6}, hands=H(1.9,-2.0,1.4))), (3000, {})])
 
+down = dict(hips=(0,-0.1,-1.15), pitch={'hips': 4, 'spine': 12, 'chest': 6, 'neck': 14, 'head': 10, 'jaw': 26, 'tail1': 4}, yaw={'neck': 14, 'head': 16}, hands=H(2.7,-2.1,0.45), feet=[V((0.35,0.3,0)), V((-0.35,0.3,0))])
+action('death', [(0, {}), (500, dict(hips=(0,0.3,0), pitch={'hips': -8, 'spine': -24, 'chest': -12, 'head': -20, 'jaw': 44, 'tail1': 14}, hands=H(2.2,-1.5,1.8))),
+    (950, dict(hips=(0,0.3,-0.05), pitch={'hips': -8, 'spine': -20, 'chest': -10, 'head': -24, 'jaw': 48, 'tail1': 12}, hands=H(2.3,-1.5,1.9))),
+    (1450, down), (1560, dict(down, hips=(0,-0.1,-1.05))), (1700, down), (3000, down)])
+
 out = sys.argv[1]
 if len(sys.argv) > 2:  # images de contrôle, de profil et vue du jeu
     bm = bmesh.new(); bmesh.ops.create_circle(bm, cap_ends=True, radius=30, segments=48); ground = obj('sol', bm, mat('sol',(96,88,80),1.0))

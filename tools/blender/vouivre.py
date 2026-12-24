@@ -1,4 +1,4 @@
-# La Vouivre de cendre : modèle, squelette et animations (idle, walk, cleave, bite, bite_near, dive, gust).
+# La Vouivre de cendre : modèle, squelette et animations (idle, walk, cleave, bite, bite_near, dive, gust, death).
 # Usage : python tools/blender/vouivre.py client/src/maquette3d/assets/vouivre.glb
 import sys, os; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from kit import *
@@ -249,6 +249,17 @@ def gust(ms):
         tail=T((0,STAND['tail']),(800,[6,2,-2,-4,-2]),(1060,[6,2,-2,-4,-2]),(1250,[-16,-20,-10,2,10]),(2900,STAND['tail'])), whip=6*wave(ms,900)*flat,
         glide=wing, flap=wing*(34*high - 4*flat) + shiver, hand_L=(2.6*wing,0.6*wing,6.6*high+0.05*flat), hand_R=(-2.6*wing,0.6*wing,6.6*high+0.05*flat))
 rig.action('gust', 3000, gust)
+
+# Mort : un dernier cri, puis les pattes lâchent, le cou tombe après le corps et les ailes s'affalent. Reste au sol à 3000.
+def death(ms):
+    T = lambda *keys: track(keys, ms)
+    cry = T((0,0),(500,1),(1000,1),(1350,0)); fall = T((950,0),(1450,1)); neck = T((1100,0),(1850,1)); wing = T((300,0),(900,0.7),(1600,1)); bump = T((1450,0),(1560,1),(1700,0))
+    mix = lambda a, b, k: [x+(y-x)*k for x, y in zip(a, b)]
+    pose(pitch=-14*cry, hips=(0, 0.4*cry, 0.2*cry-1.45*fall+0.12*bump), roll=9*fall, chest=-10*cry+4*fall,
+        neck=mix(mix(REST, [70,85,70,45], cry), [-24,-16,-6,0], neck), head=-12+44*cry*(1-neck)+10*neck, head_roll=38*neck, neck_yaw=24*neck, gape=10+38*cry+8*neck,
+        tail=mix(STAND['tail'], [-18,-14,-8,0,2], fall), tail_yaw=40*neck, whip=8*wave(ms,400)*cry,
+        glide=wing, flap=26*cry-6*fall, hand_L=(2.3*wing,0.4*wing,3.2*cry*wing), hand_R=(-2.3*wing,0.4*wing,3.2*cry*wing), foot_L=(0.5*fall,0.5*fall,0), foot_R=(-0.5*fall,0.5*fall,0))
+rig.action('death', 3000, death)
 
 for clip in ('bite', 'bite_near'): rig.show(clip, 800); print(clip, 'museau', rig.where('head', True), 'mâchoire', rig.where('jaw', True))
 for ms in (1000, 1400, 1600, 1700, 1800): rig.show('cleave', ms); print('cleave', ms, 'bout de queue', rig.where('tail5', True))
