@@ -2,8 +2,8 @@
 <html lang="fr">
 <head>
   <meta charset="utf-8">
-  <title>Maquette 3D : le Béhémoth</title>
-  <meta name="claude:search" content="Maquette 3D en pixel art : un chevalier affronte un béhémoth à cornes et échine de roche qui se dresse puis abat ses deux poings, dans une grande arène où deux dragons immobiles donnent l’échelle. On se déplace, on sprinte, on roule, on tourne la caméra et on ralentit l’attaque.">
+  <title>Maquette 3D : Vouivre et Béhémoth</title>
+  <meta name="claude:search" content="Maquette 3D en pixel art : un chevalier affronte au choix une vouivre ailée (grand cleave de queue, triple morsure) ou un béhémoth à cornes qui abat ses deux poings, dans une grande arène où un dragon chinois immobile donne l’échelle. On se déplace, on sprinte, on roule, on tourne la caméra et on ralentit les attaques.">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <style>
     body { margin: 0; background: #15120f; color: #e8ddc8; font: 14px system-ui, sans-serif; display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 10px; }
@@ -17,7 +17,8 @@
 </head>
 <body>
   <div class="row">
-    <button id="slam">Écrasement des deux poings</button>
+    <select id="foe" aria-label="Monstre"><option value="vouivre">Vouivre</option><option value="behemoth">Béhémoth</option></select>
+    <span id="attacks" class="row"></span>
     <label><input type="checkbox" id="auto" checked> Il attaque tout seul</label>
   </div>
   <canvas id="view"></canvas>
@@ -28,15 +29,15 @@
     <button id="pause">Pause / reprendre</button>
     <select id="speed" aria-label="Vitesse"><option value="1">Vitesse normale</option><option value="0.5">Moitié</option><option value="0.25">Quart</option></select>
     <label>Inclinaison <input type="range" id="tilt" min="25" max="75" value="38"></label>
-    <label>Recul <input type="range" id="view-width" min="30" max="80" value="42"></label>
+    <label>Recul <input type="range" id="view-width" min="30" max="80" value="46"></label>
     <label>Taille du monstre <input type="range" id="size" min="22" max="44" value="32"></label>
     <select id="res" aria-label="Finesse des pixels"><option value="360">Gros pixels</option><option value="480" selected>Pixels moyens</option><option value="720">Pixels fins</option></select>
     <label><input type="checkbox" id="outline" checked> Contours</label>
     <label><input type="checkbox" id="ghost" checked> Silhouette cachée</label>
     <label><input type="checkbox" id="zones"> Zones (dév.)</label>
   </div>
-  <div class="row"><strong id="name">Le Béhémoth approche</strong><span id="clock"></span><span id="score"></span></div>
-  <p id="tell">Il se ramasse, se dresse, marque un temps, puis frappe : sors de devant lui, ou roule au dernier moment.</p>
+  <div class="row"><strong id="name"></strong><span id="clock"></span><span id="score"></span></div>
+  <p id="tell"></p>
   <p id="error" style="color:#ff8f7a"></p>
   <script type="module" src="/src/maquette3d/main.ts"></script>
 </body>

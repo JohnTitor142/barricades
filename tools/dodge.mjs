@@ -1,0 +1,74 @@
+// Mesure dans la maquette 3D : pour chaque attaque et chaque place du chevalier, combien de millisecondes a-t-on
+// pour appuyer sur la roulade ? (le témoin « immobile » doit être touché)   node tools/dodge.mjs [monstre]
+import { createRequire } from 'node:module';
+import { createServer } from 'vite';
+
+const { chromium } = createRequire(import.meta.url)('playwright');
+const REACTION = 250;
+// signal = instant où l'attaque se reconnaît et ne change plus ; pass = numéro du passage qui touche
+const CASES = {
+  vouivre: [
+    ...[5, 8, 11, 14].map((d) => ({ id: 'cleave', label: `devant, ${d} m`, x: 0, z: d, pass: 0, signal: 400, until: 1850 })),
+    ...[-9, 9].map((x) => ({ id: 'cleave', label: `côté ${x < 0 ? 'droit' : 'gauche'}, 9 m`, x, z: 0, pass: 0, signal: 400, until: 1850, face: true })),
+    { id: 'cleave', label: 'derrière, 9 m', x: 0, z: -9, pass: 0, signal: 400, until: 1850, face: true },
+    { id: 'cleave', label: 'collé aux pattes, 3 m', x: 0, z: 3, pass: 0, signal: 400, until: 1850 },
+    ...[800, 1600, 2850].flatMap((b, pass) => [9, 11].map((d) => ({ id: 'bite', label: `morsure ${pass + 1}, ${d} m`, x: 0, z: d, pass, signal: b - 450, until: b + 40 }))),
+  ],
+  behemoth: [4, 5.5].map((d) => ({ id: 'slam', label: `devant, ${d} m`, x: 0, z: d, pass: 0, signal: 900, until: 1370 })),
+};
+
+const foe = process.argv[2] ?? 'vouivre';
+const server = await createServer({ root: 'client', configFile: 'client/vite.config.ts', logLevel: 'warn', server: { port: 0, strictPort: false } });
+await server.listen();
+const browser = await chromium.launch();
+const cases = CASES[foe];
+const WORKERS = 4;
+let bad = 0;
+try {
+  const results = await Promise.all(Array.from({ length: WORKERS }, async (_, w) => {
+    const page = await browser.newPage({ viewport: { width: 500, height: 400 } });
+    await page.goto(`${server.resolvedUrls.local[0]}maquette3d.html`);
+    await page.waitForFunction(() => window.maquette3d, null, { timeout: 40_000 });
+    return page.evaluate(({ cases, foe, reaction }) => {
+      const m = window.maquette3d;
+      const tick = 1000 / 60;
+      m.stop();
+      m.choose(foe);
+      document.getElementById('auto').checked = false;
+      // Roulade à l'instant `press` dans la direction (dx, dz) ; null = immobile.
+      const run = (c, press, dx, dz) => {
+        m.hero.rollT = -1;
+        m.place(c.x, c.z, 0, 0, 0);
+        m.begin(c.id);
+        for (let t = 0; t < c.until + tick; t += tick) {
+          if (press !== null && t >= press && t < press + tick) { m.hero.dir.set(dx, 0, dz); m.hero.rollT = 0; }
+          m.step(tick);
+        }
+        return m.state().touched.includes(c.pass);
+      };
+      return cases.map((c) => {
+        const l = Math.hypot(c.x, c.z);
+        const [ux, uz] = [c.x / l, c.z / l];
+        const windows = Object.entries({ 'vers lui': [-ux, -uz], 'en arrière': [ux, uz], 'à gauche': [-uz, ux], 'à droite': [uz, -ux] }).map(([name, [dx, dz]]) => {
+          let len = 0;
+          let best = [0, 0];
+          for (let t = c.signal + reaction; t <= c.until; t += tick) {
+            len = run(c, t, dx, dz) ? 0 : len + tick;
+            if (len > best[0]) best = [len, t];
+          }
+          return `${name} ${Math.round(best[0])}`;
+        });
+        return { label: `${c.id} · ${c.label}`, still: run(c, null, 0, 0), windows };
+      });
+    }, { cases: cases.filter((_, i) => i % WORKERS === w), foe, reaction: REACTION });
+  }));
+  for (const r of results.flat().sort((a, b) => a.label.localeCompare(b.label))) {
+    const ok = !r.still || r.windows.some((x) => Number(x.split(' ').at(-1)) >= 100);
+    if (!ok) bad++;
+    console.log(`${ok ? 'ok ' : 'NON'} ${r.label.padEnd(30)} immobile : ${r.still ? 'touché' : 'épargné'}   marge (ms) : ${r.windows.join(', ')}`);
+  }
+} finally {
+  await browser.close();
+  await server.close();
+}
+process.exitCode = bad ? 1 : 0;

@@ -1,5 +1,5 @@
 // Photographie un modèle dans le rendu pixel art de la maquette (Playwright doit être installé sur la machine).
-// node tools/planche.mjs <modele.glb> <prefixe_sortie> '[["jeu",yaw,tilt,largeur_m,pixels,zoom,hx,hz], ...]'
+// node tools/planche.mjs <modele.glb> <prefixe_sortie> '[["jeu",yaw,tilt,largeur_m,pixels,zoom,hx,hz,clip,ms], ...]'
 import { createRequire } from 'node:module';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { createServer } from 'vite';

@@ -25,11 +25,20 @@ Demandé pour la suite (pas commencé) :
 2. Au moins un modèle de joueur fabriqué par nous aussi (Blender), avec quelques mouvements. Il remplacera le
    chevalier KayKit.
 
-Silhouettes de deux dragons (24/12/2026, EN ATTENTE d'avis, ni squelette ni animation) :
-- Vouivre de cendre (ailée, marche sur ses poignets, queue en hallebarde pour un cleave d'environ 240°) et Long des marées
-  (dragon chinois ; traversées d'arène où seule la tête blesse, le corps fait mur ; perle = point faible).
-- `tools/blender/vouivre.py` (poses marche, ailes, queue) et `long.py` (ondule, traverse), outils communs dans `kit.py` :
-  `<dossier>/bin/python tools/blender/vouivre.py sortie.glb ailes`. Environ 20 000 et 16 000 triangles.
+Deux dragons, silhouettes VALIDÉES par l'utilisateur (24/12/2026) :
+- Vouivre de cendre : squelette (45 os) et animations faits, jouable dans la maquette, EN ATTENTE d'avis.
+  `<dossier>/bin/python tools/blender/vouivre.py client/src/maquette3d/assets/vouivre.glb` (environ 20 s).
+  - `cleave` : queue enroulée à sa gauche jusqu'à 1000 ms, demi-tour, elle blesse de 1050 à 1850 (devant lui vers 1700),
+    il finit de dos et se retourne jusqu'à 3400 = punition. Portée 14 m. Refuge : contre ses pattes (moins de 4 m).
+  - `bite` + `bite_near` (mélangées selon la distance, 9 à 11,5 m) : impacts à 800, 1600, 2850 ms. La gueule s'ouvre 450 ms
+    avant chaque impact et il cesse alors de viser : c'est le signal.
+  - `idle`, `walk`. Les ailes s'ouvrent par les os des doigts (paramètre `open`), prêt pour l'envol et le piqué.
+- Long des marées (dragon chinois) : modèle fixe `long.py` (poses ondule, traverse). Prévu : traversées d'arène où seule la
+  tête blesse, le corps fait mur ; perle = point faible.
+- `tools/blender/kit.py` : outils communs, dont `follow()` (quels os suit une pièce), `Rig` (squelette, poids, clés) et `track()`.
+- `client/src/maquette3d/foes.ts` : attaques et temps par monstre ; les touches sont lues sur les os (ce qu'on voit touche).
+- `node tools/dodge.mjs [vouivre|behemoth]` (Playwright requis) : marge d'appui de la roulade après 250 ms de réaction, par
+  attaque et par place. Mesuré : au moins 133 ms partout, 167 ms pour le béhémoth.
 - `tools/planche.mjs` photographie un modèle dans le rendu du jeu, avec le chevalier pour l'échelle.
 - Tailles DÉCIDÉES : on ne réduit pas les monstres (béhémoth 12 m, Vouivre 27 m, Long 41 m), on agrandit l'arène : au moins
   20 s de sprint en ligne droite sans toucher un mur.
@@ -38,7 +47,7 @@ Silhouettes de deux dragons (24/12/2026, EN ATTENTE d'avis, ni squelette ni anim
 Grande arène (maquette 3D seulement) : 182 m de diamètre, 20,1 s de sprint mesurées d'un bord à l'autre (180 m).
 - Le sprint (Maj, 9 m/s ; course 6,5 m/s) n'existait pas : vitesse à valider, l'arène en découle (`scene.ts`). Pas d'endurance.
 - Milieu vide, dallage clair en repère, flèche vers le monstre hors de l'image, caméra et ombres qui suivent le chevalier.
-- Les dragons y sont posés, immobiles. Le béhémoth accélère jusqu'à 6 m/s quand il est loin (provisoire).
+- Le Long y est posé, immobile. Les monstres accélèrent jusqu'à 6,5 m/s quand ils sont loin (provisoire).
 - P0 (`shared/`) garde sa petite arène. À revoir au passage en 3D : le boss y marche à 90 px/s contre 220 pour le joueur
   et n'attaque pas au-delà de 900 px ; l'assommer contre un mur sera rare ; prévoir de quoi punir la fuite.
 
@@ -49,7 +58,7 @@ Comment travailler :
 - Juger à l'œil : images de contrôle Blender, puis captures de la page avec Playwright (Chromium, rendu SwiftShader).
 - Maquette partagée avec l'utilisateur : https://claude.ai/artifact/LNW2E77TbMDap2NMEsDdtT (`npm run maquette3d`,
   puis mettre à jour cet artefact-là).
-- Pas encore vérifié : évitement par la roulade, fluidité sur une vraie machine.
+- Pas encore vérifié : fluidité sur une vraie machine.
 - Points faibles connus du béhémoth : peau « pâte à modeler », tête petite et basse, pattes arrière maigres.
 - Idée proposée, pas encore validée : ajouter un coup de queue.
 

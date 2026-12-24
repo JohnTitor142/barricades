@@ -1,26 +1,28 @@
-# La Vouivre de cendre, silhouette fixe (ni squelette ni animation pour l'instant).
-# Usage : python tools/blender/vouivre.py sortie.glb [marche|ailes|queue]
+# La Vouivre de cendre : modèle, squelette et animations (idle, walk, cleave, bite, bite_near).
+# Usage : python tools/blender/vouivre.py client/src/maquette3d/assets/vouivre.glb
 import sys, os; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from kit import *
-pose = sys.argv[2] if len(sys.argv) > 2 else 'marche'
 
 SKIN, DARK, BELLY = mat('peau', (104,104,120)), mat('dos', (62,60,74)), mat('ventre', (186,160,128))
 WING, HORN, EMBER, MOUTH = mat('membrane', (158,58,40)), mat('corne', (228,210,170)), mat('braise', (255,140,40), 4), mat('gueule', (120,26,24))
 
+BODY, NECKS, TAILS = ['hips','spine','chest'], [f'neck{i}' for i in range(1, 5)], [f'tail{i}' for i in range(1, 6)]
+
 # --- tronc : poitrail profond, taille fine, hanches puissantes
+follow(BODY)
 flesh('tronc', [
     [((0,1.9,2.75),(0.72,0.8,0.7)), ((0,0.9,2.85),(0.85,0.9,0.85)), ((0,-0.3,3.1),(1.05,1,1.2)), ((0,-1.3,3.35),(0.95,0.9,1.1)), ((0,-2.0,3.75),(0.65,0.6,0.7))],
     [((0.75,-0.9,3.9),(0.6,0.8,0.55))], [((-0.75,-0.9,3.9),(0.6,0.8,0.55))], [((0,-1.6,2.75),(0.5,0.6,0.6))]], SKIN, 0.11, 2600, BELLY)
 
 # --- cou en S et queue, plus de la moitié de la longueur
-low = pose == 'queue'
-NECK = [(0,-1.5,3.6), (0,-2.4,4.3), (0,-3.0,5.2), (0,-3.7,5.75), (0,-4.4,5.7)] if not low else [(0,-1.5,3.6), (0.2,-2.5,3.9), (0.7,-3.4,3.7), (1.1,-4.2,3.4), (1.3,-4.8,3.3)]
+NECK = [(0,-1.5,3.6), (0,-2.4,4.3), (0,-3.0,5.2), (0,-3.7,5.75), (0,-4.4,5.7)]
+follow(['chest'] + NECKS)
 tube('cou', NECK, [0.82, 0.66, 0.54, 0.5, 0.48], SKIN, BELLY, 0.36, 0.1, dark=DARK)
-TAIL = {'marche': [(0,1.6,2.8), (0,2.9,2.5), (0.4,4.6,1.8), (1.4,6.4,1.25), (1.9,8.3,1.2), (1.2,10.2,1.9)],
-        'ailes': [(0,1.6,2.8), (0,2.9,2.4), (-0.4,4.6,1.55), (-1.5,6.2,1.2), (-3.4,7.3,1.5), (-5.2,7.6,2.8)],
-        'queue': [(0,1.6,2.8), (-0.4,2.9,2.4), (-1.9,4.2,1.6), (-4.2,4.5,1.2), (-6.4,3.4,1.15), (-7.9,1.5,1.3)]}[pose]
+TAIL = [(0,1.6,2.8), (0,2.9,2.5), (0,4.6,1.85), (0,6.6,1.3), (0,8.6,1.2), (0,10.5,1.6)]  # droite au repos : ce sont les os qui la courbent
 FAT = [0.92, 0.84, 0.72, 0.58, 0.46, 0.32]
+follow(['hips'] + TAILS)
 tube('queue', TAIL, FAT, SKIN, BELLY, 0.42, 0.12, dark=DARK)
+follow(['tail5'])
 # hallebarde au bout de la queue : des lames des deux côtés, c'est elle qui fauche
 for s in (-1, 1):
     for t, l, r in ((1.0,2.5,0.56), (0.92,1.75,0.42), (0.84,1.15,0.32)):
@@ -34,53 +36,60 @@ def crest(pts, radii, n, size, t0=0.0, t1=1.0):
         back = d if pts is TAIL or pts is BACK else -d
         spike(p + z*r*0.8, p + z*(r+h) + back*h*0.75, h*0.5, DARK, 6, back*-0.12*h, 4, 0.35, d)
 BACK = [(0,-1.5,4.25), (0,-0.6,4.35), (0,0.6,3.8), (0,1.7,3.45)]
-crest(NECK, [0.7, 0.55, 0.5, 0.48], 6, [0.8, 0.6, 0.45, 0.35], 0.12, 0.92)
-crest(BACK, [0.05, 0.05], 4, [0.95, 1.05, 0.95, 0.8]); crest(TAIL, FAT, 11, [0.9, 0.8, 0.65, 0.5, 0.35], 0.06, 0.84)
+follow(NECKS); crest(NECK, [0.7, 0.55, 0.5, 0.48], 6, [0.8, 0.6, 0.45, 0.35], 0.12, 0.92)
+follow(BODY); crest(BACK, [0.05, 0.05], 4, [0.95, 1.05, 0.95, 0.8])
+follow(TAILS); crest(TAIL, FAT, 11, [0.9, 0.8, 0.65, 0.5, 0.35], 0.06, 0.84)
 
 # --- pattes arrière puissantes, sur les doigts
-for s in (-1, 1):
+for s, n in ((1, 'L'), (-1, 'R')):
+    follow(['hips', f'thigh_{n}', f'shin_{n}', f'meta_{n}', f'toe_{n}'])
     flesh('cuisse', [[((s*0.7,1.35,2.85),(0.6,0.9,0.85)), ((s*1.2,0.85,2.15),(0.55,0.72,0.75)), ((s*1.4,0.35,1.55),0.42)],
         [((s*1.4,0.35,1.55),0.42), ((s*1.45,1.1,1.15),(0.32,0.42,0.36)), ((s*1.45,1.75,0.85),0.24)],
         [((s*1.45,1.75,0.85),0.24), ((s*1.45,1.35,0.4),0.21), ((s*1.45,0.95,0.22),(0.34,0.36,0.2))]], SKIN, 0.09, 1300)
+    follow([f'toe_{n}'])
     for dx in (-0.36, 0, 0.36):
         flesh('doigt', [[((s*1.45+dx*0.5,0.9,0.2),0.18), ((s*1.45+dx,0.35,0.15),0.13)]], SKIN, 0.07, 90, rough=0)
         spike((s*1.45+dx,0.4,0.18), (s*1.45+dx*1.3,-0.3,0.02), 0.14, HORN, bend=(0,0,0.18))
-    spike((s*1.4,0.1,1.6), (s*1.6,-0.65,2.0), 0.2, DARK); spike((s*1.45,1.85,0.85), (s*1.5,2.5,1.1), 0.15, HORN)
+    follow([f'thigh_{n}', f'meta_{n}']); spike((s*1.4,0.1,1.6), (s*1.6,-0.65,2.0), 0.2, DARK); spike((s*1.45,1.85,0.85), (s*1.5,2.5,1.1), 0.15, HORN)
 
 # --- ailes : bras, poignet griffu, quatre doigts et leurs membranes
-for s in (-1, 1):
+WINGS = {}
+for s, n in ((1, 'L'), (-1, 'R')):
     P = lambda x, y, z: V((s*x, y, z))
     shoulder = P(0.85,-1.0,4.0)
-    if pose == 'ailes':
-        elbow, wrist = P(2.6,-0.2,5.3), P(4.4,-1.1,6.9)
-        tips = [P(8.2,-0.6,10.6), P(9.9,0.3,7.2), P(8.3,1.0,3.9), P(5.2,1.6,2.0)]; arch = V((s*0.5,-0.3,0.8)); flank = [elbow, P(1.7,0.9,4.2), P(0.75,2.3,3.1)]
-    else:  # repliées : il marche sur ses poignets, les doigts pointent vers l'arrière
-        elbow, wrist = P(2.6,0.1,4.7), P(3.0,-1.75,0.7)
-        tips = [P(3.7,4.6,4.9), P(3.4,4.3,3.9), P(3.0,3.8,3.0), P(2.4,3.2,2.4)]; arch = V((s*0.75,0.1,1.1)); flank = [elbow, P(1.7,0.9,4.0), P(0.8,2.2,3.0)]
+    elbow, wrist = P(2.6,0.1,4.7), P(3.0,-1.75,0.7)  # il marche sur ses poignets, les doigts pointent vers l'arrière
+    tips = [P(3.7,4.6,4.9), P(3.4,4.3,3.9), P(3.0,3.8,3.0), P(2.4,3.2,2.4)]; arch = V((s*0.75,0.1,1.1)); flank = [elbow, P(1.7,0.9,4.0), P(0.8,2.2,3.0)]
+    ARM = [f'upperarm_{n}', f'forearm_{n}']; follow(['chest'] + ARM)
     flesh('bras', [[(shoulder,0.55), (shoulder.lerp(elbow,0.5)+V((0,0,0.1)),0.42), (elbow,0.3)], [(elbow,0.32), (elbow.lerp(wrist,0.4),(0.32,0.36,0.32)), (wrist,0.24)]], SKIN, 0.09, 900)
     fingers = []
     for i, tip in enumerate(tips):
         mid = wrist.lerp(tip, 0.45) + arch*(1-0.15*i); f = [wrist, mid, tip]; fingers.append(f)
-        flesh('os', [[(wrist,0.17), (mid,0.12), (tip,0.07)]], DARK, 0.06, 260, rough=0); 
+        follow([f'finger{i}a_{n}', f'finger{i}b_{n}'])
+        flesh('os', [[(wrist,0.17), (mid,0.12), (tip,0.07)]], DARK, 0.06, 260, rough=0)
         spike(curve(f,0.97), tip+(tip-mid).normalized()*0.45, 0.09, HORN)
-    for a, b in zip(fingers, fingers[1:]): web(a, b, WING, 0.22 if pose == 'ailes' else 0.12, V((0,0.45,-0.1)) if pose == 'ailes' else V((s*-0.25,0,0)))
-    web(fingers[-1], [wrist.lerp(elbow,0.02)] + flank, WING, 0.18, (0,0,-0.15))
-    web([shoulder, shoulder.lerp(elbow,0.6), elbow], [shoulder, shoulder.lerp(wrist,0.5)+V((0,-0.15,0)), wrist], WING, 0.0, (0,0,0))
-    spike(elbow, elbow+P(0.35,0.75,0.55), 0.2, DARK)
-    for dx, dy in ((-0.3,-0.75), (0.1,-0.95), (0.5,-0.7)):  # griffes du poignet : le sol en marche, l'air ailes ouvertes
-        d = V((s*dx,dy,-0.65 if pose != 'ailes' else 0.35)); spike(wrist, wrist+d*1.05, 0.17, HORN, bend=(0,-0.1,0.25))
+    BONE = [[f'finger{i}a_{n}', f'finger{i}b_{n}'] for i in range(4)]; WINGS[n] = (shoulder, elbow, wrist, fingers)
+    for i in range(3): follow(BONE[i], BONE[i+1]); web(fingers[i], fingers[i+1], WING, 0.17, V((s*-0.25,0,0)))
+    follow(BONE[3], ARM + ['chest', 'hips']); web(fingers[-1], [wrist.lerp(elbow,0.02)] + flank, WING, 0.18, (0,0,-0.15))
+    follow([ARM[0]], [ARM[1]]); web([shoulder, shoulder.lerp(elbow,0.6), elbow], [shoulder, shoulder.lerp(wrist,0.5)+V((0,-0.15,0)), wrist], WING, 0.0, (0,0,0))
+    follow(ARM); spike(elbow, elbow+P(0.35,0.75,0.55), 0.2, DARK)
+    follow([f'hand_{n}'])
+    for dx, dy in ((-0.3,-0.75), (0.1,-0.95), (0.5,-0.7)):  # griffes du poignet
+        d = V((s*dx,dy,-0.65)); spike(wrist, wrist+d*1.05, 0.17, HORN, bend=(0,-0.1,0.25))
 
 # --- tête : longue gueule, mâchoire ouverte, couronne de cornes (repère local : cou en 0, museau vers -Y)
-gape = {'marche': 16, 'ailes': 34, 'queue': 12}[pose]
-with place(at(NECK[-1], {'marche': 12, 'ailes': -4, 'queue': 6}[pose], 0 if not low else 14, 0, 1.18)):
+GAPE, HEAD = 16, at(NECK[-1], 12, 0, 0, 1.18)
+follow(['head'])
+with place(HEAD):
     flesh('crane', [[((0,0.1,0.05),(0.52,0.5,0.46)), ((0,-0.55,0.12),(0.56,0.5,0.42)), ((0,-1.15,0.02),(0.4,0.45,0.29)), ((0,-1.8,-0.05),(0.31,0.35,0.21)), ((0,-2.05,-0.03),(0.3,0.24,0.23))],
         [((0.4,-0.35,-0.12),(0.24,0.4,0.3))], [((-0.4,-0.35,-0.12),(0.24,0.4,0.3))]], SKIN, 0.055, 1300, rough=0.01)
-    with place(at((0,-0.25,-0.3), gape)):
+    follow(['jaw'])
+    with place(at((0,-0.25,-0.3), GAPE)):
         flesh('machoire', [[((0,0.05,0),(0.42,0.32,0.22)), ((0,-0.8,-0.05),(0.35,0.4,0.16)), ((0,-1.65,0.0),(0.24,0.28,0.14))]], DARK, 0.05, 500, rough=0.01)
         flesh('langue', [[((0,-0.1,0.1),(0.3,0.3,0.12)), ((0,-1.35,0.13),(0.16,0.25,0.07))]], MOUTH, 0.05, 200, rough=0)
         for s in (-1, 1):
             for i in range(6): spike((s*(0.33-0.022*i),-0.5-0.22*i,0.05), (s*(0.35-0.022*i),-0.52-0.22*i,0.05+(0.42 if i == 5 else 0.22)), 0.07, HORN, 4)
             spike((s*0.2,-1.3,-0.12), (s*0.26,-1.2,-0.6), 0.1, DARK)
+    follow(['head'])
     flesh('palais', [[((0,-0.3,-0.2),(0.36,0.3,0.1)), ((0,-1.7,-0.2),(0.2,0.3,0.06))]], MOUTH, 0.05, 200, rough=0)
     for s in (-1, 1):
         for i in range(7): spike((s*(0.37-0.02*i),-0.7-0.21*i,-0.14), (s*(0.38-0.02*i),-0.74-0.21*i,-0.42-(0.2 if i in (4,6) else 0)), 0.08, HORN, 4)
@@ -89,8 +98,107 @@ with place(at(NECK[-1], {'marche': 12, 'ailes': -4, 'queue': 6}[pose], 0 if not 
         spike((s*0.45,-0.1,-0.25), (s*0.8,0.6,-0.4), 0.13, HORN, 5)
         spike((s*0.3,-1.05,0.22), (s*0.52,-0.15,0.62), 0.17, DARK, 5)                      # arcade
         ball((s*0.42,-0.86,0.17), 0.105, EMBER); spike((s*0.17,-2.0,0.12), (s*0.22,-1.75,0.42), 0.09, DARK)
-# --- braises : gorge et flancs fissurés
+# --- braises : gorge fissurée
+follow(NECKS)
 for t in (0.18, 0.36, 0.54, 0.72):
     p, d, x, z = frame(NECK, t); r = curve([0.82,0.66,0.54,0.5,0.48], t)
     for s in (-1, 1): a = p + x*s*r*0.93 - z*r*0.42; spike(a - d*0.12, a + d*0.24 + z*0.2, 0.08, EMBER, 4)
-export(sys.argv[1])
+
+# ---------------------------------------------------------------- squelette
+def chain(names, pts, parent):
+    return {n: (a, b, p) for n, a, b, p in zip(names, pts, pts[1:], [parent] + names)}
+BONES = {'root': ((0,1.2,0), (0,1.2,0.5), None), 'hips': ((0,1.6,2.8), (0,0.6,2.9), 'root'), 'spine': ((0,0.6,2.9), (0,-0.5,3.2), 'hips'),
+    'chest': ((0,-0.5,3.2), (0,-1.5,3.6), 'spine'), **chain(NECKS, NECK, 'chest'), **chain(TAILS, TAIL, 'hips')}
+BONES['head'] = (HEAD @ V((0,0,0)), HEAD @ V((0,-2.1,0)), 'neck4')
+JAW = HEAD @ at((0,-0.25,-0.3), GAPE); BONES['jaw'] = (JAW @ V((0,0,0)), JAW @ V((0,-1.75,0)), 'head')
+IK = {}
+for s, n in ((1, 'L'), (-1, 'R')):
+    shoulder, elbow, wrist, fingers = WINGS[n]
+    BONES |= chain([f'upperarm_{n}', f'forearm_{n}', f'hand_{n}'], [shoulder, elbow, wrist, wrist+V((0,-0.7,-0.4))], 'chest')
+    for i, f in enumerate(fingers): BONES |= chain([f'finger{i}a_{n}', f'finger{i}b_{n}'], f, f'hand_{n}')
+    BONES |= chain([f'thigh_{n}', f'shin_{n}', f'meta_{n}', f'toe_{n}'], [(s*0.7,1.35,2.75), (s*1.4,0.35,1.55), (s*1.45,1.75,0.85), (s*1.45,0.95,0.2), (s*1.45,0.2,0.1)], 'hips')
+    for t, end, copy in ((f'ik_hand_{n}', f'forearm_{n}', f'hand_{n}'), (f'ik_foot_{n}', f'shin_{n}', f'meta_{n}')):
+        IK[t] = (end, copy); BONES[t] = (*BONES[copy][:2], 'root')
+rig = Rig(BONES, IK); rig.skin()
+
+# ---------------------------------------------------------------- animations
+# Inclinaisons ABSOLUES (degrés au-dessus de l'horizontale) pour le cou, la tête et la queue : on dit où ils pointent,
+# quelle que soit la position du corps.
+STAND = dict(root=0, hips=(0,0,0), pitch=0, yaw=0, roll=0, chest=0, neck=[rig.slope(n) for n in NECKS], neck_yaw=0, head=-12, head_yaw=0, head_roll=0, gape=10,
+    tail=[rig.slope(n) for n in TAILS], tail_yaw=0, whip=0, hand_L=(0,0,0), hand_R=(0,0,0), open=0, foot_L=(0,0,0), foot_R=(0,0,0), heel_L=0, heel_R=0)
+LAG = [0.10, 0.17, 0.22, 0.25, 0.26]  # le bout de la queue plie plus que la base
+
+def pose(**changes):
+    p = {**STAND, **changes}
+    rig.turn('root', yaw=p['root']); rig.move('hips', p['hips'])
+    rig.turn('hips', p['pitch'], p['yaw'], p['roll']); rig.turn('spine', p['chest']*0.4, p['yaw']*-0.5); rig.turn('chest', p['chest']*0.6, p['yaw']*-0.5)
+    bent = p['pitch'] + p['chest']
+    for n, want in zip(NECKS, p['neck']):
+        d = rig.slope(n) - want - bent; bent += d; rig.turn(n, d, p['neck_yaw']/4)
+    rig.turn('head', -12 - p['head'] - bent, p['head_yaw'], p['head_roll']); rig.turn('jaw', p['gape'] - GAPE)
+    bent = p['pitch']
+    for i, (n, want) in enumerate(zip(TAILS, p['tail'])):
+        d = want - rig.slope(n) - bent; bent += d; rig.turn(n, d, p['tail_yaw']*LAG[i] + p['whip']*math.sin(1.3*i))
+    for n, s in (('L', 1), ('R', -1)):
+        rig.move(f'ik_hand_{n}', V(p[f'hand_{n}'])); o = p['open']
+        rig.turn(f'ik_hand_{n}', -25*o, -62*s*o)                       # l'aile s'écarte du corps…
+        for i, fan in enumerate((38, 8, -22, -52)): rig.turn(f'finger{i}a_{n}', fan*o); rig.turn(f'finger{i}b_{n}', (12-6*i)*o)  # …et les doigts en éventail
+        rig.move(f'ik_foot_{n}', V(p[f'foot_{n}'])); rig.turn(f'ik_foot_{n}', p[f'heel_{n}']); rig.turn(f'toe_{n}', -p[f'heel_{n}'])
+
+wave = lambda ms, period, shift=0.0: math.sin(2*math.pi*(ms/period - shift))
+REST = STAND['neck']
+
+def idle(ms):
+    b = wave(ms, 3000)
+    pose(hips=(0,0,-0.08+0.07*b), chest=2*b, neck=[a+2*b for a in REST], neck_yaw=8*wave(ms,3000,0.2), head=-12-2*b, gape=11+4*wave(ms,1500), tail_yaw=26*wave(ms,3000,0.1), whip=5*wave(ms,3000,0.35))
+rig.action('idle', 3000, idle, 4)
+
+STRIDE, WALK = 0.95, 1500  # appui : le pied recule à vitesse constante, sinon il glisse sur le sol
+def foot(ms, shift):
+    u = (ms/WALK + shift) % 1
+    if u < 0.5: return (0, STRIDE*(4*u-1), 0), 0
+    k = (u-0.5)*2; e = k*k*(3-2*k); return (0, STRIDE*(1-2*e), 0.75*math.sin(math.pi*k)), 26*math.sin(math.pi*k)
+def walk(ms):
+    (hl, _), (hr, _), (fl, kl), (fr, kr) = foot(ms, 0), foot(ms, 0.5), foot(ms, 0.6), foot(ms, 0.1)
+    s = wave(ms, WALK, 0.1)
+    pose(hips=(0.12*s,0,-0.12+0.08*wave(ms, WALK/2)), yaw=5*s, roll=3*s, chest=2*wave(ms, WALK/2, 0.2), neck=[a-8+3*wave(ms, WALK/2, 0.1) for a in REST], neck_yaw=-9*s, head_yaw=4*s, gape=12,
+        tail_yaw=-30*wave(ms, WALK, 0.2), whip=7*wave(ms, WALK, 0.45), hand_L=hl, hand_R=hr, foot_L=fl, foot_R=fr, heel_L=kl, heel_R=kr)
+rig.action('walk', WALK, walk)
+
+# Cleave : la queue s'enroule sur sa gauche, il pivote, elle fait presque le tour et passe devant lui vers 1700 ms.
+# Il finit de dos et met plus d'une seconde à se retourner : c'est la fenêtre de punition.
+def cleave(ms):
+    T = lambda *keys: track(keys, ms)
+    spin = T((950,0),(1150,1),(1700,1),(1950,0)); steps = T((1000,0),(1200,1),(1750,1),(1850,0),(2300,0),(2450,1),(3250,1),(3400,0))
+    hop = lambda shift: 0.4*max(0, wave(ms, 420, shift))*steps
+    arm = T((0,0),(600,0.12),(950,0.15),(1250,1),(1700,1),(2050,0))
+    pose(root=T((0,0),(650,-18),(1000,-20),(1800,180),(2300,180),(3400,360)), tail_yaw=T((0,0),(700,-88),(1000,-92),(1400,-82),(1800,38),(2000,52),(2500,10),(3400,0)),
+        hips=T((0,(0,0,0)),(650,(0,0.1,-0.55)),(1000,(0,0.15,-0.62)),(1300,(0,0,-0.25)),(1800,(0,0,-0.5)),(2300,(0,0,-0.45)),(3400,(0,0,0))),
+        roll=T((0,0),(700,-7),(1000,-8),(1350,9),(1800,4),(2200,0)), pitch=T((0,0),(700,-4),(1000,-5),(1400,2),(1900,0)),
+        neck=T((0,REST),(700,[25,30,20,5]),(1000,[20,25,15,0]),(1400,[15,15,5,0]),(1800,[20,30,25,5]),(2500,[25,40,35,5]),(3400,REST)),
+        neck_yaw=T((0,0),(700,30),(1000,32),(1300,50),(1800,20),(2100,-55),(2700,45),(3400,0)), head=T((0,-12),(700,-8),(1800,-5),(3400,-12)), gape=T((0,10),(700,14),(1000,16),(1250,42),(1800,38),(2300,12)),
+        tail=T((0,STAND['tail']),(700,[-14,-18,-14,-2,6]),(1000,[-14,-18,-14,-2,8]),(1400,[-14,-16,-10,-2,0]),(1850,[-14,-16,-10,-2,0]),(2400,[-16,-20,-14,-3,0]),(3400,STAND['tail'])),
+        hand_L=(1.5*arm,1.3*arm,3.4*arm+hop(0)*(1-spin)), hand_R=(-1.5*arm,1.3*arm,3.4*arm+hop(0.5)*(1-spin)), open=T((0,0),(1000,0.05),(1250,0.85),(1700,0.85),(2050,0)),
+        foot_L=(0,0,hop(0.5)), foot_R=(0,0,hop(0)))
+rig.action('cleave', 3400, cleave)
+
+# Triple morsure : le cou se replie en S avant chaque coup, la 3e est retenue. Impacts à 800, 1600 et 2850 ms.
+# Le signal : la gueule, fermée pendant qu'il vise, s'ouvre 450 ms avant l'impact ; à partir de là il ne suit plus sa cible.
+# Deux versions, au loin et au pied de la bête : le jeu les mélange selon la distance de la cible.
+BITES = (800, 1600, 2850)
+def bite(near):
+    coil = dict(neck=[88,128,84,18], head=-14, hips=(0,0.8,-0.3), chest=-15)
+    hit = dict(neck=[40,5,-35,-55] if near else [2,-10,-22,-30], head=-50 if near else -30, hips=(0,-0.35,-0.75) if near else (0,-0.95,-0.7), chest=12 if near else 8)
+    def f(ms):
+        keys = lambda k: [(0, {**STAND, 'chest': 0}[k])] + [x for i, b in enumerate(BITES) for x in ((b-(120 if i < 2 else 130)-(60 if i < 2 else 700), coil[k]), (b-(110 if i < 2 else 120), coil[k]),
+            (b-30, hit[k]), (b+(170 if i < 2 else 850), hit[k]))] + [(4300, STAND[k])]
+        T = lambda k: track([(a, list(v) if hasattr(v, '__len__') else v) for a, v in keys(k)], ms)
+        side = track([(0,0),(600,10),(800,-4),(1400,-14),(1600,4),(2100,12),(2700,14),(2850,0),(4300,0)], ms)
+        jaw = track([(0,10)] + [x for b in BITES for x in ((b-450,6), (b-320,46), (b-40,50), (b,4))] + [(4300,10)], ms)
+        pose(**{**{k: T(k) for k in coil}, 'gape': jaw}, neck_yaw=side, head_roll=side*1.5, tail_yaw=-2*side, whip=4*wave(ms, 1400))
+    return f
+rig.action('bite', 4300, bite(False)); rig.action('bite_near', 4300, bite(True))
+
+for clip in ('bite', 'bite_near'): rig.show(clip, 800); print(clip, 'museau', rig.where('head', True), 'mâchoire', rig.where('jaw', True))
+for ms in (1000, 1400, 1600, 1700, 1800): rig.show('cleave', ms); print('cleave', ms, 'bout de queue', rig.where('tail5', True))
+rig.export(sys.argv[1])

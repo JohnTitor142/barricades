@@ -1,58 +1,103 @@
-// Maquette 3D jetable : juger la profondeur, la lisibilité des attaques et la taille du monstre.
+// Maquette 3D jetable : juger la profondeur, la lisibilité des attaques et la taille des monstres.
 // Aucune règle de jeu définitive ici (les vraies iront dans shared/).
 import * as THREE from 'three';
-import { ARENA, RUN, SPRINT, addGhost, buildArena, createPixelRenderer, loadActors, loadStatues, moveSun } from './scene.ts';
+import { type Attack, type Foe, behemoth, vouivre } from './foes.ts';
+import { ARENA, RUN, SPRINT, addGhost, buildArena, createPixelRenderer, loadActors, moveSun } from './scene.ts';
 
 const $ = <T extends HTMLElement = HTMLInputElement>(id: string) => document.getElementById(id) as T;
+const TICK = 1000 / 60;
+const HERO_RADIUS = 0.3;
 
-// Les temps (ms) viennent de l'animation « slam » écrite dans tools/blender/behemoth.py.
-const SLAM = { windup: 1150, fall: 200, recovery: 1650 };
-const IMPACT = SLAM.windup + SLAM.fall;
-const TOTAL = IMPACT + SLAM.recovery - SLAM.fall;
-const LOCK = 900; // il cesse de te suivre ici, 450 ms avant l'impact
-const ZONE = { forward: 2.9, radius: 2.3 }; // en unités du modèle : là où tombent les poings, plus l'onde de choc
+/** Un monstre, ses animations et sa place dans l'arène. */
+class Actor {
+  readonly foe: Foe;
+  readonly pos = new THREE.Vector3();
+  facing = 0;
+  private readonly mixer: THREE.AnimationMixer;
+  private readonly actions = new Map<string, THREE.AnimationAction>();
+  private current: THREE.AnimationAction | null = null;
+
+  constructor(foe: Foe) {
+    this.foe = foe;
+    this.mixer = new THREE.AnimationMixer(foe.model.scene);
+    for (const clip of foe.model.animations) this.actions.set(clip.name, this.mixer.clipAction(clip));
+    for (const name of ['idle', 'walk', ...foe.attacks.flatMap((a) => a.clips)]) this.action(name);
+  }
+
+  private action(name: string): THREE.AnimationAction {
+    const found = this.actions.get(name);
+    if (!found) throw new Error(`animation absente : ${name}`);
+    return found;
+  }
+
+  loop(name: string, speed: number, dt: number): void {
+    const next = this.action(name);
+    if (next !== this.current) {
+      next.reset().setEffectiveWeight(1).play();
+      if (this.current) next.crossFadeFrom(this.current, 0.2, false);
+      this.current = next;
+    }
+    next.setEffectiveTimeScale(speed);
+    this.mixer.update(dt);
+  }
+
+  begin(attack: Attack): void {
+    this.mixer.stopAllAction();
+    this.current = null;
+    for (const clip of attack.clips) this.action(clip).reset().play();
+  }
+
+  /** near : 0 = version de loin, 1 = version de près. */
+  show(attack: Attack, ms: number, near: number): void {
+    attack.clips.forEach((name, i) => {
+      const action = this.action(name);
+      action.time = Math.min(ms / 1000, action.getClip().duration - 1e-4);
+      action.setEffectiveWeight(attack.clips.length === 1 ? 1 : i ? near : 1 - near);
+    });
+    this.mixer.update(0);
+  }
+
+  end(): void { this.mixer.stopAllAction(); }
+
+  place(size: number): void {
+    const root = this.foe.model.scene;
+    root.position.copy(this.pos);
+    root.rotation.y = this.facing;
+    root.scale.setScalar(size);
+  }
+}
 
 async function start(): Promise<void> {
   const canvas = $<HTMLCanvasElement>('view');
   const pixels = createPixelRenderer(canvas);
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color(0x1b1714);
   const sun = buildArena(scene);
 
-  const [{ knight, monster }, statues] = await Promise.all([loadActors(), loadStatues()]);
-  scene.add(knight.scene, monster.scene, ...statues);
-  statues[0].position.set(-34, 0, 4);
-  statues[1].position.set(34, 0, 4);
+  const models = await loadActors();
+  const { knight, long } = models;
+  const actors: Record<string, Actor> = { vouivre: new Actor(vouivre(models.vouivre)), behemoth: new Actor(behemoth(models.behemoth)) };
+  scene.add(knight.scene, long, ...Object.values(actors).map((a) => a.foe.model.scene));
+  long.position.set(34, 0, 4);
   const ghosts = addGhost(knight.scene);
 
-  const boss = { pos: new THREE.Vector3(0, 0, -5), facing: 0 };
-  const hero = { pos: new THREE.Vector3(0, 0, 9), facing: Math.PI, rollT: -1, dir: new THREE.Vector3(0, 0, -1) };
-  const bossMixer = new THREE.AnimationMixer(monster.scene);
+  let boss = actors.vouivre;
+  const hero = { pos: new THREE.Vector3(0, 0, 15), facing: Math.PI, rollT: -1, dir: new THREE.Vector3(0, 0, -1) };
   const heroMixer = new THREE.AnimationMixer(knight.scene);
-  const loop = (mixer: THREE.AnimationMixer, clips: THREE.AnimationClip[], name: string) => {
-    const clip = THREE.AnimationClip.findByName(clips, name);
+  const heroClip = (name: string) => {
+    const clip = THREE.AnimationClip.findByName(knight.animations, name);
     if (!clip) throw new Error(`animation absente : ${name}`);
-    return mixer.clipAction(clip);
+    return heroMixer.clipAction(clip);
   };
-  const bossIdle = loop(bossMixer, monster.animations, 'idle');
-  const bossWalk = loop(bossMixer, monster.animations, 'walk');
-  const bossSlam = loop(bossMixer, monster.animations, 'slam');
-  const heroIdle = loop(heroMixer, knight.animations, 'Idle');
-  const heroRun = loop(heroMixer, knight.animations, 'Running_A');
-  const heroRoll = loop(heroMixer, knight.animations, 'Dodge_Forward');
-  let bossAction: THREE.AnimationAction | null = null;
+  const heroIdle = heroClip('Idle');
+  const heroRun = heroClip('Running_A');
+  const heroRoll = heroClip('Dodge_Forward');
   let heroAction: THREE.AnimationAction | null = null;
-  const swap = (current: THREE.AnimationAction | null, next: THREE.AnimationAction) => {
-    if (current === next) return next;
-    next.reset().play();
-    if (current) next.crossFadeFrom(current, 0.15, false);
-    return next;
-  };
 
-  let attacking = false;
+  let attack: Attack | null = null;
   let time = 0;
+  let near = 0;
   let paused = false;
-  let wasHit = false;
+  let touched = new Set<number>(); // passages de l'attaque en cours qui ont touché
   let hits = 0;
   let dodges = 0;
   let cooldown = 1500;
@@ -62,43 +107,68 @@ async function start(): Promise<void> {
   // Le chevalier du modèle Blender mesure 0,72 fois celui affiché ici : 1,39 rend les mêmes proportions.
   const size = () => (Number($('size').value) / 32) * 1.39;
 
-  const flatDisc = (geometry: THREE.BufferGeometry, color: number) => {
-    const mesh = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.3, depthWrite: false, side: THREE.DoubleSide }));
+  const flatDisc = (geometry: THREE.BufferGeometry, color: number, opacity: number) => {
+    const mesh = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthWrite: false, side: THREE.DoubleSide }));
     mesh.renderOrder = 0.5;
     scene.add(mesh);
     return mesh;
   };
-  const zone = flatDisc(new THREE.CircleGeometry(ZONE.radius, 40).rotateX(-Math.PI / 2), 0xff9a3c);
-  const wave = flatDisc(new THREE.RingGeometry(0.82, 1, 40).rotateX(-Math.PI / 2), 0xe8d6b0); // poussière de l'impact
+  const zones = Array.from({ length: 24 }, () => flatDisc(new THREE.CircleGeometry(1, 24).rotateX(-Math.PI / 2), 0xff9a3c, 0.3));
+  const wave = flatDisc(new THREE.RingGeometry(0.82, 1, 40).rotateX(-Math.PI / 2), 0xe8d6b0, 0.8); // poussière d'un impact
+  let waveAge = 1e9;
   // Flèche au sol autour du chevalier : où est le monstre quand il est hors de l'image.
-  const arrow = flatDisc(new THREE.CircleGeometry(0.9, 3).rotateX(-Math.PI / 2).scale(1.7, 1, 0.75), 0xff9a3c);
-  arrow.material.opacity = 0.9;
-  const zoneCentre = () => new THREE.Vector3(Math.sin(boss.facing), 0, Math.cos(boss.facing)).multiplyScalar(ZONE.forward * size()).add(boss.pos);
+  const arrow = flatDisc(new THREE.CircleGeometry(0.9, 3).rotateX(-Math.PI / 2).scale(1.7, 1, 0.75), 0xff9a3c, 0.9);
 
-  function begin(): void {
-    attacking = true;
+  const discs = () => {
+    boss.place(size());
+    boss.foe.model.scene.updateMatrixWorld(true);
+    return attack ? attack.discs(boss.foe.model.scene, size()) : [];
+  };
+  const window = (ms: number) => attack?.active.findIndex(([a, b]) => ms >= a && ms < b) ?? -1;
+
+  function begin(next: Attack): void {
+    attack = next;
     time = 0;
     paused = false;
-    wasHit = false;
-    bossAction = null;
-    bossMixer.stopAllAction();
-    bossSlam.reset().play();
-    $('phases').innerHTML = ([['#c98a2b', SLAM.windup], ['#d4402f', SLAM.fall], ['#4d7896', TOTAL - IMPACT]] as const)
-      .map(([color, ms]) => `<i style="background:${color};flex:${ms}"></i>`).join('');
-    $('name').textContent = 'Écrasement des deux poings';
+    touched = new Set();
+    boss.begin(next);
+    const parts: string[] = [];
+    let from = 0;
+    for (const [a, b] of next.active) {
+      parts.push(`<i style="background:#c98a2b;flex:${a - from}"></i><i style="background:#d4402f;flex:${b - a}"></i>`);
+      from = b;
+    }
+    $('phases').innerHTML = `${parts.join('')}<i style="background:#4d7896;flex:${next.total - from}"></i>`;
+    $('name').textContent = next.name;
+    $('tell').textContent = next.tell;
   }
   function finish(): void {
-    attacking = false;
-    bossMixer.stopAllAction();
-    cooldown = 1500;
-    $('name').textContent = 'Le Béhémoth approche';
+    attack = null;
+    boss.end();
+    cooldown = 1200;
+    $('name').textContent = `Face à ${boss.foe.name}`;
   }
-  $('slam').onclick = () => { begin(); $('slam').blur(); };
+  function choose(id: string): void {
+    if (attack) finish();
+    boss = actors[id];
+    for (const other of Object.values(actors)) if (other !== boss) { other.pos.set(-34, 0, 4); other.facing = 0; }
+    boss.pos.set(0, 0, -4);
+    boss.facing = 0;
+    $('attacks').replaceChildren(...boss.foe.attacks.map((a) => {
+      const button = document.createElement('button');
+      button.textContent = a.name;
+      button.onclick = () => { begin(a); button.blur(); };
+      return button;
+    }));
+    $('tell').textContent = boss.foe.attacks[0].tell;
+    $('name').textContent = `Face à ${boss.foe.name}`;
+  }
+  $<HTMLSelectElement>('foe').onchange = () => { choose($('foe').value); $('foe').blur(); };
   $('pause').onclick = () => { paused = !paused; $('pause').blur(); };
   $('time').oninput = () => {
-    if (!attacking) begin();
+    if (!attack) begin(boss.foe.attacks[0]);
     paused = true;
-    time = (Number($('time').value) / 1000) * TOTAL;
+    time = (Number($('time').value) / 1000) * attack!.total;
   };
 
   const keys = new Set<string>();
@@ -123,13 +193,11 @@ async function start(): Promise<void> {
     if (at) hero.pos.copy(at);
   });
 
-  const turn = (from: number, to: number, max: number) => {
-    const delta = Math.atan2(Math.sin(to - from), Math.cos(to - from));
-    return from + Math.max(-max, Math.min(max, delta));
-  };
-
+  const delta = (from: number, to: number) => Math.atan2(Math.sin(to - from), Math.cos(to - from));
+  const turn = (from: number, to: number, max: number) => from + Math.max(-max, Math.min(max, delta(from, to)));
   const sprinting = () => keys.has('ShiftLeft') || keys.has('ShiftRight');
 
+  /** Un pas de 1/60 s au plus : à 500°/s, la queue sauterait par-dessus le chevalier avec des pas plus longs. */
   function step(ms: number): void {
     const dt = ms / 1000;
     // Chevalier : déplacement relatif à la caméra.
@@ -148,72 +216,89 @@ async function start(): Promise<void> {
     hero.pos.clampLength(0, ARENA - 0.8);
     const toHero = hero.pos.clone().sub(boss.pos).setY(0);
     const distance = toHero.length();
+    const want = Math.atan2(toHero.x, toHero.z);
     const body = 1.7 * size();
     if (distance < body) hero.pos.addScaledVector(toHero.clone().normalize(), body - distance);
 
-    let walking = false;
-    if (attacking) {
-      if (time < LOCK) boss.facing = turn(boss.facing, Math.atan2(toHero.x, toHero.z), 2.2 * dt);
-      bossSlam.time = Math.min(time / 1000, bossSlam.getClip().duration - 1e-4);
-      bossMixer.update(0);
+    if (attack) {
+      if (attack.aims(time)) {
+        boss.facing = turn(boss.facing, want, 2.2 * dt);
+        near = THREE.MathUtils.clamp((11 * (size() / 1.39) - distance) / 2.3, 0, 1); // morsure : du museau à 11 m jusqu'à 8,7 m
+      }
+      boss.show(attack, time, near);
     } else {
-      boss.facing = turn(boss.facing, Math.atan2(toHero.x, toHero.z), 1.6 * dt);
-      walking = distance > 4 * size();
+      boss.facing = turn(boss.facing, want, 1.6 * dt);
+      const walking = distance > boss.foe.stopAt;
       // Provisoire : loin de sa cible, il accélère (sinon il ne la rattrape jamais dans une si grande arène).
-      const pace = Math.min(6, Math.max(2.2, (distance - 8) / 2));
-      bossWalk.timeScale = Math.sqrt(pace / 2.2);
+      const stride = boss.foe.walkSpeed * size();
+      const pace = Math.min(6.5, Math.max(stride, (distance - 8) / 2));
       if (walking) boss.pos.addScaledVector(toHero.normalize(), pace * dt);
       boss.pos.clampLength(0, ARENA - 6);
-      bossAction = swap(bossAction, walking ? bossWalk : bossIdle);
-      bossMixer.update(dt);
+      boss.loop(walking ? 'walk' : 'idle', walking ? pace / stride : 1, dt);
       cooldown -= ms;
-      if ($('auto').checked && cooldown <= 0 && distance < 6 * size()) begin();
+      if ($('auto').checked && cooldown <= 0) {
+        const angle = Math.abs(delta(boss.facing, want));
+        const options = boss.foe.attacks.filter((a) => a.range(distance, angle));
+        if (options.length) begin(options[Math.floor(Math.random() * options.length)]);
+      }
     }
+    for (const other of Object.values(actors)) if (other !== boss) other.loop('idle', 1, dt);
 
-    heroAction = swap(heroAction, hero.rollT >= 0 ? heroRoll : move.lengthSq() ? heroRun : heroIdle);
+    const next = hero.rollT >= 0 ? heroRoll : move.lengthSq() ? heroRun : heroIdle;
+    if (next !== heroAction) {
+      next.reset().play();
+      if (heroAction) next.crossFadeFrom(heroAction, 0.15, false);
+      heroAction = next;
+    }
     heroRun.timeScale = sprinting() ? SPRINT / RUN : 1;
     heroRoll.timeScale = heroRoll.getClip().duration / 0.5;
     heroMixer.update(dt);
 
-    if (attacking && !paused) {
+    if (attack && !paused) {
+      const pass = window(time);
+      const safe = hero.rollT >= 40 && hero.rollT <= 290; // invulnérable au début de la roulade
+      if (pass >= 0 && !safe && !touched.has(pass) && discs().some((d) => Math.hypot(hero.pos.x - d.x, hero.pos.z - d.z) < d.r + HERO_RADIUS)) {
+        touched.add(pass);
+        flash = 300;
+        hits++;
+      }
       const before = time;
       time += ms;
-      if (before < IMPACT && time >= IMPACT) {
+      if (attack.shakes.some((t) => before < t && time >= t)) {
         shake = 350;
-        const safe = hero.rollT >= 40 && hero.rollT <= 290; // invulnérable au début de la roulade
-        if (!safe && hero.pos.distanceTo(zoneCentre()) < ZONE.radius * size() + 0.3) {
-          wasHit = true;
-          flash = 300;
-          hits++;
-        }
+        waveAge = 0;
+        const at = discs().at(-1)!;
+        wave.position.set(at.x, 0.1, at.z);
+        wave.userData.r = at.r * 1.2;
       }
-      if (time >= TOTAL) {
-        if (!wasHit) dodges++;
+      if (time >= attack.total) {
+        dodges += attack.active.length - touched.size;
         finish();
       }
     }
     shake = Math.max(0, shake - ms);
     flash = Math.max(0, flash - ms);
+    waveAge += ms;
   }
 
   function draw(): void {
     knight.scene.position.copy(hero.pos);
     knight.scene.rotation.y = hero.facing;
-    monster.scene.position.copy(boss.pos);
-    monster.scene.rotation.y = boss.facing;
-    monster.scene.scale.setScalar(size());
-    for (const s of statues) s.scale.setScalar(size());
+    for (const actor of Object.values(actors)) actor.place(size());
+    long.scale.setScalar(size());
     for (const g of ghosts) g.visible = $('ghost').checked;
-    zone.visible = attacking && $('zones').checked;
-    zone.position.copy(zoneCentre()).setY(0.05);
-    zone.scale.setScalar(size());
-    const since = time - IMPACT;
-    wave.visible = attacking && since >= 0 && since < 350;
-    if (wave.visible) {
-      wave.position.copy(zoneCentre()).setY(0.1);
-      wave.scale.setScalar(ZONE.radius * size() * (0.35 + since / 500));
-      wave.material.opacity = 0.8 * (1 - since / 350);
-    }
+    const shown = $('zones').checked && attack ? discs() : [];
+    zones.forEach((mesh, i) => {
+      const d = shown[i];
+      mesh.visible = Boolean(d);
+      if (!d) return;
+      mesh.position.set(d.x, 0.05, d.z);
+      mesh.scale.setScalar(d.r);
+      mesh.material.color.set(window(time) >= 0 ? 0xff3a1c : 0xff9a3c);
+    });
+    wave.visible = waveAge < 350;
+    wave.scale.setScalar((wave.userData.r ?? 1) * (0.4 + waveAge / 450));
+    wave.material.opacity = 0.8 * Math.max(0, 1 - waveAge / 350);
     // La caméra se décale vers le monstre, mais jamais au point de perdre le chevalier.
     const view = Number($('view-width').value); // largeur de sol visible, en mètres
     const toBoss = boss.pos.clone().sub(hero.pos);
@@ -230,30 +315,41 @@ async function start(): Promise<void> {
     if (shake > 0 && !paused) camera.position.y += Math.sin(shake / 18) * shake / 1200; // secousse à l'impact
     scene.background = new THREE.Color(flash > 0 ? 0x5a1a14 : 0x1b1714);
     pixels.render(scene, camera, $('outline').checked);
-    $('clock').textContent = attacking ? `${Math.round(time)} ms · ${time < SLAM.windup ? 'préparation' : time < IMPACT ? 'frappe' : 'récupération (il est coincé)'}` : '';
-    $('time').value = String(attacking ? Math.round((time / TOTAL) * 1000) : 0);
+    const last = attack?.active.at(-1)?.[1] ?? 0;
+    $('clock').textContent = attack ? `${Math.round(time)} ms · ${window(time) >= 0 ? 'ça touche' : time < last ? 'préparation' : 'récupération : frappe !'}` : '';
+    $('time').value = String(attack ? Math.round((time / attack.total) * 1000) : 0);
     $('score').textContent = `Touché ${hits} · Évité ${dodges}${flash > 0 ? ' · TOUCHÉ !' : ''}`;
   }
 
   const resize = () => pixels.resize(Number($('res').value));
   $('res').onchange = resize;
   resize();
+  choose('vouivre');
 
   let last = performance.now();
+  let rest = 0;
+  let stopped = false; // les mesures automatiques avancent le temps elles-mêmes
   const frame = (now: number) => {
-    step(Math.min(50, now - last) * Number($('speed').value));
+    if (!stopped) {
+      rest += Math.min(100, now - last) * Number($('speed').value);
+      for (; rest >= TICK; rest -= TICK) step(TICK);
+    }
     last = now;
     draw();
     requestAnimationFrame(frame);
   };
   requestAnimationFrame(frame);
 
-  // Pour les captures automatiques.
-  (window as { maquette3d?: unknown }).maquette3d = {
-    show(ms: number) { begin(); time = ms; paused = true; },
-    step, keys, hero, // chronométrer une traversée sans attendre 20 vraies secondes
+  // Pour les captures et les mesures automatiques.
+  const attackNamed = (id: string) => boss.foe.attacks.find((a) => a.id === id)!;
+  Object.assign(globalThis, { maquette3d: {
+    step, keys, hero, choose,
+    stop() { stopped = true; },
+    begin: (id: string) => begin(attackNamed(id)),
+    show(id: string, ms: number) { begin(attackNamed(id)); time = ms; paused = true; },
     place(hx: number, hz: number, bx: number, bz: number, facing: number) { hero.pos.set(hx, 0, hz); boss.pos.set(bx, 0, bz); boss.facing = facing; },
-  };
+    state: () => ({ attack: attack?.id, time, touched: [...touched], hits, dodges }),
+  } });
 }
 
 start().catch((e: unknown) => {

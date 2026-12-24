@@ -1,7 +1,7 @@
 # Boîte à outils des monstres (à partir de la Vouivre et du Long) : chair fusionnée, tubes d'écailles, pointes,
 # membranes. Face vers -Y, Z en haut, même échelle que behemoth.py (chevalier : environ 1,7 unité).
 import bpy, bmesh, math, random
-from mathutils import Vector, Matrix, noise
+from mathutils import Vector, Matrix, Quaternion, noise
 V = Vector
 random.seed(7)
 bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -19,7 +19,13 @@ def obj(name, bm, *mats):
     me = bpy.data.meshes.new(name); bm.to_mesh(me); bm.free()
     o = bpy.data.objects.new(name, me); sc.collection.objects.link(o)
     for m in mats: me.materials.append(m)
+    if RULE: RULES[o] = RULE[-1]
     return o
+
+RULE, RULES = [], {}
+def follow(*groups):
+    """Les pièces créées ensuite suivront ces os. Deux listes = membrane tendue entre deux groupes d'os."""
+    RULE[:] = [groups]
 
 class place:
     """Tout ce qui est créé dans ce bloc est ensuite déplacé d'un coup (la tête, une patte)."""
@@ -107,14 +113,102 @@ def ball(p, r, m):
 
 def web(a, b, m, scallop=0.2, sag=(0, 0, -0.2), nu=6, nv=8):
     """Membrane tendue entre deux doigts (listes de points), bord arrière en feston."""
-    bm = bmesh.new(); grid = []
+    bm = bmesh.new(); grid = []; share = bm.verts.layers.float.new('part')  # 0 = premier doigt, 1 = second : sert au squelette
     for i in range(nu+1):
         u = i/nu; s = math.sin(math.pi*u); end = 1 - scallop*s
         grid.append([bm.verts.new(curve(a, v*end).lerp(curve(b, v*end), u) + V(sag)*s*v) for v in (j/nv for j in range(nv+1))])
+        for v in grid[-1]: v[share] = u
     for p, q in zip(grid, grid[1:]):
         for j in range(nv): bm.faces.new((p[j], p[j+1], q[j+1], q[j]))
     bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-4); bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
     o = obj('membrane', bm, m); s = o.modifiers.new('e', 'SOLIDIFY'); s.thickness = 0.05; bake(o); return o
+
+# ---------------------------------------------------------------- squelette et animations
+class Rig:
+    """bones : nom -> (début, fin, parent). ik : os cible -> (dernier os de la chaîne, os qui copie l'orientation)."""
+    def __init__(self, bones, ik):
+        self.bones, self.controls = bones, set(ik)
+        self.arm = bpy.data.armatures.new('squelette'); self.ob = bpy.data.objects.new('squelette', self.arm); sc.collection.objects.link(self.ob)
+        bpy.context.view_layer.objects.active = self.ob; bpy.ops.object.mode_set(mode='EDIT')
+        for n, (h, t, parent) in bones.items():
+            b = self.arm.edit_bones.new(n); b.head, b.tail = V(h), V(t); b.use_deform = n not in ik
+            if parent: b.parent = self.arm.edit_bones[parent]
+        bpy.ops.object.mode_set(mode='OBJECT')
+        self.pb = self.ob.pose.bones
+        for b in self.pb: b.rotation_mode = 'QUATERNION'
+        for t, (chain, copy) in ik.items():
+            c = self.pb[chain].constraints.new('IK'); c.target = self.ob; c.subtarget = t; c.chain_count = 2
+            c = self.pb[copy].constraints.new('COPY_ROTATION'); c.target = self.ob; c.subtarget = t
+        self.rest = {n: self.arm.bones[n].matrix_local.to_quaternion() for n in bones}
+
+    def dist(self, p, n):
+        a, b = V(self.bones[n][0]), V(self.bones[n][1]); t = max(0, min(1, (p-a).dot(b-a)/(b-a).length_squared))
+        return (p - a.lerp(b, t)).length
+
+    def share(self, p, names, power):
+        w = sorted(((1/(self.dist(p, n)+0.05)**power, n) for n in names), reverse=True)[:2]; total = sum(x for x, _ in w)
+        return {n: x/total for x, n in w}
+
+    def skin(self):
+        """Attache chaque pièce à ses os, puis fond tout en un seul maillage."""
+        parts = [o for o in sc.objects if o.type == 'MESH']
+        for o in parts:
+            rule = RULES[o]; verts = o.data.vertices
+            for n in {n for g in rule for n in g}: o.vertex_groups.new(name=n)
+            base = sum((v.co for v in list(verts)[:4]), V()) / 4
+            for v in verts:
+                if len(rule) == 2:  # membrane
+                    k = 1 - o.data.attributes['part'].data[v.index].value; w = {}
+                    for g, part in zip(rule, (k, 1-k)):
+                        for n, x in self.share(v.co, g, 3).items(): w[n] = w.get(n, 0) + x*part
+                elif o.name.startswith('pointe'): w = {min(rule[0], key=lambda n: self.dist(base, n)): 1}  # corne, plaque : rigide
+                else: w = self.share(v.co, rule[0], 6)
+                for n, x in w.items(): o.vertex_groups[n].add([v.index], x, 'REPLACE')
+        bpy.ops.object.select_all(action='DESELECT')
+        for o in parts: o.select_set(True)
+        bpy.context.view_layer.objects.active = parts[0]; bpy.ops.object.join()
+        self.body = parts[0]; self.body.parent = self.ob; self.body.modifiers.new('arm', 'ARMATURE').object = self.ob
+
+    def turn(self, n, pitch=0.0, yaw=0.0, roll=0.0):
+        """Degrés, axes du monde au repos : pitch > 0 baisse ce qui est devant, yaw > 0 tourne vers la gauche du monstre."""
+        q = Quaternion((0,0,1), math.radians(yaw)) @ Quaternion((1,0,0), math.radians(pitch)) @ Quaternion((0,1,0), math.radians(roll))
+        self.pb[n].rotation_quaternion = self.rest[n].inverted() @ q @ self.rest[n]
+    def move(self, n, offset): self.pb[n].location = self.rest[n].inverted() @ V(offset)
+    def slope(self, n):
+        """Inclinaison de l'os au repos, en degrés au-dessus de l'horizontale."""
+        d = V(self.bones[n][1]) - V(self.bones[n][0]); return math.degrees(math.atan2(d.z, math.hypot(d.x, d.y)))
+
+    def action(self, name, ms, pose, every=2):
+        """pose(ms) règle les os ; une clé toutes les `every` images (60 images/s)."""
+        sc.render.fps = 60; self.ob.animation_data_create()
+        a = bpy.data.actions.new(name); a.use_fake_user = True; self.ob.animation_data.action = a; last = round(ms*0.06); before = {}
+        for f in sorted({*range(0, last, every), last}):
+            pose(f/0.06)
+            for b in self.pb:
+                if b.name in before and b.rotation_quaternion.dot(before[b.name]) < 0: b.rotation_quaternion.negate()
+                before[b.name] = b.rotation_quaternion.copy()
+                b.keyframe_insert('rotation_quaternion', frame=f); b.keyframe_insert('location', frame=f)
+
+    def show(self, name, ms):
+        self.ob.animation_data.action = bpy.data.actions[name]; sc.frame_set(round(ms*0.06)); bpy.context.view_layer.update()
+    def where(self, n, end=False):
+        b = self.pb[n]; return [round(x, 2) for x in (b.tail if end else b.head)]
+
+    def export(self, path):
+        for b in self.pb: b.rotation_quaternion = (1,0,0,0); b.location = (0,0,0)
+        bpy.ops.object.select_all(action='DESELECT'); self.ob.select_set(True); self.body.select_set(True)
+        bpy.ops.export_scene.gltf(filepath=path, use_selection=True, export_format='GLB', export_animation_mode='ACTIONS',
+            export_def_bones=True, export_force_sampling=True, export_optimize_animation_size=True)
+        print(path, 'triangles', sum(len(p.vertices)-2 for p in self.body.data.polygons), 'os', len(self.bones)-len(self.controls))
+
+def track(keys, ms):
+    """Valeur à l'instant ms entre des clés [(ms, valeur ou liste)], départs et arrivées adoucis."""
+    if ms <= keys[0][0]: return keys[0][1]
+    for (a, x), (b, y) in zip(keys, keys[1:]):
+        if ms <= b:
+            t = (ms-a)/(b-a); t = t*t*(3-2*t)
+            return [p+(q-p)*t for p, q in zip(x, y)] if hasattr(x, '__len__') else x+(y-x)*t
+    return keys[-1][1]
 
 def export(path):
     parts = [o for o in sc.objects if o.type == 'MESH']

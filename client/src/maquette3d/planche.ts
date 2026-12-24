@@ -12,15 +12,25 @@ scene.background = new THREE.Color(0x1b1714);
 buildArena(scene);
 for (const o of scene.children) if (o.position.y > 1 && o instanceof THREE.Mesh) o.visible = false; // les piliers cachent le modèle
 const { knight } = await loadActors();
-const monster = (await new GLTFLoader().loadAsync('/modele.glb')).scene;
+const model = await new GLTFLoader().loadAsync('/modele.glb');
+const monster = model.scene;
+const mixer = new THREE.AnimationMixer(monster);
 dress(monster);
 monster.scale.setScalar(SIZE);
 scene.add(monster, knight.scene);
 const middle = new THREE.Box3().setFromObject(monster).getCenter(new THREE.Vector3());
 monster.position.set(-middle.x, 0, -middle.z);
 
-/** yaw : tour de la caméra en degrés ; view : largeur visible en mètres ; (hx, hz) : place du chevalier. */
-function shoot(yaw: number, tilt: number, view: number, width: number, zoom: number, hx: number, hz: number): void {
+/** yaw : tour de la caméra en degrés ; view : largeur visible en mètres ; (hx, hz) : place du chevalier.
+ *  clip, ms : instant d'une animation (facultatif). */
+function shoot(yaw: number, tilt: number, view: number, width: number, zoom: number, hx: number, hz: number, clip?: string, ms = 0): void {
+  mixer.stopAllAction();
+  const found = clip ? THREE.AnimationClip.findByName(model.animations, clip) : null;
+  if (clip && !found) throw new Error(`animation absente : ${clip}`);
+  if (found) {
+    mixer.clipAction(found).play();
+    mixer.setTime(Math.min(ms / 1000, found.duration - 1e-4));
+  }
   pixels.resize(width);
   canvas.style.width = `${width * zoom}px`;
   knight.scene.position.set(hx, 0, hz);

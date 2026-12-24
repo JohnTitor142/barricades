@@ -40,21 +40,14 @@ export function dress(root: THREE.Object3D): void {
 export async function loadActors() {
   // Une page publiée n'a pas le droit de « télécharger » les textures internes : on passe par des <img>.
   (window as { createImageBitmap?: unknown }).createImageBitmap = undefined;
-  const [knight, monster] = await Promise.all([load(knightUrl), load(behemothUrl)]);
+  const [knight, behemoth, vouivre, long] = await Promise.all([knightUrl, behemothUrl, vouivreUrl, longUrl].map(load));
   // Le modèle du chevalier contient toutes ses armes : on n'en garde qu'une et un bouclier.
   for (const name of ['1H_Sword_Offhand', 'Badge_Shield', 'Rectangle_Shield', 'Spike_Shield', '2H_Sword']) {
     const o = knight.scene.getObjectByName(name);
     if (o) o.visible = false;
   }
-  dress(knight.scene);
-  dress(monster.scene);
-  return { knight, monster };
-}
-
-/** Les deux dragons, encore immobiles : pour juger leur taille dans l'arène. */
-export async function loadStatues(): Promise<THREE.Object3D[]> {
-  const models = await Promise.all([load(vouivreUrl), load(longUrl)]);
-  return models.map(({ scene }) => { dress(scene); return scene; });
+  for (const model of [knight, behemoth, vouivre, long]) dress(model.scene);
+  return { knight, behemoth, vouivre, long: long.scene }; // le Long est encore immobile : il donne l'échelle
 }
 
 /** Copie violette du chevalier, dessinée seulement là où quelque chose le cache. */
