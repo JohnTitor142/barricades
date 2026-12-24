@@ -1,4 +1,4 @@
-# La Vouivre de cendre : modèle, squelette et animations (idle, walk, cleave, bite, bite_near, dive).
+# La Vouivre de cendre : modèle, squelette et animations (idle, walk, cleave, bite, bite_near, dive, gust).
 # Usage : python tools/blender/vouivre.py client/src/maquette3d/assets/vouivre.glb
 import sys, os; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from kit import *
@@ -235,6 +235,20 @@ def dive(ms):
     p['hips'] = (p['hips'][0], p['hips'][1]+0.55*tug, p['hips'][2]+0.25*tug); p['chest'] -= 9*tug; p['tail_yaw'] = 26*math.sin((ms-IMPACT)/190)*k*(1-back); p['yaw'] = 5*tug*math.sin(ms/45)
     p['glide'] = max(p['glide'], 0.35*tug); pose(**p)
 rig.action('dive', 6000, dive)
+
+# Battement d'ailes : contre ceux qui restent collés à ses pattes. Il se cabre, ailes dressées (800 à 1060 = signal), puis les
+# abat : souffle à 1200. Les ailes restent à plat jusqu'à 2100 : punition pour qui a roulé à travers le souffle.
+def gust(ms):
+    T = lambda *keys: track(keys, ms)
+    rear = T((0,0),(300,-0.18),(780,1),(1060,1.08),(1200,-0.12),(1350,0),(2100,0)); wing = T((0,0),(200,0),(700,1),(2100,1),(2650,0))
+    flat = T((1080,0),(1200,1),(2100,1),(2750,0)); shiver = 2.5*wave(ms, 90)*T((760,0),(840,1),(1050,1),(1070,0)); pant = wave(ms, 600)*T((1400,0),(1600,1),(2050,1),(2200,0))
+    high = T((0,0),(250,0),(780,1),(1060,1.05),(1200,0))
+    pose(pitch=-34*rear, hips=(0, 0.9*max(0,rear), 0.55*max(0,rear)-0.55*max(0,-rear)-0.5*flat), chest=-14*rear+5*flat+1.5*pant,
+        neck=T((0,REST),(300,[20,30,20,0]),(800,[70,84,62,22]),(1060,[72,88,64,24]),(1210,[14,18,8,-6]),(2100,[16,26,20,0]),(2900,REST)),
+        head=T((0,-12),(300,-4),(800,4),(1060,8),(1210,-16),(2100,-18),(2900,-12)), gape=T((0,10),(700,14),(1060,18),(1200,48),(1500,40),(1900,18),(2900,10)),
+        tail=T((0,STAND['tail']),(800,[6,2,-2,-4,-2]),(1060,[6,2,-2,-4,-2]),(1250,[-16,-20,-10,2,10]),(2900,STAND['tail'])), whip=6*wave(ms,900)*flat,
+        glide=wing, flap=wing*(34*high - 4*flat) + shiver, hand_L=(2.6*wing,0.6*wing,6.6*high+0.05*flat), hand_R=(-2.6*wing,0.6*wing,6.6*high+0.05*flat))
+rig.action('gust', 3000, gust)
 
 for clip in ('bite', 'bite_near'): rig.show(clip, 800); print(clip, 'museau', rig.where('head', True), 'mâchoire', rig.where('jaw', True))
 for ms in (1000, 1400, 1600, 1700, 1800): rig.show('cleave', ms); print('cleave', ms, 'bout de queue', rig.where('tail5', True))

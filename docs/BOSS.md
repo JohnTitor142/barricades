@@ -36,7 +36,11 @@ Deux dragons, silhouettes VALIDÉES par l'utilisateur (24/12/2026) :
     figée à 3000 = signal, impact à 3650, cornes plantées jusqu'à 5200 = punition. Le clip fait la hauteur, `flight` dans
     `foes.ts` le déplacement. En vol, `addDropShadow` remplace l'ombre du soleil par une ombre à la verticale.
     Mesuré : 167 ms de marge à l'arrêt ; qui court ou sprinte déjà de côté y échappe sans rouler (à trancher en jouant).
-  - `idle`, `walk`. Reste à faire : un coup contre ceux qui restent collés à ses pattes (idée : battement d'ailes).
+  - `gust` (battement d'ailes, à moins de 5,5 m) : se cabre, ailes dressées à 780 = signal, souffle à 1200 sur 6 m tout autour
+    (plus sous les ailes) ; repousse de 7 m en 450 ms (`push` dans `foes.ts`). Rouler à travers garde au contact, ailes à plat
+    jusqu'à 2100 = punition. Mesuré : 150 ms de marge ; courir après le signal ne suffit pas, partir dès 400 ms suffit.
+    Contre une cible collée (moins de 4,5 m), il tente encore parfois le cleave (40 %), qui la rate : ouverture voulue.
+  - `idle`, `walk`.
 - Long des marées (dragon chinois) : modèle fixe `long.py` (poses ondule, traverse). Prévu : traversées d'arène où seule la
   tête blesse, le corps fait mur ; perle = point faible.
 - `tools/blender/kit.py` : outils communs, dont `follow()` (quels os suit une pièce), `Rig` (squelette, poids, clés) et `track()`.

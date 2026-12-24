@@ -7,6 +7,7 @@ import { ARENA, RUN, SPRINT, addDropShadow, addGhost, buildArena, createPixelRen
 const $ = <T extends HTMLElement = HTMLInputElement>(id: string) => document.getElementById(id) as T;
 const TICK = 1000 / 60;
 const HERO_RADIUS = 0.3;
+const PUSH_MS = 450; // durée d'une poussée : le joueur ne contrôle plus son chevalier
 
 /** Un monstre, ses animations et sa place dans l'arène. */
 class Actor {
@@ -92,7 +93,7 @@ async function start(): Promise<void> {
   const ghosts = addGhost(knight.scene);
 
   let boss = actors.vouivre;
-  const hero = { pos: new THREE.Vector3(0, 0, 15), facing: Math.PI, rollT: -1, dir: new THREE.Vector3(0, 0, -1) };
+  const hero = { pos: new THREE.Vector3(0, 0, 15), facing: Math.PI, rollT: -1, dir: new THREE.Vector3(0, 0, -1), pushT: -1, push: new THREE.Vector3() };
   const heroMixer = new THREE.AnimationMixer(knight.scene);
   const heroClip = (name: string) => {
     const clip = THREE.AnimationClip.findByName(knight.animations, name);
@@ -102,6 +103,7 @@ async function start(): Promise<void> {
   const heroIdle = heroClip('Idle');
   const heroRun = heroClip('Running_A');
   const heroRoll = heroClip('Dodge_Forward');
+  const heroPushed = heroClip('Hit_A');
   let heroAction: THREE.AnimationAction | null = null;
 
   let attack: Attack | null = null;
@@ -124,9 +126,17 @@ async function start(): Promise<void> {
     scene.add(mesh);
     return mesh;
   };
-  const zones = Array.from({ length: 24 }, () => flatDisc(new THREE.CircleGeometry(1, 24).rotateX(-Math.PI / 2), 0xff9a3c, 0.3));
+  const zones = Array.from({ length: 40 }, () => flatDisc(new THREE.CircleGeometry(1, 24).rotateX(-Math.PI / 2), 0xff9a3c, 0.3));
   const wave = flatDisc(new THREE.RingGeometry(0.82, 1, 40).rotateX(-Math.PI / 2), 0xe8d6b0, 0.8); // poussière d'un impact
   let waveAge = 1e9;
+  // Poussière chassée par un souffle : elle s'arrête au bord de la zone qui touche.
+  const dust = Array.from({ length: 36 }, (_, i) => {
+    const puff = new THREE.Mesh(new THREE.IcosahedronGeometry(1, 1), new THREE.MeshBasicMaterial({ color: 0xc9b48c, transparent: true, opacity: 0.45, depthWrite: false }));
+    puff.userData.angle = ((i + 0.5 * (i % 3)) / 36) * Math.PI * 2;
+    puff.visible = false;
+    scene.add(puff);
+    return puff;
+  });
   // Flèche au sol autour du chevalier : où est le monstre quand il est hors de l'image.
   const arrow = flatDisc(new THREE.CircleGeometry(0.9, 3).rotateX(-Math.PI / 2).scale(1.7, 1, 0.75), 0xff9a3c, 0.9);
 
@@ -188,7 +198,7 @@ async function start(): Promise<void> {
     if (e.code === 'Space' || e.code.startsWith('Arrow')) e.preventDefault();
     keys.add(e.code);
     if (e.repeat) return;
-    if (e.code === 'Space' && hero.rollT < 0) hero.rollT = 0;
+    if (e.code === 'Space' && hero.rollT < 0 && hero.pushT < 0) hero.rollT = 0;
     if (e.code === 'KeyQ') yaw -= Math.PI / 4;
     if (e.code === 'KeyE') yaw += Math.PI / 4;
   });
@@ -216,7 +226,11 @@ async function start(): Promise<void> {
     const x = Number(keys.has('KeyD') || keys.has('ArrowRight')) - Number(keys.has('KeyA') || keys.has('ArrowLeft'));
     const z = Number(keys.has('KeyS') || keys.has('ArrowDown')) - Number(keys.has('KeyW') || keys.has('ArrowUp'));
     const move = new THREE.Vector3(x, 0, z).normalize().applyAxisAngle(new THREE.Vector3(0, 1, 0), yaw);
-    if (hero.rollT >= 0) {
+    if (hero.pushT >= 0) {
+      hero.pos.addScaledVector(hero.push, (2 / PUSH_MS) * (1 - hero.pushT / PUSH_MS) * ms); // part vite, puis freine
+      hero.pushT += ms;
+      if (hero.pushT >= PUSH_MS) hero.pushT = -1;
+    } else if (hero.rollT >= 0) {
       hero.rollT += ms;
       hero.pos.addScaledVector(hero.dir, 11 * dt);
       if (hero.rollT > 500) hero.rollT = -1;
@@ -262,7 +276,7 @@ async function start(): Promise<void> {
     }
     for (const other of Object.values(actors)) if (other !== boss) other.loop('idle', 1, dt);
 
-    const next = hero.rollT >= 0 ? heroRoll : move.lengthSq() ? heroRun : heroIdle;
+    const next = hero.pushT >= 0 ? heroPushed : hero.rollT >= 0 ? heroRoll : move.lengthSq() ? heroRun : heroIdle;
     if (next !== heroAction) {
       next.reset().play();
       if (heroAction) next.crossFadeFrom(heroAction, 0.15, false);
@@ -279,6 +293,12 @@ async function start(): Promise<void> {
         touched.add(pass);
         flash = 300;
         hits++;
+        if (attack.push) {
+          hero.push.copy(hero.pos).sub(boss.pos).setY(0).setLength(attack.push);
+          hero.facing = Math.atan2(-hero.push.x, -hero.push.z); // il recule face au monstre
+          hero.pushT = 0;
+          hero.rollT = -1;
+        }
       }
       const before = time;
       time += ms;
@@ -287,7 +307,8 @@ async function start(): Promise<void> {
         waveAge = 0;
         const at = discs().at(-1)!;
         wave.position.set(at.x, 0.1, at.z);
-        wave.userData.r = at.r * 1.2;
+        wave.userData.r = at.r * (attack.push ? 0.85 : 1.2);
+        wave.userData.dust = attack.push ? at.r : 0;
       }
       if (time >= attack.total) {
         dodges += attack.active.length - touched.size;
@@ -318,6 +339,15 @@ async function start(): Promise<void> {
     wave.visible = waveAge < 350;
     wave.scale.setScalar((wave.userData.r ?? 1) * (0.4 + waveAge / 450));
     wave.material.opacity = 0.8 * Math.max(0, 1 - waveAge / 350);
+    dust.forEach((puff, i) => {
+      const k = waveAge / 800;
+      puff.visible = Boolean(wave.userData.dust) && k < 1;
+      const r = wave.userData.dust * (0.6 + 0.4 * (1 - (1 - Math.min(1, k)) ** 2)) * (1 - 0.13 * ((i * 7) % 4) / 3);
+      puff.position.set(wave.position.x + Math.cos(puff.userData.angle) * r, 0.25 + 0.8 * k, wave.position.z + Math.sin(puff.userData.angle) * r);
+      const wide = (0.6 + 0.2 * ((i * 5) % 4)) * (0.7 + 0.6 * k); // s'étale en se dissipant
+      puff.scale.set(wide, wide * 0.55, wide);
+      puff.material.opacity = 0.45 * Math.max(0, 1 - k);
+    });
     // La caméra se décale vers le monstre, mais jamais au point de perdre le chevalier.
     const view = Number($('view-width').value); // largeur de sol visible, en mètres
     const toBoss = boss.pos.clone().sub(hero.pos);
@@ -367,7 +397,7 @@ async function start(): Promise<void> {
     stop() { stopped = true; },
     begin: (id: string) => begin(attackNamed(id)),
     show(id: string, ms: number) { begin(attackNamed(id)); time = ms; paused = true; },
-    place(hx: number, hz: number, bx: number, bz: number, facing: number) { hero.pos.set(hx, 0, hz); boss.pos.set(bx, 0, bz); boss.facing = facing; },
+    place(hx: number, hz: number, bx: number, bz: number, facing: number) { hero.pushT = -1; hero.pos.set(hx, 0, hz); boss.pos.set(bx, 0, bz); boss.facing = facing; },
     boss: () => boss.pos,
     state: () => ({ attack: attack?.id, time, touched: [...touched], hits, dodges }),
   } });

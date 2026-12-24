@@ -16,6 +16,8 @@ export interface Attack {
   shakes: number[];
   range: (distance: number, angle: number) => boolean; // quand il la choisit ; angle = écart à son axe, en radians
   discs: (root: THREE.Object3D, scale: number) => Disc[];
+  /** Qui est touché est repoussé d'autant de mètres. */
+  push?: number;
   /** En l'air de `from` à `to` : il survole sa cible jusqu'à `lock`, à `speed` m/s ; `ahead` = où il tombe devant lui (modèle). */
   flight?: { from: number; lock: number; to: number; speed: number; ahead: number };
 }
@@ -62,7 +64,8 @@ export const vouivre = (model: GLTF): Foe => ({
       active: [[1050, 1850]],
       aims: (ms) => ms < 900,
       shakes: [],
-      range: (d, a) => d < 14 && (d < 8.5 || a > 0.7 || Math.random() < 0.7),
+      // Collé à ses pattes, le cleave passe au-dessus : il le tente encore parfois, c'est une ouverture pour le joueur.
+      range: (d, a) => (d > 4.5 || Math.random() < 0.4) && d < 14 && (d < 8.5 || a > 0.7 || Math.random() < 0.7),
       // Seul le bout fauche : la base de la queue ne blesse pas, pour qu'on puisse se réfugier contre ses pattes.
       discs: (root, s) => [...along(root, [['tail4', 0], ['tail5', 0], ['tail5', 2.6]], 0.75, s), ...along(root, [['tail5', 2.4], ['tail5', 3]], 1.5, s)],
     },
@@ -77,6 +80,20 @@ export const vouivre = (model: GLTF): Foe => ({
       shakes: BITES,
       range: (d, a) => d >= 8 && d < 13.5 && a < 0.6,
       discs: (root, s) => along(root, [['head', 0], ['head', 2.5]], 0.85, s),
+    },
+    {
+      id: 'gust',
+      name: 'Battement d’ailes',
+      tell: 'Tu es trop près : il se cabre, ailes dressées. Quand elles s’abattent, roule vers lui : tu restes au contact et tu punis. Sinon, le souffle te repousse.',
+      clips: ['gust'],
+      total: 3000,
+      active: [[1190, 1240]],
+      aims: (ms) => ms < 700,
+      shakes: [1200],
+      range: (d) => d < 5.5,
+      // Les ailes, puis un souffle tout autour de lui : on n'y échappe pas en passant derrière.
+      discs: (root, s) => [...['L', 'R'].flatMap((n) => along(root, [[`hand_${n}`, 0], [`finger1b_${n}`, 0], [`finger1b_${n}`, 2]], 1.1, s)), { x: root.position.x, z: root.position.z, r: 4.3 * s }],
+      push: 7,
     },
     {
       id: 'dive',
