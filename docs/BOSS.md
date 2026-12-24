@@ -25,6 +25,10 @@ Dernière version « zombies » : commit `914ad57` (`zombies-final`).
   préparations par-dessus en orientant quelques os ; case « Préparations renforcées » pour comparer.
 - Pas reliée à `shared/`, pas en ligne sur le site du jeu.
 
+## Monstres (24/12/2026)
+- Modèles du commerce écartés (rien de payant ; le gratuit ne convainc pas). On les fabrique avec Blender en Python.
+- Premier jet : `tools/blender/behemoth.py` (images seulement : ni squelette, ni animation, ni export). En attente d'avis.
+
 ## P0 (hors ligne, 2D, formes simples)
 `npm install` puis `npm run dev` -> http://localhost:5180 (Node >= 22.18). `npm test`, `npm run typecheck`,
 `npm run windows` (à quels instants la roulade évite chaque attaque).
