@@ -3,11 +3,13 @@ import type { Monstre } from './base.ts';
 import { ASTRE } from './astre.ts';
 import { BASILIC } from './basilic.ts';
 import { COCATRIX } from './cocatrix.ts';
+import { GOLEM } from './golem.ts';
 import { GRIFFON } from './griffon.ts';
 import { LONG } from './long.ts';
 import { MANTE } from './mante.ts';
 import { KARKINOS } from './karkinos.ts';
 import { MEDUSE } from './meduse.ts';
+import { MINOTAURE } from './minotaure.ts';
 import { SCORPION } from './scorpion.ts';
 import { TISSEUSE } from './tisseuse.ts';
 
@@ -15,11 +17,17 @@ export const MONSTRES: Monstre[] = [
   ASTRE,
   BASILIC,
   COCATRIX,
+import { TREANT } from './treant.ts';
+
+export const MONSTRES: Monstre[] = [
+  GOLEM,
   GRIFFON,
   LONG,
   MANTE,
   KARKINOS,
   MEDUSE,
+  MINOTAURE,
   SCORPION,
   TISSEUSE,
+  TREANT,
 ];
