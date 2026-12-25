@@ -16,6 +16,11 @@ const CASES = {
     ...[800, 1600, 2850].flatMap((b, pass) => [6.5, 9, 11].map((d) => ({ id: 'bite', label: `morsure ${pass + 1}, ${d} m`, x: 0, z: d, pass, signal: b - 450, until: b + 40 }))),
     ...[[0, 2.5], [0, 5], [3, 0], [-3, 0], [0, -3], [9, 0], [-9, 0], [0, 8]].map(([x, z]) => ({ id: 'gust', label: `souffle, place (${x}, ${z})`, x, z, pass: 0, signal: 780, until: 1240 })),
     ...[3, 14, 20, 30].map((d) => ({ id: 'dive', label: `piqué, ${d} m`, x: 0, z: d, pass: 0, signal: 3000, until: 3700 })),
+    // Projectiles : `shot` = rang du projectile mesuré dans l'attaque (la gueule est à 11,2 m, une boule fait 17 m/s, une braise tombe en 1,3 s).
+    ...[[950, 1], [1550, 2], [2250, 5]].flatMap(([at, shot], i) => [13, 16, 24, 40].map((d) => ({ id: 'embers', label: `boule ${i + 1}${i === 2 ? ' (éventail)' : ''}, ${d} m`, x: 0, z: d, shot, fan: i === 2 ? 2 : 0, signal: at - 350, until: at + ((d - 11.2) / 17) * 1000 + 120 }))),
+    { id: 'embers', label: 'boule 1, sous sa gueule', x: 0, z: 6, shot: 1, signal: 600, until: 1500 },
+    ...[[0, 5], [0, 9], [0, 13], [0, 18], [0, 26], [10, 10], [-10, 10]].map(([x, z]) => ({ id: 'breath', label: `jet, place (${x}, ${z})`, x, z, pass: 0, signal: 1000, until: 2700, stay: true })),
+    ...[8, 20].map((d) => ({ id: 'rain', label: `braise, ${d} m`, x: 0, z: d, shot: 1, signal: 1000, until: 2450 })),
     ...['course', 'sprint'].map((run) => ({ id: 'dive', label: `piqué, fuite en ${run}`, x: 0, z: 15, pass: 0, signal: 3000, until: 3700, run })),
   ],
   behemoth: [4, 5.5].map((d) => ({ id: 'slam', label: `devant, ${d} m`, x: 0, z: d, pass: 0, signal: 900, until: 1370 })),
@@ -44,6 +49,7 @@ try {
       // Roulade à l'instant `press` dans la direction (dx, dz) ; null = immobile.
       const run = (c, press, dx, dz) => {
         m.place(c.x, c.z, 0, 0, 0);
+        const base = m.sim.shotId;
         m.begin(c.id);
         m.play(null);
         m.keys.clear();
@@ -53,8 +59,9 @@ try {
           if (press !== null && t >= press && t < press + tick) m.play({ roll: true, mx: dx, my: dz });
           else if (press !== null && t >= press + tick) m.play({});
           m.step(tick);
+          if (c.shot) m.sim.shots = m.sim.shots.filter((s) => s.id >= base + c.shot - (c.fan ?? 0)); // sans les précédents : touché, on est intouchable un instant
         }
-        return m.state().touched.includes(c.pass);
+        return c.shot ? m.state().burned.includes(base + c.shot) : m.state().touched.includes(c.pass);
       };
       // Garde levée à `press` et tenue, face au monstre : [touché ?, garde parfaite ?] pour le passage mesuré.
       const guard = (c, press) => {

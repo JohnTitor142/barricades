@@ -1,12 +1,15 @@
 // Deux vraies pages et un vrai serveur, avec de la latence simulée : se voir, se pousser, frapper, se relever, esquiver.
-// node tools/coop.mjs [aller-retour ajouté en ms, 100 par défaut] [prefixe_captures]     (Playwright requis)
+// node tools/coop.mjs [aller-retour ajouté en ms, 100 par défaut] [prefixe_captures, ou -] [corps|feu]     (Playwright requis)
+// corps : bousculade, coups, relève (Béhémoth) ; feu : projectiles et étourdissement (Vouivre). Sans précision : corps.
 import { createRequire } from 'node:module';
 import { createServer } from 'vite';
 import { createApp } from '../server/src/app.ts';
+import { beginAttack } from '../shared/src/boss.ts';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
 const lag = Number(process.argv[2] ?? 100);
-const shots = process.argv[3];
+const shots = process.argv[3] === '-' ? undefined : process.argv[3];
+const part = process.argv[4] ?? 'corps';
 const game = createApp('').listen(0);
 await new Promise((ok) => game.once('listening', ok));
 const web = await createServer({ root: 'client', configFile: 'client/vite.config.ts', logLevel: 'error', server: { port: 0, strictPort: false, proxy: { '/ws': { target: `ws://localhost:${game.address().port}`, ws: true } } } });
@@ -53,6 +56,7 @@ try {
   await b.click('#hunter [value=lames]');
   await a.waitForFunction(() => document.getElementById('members').textContent.includes('Lames'));
   if (shots) await a.screenshot({ path: `${shots}-salon.png` });
+  if (part === 'feu') await a.click('#foe [value=vouivre]');
   await a.click('#fight');
   for (const p of [a, b]) await p.waitForFunction(() => document.getElementById('menu').hidden && window.maquette3d.allies[0]?.seen, null, { timeout: 8000 });
   check('le combat démarre chez les deux', true, `salon ${code}`);
@@ -62,6 +66,65 @@ try {
   const ping = await a.evaluate(() => window.maquette3d.link.ping);
   check('latence proche de celle demandée', Math.abs(ping - lag) < 60, `${Math.round(ping)} ms`);
 
+  if (part === 'feu') await flames(a, b);
+  else await bodies(a, b);
+  await b.close();
+  await a.waitForFunction(() => document.getElementById('members').children.length === 1 && window.maquette3d.allies.length === 0, null, { timeout: 4000 }).then(() => check('B parti : il disparaît chez A', true), () => check('B parti : il disparaît chez A', false));
+} catch (e) {
+  check('déroulé complet', false, e.message.split('\n')[0]);
+} finally {
+  await browser.close();
+  await web.close();
+  game.closeAllConnections();
+  game.close();
+}
+console.log(failed ? `${failed} échec(s)` : 'tout est bon');
+process.exit(failed ? 1 : 0);
+
+/** Les mêmes flammes au même endroit chez les deux, et un étourdissement que tout le monde voit. */
+async function flames(a, b) {
+  for (const p of [a, b]) await p.evaluate(() => {
+    const m = window.maquette3d;
+    window.log = [];
+    window.after = (rest) => { for (const s of m.state().shots) window.log.push([performance.timeOrigin + performance.now(), s.id, s.kind, s.age + rest, s.now.x, s.now.y, s.tx, s.ty]); };
+    window.each = () => { m.hero.h.hp = 100; }; // ils restent plantés là : on regarde, on ne joue pas
+  });
+  const far = async () => { const s = await a.evaluate(() => ({ x: window.maquette3d.sim.x, y: window.maquette3d.sim.y })); await put(a, s.x, s.y + 26, 0); await put(b, s.x + 14, s.y + 24, 0); };
+  const boss = [...game.rooms.all.values()][0].boss;
+  for (const id of ['embers', 'rain']) { // le serveur lance, les pages suivent
+    await far();
+    await sleep(lag + 300);
+    beginAttack(boss, id);
+    await sleep(4500);
+  }
+  const [la, lb] = [await a.evaluate(() => window.log), await b.evaluate(() => window.log)];
+  for (const kind of ['ball', 'drop']) {
+    const gaps = [];
+    const byId = Map.groupBy(lb.filter((r) => r[2] === kind), (r) => r[1]);
+    for (const r of la) {
+      if (r[2] !== kind) continue;
+      const near = (byId.get(r[1]) ?? []).reduce((best, q) => (Math.abs(q[0] - r[0]) < Math.abs((best?.[0] ?? 1e18) - r[0]) ? q : best), null);
+      if (near && Math.abs(near[0] - r[0]) < 8) gaps.push([Math.hypot(near[4] - r[4], near[5] - r[5]), Math.abs(near[3] - r[3])]);
+    }
+    const most = (i) => gaps.map((g) => g[i]).sort((p, q) => p - q)[Math.floor(gaps.length * 0.95)];
+    check(kind === 'ball' ? 'les boules de feu volent au même endroit chez les deux' : 'les braises tombent au même endroit et au même moment', gaps.length > 100 && most(0) < 0.8 && most(1) < 60,
+      `${gaps.length} comparaisons, ${most(0)?.toFixed(2)} m et ${Math.round(most(1))} ms d'écart (95 %)`);
+  }
+  const burned = await Promise.all([a, b].map((p) => p.evaluate(() => window.maquette3d.state().burned.length)));
+  check('qui reste planté est touché, l’un comme l’autre', burned.every((n) => n > 0), `${burned.join(' et ')} fois`);
+  if (shots) await a.screenshot({ path: `${shots}-feu.png` });
+
+  await a.waitForFunction(() => window.maquette3d.state().attack !== 'dive', null, { timeout: 8000 });
+  await a.evaluate(() => { for (const part of ['corps', 'corps', 'tête']) window.maquette3d.link.send({ t: 'hit', damage: 790, part, back: true, x: 0, y: 0, h: 1 }); });
+  await sleep(lag + 700);
+  const [sa, sb] = await Promise.all([a, b].map((p) => p.evaluate(() => window.maquette3d.state())));
+  check('étourdi chez les deux, attaque coupée', sa.stun > 3000 && Math.abs(sa.stun - sb.stun) < 150 && !sa.attack && !sb.attack, `encore ${Math.round(sa.stun)} et ${Math.round(sb.stun)} ms`);
+  if (shots) await b.screenshot({ path: `${shots}-etourdi.png` });
+  await a.waitForFunction(() => window.maquette3d.state().stun === 0 && window.maquette3d.state().attack, null, { timeout: 15_000 }).then(() => check('puis il se relève et attaque', true), () => check('puis il se relève et attaque', false));
+}
+
+/** Se voir, se pousser, frapper, se relever, vaincre. */
+async function bodies(a, b) {
   // Loin du monstre pour les essais de bousculade.
   await put(a, 0, 40, 0);
   await sleep(lag + 300); // B doit d'abord voir A s'éloigner, sinon son écran le pousse
@@ -157,15 +220,4 @@ try {
   await a.evaluate(() => { const m = window.maquette3d; m.keys.clear(); for (let i = 0; i < 12; i++) m.link.send({ t: 'hit', damage: 800, part: 'corps', x: 0, y: 0, h: 1 }); });
   await b.waitForFunction(() => window.maquette3d.state().over === 'won', null, { timeout: 5000 }).catch(() => {});
   check('victoire chez les deux', await a.evaluate(() => window.maquette3d.state().over) === 'won' && await b.evaluate(() => window.maquette3d.state().over) === 'won');
-  await b.close();
-  await a.waitForFunction(() => document.getElementById('members').children.length === 1 && window.maquette3d.allies.length === 0, null, { timeout: 4000 }).then(() => check('B parti : il disparaît chez A', true), () => check('B parti : il disparaît chez A', false));
-} catch (e) {
-  check('déroulé complet', false, e.message.split('\n')[0]);
-} finally {
-  await browser.close();
-  await web.close();
-  game.closeAllConnections();
-  game.close();
 }
-console.log(failed ? `${failed} échec(s)` : 'tout est bon');
-process.exit(failed ? 1 : 0);

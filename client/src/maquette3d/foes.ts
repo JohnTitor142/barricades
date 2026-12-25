@@ -16,7 +16,9 @@ interface Look {
   clips: [string] | [string, string]; // deux versions (loin, près) mélangées selon la distance de la cible
   shakes: number[];
   sounds: [number, string][]; // instant (ms) et bruitage : le signal d'une attaque s'entend toujours au même moment
-  discs: (root: THREE.Object3D, scale: number) => Disc[];
+  discs: (root: THREE.Object3D, scale: number, ms: number) => Disc[]; // ce qui blesse, lu sur les os
+  jet?: boolean; // ses disques sont des flammes
+  heats?: number[]; // instants où le feu lui sort de la gueule : sa gorge s'allume avant
 }
 export type Attack = BossAttack & Look;
 
@@ -48,6 +50,24 @@ function along(root: THREE.Object3D, points: [string, number][], r: number, scal
   }
   return out;
 }
+
+/** Le jet de flammes part du museau et s'allonge vite ; il descend vers le sol en s'élargissant. */
+const JET = { from: 1300, reach: 13.5, grow: 22 }; // reach, grow (par seconde) : à l'échelle du modèle
+function jet(root: THREE.Object3D, s: number, ms: number): Disc[] {
+  const head = root.getObjectByName('head')!;
+  const mouth = head.localToWorld(new THREE.Vector3(0, 2.1, 0));
+  const way = mouth.clone().sub(head.getWorldPosition(new THREE.Vector3())).setY(0).normalize();
+  const length = s * Math.min(JET.reach, (Math.max(0, ms - JET.from) / 1000) * JET.grow);
+  const out: Disc[] = [];
+  for (let d = 0; d <= length;) {
+    const k = d / (JET.reach * s);
+    const r = (0.5 + 0.75 * k) * s;
+    out.push({ x: mouth.x + way.x * d, y: 1 + (mouth.y - 1) * Math.max(0, 1 - 2 * k), z: mouth.z + way.z * d, r });
+    d += r * 0.9;
+  }
+  return out;
+}
+const NOTHING = (): Disc[] => []; // ce sont ses projectiles qui blessent
 
 export const vouivre = (model: GLTF): Foe => ({
   sheet: VOUIVRE,
@@ -98,6 +118,34 @@ export const vouivre = (model: GLTF): Foe => ({
       sounds: [[0, 'vouivre_cri'], [700, 'envol'], [1250, 'aile'], [1700, 'aile'], [2150, 'aile'], [2600, 'aile'], [2880, 'pique'], [3650, 'ecrasement']],
       // Un couloir sous le corps, plus le choc là où la tête s'écrase.
       discs: (root, s) => [...along(root, [['chest', 0], ['neck1', 0], ['head', 0]], 1.2, s), ...along(root, [['head', 2], ['head', 2.5]], 2.3, s)],
+    },
+    embers: {
+      name: 'Crachat de braises',
+      tell: 'Sa gorge s’allume, puis il crache : deux boules, et un éventail de cinq. Fais un pas de côté, roule à travers, ou cours sous sa gueule.',
+      clips: ['embers'],
+      shakes: [],
+      sounds: [[0, 'vouivre_grogne'], [950, 'feu_tir'], [1550, 'feu_tir'], [2250, 'feu_tir'], [2290, 'feu_tir']],
+      heats: [950, 1550, 2250],
+      discs: NOTHING,
+    },
+    breath: {
+      name: 'Souffle de feu',
+      tell: 'Il inspire, tête sur sa gauche, puis balaie devant lui. Roule à travers le jet, ou passe sous son cou. Après, il souffle, tête basse : vise-la.',
+      clips: ['breath'],
+      shakes: [],
+      sounds: [[100, 'inspire'], [1270, 'flammes']],
+      heats: [1300],
+      jet: true,
+      discs: jet,
+    },
+    rain: {
+      name: 'Pluie de braises',
+      tell: 'Il crache vers le ciel et le feu retombe là où tu étais : ne t’arrête jamais, évite les ombres. Son corps est sans défense.',
+      clips: ['rain'],
+      shakes: [],
+      sounds: [[0, 'vouivre_cri'], ...[1000, 1450, 1900, 2350, 2800].map((t): [number, string] => [t, 'feu_tir'])],
+      heats: [1000, 1450, 1900, 2350, 2800],
+      discs: NOTHING,
     },
   }),
 });

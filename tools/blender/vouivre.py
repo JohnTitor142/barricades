@@ -1,4 +1,4 @@
-# La Vouivre de cendre : modèle, squelette et animations (idle, walk, cleave, bite, bite_near, dive, gust, death).
+# La Vouivre de cendre : modèle, squelette et animations (idle, walk, cleave, bite, bite_near, dive, gust, embers, breath, rain, stun, death).
 # Usage : python tools/blender/vouivre.py client/src/maquette3d/assets/vouivre.glb
 import sys, os; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from kit import *
@@ -250,6 +250,51 @@ def gust(ms):
         glide=wing, flap=wing*(34*high - 4*flat) + shiver, hand_L=(2.6*wing,0.6*wing,6.6*high+0.05*flat), hand_R=(-2.6*wing,0.6*wing,6.6*high+0.05*flat))
 rig.action('gust', 3000, gust)
 
+# Crachat de braises : trois boules de feu. Le cou se replie, la gueule s'ouvre 350 ms avant chaque départ, puis il se détend.
+SPITS = (950, 1550, 2250)
+def embers(ms):
+    coil = dict(neck=[82,112,74,24], head=-6, hips=(0,0.6,-0.3), chest=-13)
+    spit = dict(neck=[26,18,2,-10], head=-16, hips=(0,-0.5,-0.55), chest=6)
+    def T(k): return track([(0, STAND[k])] + [x for i, b in enumerate(SPITS) for x in ((b-(330 if i < 2 else 420), coil[k]), (b-110, coil[k]), (b, spit[k]), (b+(110 if i < 2 else 700), spit[k]))] + [(3700, STAND[k])], ms)
+    jaw = track([(0,10)] + [x for b in SPITS for x in ((b-350,5), (b-230,30), (b-20,54), (b+110,44), (b+190,8))] + [(3700,10)], ms)
+    pose(**{k: T(k) for k in coil}, gape=jaw, tail_yaw=22*wave(ms,1300), whip=5*wave(ms,1300,0.3))
+rig.action('embers', 3700, embers)
+
+# Souffle de feu : il inspire, tête sur sa gauche, puis balaie devant lui jusqu'à sa droite. Flammes de FIRE[0] à FIRE[1].
+# Après, il reste la tête basse, essoufflé : punition, et la tête est à portée.
+FIRE = (1300, 2700)
+def breath(ms):
+    T = lambda *keys: track(keys, ms)
+    k = max(0, min(1, (ms-FIRE[0])/(FIRE[1]-FIRE[0]))); side = T((0,0),(850,1),(FIRE[0],1)) - 2*k if ms < FIRE[1] else T((FIRE[1],-1),(3000,-0.85),(3500,-0.2),(4400,0))  # balayage régulier : on peut le lire
+    low = T((950,0),(1250,1),(3600,1),(4400,0)); pant = wave(ms, 520)*T((2800,0),(3000,1),(3700,1),(4100,0))
+    pose(root=22*side, neck_yaw=44*side, head_roll=-10*side, hips=T((0,(0,0,0)),(800,(0,0.8,-0.2)),(1250,(0,-0.3,-0.75)),(3600,(0,-0.2,-0.7)),(4400,(0,0,0))), chest=T((0,0),(800,-16),(1250,7),(3600,6),(4400,0))+1.5*pant,
+        neck=[a+(b-a)*low for a, b in zip(T((0,REST),(800,[80,104,70,26]),(4400,REST)), [16,4,-8,-14])], head=T((0,-12),(800,2),(1250,-10),(2700,-10),(3000,-32),(3600,-30),(4400,-12))+3*pant,
+        gape=T((0,10),(700,4),(1000,6),(1250,50),(2700,50),(2850,24),(3700,18),(4400,10))+5*pant, tail_yaw=-30*side, whip=5*wave(ms,1100), tail=T((0,STAND['tail']),(1250,[-14,-18,-12,0,8]),(4400,STAND['tail'])))
+rig.action('breath', 4400, breath)
+
+# Pluie de braises : dressé, ailes entrouvertes, il crache vers le ciel. Le feu retombe plus tard sur chacun (voir bosses.ts).
+BURSTS = (1000, 1450, 1900, 2350, 2800)
+def rain(ms):
+    T = lambda *keys: track(keys, ms)
+    up = T((250,0),(850,1),(2950,1),(3450,0)); tired = T((3000,0),(3450,1),(4100,1),(4700,0)); wing = T((200,0),(850,0.55),(2950,0.55),(3600,0))
+    kick = max(0, *(1-abs(ms-b)/170 for b in BURSTS)); pant = wave(ms, 560)*tired
+    mix = lambda a, b, k: [x+(y-x)*k for x, y in zip(a, b)]
+    pose(pitch=-20*up, hips=(0, 0.6*up, 0.35*up-0.5*tired-0.14*kick), chest=-12*up+5*tired+1.5*pant-3*kick, neck=mix(mix(REST, [70,84,82,72], up), [8,-6,-14,-18], tired), head=-12+(76+5*kick)*up-16*tired,
+        gape=T((0,10),(700,6),(900,26),(2950,26),(3450,20),(4700,10))+26*kick, tail=mix(STAND['tail'], [2,-2,-4,-4,0], up), whip=5*wave(ms,1200),
+        glide=wing, flap=wing*(22+8*wave(ms,900)), hand_L=(2.4*wing,0.6*wing,6.2*wing), hand_R=(-2.4*wing,0.6*wing,6.2*wing))
+rig.action('rain', 4700, rain)
+
+# Étourdi : il s'effondre (0 à 1000), gît la tête au sol (1000 à 3000, en boucle : même pose aux deux bouts), se relève (3000 à 4000).
+def stun(ms):
+    T = lambda *keys: track(keys, ms)
+    reel = T((0,0),(250,1),(450,1),(800,0)); down = T((250,0),(780,1),(3050,1),(3900,0)); neck = T((300,0),(950,1),(3000,1),(3700,0)); bump = T((780,0),(860,1),(1000,0))
+    loop = T((900,0),(1000,1),(3000,1),(3100,0)); b = wave(ms-1000, 1000)*loop; sway = wave(ms-1000, 2000)*loop; wing = T((150,0),(800,1),(3000,1),(3700,0))
+    mix = lambda a, b, k: [x+(y-x)*k for x, y in zip(a, b)]
+    pose(pitch=-8*reel, hips=(0, 0.3*reel, -1.35*down+0.1*bump+0.05*b), roll=7*down, chest=-8*reel+5*down+1.5*b, neck=mix(mix(REST, [66,84,66,44], reel), [-20,-15,-8,-2], neck), head=-12+30*reel*(1-neck)+(6+2*b)*neck,
+        head_roll=24*neck+3*sway, neck_yaw=14*neck+4*sway, gape=10+26*reel+10*neck+5*b, tail=mix(STAND['tail'], [-17,-13,-7,0,2], down), tail_yaw=22*down+8*sway, glide=0.9*wing, flap=14*reel-5*down+1.5*b,
+        hand_L=(2.2*wing,0.4*wing,2.2*reel*wing), hand_R=(-2.2*wing,0.4*wing,2.2*reel*wing), foot_L=(0.45*down,0.4*down,0), foot_R=(-0.45*down,0.4*down,0))
+rig.action('stun', 4000, stun)
+
 # Mort : un dernier cri, puis les pattes lâchent, le cou tombe après le corps et les ailes s'affalent. Reste au sol à 3000.
 def death(ms):
     T = lambda *keys: track(keys, ms)
@@ -263,4 +308,6 @@ rig.action('death', 3000, death)
 
 for clip in ('bite', 'bite_near'): rig.show(clip, 800); print(clip, 'museau', rig.where('head', True), 'mâchoire', rig.where('jaw', True))
 for ms in (1000, 1400, 1600, 1700, 1800): rig.show('cleave', ms); print('cleave', ms, 'bout de queue', rig.where('tail5', True))
+for clip, times in (('embers', SPITS), ('breath', (1300, 2000, 2700, 3200)), ('rain', BURSTS), ('stun', (1000, 2000, 3000))):
+    for ms in times: rig.show(clip, ms); print(clip, ms, 'museau', rig.where('head', True), 'base', rig.where('head'))
 rig.export(sys.argv[1])

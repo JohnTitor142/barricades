@@ -7,9 +7,12 @@ import { TWINBLADES } from '../../../shared/src/content/twinblades.ts';
 import { SLAYER } from '../../../shared/src/content/weapon.ts';
 import { type SlayerInput, blade, chargeLevel, currentHit, grazeSlayer, hurtSlayer, moveOf, noInput, slayerInvincible, slayerPhase, sweep } from '../../../shared/src/slayer.ts';
 import { msOf, ticks } from '../../../shared/src/math.ts';
-import { ARENA, type Boss, beginAttack, bodyRadius, createBoss, flying as isFlying, moveBoss, tickAttack } from '../../../shared/src/boss.ts';
+import { ARENA, type Boss, beginAttack, bodyRadius, createBoss, flying as isFlying, hurtBoss, moveBoss, tickAttack, tickShots } from '../../../shared/src/boss.ts';
 import { COOP, bodyPush, shoveOf, shoveTaken } from '../../../shared/src/coop.ts';
-import { type Member, type ToClient, type World, pack } from '../../../shared/src/protocol.ts';
+import { type Member, type ToClient, type World, pack, unpackShot } from '../../../shared/src/protocol.ts';
+import { DROP, shotAt, shotOver } from '../../../shared/src/shots.ts';
+import { gauge, needed, stunned } from '../../../shared/src/stagger.ts';
+import { Fire } from './feu.ts';
 import { Allies, TEAM_COLORS } from './allies.ts';
 import { type Link, connect } from './reseau.ts';
 import { hits as shapeHits } from '../../../shared/src/shapes.ts';
@@ -23,6 +26,7 @@ const TICK = 1000 / 60;
 const HERO_RADIUS = 0.3;
 const BLADE_TOP = 3.4; // hauteur (m) que l'épée atteint : une tête levée est hors de portée
 const LIVES = 3;
+const LYING = 2000; // milieu du clip « stun », joué en boucle : il tombe avant, se relève après
 const PUSH_MS = 450; // durée d'une poussée : le joueur ne contrôle plus son chasseur
 
 /** Un monstre, ses animations et sa place dans l'arène. */
@@ -44,7 +48,7 @@ class Actor {
     this.shadows = addDropShadow(foe.model.scene);
     this.fly(false);
     for (const clip of foe.model.animations) this.actions.set(clip.name, this.mixer.clipAction(clip));
-    for (const name of ['idle', 'walk', 'death', ...foe.attacks.flatMap((a) => a.clips)]) this.action(name);
+    for (const name of ['idle', 'walk', 'death', 'stun', ...foe.attacks.flatMap((a) => a.clips)]) this.action(name);
   }
 
   private action(name: string): THREE.AnimationAction {
@@ -82,6 +86,19 @@ class Actor {
       action.setEffectiveWeight(attack.clips.length === 1 ? 1 : i ? near : 1 - near);
     });
     this.mixer.update(0);
+  }
+
+  /** Étourdi depuis `ms`, sur `total` : il s'effondre depuis la pose où le coup l'a pris. */
+  daze(ms: number, total: number, dt: number): void {
+    const stun = this.action('stun');
+    if (stun !== this.current) {
+      for (const a of this.actions.values()) if (a !== stun && a.isRunning()) a.setEffectiveTimeScale(0).fadeOut(0.2);
+      stun.reset().setEffectiveWeight(1).setEffectiveTimeScale(0).fadeIn(0.2).play();
+      this.current = stun;
+    }
+    const left = total - ms;
+    stun.time = (ms < 1000 ? ms : left < 1000 ? 4000 - left : 1000 + ((ms - 1000) % LYING)) / 1000 - 1e-4 * Number(left <= 0);
+    this.mixer.update(dt);
   }
 
   /** En vol, l'ombre du soleil laisse la place à l'ombre verticale. */
@@ -148,6 +165,11 @@ async function start(): Promise<void> {
   let full = 1; // points de vie du monstre au départ
   let over: 'won' | 'lost' | null = null;
 
+  const fire = new Fire(scene);
+  let burned = new Set<number>(); // projectiles qui m'ont touché
+  const landed = new Set<number>(); // braises déjà tombées
+  let dazed = false;
+
   let attack: Attack | null = null;
   let time = 0;
   let near = 0;
@@ -209,8 +231,10 @@ async function start(): Promise<void> {
     track.fillStyle = key;
     track.fillRect((time / attack.total) * track.canvas.width, 0, Math.ceil((TICK / attack.total) * track.canvas.width) + 1, track.canvas.height);
   }
+  /** Ses passages qui touchent ; pour une attaque à distance, ses départs. */
+  const beats = (a: Attack): [number, number][] => (a.shoots ? a.shoots.volleys.map(({ at }) => [at, at + 60]) : a.active);
   /** Moment où l'attaque du monstre ne peut plus toucher : son ouverture commence. */
-  const opening = () => attack?.active.at(-1)?.[1] ?? 0;
+  const opening = () => (attack ? beats(attack).at(-1)![1] : 0);
   const sparks = Array.from({ length: 14 }, () => {
     const mesh = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.22, 0.22), new THREE.MeshBasicMaterial({ color: 0xffd27a, depthTest: false }));
     mesh.renderOrder = 3;
@@ -275,6 +299,14 @@ async function start(): Promise<void> {
     }
   }
 
+  /** Suis-je dans son dos ? Lu sur le modèle : après un cleave, il tourne vraiment le dos. */
+  function behind(): boolean {
+    const root = boss.foe.model.scene;
+    const hips = root.getObjectByName('hips')!.getWorldPosition(new THREE.Vector3()).setY(0);
+    const front = root.getObjectByName('chest')!.getWorldPosition(new THREE.Vector3()).setY(0).sub(hips).normalize();
+    return hero.pos.clone().sub(hips).normalize().dot(front) < -0.35; // un peu plus d'un tiers du tour
+  }
+
   /** Le coup en cours touche-t-il ? La tête compte en premier : c'est le point faible. */
   function strike(): void {
     const h = hero.h;
@@ -289,8 +321,10 @@ async function start(): Promise<void> {
     h.struck.push(cut.hit);
     const damage = Math.round(cut.damage * part.factor);
     const heavy = damage >= 80;
-    if (!online()) boss.sim.hp = Math.max(0, boss.sim.hp - damage); // à plusieurs, c'est le serveur qui compte
-    struck.push({ ms: msOf(h.charge), attack: attack?.id ?? null, time, damage, part: part.name });
+    const head = part.name === 'tête';
+    const back = !head && behind();
+    if (!online()) hurtBoss(boss.sim, damage, 0, { head, back }); // à plusieurs, c'est le serveur qui compte
+    struck.push({ ms: msOf(h.charge), attack: dazed ? 'étourdi' : attack?.id ?? null, time, damage, part: part.name });
     glow = 90;
     freeze = 45 + Math.min(150, damage * 0.45); // plus le coup est chargé, plus il pèse
     if (online()) { hold = freeze * 0.6; freeze = 0; }
@@ -300,7 +334,7 @@ async function start(): Promise<void> {
     const at = new THREE.Vector3(d.x, 0, d.z);
     at.add(hero.pos.clone().sub(at).clampLength(0, d.r)).setY(Math.max(0.8, Math.min(2.4, d.y ?? 1.4)));
     impact(at, damage, part.factor > 1, hero.weapon.id);
-    link?.send({ t: 'hit', damage, part: part.name, x: at.x, y: at.z, h: at.y });
+    link?.send({ t: 'hit', damage, part: part.name, back, x: at.x, y: at.z, h: at.y });
     if (attack && early && moveOf(h)?.charges && time >= opening()) {
       early = false;
       feats++;
@@ -320,6 +354,7 @@ async function start(): Promise<void> {
     setTimeout(() => sound.play(result === 'won' ? 'victoire' : 'defaite'), result === 'won' ? 900 : 500);
     if (result === 'won') {
       boss.sim.attack = attack = null;
+      boss.sim.shots = [];
       boss.fly(false);
       boss.die();
       sound.play(`${boss.foe.sheet.id}_mort`, { at: boss.pos });
@@ -332,7 +367,7 @@ async function start(): Promise<void> {
   }
 
   /** Le chasseur est touché : dégâts et recul viennent de shared/. */
-  function hurt(by: Attack): void {
+  function hurt(by: { damage: number; push?: number }): void {
     const away = Math.atan2(hero.pos.z - boss.pos.z, hero.pos.x - boss.pos.x);
     const training = $('training').checked;
     const hp = hero.h.hp;
@@ -358,10 +393,34 @@ async function start(): Promise<void> {
     if (hero.h.action === 'dead' && !online() && --lives <= 0) end('lost');
   }
 
+  /** Projectiles en l'air : touchent-ils ? Celui qui m'a brûlé s'arrête sur moi. */
+  function burn(): void {
+    const { sim } = boss;
+    for (const s of sim.shots) {
+      const p = shotAt(s);
+      if (s.kind === 'drop' && s.age >= DROP.fallMs && !landed.has(s.id)) {
+        landed.add(s.id);
+        fire.burst(p.x, 0, p.y, p.r);
+        sound.play('feu_choc', { at: { x: p.x, z: p.y } });
+        if (Math.hypot(p.x - hero.pos.x, p.y - hero.pos.z) < 9) shake = Math.max(shake, 120);
+      }
+      if (!p.live || burned.has(s.id) || over || hero.h.action === 'dead') continue;
+      if (Math.hypot(hero.pos.x - p.x, hero.pos.z - p.y) >= p.r + HERO_RADIUS) continue;
+      if (slayerInvincible(hero.h)) {
+        if (grazeSlayer(hero.h)) { feats++; pulseAge = 0; popup('ÉLAN', hero.pos.clone().setY(2.6), 'pre'); }
+        continue;
+      }
+      burned.add(s.id);
+      if (attack?.id === s.from) touched.add(1000 + s.id);
+      if (s.kind === 'ball') { fire.burst(hero.pos.x, 1, hero.pos.z, 1.2); sound.play('feu_choc', { at: hero.pos }); }
+      hurt(sim.sheet.attacks.find((a) => a.id === s.from)!);
+    }
+  }
+
   const discs = () => {
     boss.place(size());
     boss.foe.model.scene.updateMatrixWorld(true);
-    return attack ? attack.discs(boss.foe.model.scene, size()) : [];
+    return attack ? attack.discs(boss.foe.model.scene, size(), time) : [];
   };
   const flying = () => isFlying(boss.sim);
   const window = (ms: number) => attack?.active.findIndex(([a, b]) => ms >= a && ms < b) ?? -1;
@@ -378,7 +437,15 @@ async function start(): Promise<void> {
     if (sim.attack && sim.serial !== serial) {
       if (attack) finish();
       open(foe.attacks.find((a) => a.id === sim.attack!.id)!);
-    } else if (!sim.attack && attack) finish();
+    } else if (!sim.attack && attack) finish(stunned(sim.stagger));
+    if (stunned(sim.stagger) !== dazed) {
+      dazed = !dazed;
+      if (dazed) {
+        sound.play('etourdi', { at: boss.pos });
+        sound.play(`${foe.sheet.id}_mal`, { at: boss.pos });
+        popup('ÉTOURDI !', boss.pos.clone().setY(6), 'pre');
+      }
+    }
     serial = sim.serial;
     time = sim.time;
     near = sim.near;
@@ -392,7 +459,7 @@ async function start(): Promise<void> {
     early = hero.h.action === 'attack';
     const parts: string[] = [];
     let from = 0;
-    for (const [a, b] of next.active) {
+    for (const [a, b] of beats(next)) {
       parts.push(`<i style="background:#c98a2b;flex:${a - from}"></i><i style="background:#d4402f;flex:${b - a}"></i>`);
       from = b;
     }
@@ -400,10 +467,10 @@ async function start(): Promise<void> {
     $('name').textContent = next.name;
     $('tell').textContent = next.tell;
   }
-  function finish(): void {
-    dodges += attack!.active.length - touched.size;
+  function finish(falls = false): void {
+    dodges += Math.max(0, beats(attack!).filter(([, to]) => time >= to).length - touched.size);
     attack = null;
-    boss.end();
+    if (!falls) boss.end(); // étourdi, il s'effondre depuis la pose où il était
     $('name').textContent = `Face à ${boss.foe.name}`.replace('à le ', 'au ');
   }
   /** Choix fait dans le menu : la carte enfoncée. */
@@ -412,7 +479,7 @@ async function start(): Promise<void> {
     for (const card of document.querySelectorAll<HTMLButtonElement>(`#${group} button`)) card.setAttribute('aria-pressed', String(card.value === value));
   }
   function showControls(): void {
-    const lines = ['ZQSD ou flèches : bouger', 'Souris : viser', ...heroes[chosen('hunter')].weapon.help.split(' · '), 'Espace : roulade', 'Maj : ranger l’arme et sprinter', 'A / E : tourner la caméra', 'M : couper le son', 'F maintenu : relever un allié', 'Échap : pause'];
+    const lines = ['ZQSD ou flèches : bouger', 'Souris : viser', ...heroes[chosen('hunter')].weapon.help.split(' · '), 'Espace : roulade', 'Maj : ranger l’arme et sprinter', 'A / E : tourner la caméra', 'M : couper le son', 'F maintenu : relever un allié', 'Barre jaune sous ses PV : pleine, un coup à la tête l’étourdit', 'Échap : pause'];
     $('controls').replaceChildren(...lines.map((line) => {
       const [key, ...what] = line.split(' : ');
       const [li, b] = [document.createElement('li'), document.createElement('b')];
@@ -443,6 +510,10 @@ async function start(): Promise<void> {
     boss.end();
     boss.sim = createBoss(boss.foe.sheet, Math.floor(Math.random() * 2 ** 31));
     serial = boss.sim.serial;
+    dazed = false;
+    burned = new Set();
+    landed.clear();
+    fire.clear();
     full = boss.sim.hp;
     sync();
     hero.pos.set(0, 0, 15);
@@ -619,9 +690,12 @@ async function start(): Promise<void> {
   function follow(ms: number): void {
     if (!world) return;
     const { sim } = boss;
-    const [x, y, facing, hp, id, number, at, close, walking, target] = world.boss;
+    const [x, y, facing, hp, id, number, at, close, walking, target, stun, full] = world.boss;
     // Le message le moins retardé donne l'heure juste ; les autres ont traîné en route.
-    const now = at + performance.now() + Math.max(...offsets) + (link?.best ?? 0) / 2 - world.clock;
+    const late = performance.now() + Math.max(...offsets) + (link?.best ?? 0) / 2 - world.clock;
+    const now = at + late;
+    sim.shots = world.shots.map((s) => unpackShot(s, late)).filter((s) => !shotOver(s));
+    sim.stagger = { stuns: 0, left: stun && Math.max(0, stun - late), buildup: full * needed({ ...sim.stagger, stuns: 0 }, sim.rules) };
     if (number !== sim.serial || Boolean(id) !== Boolean(sim.attack)) {
       const next = sim.sheet.attacks.find((a) => a.id === id) ?? null;
       Object.assign(sim, { serial: number, attack: next, time: next ? now : 0 });
@@ -743,6 +817,7 @@ async function start(): Promise<void> {
   };
   try { $('pseudo').value = localStorage.getItem('pseudo') ?? ''; } catch { /* stockage interdit */ }
 
+  const prey = () => [{ id: 0, x: hero.pos.x, y: hero.pos.z, alive: hero.h.action !== 'dead' }];
   /** Un pas de 1/60 s au plus : à 500°/s, la queue sauterait par-dessus le chasseur avec des pas plus longs. */
   function step(ms: number): void {
     const dt = ms / 1000;
@@ -784,9 +859,13 @@ async function start(): Promise<void> {
     if (over === 'won') boss.advance(dt);
     else {
       if (online()) follow(ms);
-      else moveBoss(sim, [{ id: 0, x: hero.pos.x, y: hero.pos.z, alive: hero.h.action !== 'dead' }], ms, $('auto').checked && !over);
+      else {
+        if (!paused) tickShots(sim, ms);
+        moveBoss(sim, prey(), ms, $('auto').checked && !over);
+      }
       sync();
-      if (attack) boss.show(attack, time, near);
+      if (dazed) boss.daze(sim.rules.stunMs - sim.stagger.left, sim.rules.stunMs, dt);
+      else if (attack) boss.show(attack, time, near);
       else if (boss.loop(sim.walking ? 'walk' : 'idle', sim.walking ? sim.walking / (sim.sheet.walkSpeed * size()) : 1, dt)) sound.play('pas_monstre', { at: boss.pos });
     }
     for (const other of Object.values(actors)) if (other !== boss) other.loop('idle', 1, dt);
@@ -799,6 +878,7 @@ async function start(): Promise<void> {
     trace();
     heard();
 
+    burn();
     if (attack && !paused) {
       const pass = window(time);
       if (pass >= 0 && hero.h.action !== 'dead' && !touched.has(pass) && discs().some((d) => Math.hypot(hero.pos.x - d.x, hero.pos.z - d.z) < d.r + HERO_RADIUS)) {
@@ -814,7 +894,7 @@ async function start(): Promise<void> {
       const from = time;
       time = from + ms;
       if (online()) sim.time = Math.min(time, attack.total);
-      else tickAttack(sim, ms);
+      else tickAttack(sim, ms, prey());
       for (const [at, name] of attack.sounds) if (from <= at && time > at) sound.play(name, { at: boss.pos });
       if (attack.shakes.some((t) => from < t && time >= t)) {
         shake = 350;
@@ -829,6 +909,7 @@ async function start(): Promise<void> {
     if (online() && ++poses % 2 === 0) link!.send({ t: 'pose', p: pack(hero.h, sent.mx, sent.my, sent.sprint, lifting) });
     shake = Math.max(0, shake - ms);
     flash = Math.max(0, flash - ms);
+    fire.step(ms);
     waveAge += ms;
     slashAge += ms;
     pulseAge += ms;
@@ -882,6 +963,11 @@ async function start(): Promise<void> {
     pulse.material.opacity = 0.9 * Math.max(0, 1 - pulseAge / 320);
     for (const { mesh, age } of sparks) { mesh.visible = age < 380; mesh.scale.setScalar(Math.max(0.01, 1 - age / 380)); }
     $('boss-hp').style.width = $('boss-lost').style.width = `${(100 * boss.sim.hp) / full}%`;
+    const { stagger, rules } = boss.sim;
+    const ready = !dazed && gauge(stagger, rules) >= 1;
+    $('stagger').style.width = `${100 * (dazed ? stagger.left / rules.stunMs : gauge(stagger, rules))}%`;
+    $('stagger').className = dazed ? 'dazed' : ready ? 'ready' : '';
+    $('weak').textContent = dazed ? 'Étourdi : frappe !' : ready ? 'Vise la tête !' : '';
     $('hero-hp').style.width = `${(100 * hero.h.hp) / SLAYER.hp}%`;
     $('stamina').style.width = `${(100 * hero.h.stamina) / SLAYER.stamina}%`;
     const [title, hint] = describe();
@@ -894,7 +980,12 @@ async function start(): Promise<void> {
     for (const actor of Object.values(actors)) actor.place(size());
     long.scale.setScalar(size());
     for (const g of ghosts) g.visible = $('ghost').checked;
-    const shown = $('zones').checked && attack ? discs() : [];
+    const burning = attack ? discs() : [];
+    const heat = attack?.heats?.find((t) => time < t + 60);
+    const jaw = heat === undefined ? null : boss.foe.model.scene.getObjectByName('jaw')!.localToWorld(new THREE.Vector3(0, 1.3, 0));
+    fire.draw(boss.sim.shots.filter((s) => !burned.has(s.id) || s.kind === 'drop'), attack?.jet && window(time) >= 0 ? burning : [],
+      heat === undefined ? 0 : Math.max(0, 1 - Math.max(0, heat - time) / 380), jaw, performance.now());
+    const shown = $('zones').checked ? burning : [];
     zones.forEach((mesh, i) => {
       const d = shown[i];
       mesh.visible = Boolean(d);
@@ -935,7 +1026,7 @@ async function start(): Promise<void> {
     if (shake > 0 && !paused) camera.position.y += Math.sin(shake / 18) * shake / 1200; // secousse à l'impact
     scene.background = new THREE.Color(flash > 0 ? 0x5a1a14 : 0x1b1714);
     pixels.render(scene, camera, $('outline').checked);
-    const last = attack?.active.at(-1)?.[1] ?? 0;
+    const last = opening();
     $('clock').textContent = attack ? `${Math.round(time)} ms · ${window(time) >= 0 ? 'ça touche' : time < last ? 'préparation' : 'récupération : frappe !'}` : '';
     $('time').value = String(attack ? Math.round((time / attack.total) * 1000) : 0);
     $('score').textContent = `Touché ${hits} · Bloqué ${blocks} · Évité ${dodges} · ${FEATS[hero.weapon.id]} ${feats}${flash > 0 ? ' · TOUCHÉ !' : ''}`;
@@ -998,10 +1089,10 @@ async function start(): Promise<void> {
     stop() { stopped = true; $('menu').hidden = true; },
     begin: (id: string) => begin(attackNamed(id)),
     show(id: string, ms: number) { begin(attackNamed(id)); boss.sim.time = time = ms; paused = true; },
-    place(hx: number, hz: number, bx: number, bz: number, facing: number) { pushes = []; hero.pos.set(hx, 0, hz); hero.reset(); Object.assign(boss.sim, { x: bx, y: bz, facing }); boss.pos.set(bx, 0, bz); },
+    place(hx: number, hz: number, bx: number, bz: number, facing: number) { pushes = []; hero.pos.set(hx, 0, hz); hero.reset(); Object.assign(boss.sim, { x: bx, y: bz, facing, shots: [] }); boss.pos.set(bx, 0, bz); },
     boss: () => boss.pos,
     parts() { boss.place(size()); boss.foe.model.scene.updateMatrixWorld(true); return boss.foe.parts(boss.foe.model.scene, size()); },
-    state: () => ({ halted, hp: boss.sim.hp, lives, over, active: attack?.active, total: attack?.total, hero: hero.h.hp, action: hero.h.action, attack: attack?.id, time, touched: [...touched], hits, dodges, blocks, feats, cooldown: boss.sim.cooldown, phase: slayerPhase(hero.h), level }),
+    state: () => ({ halted, hp: boss.sim.hp, lives, over, active: attack && beats(attack), shoots: Boolean(attack?.shoots), shots: boss.sim.shots.map((s) => ({ ...s, now: shotAt(s) })), stun: boss.sim.stagger.left, stuns: boss.sim.stagger.stuns, gauge: gauge(boss.sim.stagger, boss.sim.rules), burned: [...burned], total: attack?.total, hero: hero.h.hp, action: hero.h.action, attack: attack?.id, time, touched: [...touched], hits, dodges, blocks, feats, cooldown: boss.sim.cooldown, phase: slayerPhase(hero.h), level }),
   } });
 }
 

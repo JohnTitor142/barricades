@@ -70,13 +70,25 @@ try {
         if (s.attack && s.attack !== prev) seen[s.attack] = (seen[s.attack] ?? 0) + 1;
         prev = s.attack;
         const after = (s.attack ? s.total - s.time + 1200 : Math.max(0, s.cooldown)) + FIRST;
-        const danger = s.active?.map(([a]) => a - s.time).find((x) => x > -60) ?? after;
         const pos = m.hero.pos;
+        // Dans combien de ms ce projectile est-il sur lui, s'il ne bouge pas ?
+        const arrival = (x) => {
+          if (x.kind === 'drop') return Math.hypot(pos.x - x.tx, pos.z - x.ty) < 2.8 ? 1300 - x.age : Infinity;
+          const [dx, dz] = [pos.x - x.now.x, pos.z - x.now.y];
+          const along = dx * x.tx + dz * x.ty;
+          return along > -0.5 && Math.abs(dx * x.ty - dz * x.tx) < 1.4 ? ((along - 1.2) / 17) * 1000 : Infinity;
+        };
+        const flights = s.shots.filter((x) => !s.burned.includes(x.id)).map(arrival).filter((x) => x > -60);
+        // Prochain départ : une braise met 1,3 s à tomber, une boule le temps du trajet (sous la gueule, elle passe au-dessus).
+        const away = Math.hypot(pos.x - m.boss().x, pos.z - m.boss().z) - 11;
+        const next = s.shoots ? s.active.map(([a]) => a - s.time).filter((x) => x > 0).map((x) => x + (s.attack === 'rain' ? 1300 : away > 0 ? (away / 17) * 1000 : 1e5)) : [];
+        const melee = s.stun > 0 ? s.stun + 1200 + FIRST : (s.shoots ? undefined : s.active?.map(([a]) => a - s.time).find((x) => x > -60)) ?? after;
+        const danger = Math.min(melee, ...flights, ...next);
         let best = null;
         for (const part of m.parts()) for (const d of part.discs) {
           if (d.y - d.r > 3.3) continue;
           const gap = Math.hypot(d.x - pos.x, d.z - pos.z) - d.r;
-          const score = gap - (part.factor > 1 && (Math.max(0, gap - NEAR) / w.drawnSpeed) * 1000 + 900 < danger ? 20 : 0); // la tête, s'il a le temps d'y aller
+          const score = gap - (part.factor > 1 && (Math.max(0, gap - NEAR) / w.drawnSpeed) * 1000 + (s.gauge >= 1 ? 350 : 900) < danger ? 20 : 0); // la tête, s'il a le temps d'y aller
           if (!best || score < best.score) best = { score, gap, x: d.x - pos.x, z: d.z - pos.z };
         }
         const boss = m.boss();
@@ -85,7 +97,7 @@ try {
         const input = { mx: 0, my: 0, aim: Math.atan2(to.z, to.x), rightHeld: false };
         const busy = h.action === 'attack';
         const open = style === 'anticipe' || !s.attack || s.time >= s.active.at(-1)[1] + 250;
-        const shield = w.guard && s.active?.some(([a, b]) => s.time > a - 160 && s.time < b + 20);
+        const shield = w.guard && ((!s.shoots && s.active?.some(([a, b]) => s.time > a - 160 && s.time < b + 20)) || flights.some((x) => x < 160));
         if (w.guard && h.riposte > 0 && (h.action === 'guard' || h.action === 'idle')) Object.assign(input, { left: true, rightHeld: h.action === 'guard' });
         else if (shield) Object.assign(input, { rightHeld: true, aim: Math.atan2(boss.z - pos.z, boss.x - pos.x) });
         else if (!w.guard && danger < 175 && danger > 60 && h.action !== 'roll') Object.assign(input, { roll: true, mx: to.x / len, my: to.z / len });
@@ -118,7 +130,7 @@ try {
   console.log(`${weapon.name} contre ${foe}`);
   for (const r of runs) {
     const dealt = r.full - r.end.hp;
-    console.log(`${r.style} · ${Math.round(r.seconds)} s : ${dealt}/${r.full} PV, ${(dealt / r.seconds).toFixed(1)} dégâts/s, reçu ${r.taken}, vies ${r.end.lives}, ${r.end.over ?? 'pas fini'} · touché ${r.end.hits}, bloqué ${r.end.blocks}, parfaits ${r.end.feats}, plus gros coup ${r.top}${weapon.charge ? ` · touches par charge ${r.levels.join('/')}` : ''}`);
+    console.log(`${r.style} · ${Math.round(r.seconds)} s : ${dealt}/${r.full} PV, ${(dealt / r.seconds).toFixed(1)} dégâts/s, reçu ${r.taken}, vies ${r.end.lives}, ${r.end.over ?? 'pas fini'} · touché ${r.end.hits}, étourdi ${r.end.stuns} fois, bloqué ${r.end.blocks}, parfaits ${r.end.feats}, plus gros coup ${r.top}${weapon.charge ? ` · touches par charge ${r.levels.join('/')}` : ''}`);
     console.log(`   dégâts par coup : ${Object.entries(r.moves).map(([id, x]) => `${id} ${x}`).join(', ')}`);
     for (const [id, x] of Object.entries(r.by)) {
       const n = r.seen[id];

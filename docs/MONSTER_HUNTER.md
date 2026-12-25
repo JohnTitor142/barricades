@@ -61,6 +61,8 @@ autre chose, dites-le-moi et je corrige la section 3.
 
 ## 2. Ce qui interrompt le monstre aujourd'hui dans notre jeu
 
+> Dépassé depuis le 25/12/2026 : l'étourdissement est branché (idée 1). Cette section et la 3 décrivent l'état d'avant.
+
 Vérifié dans le code :
 
 - **Le boss n'est jamais interrompu.** `shared/src/boss.ts` : `hurtBoss()` fait seulement `hp -= damage` et

@@ -1,7 +1,8 @@
 // Messages entre la page et le serveur, en JSON. Changer PROTOCOL à chaque changement incompatible : la page périmée est invitée à se recharger.
+import type { Shot } from './shots.ts';
 import type { Slayer } from './slayer.ts';
 
-export const PROTOCOL = 1;
+export const PROTOCOL = 2;
 
 /** Ce que les autres voient de mon chasseur, en tableau pour rester court (30 fois par seconde). */
 export type Pose = [x: number, y: number, facing: number, hp: number, stamina: number, drawn: number, action: number, t: number, move: string,
@@ -32,13 +33,20 @@ export type ToServer =
   | { t: 'choose'; weapon?: string; foe?: string }
   | { t: 'start' }
   | { t: 'pose'; p: Pose }
-  | { t: 'hit'; damage: number; part: string; x: number; y: number; h: number }
+  | { t: 'hit'; damage: number; part: string; back: boolean; x: number; y: number; h: number } // back : dans le dos
   | { t: 'shove'; to: number; x: number; y: number } // déplacement en mètres
   | { t: 'ping'; at: number };
+/** Un projectile, en tableau lui aussi ; age à l'heure `clock`. */
+export type PackedShot = [id: number, from: string, drop: number, x: number, y: number, tx: number, ty: number, age: number];
+export const packShot = (s: Shot): PackedShot => [s.id, s.from, Number(s.kind === 'drop'), round(s.x), round(s.y), Math.round(s.tx * 1e4) / 1e4, Math.round(s.ty * 1e4) / 1e4, Math.round(s.age)];
+export const unpackShot = ([id, from, drop, x, y, tx, ty, age]: PackedShot, late: number): Shot => ({ id, from, kind: drop ? 'drop' : 'ball', x, y, tx, ty, age: age + late });
+
 export interface World {
   t: 'world';
   clock: number; // heure du combat (ms), pour caler les pages dessus
-  boss: [x: number, y: number, facing: number, hp: number, attack: string, serial: number, time: number, near: number, walking: number, target: number];
+  boss: [x: number, y: number, facing: number, hp: number, attack: string, serial: number, time: number, near: number, walking: number, target: number,
+    stun: number, gauge: number]; // stun : ms restantes ; gauge : de 0 à 1
+  shots: PackedShot[];
   players: [id: number, pose: Pose, down: number, lift: number][]; // down : ms restantes à terre ; lift : relevé de 0 à 1
   lives: number;
 }

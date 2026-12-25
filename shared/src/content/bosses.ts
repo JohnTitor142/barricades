@@ -14,8 +14,17 @@ export interface BossAttack {
   range: (distance: number, angle: number, random: () => number) => boolean;
   /** Qui est touché est repoussé d'autant de mètres. */
   push?: number;
+  /** Attaque à distance : `muzzle` = distance de la gueule devant lui (modèle). */
+  shoots?: { muzzle: number; volleys: Volley[] };
   /** En l'air de `from` à `to` : il survole sa cible jusqu'à `lock`, à `speed` m/s ; `ahead` = où il tombe devant lui (modèle). */
   flight?: { from: number; lock: number; to: number; speed: number; ahead: number };
+}
+/** Ce qui part de sa gueule à l'instant `at`. */
+export interface Volley {
+  at: number;
+  kind: 'ball' | 'drop'; // boule qui file droit, ou braise qui retombe
+  fan?: number; // ball : combien, en éventail (1 par défaut)
+  extra?: number; // drop : une sur chaque joueur, plus celles-ci au hasard autour d'eux
 }
 export interface BossSheet {
   id: string;
@@ -46,11 +55,21 @@ export const VOUIVRE: BossSheet = {
       aims: (ms) => ms < 2850 && !BITES.some((b) => ms > b - 450 && ms < b + 180), // la gueule s'ouvre = il ne vise plus
       range: (d, a) => d >= 6 && d < 13.5 && a < 0.6,
     },
-    { id: 'gust', total: 3000, damage: 15, active: [[1190, 1240]], aims: (ms) => ms < 700, range: (d) => d < 5.5, push: 7 },
+    { id: 'gust', total: 3000, damage: 15, active: [[1190, 1240]], aims: (ms) => ms < 700, range: (d, _, random) => d < 5.5 && random() < 0.75, push: 7 },
     {
       id: 'dive', total: 6000, damage: 40, active: [[3600, 3700]], aims: (ms) => ms < 3000,
       range: (d, _, random) => (d > 13.5 && d < 38) || (d < 5.5 && random() < 0.4), // de loin ; parfois aussi pour se dégager d'un joueur collé
       flight: { from: 700, lock: 3000, to: 3650, speed: 16, ahead: 5.28 },
+    },
+    // À plusieurs, chaque boule vise un joueur différent. Sous sa gueule, elles passent au-dessus : s'approcher est la réponse.
+    {
+      id: 'embers', total: 3700, damage: 20, active: [], aims: (ms) => ms < 2150, range: (d, a) => d > 12.5 && d < 65 && a < 0.7,
+      shoots: { muzzle: 8.05, volleys: [{ at: 950, kind: 'ball' }, { at: 1550, kind: 'ball' }, { at: 2250, kind: 'ball', fan: 5 }] },
+    },
+    { id: 'breath', total: 4400, damage: 30, active: [[1300, 2700]], aims: (ms) => ms < 850, range: (d, a) => d > 8 && d < 26 && a < 0.5 },
+    { // même contre un joueur collé : il doit frapper en bougeant
+      id: 'rain', total: 4700, damage: 20, active: [], aims: (ms) => ms < 700, range: (d, _, random) => random() < (d > 6 ? 0.5 : 0.35),
+      shoots: { muzzle: 1.9, volleys: [1000, 1450, 1900, 2350, 2800].map((at) => ({ at, kind: 'drop', extra: 2 })) },
     },
   ],
 };

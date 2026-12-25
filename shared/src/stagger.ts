@@ -2,7 +2,7 @@
 // Étape 1 : une jauge se remplit sous les dégâts, les coups dans le dos comptent davantage.
 // Étape 2 : une fois la jauge pleine, seul un coup à la tête déclenche l'étourdissement.
 // Chaque étourdissement suivant demande plus de dégâts. Rien ne se vide avec le temps (à décider en jouant).
-// Valeurs PROVISOIRES, à régler en jouant : voir docs/MONSTER_HUNTER.md.
+// Branché dans boss.ts (hurtBoss). Valeurs réglées avec tools/duel.mjs, à confirmer en jouant : voir docs/MONSTER_HUNTER.md.
 
 export interface StaggerRules {
   threshold: number; // dégâts (après multiplicateurs) pour remplir la jauge la première fois
@@ -11,7 +11,11 @@ export interface StaggerRules {
   stunMs: number; // durée de l'étourdissement
 }
 
-export const STAGGER: StaggerRules = { threshold: 400, growth: 0.5, backFactor: 1.5, stunMs: 7500 };
+export const STAGGER: StaggerRules = { threshold: 400, growth: 0.5, backFactor: 1.5, stunMs: 5000 }; // 7,5 s dans Monster Hunter ; ici, le Béhémoth passait la moitié du combat au sol
+
+/** Seuil à la mesure du monstre : à plusieurs, il a plus de points de vie et encaisse d'autant plus. */
+export const STAGGER_SHARE = 0.15;
+export const staggerRules = (hp: number): StaggerRules => ({ ...STAGGER, threshold: Math.round(hp * STAGGER_SHARE) });
 
 export interface Stagger {
   buildup: number; // dégâts accumulés vers le prochain étourdissement
@@ -25,6 +29,9 @@ export const createStagger = (): Stagger => ({ buildup: 0, stuns: 0, left: 0 });
 export const needed = (s: Stagger, r: StaggerRules = STAGGER): number => r.threshold * (1 + r.growth * s.stuns);
 
 export const stunned = (s: Stagger): boolean => s.left > 0;
+
+/** Jauge de 0 à 1 ; à 1, la tête est à frapper. */
+export const gauge = (s: Stagger, r: StaggerRules = STAGGER): number => Math.min(1, s.buildup / needed(s, r));
 
 /** Un coup touche le monstre. Renvoie vrai si cela le fait tomber étourdi. */
 export function hitStagger(s: Stagger, damage: number, hit: { head: boolean; back: boolean }, r: StaggerRules = STAGGER): boolean {

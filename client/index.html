@@ -28,6 +28,12 @@
     #banner { position: absolute; top: 34%; width: 100%; text-align: center; font: 700 clamp(34px, 6vw, 72px) Georgia, serif; letter-spacing: 6px; padding: 10px 0; }
     #banner:not(:empty) { background: linear-gradient(90deg, #0000, #000b 30%, #000b 70%, #0000); }
     #banner.won { color: #f1cf7a; } #banner.lost { color: #c8463a; }
+    #stagger-bar { height: 5px; margin-top: 3px; }
+    #stagger { background: #d8a53a; }
+    #stagger.ready { background: #fff2b8; animation: ready .5s infinite alternate; }
+    #stagger.dazed { background: #8fe6ff; }
+    #weak { text-transform: none; font-size: 15px; font-weight: 700; color: #ffe08a; }
+    @keyframes ready { to { opacity: .45; } }
     .pop { position: absolute; transform: translate(-50%, -100%); font-weight: 700; font-size: 19px; animation: pop .9s ease-out forwards; }
     .pop.big, .pop.weak { font-size: 27px; } .pop.weak { color: #ffcf4a; } .pop.hurt { color: #ff7a66; }
     .pop.pre { font-size: 23px; color: #8fe6ff; letter-spacing: 2px; }
@@ -68,7 +74,7 @@
   <div id="stage">
     <canvas id="view"></canvas>
     <div id="hud">
-      <div id="boss-bar"><span id="boss-name"></span><div class="bar"><i id="boss-lost"></i><i id="boss-hp"></i></div></div>
+      <div id="boss-bar"><span id="boss-name"></span><div class="bar"><i id="boss-lost"></i><i id="boss-hp"></i></div><div class="bar" id="stagger-bar"><i id="stagger"></i></div><span id="weak"></span></div>
       <div id="hero-bar"><span id="lives"></span><div class="bar"><i id="hero-hp"></i></div><div class="bar thin"><i id="stamina"></i></div></div>
       <div id="moves"><b id="move"></b><small id="next"></small></div>
       <div id="keys">Échap : menu et commandes</div>

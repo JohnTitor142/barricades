@@ -68,7 +68,13 @@ Deux dragons, silhouettes VALIDÉES par l'utilisateur (24/12/2026) :
     (plus sous les ailes) ; repousse de 7 m en 450 ms (`push` dans `foes.ts`). Rouler à travers garde au contact, ailes à plat
     jusqu'à 2100 = punition. Mesuré : 150 ms de marge ; courir après le signal ne suffit pas, partir dès 400 ms suffit.
     Contre une cible collée (moins de 4,5 m), il tente encore parfois le cleave (40 %), qui la rate : ouverture voulue.
-  - `idle`, `walk`, `death`.
+  - `embers` (crachat de braises, 12,5 à 65 m) : boules de feu à 950, 1550 et 2250 ms (éventail de 5), 17 m/s ; gueule ouverte 350 ms avant.
+    À plusieurs, chacun la sienne. Sous sa gueule, elles passent au-dessus.
+  - `breath` (souffle de feu, 8 à 26 m) : jet de 19 m qui balaie de sa gauche à sa droite de 1300 à 2700. Refuge sous le cou (moins de 9 m).
+    Ensuite tête basse jusqu'à 3600 = punition, tête à portée.
+  - `rain` (pluie de braises, partout) : 5 salves de 1000 à 2800, une braise sur chaque joueur et deux au hasard, qui tombent 1,3 s plus
+    tard ; l'ombre se remplit. Tête hors d'atteinte, corps sans défense.
+  - `idle`, `walk`, `stun`, `death`.
 - Long des marées (dragon chinois) : modèle fixe `long.py` (poses ondule, traverse). Prévu : traversées d'arène où seule la
   tête blesse, le corps fait mur ; perle = point faible.
 - `tools/blender/kit.py` : outils communs, dont `follow()` (quels os suit une pièce), `Rig` (squelette, poids, clés) et `track()`.
@@ -155,14 +161,27 @@ Comment travailler :
 - Écart au handover : saut écrasant annoncé 1 200 ms (et non 900) et rayon 100 px. À 900 ms, il restait 77 px de
   marche après réaction pour sortir d'une zone qui en demande 126.
 
+## Projectiles et cible (25/12/2026)
+- Demande de l'utilisateur : attaques à distance, plus de coups pour la Vouivre, cible qui change un peu au hasard.
+- `shared/src/shots.ts` : un projectile = son départ + son âge. Le serveur les tient (`Boss.shots`), chaque page juge si elle est touchée. Une
+  attaque à distance se décrit dans sa fiche (`shoots`). Dessin : `client/src/maquette3d/feu.ts` ; ce qu'on voit est ce qui brûle.
+- Cible : après chaque attaque, 30 % de chances d'en prendre une autre au hasard, même loin. Avant, un joueur à 24 m n'était JAMAIS
+  visé si un autre était au contact ; maintenant 23 à 29 % des attaques. Au-delà de 14 m, sa pause passe 2,5 fois plus vite.
+- Mesuré : tout reste évitable avec 250 ms de réaction (marge la plus courte : 117 ms, boule à 13 m, à bout portant). Combat du robot :
+  100 à 140 s. En coop à 200 ms de latence : mêmes boules à 0,3 m et 10 ms près chez les deux.
+- `node tools/coop.mjs 100 - feu` vérifie projectiles et étourdissement à deux.
+
 ## Mécaniques Monster Hunter : plan (25/12/2026)
 Recherche et sources : `docs/MONSTER_HUNTER.md` (wikis Fextralife lus ; monsterhunterwiki.org bloqué par Cloudflare, Wilds non lu).
 Ordre retenu, un pas testable à la fois :
-1. **FAIT (règle pure)** : étourdissement en deux étapes (`shared/src/stagger.ts`, 6 tests). Une jauge se remplit sous
-   les dégâts, les coups dans le dos comptent 1,5 fois ; une fois pleine, seul un coup à la tête étourdit (7,5 s) ;
-   chaque étourdissement suivant demande +50 % de dégâts. Valeurs PROVISOIRES.
-   Reste à brancher : le monstre doit s'arrêter pendant l'étourdissement (`shared/src/boss.ts`, `endAttack`), le
-   serveur (`server/src/rooms.ts`, `hurtBoss`) et la maquette 3D (`client/src/maquette3d/main.ts`, `part.factor > 1` = tête).
+1. **FAIT, branché** : étourdissement en deux étapes (`shared/src/stagger.ts`). Une jauge se remplit sous
+   les dégâts, les coups dans le dos comptent 1,5 fois ; une fois pleine, seul un coup à la tête étourdit (5 s) ;
+   chaque étourdissement suivant demande +50 % de dégâts. Rien ne se dissipe avec le temps.
+   - Seuil = 15 % des PV de départ (donc plus haut à plusieurs). Mesuré au robot : 0 à 3 par combat contre la Vouivre, 2 contre le
+     Béhémoth. À 7,5 s comme dans Monster Hunter, le Béhémoth passait la moitié du combat au sol : d'où 5 s.
+   - Coupe l'attaque en cours, jamais en vol. Le dos est lu sur le modèle (`behind()` dans `main.ts`) : après un cleave, il le montre
+     vraiment. La page dit au serveur tête ou dos (`hit`), le serveur tient la jauge.
+   - Clip `stun` : chute 1 s, 2 s en boucle, relevée 1 s ; la durée se règle donc sans refaire le modèle.
 2. **Armure réelle** : le coup `tackle` de la grande épée (et ses équivalents) ne se fait pas interrompre, sans
    invulnérabilité. Déjà en partie (`armor: true`) ; à vérifier qu'il ne recule pas.
 3. **Parties cassables** : PV par zone ; une zone détruite provoque un stagger (2e étape de la jauge).
@@ -175,7 +194,7 @@ Ordre retenu, un pas testable à la fois :
 Écarté : un knockback sur le monstre (Monster Hunter ne le fait pas : le knockback ne touche que le chasseur).
 
 ## Pas encore fait
-Phases, projectiles. Jauge de déséquilibre : règle faite (voir ci-dessus), pas encore branchée.
+Phases. Attaque à distance du Béhémoth (il n'a toujours qu'une attaque).
 Parties cassables : voir le plan Monster Hunter.
 Barricade a été effacé le 24/12/2026 (accord de l'utilisateur) : P0 est en ligne à sa place.
 

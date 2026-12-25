@@ -3,45 +3,18 @@
 Pour l'agent dev qui reprend le code. Écrit le 25/12/2026, à l'issue de la session de recherche Monster Hunter.
 Lire d'abord `CLAUDE.md` (contexte, commandes, déploiement), puis `docs/BOSS.md` (décisions et état), puis ce fichier.
 
-## 1. Où on en est
+## 1. Où on en est (mis à jour le 25/12/2026, après branchement)
 
-Branche de travail : `claude/adoring-meitner-14qn6q` (ne pas pousser sur `main` sans accord : un push sur `main`
-remplace le jeu en ligne). `docs/BOSS.md` cite aussi `claude/adoring-brahmagupta-7urq62` : c'est une ancienne branche,
-à ignorer sauf accord contraire.
-
-Derniers commits utiles :
-- `5078bf0` règle d'étourdissement (`shared/src/stagger.ts`) + plan Monster Hunter dans `docs/BOSS.md`.
-- `b844b53`, `fdeb60d`, `251e9e4` : recherche Monster Hunter dans `docs/MONSTER_HUNTER.md`.
-
-Tests : `npm test` = 63 tests, tous verts. `npm run typecheck` OK. Après un clone neuf, `npm install` est nécessaire
-(sinon les tests serveur et le typecheck échouent sur des modules absents).
+Branche de travail : `claude/adoring-brahmagupta-7urq62`, qui contient tout `claude/adoring-meitner-14qn6q` et la suite. Ne pas pousser
+sur `main` sans accord : cela remplace le jeu en ligne. Après un clone neuf : `npm install`, puis `npm test` et `npm run typecheck`.
 
 ## 2. Ce qui est fait
 
-- **Règle d'étourdissement, pure, non branchée** : `shared/src/stagger.ts` (+ `shared/test/stagger.test.ts`, 6 tests).
-  - `hitStagger(s, damage, {head, back})` : une jauge se remplit sous les dégâts ; les coups dans le dos comptent
-    `backFactor` (1,5) ; une fois la jauge pleine, seul un coup à la tête déclenche ; `stunMs` = 7500.
-  - Chaque étourdissement suivant demande `growth` (0,5) de plus, sans baisse dans le temps.
-  - Toutes les valeurs (`STAGGER`) sont PROVISOIRES.
-  - Aucun autre fichier ne l'utilise encore.
+- **Étourdissement branché** partout (monstre, serveur, page, animations, jauge à l'écran) : voir `docs/BOSS.md`, plan Monster Hunter.
+- **Trois attaques à distance de la Vouivre** et changement de cible au hasard : voir `docs/BOSS.md`, « Projectiles et cible ».
+- `PROTOCOL` = 2. Le serveur recevait déjà la tête (`part`) ; seul le dos manquait.
 
 ## 3. Ce qu'il faut faire (dans l'ordre)
-
-### 3.1 Brancher l'étourdissement (prochaine étape)
-1. **Simulation du monstre** : `shared/src/boss.ts`. Ajouter `stagger: Stagger` à `Boss` (initialisé par `createStagger()`
-   dans `createBoss`). Pendant `stunned()`, le monstre ne lance rien, ne marche pas, ne se tourne pas. Faire passer le
-   temps avec `tickStagger` dans `moveBoss`. Attention : `hurtBoss` doit devenir l'endroit où la règle est appelée,
-   avec la tête et le dos connus (voir 3.1 point 2).
-2. **Serveur** : `server/src/rooms.ts` ligne ~101, `hurtBoss(room.boss, damage, player.id)`. Le serveur ne connaît
-   aujourd'hui que les dégâts, pas la zone touchée. Il faut transmettre `head` (et `back`) depuis le client dans le
-   message `hit` (`shared/src/protocol.ts`, changer `PROTOCOL` car le format change). Ne pas faire confiance au client
-   aveuglément : c'est déjà le principe du projet (triche possible, assumée, voir `docs/BOSS.md`, section coop).
-3. **Maquette 3D** : `client/src/maquette3d/main.ts`, autour de la ligne 286-303 (`part.factor > 1` = tête, dégâts
-   `cut.damage * part.factor`). Le dos : à calculer à partir de l'angle entre le chasseur et l'orientation du monstre
-   (`boss.sim.facing`). Vérifier l'orientation : le monstre est à 0 = +y.
-4. **Tests** : ajouter dans `shared/test/` un test de la simulation : un monstre étourdi ne frappe pas pendant
-   `stunMs`, puis reprend. Puis `node tools/coop.mjs` (deux vraies pages + serveur, Playwright) pour vérifier l'accord
-   serveur / page.
 
 ### 3.2 Ensuite, par ordre du plan (`docs/BOSS.md`, section Monster Hunter)
 2. Armure réelle du `tackle` (grande épée, `shared/src/content/greatsword.ts`, `armor: true`) : vérifier qu'il n'y a ni
@@ -69,7 +42,7 @@ Ne pas réintroduire de knockback sur le monstre : les sources le disent réserv
 ## 5. Questions ouvertes (à trancher avec l'utilisateur)
 
 - Un étourdissement se dissipe-t-il avec le temps si la jauge n'est pas remplie ? (Non dans la règle actuelle.)
-- Le coup dans le dos : fixe, ou dépendant de l'angle exact ? (Actuellement : à décider au branchement.)
+- Le coup dans le dos est fixe : x 1,5 au-delà d'environ 110° de l'avant du monstre. À confirmer en jouant.
 - Le « Stayer » dont on parle : pas de trace dans le code ; `shared/src/slayer.ts` (le chasseur de la maquette) est
   supposé. À confirmer.
 - Sources Wilds : le wiki monsterhunterwiki.org bloque l'accès automatisé (Cloudflare). Les pages Wilds ne sont pas lues.

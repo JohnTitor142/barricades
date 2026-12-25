@@ -1,13 +1,17 @@
 // Le cerveau d'un monstre : à qui il s'en prend, comment il s'approche, quelle attaque il lance. PUR.
 // Seul, il tourne dans la page ; à plusieurs, sur le serveur. Il ne sait pas qui est touché : voir coop.ts.
-import { BOSS_SIZE, type BossAttack, type BossSheet } from './content/bosses.ts';
+import { BOSS_SIZE, type BossAttack, type BossSheet, type Volley } from './content/bosses.ts';
 import { SLAYER } from './content/weapon.ts';
+import { type Shot, shotOver } from './shots.ts';
+import { type Stagger, type StaggerRules, createStagger, hitStagger, staggerRules, stunned, tickStagger } from './stagger.ts';
 import { angleDiff, clamp, nextRandom, turnToward } from './math.ts';
 
 // Rayon de l'arène : la traverser en sprintant prend 20 secondes.
 export const ARENA = (SLAYER.sprint * 20) / 2 + 1;
 const REST_MS = 1200; // pause entre deux attaques
 const FIRST_MS = 1500;
+const FAR = 14; // au-delà (m), il attaque à distance sans attendre d'être arrivé
+const STRAY = 0.3; // chances de changer de cible au hasard après une attaque
 
 /** Un chasseur vu par le monstre. `y` = profondeur (z dans l'affichage 3D). */
 export interface Prey { id: number; x: number; y: number; alive: boolean }
@@ -29,11 +33,16 @@ export interface Boss {
   threat: Record<number, number>; // dégâts récents de chaque joueur
   size: number;
   seed: number;
+  stagger: Stagger;
+  rules: StaggerRules;
+  shots: Shot[]; // en l'air ; ils survivent à l'attaque qui les a lancés
+  shotId: number;
 }
 
 export function createBoss(sheet: BossSheet, seed: number, players = 1, hpScale = 1): Boss {
-  return { sheet, x: 0, y: -4, facing: 0, hp: Math.round(sheet.hp * hpScale), attack: null, serial: 0, time: 0, near: 0, cooldown: FIRST_MS + (players - 1) * 500,
-    lastTwo: [], walking: 0, target: 0, threat: {}, size: BOSS_SIZE, seed };
+  const hp = Math.round(sheet.hp * hpScale);
+  return { sheet, x: 0, y: -4, facing: 0, hp, attack: null, serial: 0, time: 0, near: 0, cooldown: FIRST_MS + (players - 1) * 500,
+    lastTwo: [], walking: 0, target: 0, threat: {}, size: BOSS_SIZE, seed, stagger: createStagger(), rules: staggerRules(hp), shots: [], shotId: 0 };
 }
 
 export const flying = (b: Boss): boolean => Boolean(b.attack?.flight && b.time >= b.attack.flight.from && b.time < b.attack.flight.to);
@@ -49,13 +58,49 @@ export function beginAttack(b: Boss, id: string): void {
 }
 export function endAttack(b: Boss): void { Object.assign(b, { attack: null, time: 0, cooldown: REST_MS }); }
 
-export function hurtBoss(b: Boss, damage: number, by: number): void {
+/** Vrai si ce coup l'étourdit : son attaque est alors coupée net. */
+export function hurtBoss(b: Boss, damage: number, by: number, hit = { head: false, back: false }): boolean {
   b.hp = Math.max(0, b.hp - damage);
   b.threat[by] = (b.threat[by] ?? 0) + damage;
+  if (!b.hp || !hitStagger(b.stagger, damage, { back: hit.back, head: hit.head && !flying(b) }, b.rules)) return false; // en vol, il ne peut pas tomber
+  endAttack(b);
+  b.walking = 0;
+  return true;
+}
+
+/** Il lance ce que dit la fiche. Chaque boule part vers un joueur différent, la braise tombe sur tout le monde. */
+function launch(b: Boss, from: BossAttack, volley: Volley, prey: Prey[]): void {
+  const alive = prey.filter((p) => p.alive).sort((p, q) => Number(q.id === b.target) - Number(p.id === b.target)); // sa cible d'abord
+  if (!alive.length) return;
+  const reach = from.shoots!.muzzle * b.size;
+  const [x, y] = [b.x + Math.sin(b.facing) * reach, b.y + Math.cos(b.facing) * reach];
+  const add = (kind: Shot['kind'], tx: number, ty: number) => { b.shots.push({ id: ++b.shotId, from: from.id, kind, x, y, tx, ty, age: 0 }); };
+  if (volley.kind === 'ball') {
+    const fan = volley.fan ?? 1;
+    const at = alive[fan > 1 ? 0 : from.shoots!.volleys.indexOf(volley) % alive.length];
+    const angle = b.facing + clamp(angleDiff(Math.atan2(at.x - x, at.y - y), b.facing), -1, 1); // il ne crache pas derrière lui
+    for (let i = 0; i < fan; i++) { const a = angle + (i - (fan - 1) / 2) * 0.2; add('ball', Math.sin(a), Math.cos(a)); }
+    return;
+  }
+  const drop = (px: number, py: number) => { const k = Math.min(1, (ARENA - 1) / (Math.hypot(px, py) || 1)); add('drop', px * k, py * k); };
+  for (const p of alive) drop(p.x, p.y);
+  for (let i = 0; i < (volley.extra ?? 0); i++) {
+    const p = alive[Math.floor(nextRandom(b) * alive.length)];
+    const [a, d] = [nextRandom(b) * 2 * Math.PI, 5 + 5 * nextRandom(b)];
+    drop(p.x + Math.sin(a) * d, p.y + Math.cos(a) * d);
+  }
+}
+/** Fait avancer ce qui est en l'air. */
+export function tickShots(b: Boss, ms: number): void {
+  for (const s of b.shots) s.age += ms;
+  b.shots = b.shots.filter((s) => !shotOver(s));
 }
 
 /** Il s'en prend plutôt à qui est près et à qui frappe fort, avec un peu de hasard pour que chacun y passe. */
 function pickTarget(b: Boss, prey: Prey[]): void {
+  // De temps en temps, il s'en prend à un autre, même loin : personne n'est à l'abri, et ses attaques à distance servent.
+  const others = prey.filter((p) => p.id !== b.target);
+  if (others.length && prey.length > 1 && nextRandom(b) < STRAY) { b.target = others[Math.floor(nextRandom(b) * others.length)].id; return; }
   let best = -1;
   for (const p of prey) {
     const score = ((1 + (b.threat[p.id] ?? 0) / 400) / (Math.hypot(p.x - b.x, p.y - b.y) + 6)) * (p.id === b.target ? 0.75 : 1) * (0.7 + 0.6 * nextRandom(b));
@@ -67,6 +112,7 @@ function pickTarget(b: Boss, prey: Prey[]): void {
 export function moveBoss(b: Boss, prey: Prey[], ms: number, auto = true): void {
   const dt = ms / 1000;
   for (const id in b.threat) b.threat[id] *= Math.exp(-dt / 12);
+  if (stunned(b.stagger)) { tickStagger(b.stagger, ms); return; }
   const alive = prey.filter((p) => p.alive);
   let target = alive.find((p) => p.id === b.target);
   if (!target && alive.length) { pickTarget(b, alive); target = alive.find((p) => p.id === b.target); }
@@ -100,7 +146,7 @@ export function moveBoss(b: Boss, prey: Prey[], ms: number, auto = true): void {
   const far = Math.hypot(b.x, b.y);
   const out = far - (ARENA - 6); // un piqué le long du mur peut finir trop près : il s'en écarte sans sauter
   if (out > 0) { const k = 1 - Math.min(out, 7 * dt) / far; b.x *= k; b.y *= k; }
-  b.cooldown -= ms;
+  b.cooldown -= ms * (distance > FAR ? 2.5 : 1); // la pause est là pour qu'on le frappe : de loin, il n'attend pas
   if (!auto || b.cooldown > 0 || !target) return;
   const angle = Math.abs(angleDiff(want, b.facing));
   const options = b.sheet.attacks.filter((x) => x.range(distance, angle, () => nextRandom(b)));
@@ -115,7 +161,9 @@ export function moveBoss(b: Boss, prey: Prey[], ms: number, auto = true): void {
 /** Avance l'attaque en cours. Vrai quand elle vient de finir. */
 export function tickAttack(b: Boss, ms: number, prey: Prey[] = []): boolean {
   if (!b.attack) return false;
+  const before = b.time;
   b.time += ms;
+  for (const v of b.attack.shoots?.volleys ?? []) if (before < v.at && b.time >= v.at) launch(b, b.attack, v, prey);
   if (b.time < b.attack.total) return false;
   endAttack(b);
   pickTarget(b, prey.filter((p) => p.alive));
