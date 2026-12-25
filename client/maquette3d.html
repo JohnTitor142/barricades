@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <title>Maquette 3D : Vouivre et Béhémoth</title>
-  <meta name="claude:search" content="Maquette 3D en pixel art : un chasseur affronte au choix une vouivre ailée (cleave de queue, triple morsure, piqué, battement d’ailes qui repousse) ou un béhémoth à cornes qui abat ses deux poings, dans une grande arène où un dragon chinois immobile donne l’échelle. Le chasseur manie une grande épée : entailles chargées à trois niveaux, enchaînement en trois coups, charge d’épaule, arme rangée ou sortie. La tête du monstre est son point faible. On se déplace, on sprinte, on roule, on tourne la caméra et on ralentit les attaques.">
+  <meta name="claude:search" content="Maquette 3D en pixel art : un chasseur affronte au choix une vouivre ailée (cleave de queue, triple morsure, piqué, battement d’ailes qui repousse) ou un béhémoth à cornes qui abat ses deux poings, dans une grande arène où un dragon chinois immobile donne l’échelle. Trois chasseurs au choix : grande épée (entailles chargées à trois niveaux, charge d’épaule), lames jumelles (rapides, bond, danse des lames, esquive parfaite qui renforce les coups), lance et bouclier (garde de face, garde parfaite, riposte, ruée). La tête du monstre est son point faible. On se déplace, on sprinte, on roule, on tourne la caméra et on ralentit les attaques.">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <style>
     body { margin: 0; background: #15120f; color: #e8ddc8; font: 14px system-ui, sans-serif; display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 10px; }
@@ -37,6 +37,7 @@
 </head>
 <body>
   <div class="row">
+    <select id="hunter" aria-label="Chasseur"><option value="epee">Grande épée</option><option value="lames">Lames jumelles</option><option value="lance">Lance et bouclier</option></select>
     <select id="foe" aria-label="Monstre"><option value="vouivre">Vouivre</option><option value="behemoth">Béhémoth</option></select>
     <span id="attacks" class="row"></span>
     <label><input type="checkbox" id="auto" checked> Il attaque tout seul</label>
@@ -52,10 +53,10 @@
       <div id="banner"></div>
     </div>
   </div>
-  <p id="help">ZQSD : bouger · Souris : viser · Clic gauche : entaille, à maintenir pour charger (3 niveaux), puis à enchaîner · Clic droit : balayage ; pendant une charge, charge d’épaule · Espace : roulade · Maj : ranger l’arme et sprinter · A / E : tourner la caméra</p>
+  <p id="help"></p>
   <div id="phases"></div>
   <canvas id="track" width="900" height="8" aria-label="Frise du chasseur"></canvas>
-  <p class="legend">En haut le monstre : <i style="background:#c98a2b"></i> prépare <i style="background:#d4402f"></i> touche <i style="background:#4d7896"></i> ouvert. En bas toi : <i style="background:#c98a2b"></i> prépare <i style="background:linear-gradient(90deg,#5adcff,#f4f0d0,#ffb638,#ff4a26)"></i> charge <i style="background:#c264ff"></i> frappe (trait jaune : touché) <i style="background:#4d5a66"></i> récupère <i style="background:#6fa052"></i> roule</p>
+  <p class="legend">En haut le monstre : <i style="background:#c98a2b"></i> prépare <i style="background:#d4402f"></i> touche <i style="background:#4d7896"></i> ouvert. En bas toi : <i style="background:#c98a2b"></i> prépare <i style="background:linear-gradient(90deg,#5adcff,#f4f0d0,#ffb638,#ff4a26)"></i> charge <i style="background:#c264ff"></i> frappe (trait jaune : touché) <i style="background:#4d5a66"></i> récupère <i style="background:#6fa052"></i> roule <i style="background:#3f86d8"></i> garde</p>
   <input id="time" type="range" min="0" max="1000" value="0" aria-label="Temps de l’attaque">
   <div class="row">
     <button id="pause">Pause / reprendre</button>

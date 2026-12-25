@@ -1,0 +1,72 @@
+// Ce qu'est une arme de la version 3D. Distances en MÈTRES (P0 est en pixels), temps en ms.
+// Un coup = préparation (windup) -> charge éventuelle, tant que le bouton est tenu -> frappes -> récupération.
+// chain = temps après la dernière frappe à partir duquel le coup suivant (mémorisé), une garde ou une roulade peut partir.
+
+/** Commun à tous les chasseurs. */
+export const SLAYER = {
+  radius: 0.3,
+  hp: 100,
+  run: 6.5, // arme rangée
+  sprint: 9, // arme rangée seulement
+  stamina: 100,
+  staminaRegen: 45, // par seconde
+  staminaDelay: 600,
+  bufferMs: 200, // un appui un peu trop tôt est gardé ce temps-là
+  hurtMs: 350,
+  hurtPush: 7.7, // m/s
+  graceMs: 400,
+  respawnMs: 2000,
+  respawnGraceMs: 1500,
+  armorFactor: 0.5, // dégâts reçus pendant une charge d'épaule
+  brokenFactor: 0.5, // dégâts reçus quand la garde cède, faute d'endurance
+};
+
+export interface Hit { from: number; to: number; power: number } // ms depuis la fin de la préparation
+
+export interface Move {
+  name: string;
+  windup: number;
+  hits: Hit[];
+  chain: number;
+  recovery: number;
+  damage: number;
+  reach: number;
+  half: number; // demi-angle (radians)
+  lunge: number; // avancée pendant la frappe
+  turn: number; // rad/s : on corrige sa visée pendant la préparation et la charge
+  charges?: boolean;
+  stamina?: number;
+  armor?: boolean; // encaisse sans broncher pendant la préparation et la frappe
+  cancel?: boolean; // une roulade peut interrompre la préparation
+  guards?: boolean; // reste derrière son bouclier pendant la préparation et la frappe
+}
+
+export interface Choice { left: string; right: string } // clic gauche, clic droit
+
+export interface Weapon {
+  id: string;
+  name: string;
+  help: string;
+  drawnSpeed: number;
+  sheatheMs: number;
+  dodge: { ms: number; iframeFrom: number; iframeTo: number; distance: number; stamina: number; chain: number };
+  moves: Record<string, Move>;
+  drawn: Choice; // premier coup, arme sortie
+  sheathed: Choice; // premier coup, arme rangée
+  next: Record<string, Choice>;
+  /** Niveaux atteints après `at` ms tenues. Au-delà de `max`, le coup part tout seul, retombé à `overLevel`. */
+  charge?: { at: number[]; power: number[]; max: number; overLevel: number };
+  /** Clic droit pendant une charge : remplace le coup chargé et fait avancer l'enchaînement d'un cran. */
+  tackle?: { move: string; after: Record<string, string> };
+  /** Clic droit tenu : bloque de face. Levée moins de `perfectMs` avant l'impact : garde parfaite, gratuite, ouvre une riposte. */
+  guard?: {
+    raiseMs: number; perfectMs: number; restMs: number; half: number; speed: number; turn: number;
+    chip: number; // part des dégâts qui passe
+    cost: number; // endurance perdue par point de dégât bloqué
+    poke: string; counter: string; counterMs: number;
+  };
+  /** Esquive parfaite : rouler À TRAVERS une attaque renforce les coups un moment. */
+  flow?: { ms: number; power: number };
+}
+
+export const DEG = Math.PI / 180;

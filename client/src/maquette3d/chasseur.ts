@@ -1,16 +1,15 @@
-// Le chasseur de la maquette : règles de shared/src/slayer.ts, animations de tools/blender/chasseur.py.
+// Un chasseur de la maquette : règles de shared/src/slayer.ts, modèle et animations de tools/blender/ (voir hero.py).
 import * as THREE from 'three';
-import { DODGE, MOVES, SLAYER, type MoveId } from '../../../shared/src/content/greatsword.ts';
+import { SLAYER, type Move, type Weapon } from '../../../shared/src/content/weapon.ts';
 import { TICK_RATE, msOf } from '../../../shared/src/math.ts';
 import { type Slayer, type SlayerInput, chargeLevel, createSlayer, slayerPhase, stepSlayer } from '../../../shared/src/slayer.ts';
 
-/** Teinte des runes et des effets selon le niveau de charge. */
+/** Teinte de l'arme et des effets selon le niveau de charge. */
 export const LEVEL_COLORS = [0x5adcff, 0xf4f0d0, 0xffb638, 0xff4a26];
 const LEGS = /^(hips|thigh|shin|foot)/;
 
-/** Instants du coup dans les règles, et les mêmes dans le clip (segments fixes, voir chasseur.py). */
-function marks(id: MoveId): { rule: number[]; clip: number[] } {
-  const m = MOVES[id];
+/** Instants du coup dans les règles, et les mêmes dans le clip (segments fixes, voir hero.py). */
+function marks(m: Move): { rule: number[]; clip: number[] } {
   const rule = [0, m.windup];
   const clip = [0, 500];
   m.hits.forEach((hit, i) => {
@@ -24,7 +23,8 @@ function marks(id: MoveId): { rule: number[]; clip: number[] } {
 }
 
 export class Chasseur {
-  h: Slayer = createSlayer(0, 15);
+  readonly weapon: Weapon;
+  h: Slayer;
   readonly pos = new THREE.Vector3(0, 0, 15);
   facing = Math.PI; // orientation affichée (Three.js : 0 = vers +Z)
   private moving = false;
@@ -36,7 +36,9 @@ export class Chasseur {
   private readonly steel: { material: THREE.MeshToonMaterial; base: THREE.Color }[] = []; // la lame entière chauffe avec la charge
   private action: THREE.AnimationAction | null = null;
 
-  constructor(root: THREE.Object3D, clips: THREE.AnimationClip[]) {
+  constructor(weapon: Weapon, root: THREE.Object3D, clips: THREE.AnimationClip[]) {
+    this.weapon = weapon;
+    this.h = createSlayer(weapon, 0, 15);
     this.root = root;
     this.mixer = new THREE.AnimationMixer(root);
     for (const clip of clips) this.actions.set(clip.name, this.mixer.clipAction(clip));
@@ -47,23 +49,34 @@ export class Chasseur {
     };
     this.actions.set('sheathe', only('sheathe', false));
     this.actions.set('legs', only('carry', true));
-    for (const name of ['idle', 'guard', 'run', 'sprint', 'carry', 'roll', 'roll_drawn', 'hurt', 'hurt_drawn', 'dead', ...Object.keys(MOVES)]) this.get(name);
+    for (const name of ['idle', 'guard', 'run', 'sprint', 'carry', 'roll', 'roll_drawn', 'hurt', 'hurt_drawn', 'dead', ...(weapon.guard ? ['block', 'block_walk'] : [])]) this.get(name);
+    for (const [id, m] of Object.entries(weapon.moves)) { // un clip dont la durée ne colle pas serait joué de travers
+      const [want, found] = [marks(m).clip.at(-1)!, this.get(id).getClip().duration * 1000];
+      if (Math.abs(want - found) > 20) throw new Error(`${weapon.id}/${id} : clip de ${Math.round(found)} ms au lieu de ${want}`);
+    }
     root.traverse((o) => {
       if (!(o instanceof THREE.Mesh)) return;
       const material = o.material as THREE.MeshToonMaterial;
       if (material.name === 'rune') this.runes.push(material);
       if (material.name === 'acier' || material.name === 'fil') this.steel.push({ material, base: material.color.clone() });
     });
-    if (!this.runes.length || this.steel.length < 2) throw new Error('matières de l’épée absentes');
+    if (!this.runes.length || this.steel.length < 2) throw new Error('matières de l’arme absentes');
   }
 
   private get(name: string): THREE.AnimationAction {
     const found = this.actions.get(name);
-    if (!found) throw new Error(`animation absente : ${name}`);
+    if (!found) throw new Error(`animation absente : ${this.weapon.id}/${name}`);
     return found;
   }
 
-  reset(): void { this.h = createSlayer(this.pos.x, this.pos.z, this.h.facing); }
+  reset(): void { this.h = createSlayer(this.weapon, this.pos.x, this.pos.z, this.h.facing); }
+  show(on: boolean): void { this.root.visible = on; }
+
+  /** Force du prochain coup, de 0 à 3 : charge, Élan ou riposte prête. */
+  get heat(): number {
+    if (this.h.riposte > 0 || this.h.move === this.weapon.guard?.counter) return 3;
+    return this.h.flow > 0 ? 2 : this.h.action === 'attack' ? chargeLevel(this.h) : 0;
+  }
 
   /** Un tick de 1/60 s. */
   step(input: SlayerInput): void {
@@ -85,10 +98,11 @@ export class Chasseur {
   private animate(sprint: boolean): void {
     const h = this.h;
     const suffix = h.drawn ? '_drawn' : '';
-    const name = h.action === 'attack' ? h.move! : h.action === 'roll' || h.action === 'hurt' ? h.action + suffix : h.action !== 'idle' ? h.action
+    const name = h.action === 'attack' ? h.move! : h.action === 'roll' || h.action === 'hurt' ? h.action + suffix
+      : h.action === 'guard' ? (this.moving ? 'block_walk' : 'block') : h.action !== 'idle' ? h.action
       : this.moving ? (h.drawn ? 'carry' : sprint ? 'sprint' : 'run') : h.drawn ? 'guard' : 'idle';
     const next = this.get(name);
-    const fade = h.action === 'attack' || h.action === 'hurt' ? 0.07 : 0.13;
+    const fade = h.action === 'attack' || h.action === 'hurt' || h.action === 'guard' ? 0.07 : 0.13;
     if (next !== this.action) {
       next.reset().setEffectiveWeight(1).play();
       if (this.action) next.crossFadeFrom(this.action, fade, false);
@@ -102,11 +116,11 @@ export class Chasseur {
     const length = next.getClip().duration * 1000 - 1;
     let at: number | null = null;
     if (h.action === 'attack') { // chaque segment du clip est étiré sur la durée donnée par les règles
-      const { rule, clip } = marks(h.move!);
+      const { rule, clip } = marks(this.weapon.moves[h.move!]);
       const i = Math.max(1, rule.findIndex((x) => ms < x));
       at = clip[i - 1] + (clip[i] - clip[i - 1]) * Math.min(1, (ms - rule[i - 1]) / (rule[i] - rule[i - 1]));
       if (slayerPhase(h) === 'charge') at = 500 - (4 + 5 * chargeLevel(h)) * (1 + Math.sin(this.tick * 1.9)); // il tremble de plus en plus
-    } else if (h.action === 'roll') at = (ms / DODGE.ms) * length;
+    } else if (h.action === 'roll') at = (ms / this.weapon.dodge.ms) * length;
     else if (h.action === 'hurt') at = (ms / SLAYER.hurtMs) * length;
     else if (h.action === 'dead' || h.action === 'sheathe') at = ms;
     if (at !== null) {
@@ -118,12 +132,12 @@ export class Chasseur {
   place(): void {
     this.root.position.copy(this.pos);
     this.root.rotation.y = this.facing;
-    const level = this.h.action === 'attack' ? chargeLevel(this.h) : 0;
+    const level = this.heat;
+    const heat = new THREE.Color(LEVEL_COLORS[level]);
     for (const rune of this.runes) {
-      rune.emissive.set(LEVEL_COLORS[level]);
+      rune.emissive.copy(level ? heat : rune.color); // au repos, chaque arme garde sa teinte
       rune.emissiveIntensity = 1 + level * 1.5;
     }
-    const heat = new THREE.Color(LEVEL_COLORS[level]);
     for (const { material, base } of this.steel) {
       material.color.copy(base).lerp(heat, [0, 0.4, 0.8, 0.9][level]);
       material.emissive.copy(heat);

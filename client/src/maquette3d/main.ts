@@ -1,8 +1,11 @@
 // Maquette 3D jetable : juger la profondeur, la lisibilité des attaques et la taille des monstres.
 // Les règles du chasseur viennent de shared/ ; celles des monstres sont encore des essais, ici et dans foes.ts.
 import * as THREE from 'three';
-import { MOVES, NEXT, SLAYER } from '../../../shared/src/content/greatsword.ts';
-import { type SlayerInput, blade, chargeLevel, currentHit, hurtSlayer, noInput, slayerInvincible, slayerPhase } from '../../../shared/src/slayer.ts';
+import { GREATSWORD } from '../../../shared/src/content/greatsword.ts';
+import { LANCE } from '../../../shared/src/content/lance.ts';
+import { TWINBLADES } from '../../../shared/src/content/twinblades.ts';
+import { SLAYER } from '../../../shared/src/content/weapon.ts';
+import { type SlayerInput, blade, chargeLevel, currentHit, grazeSlayer, hurtSlayer, moveOf, noInput, slayerInvincible, slayerPhase } from '../../../shared/src/slayer.ts';
 import { msOf, ticks } from '../../../shared/src/math.ts';
 import { hits as shapeHits } from '../../../shared/src/shapes.ts';
 import { type Attack, type Disc, type Foe, behemoth, vouivre } from './foes.ts';
@@ -112,14 +115,20 @@ async function start(): Promise<void> {
   const sun = buildArena(scene);
 
   const models = await loadActors();
-  const { chasseur, long } = models;
+  const { hunters, long } = models;
   const actors: Record<string, Actor> = { vouivre: new Actor(vouivre(models.vouivre)), behemoth: new Actor(behemoth(models.behemoth)) };
-  scene.add(chasseur.scene, long, ...Object.values(actors).map((a) => a.foe.model.scene));
+  scene.add(...Object.values(hunters).map((x) => x.scene), long, ...Object.values(actors).map((a) => a.foe.model.scene));
   long.position.set(34, 0, 4);
-  const ghosts = addGhost(chasseur.scene);
+  const ghosts = Object.values(hunters).flatMap((x) => addGhost(x.scene));
 
   let boss = actors.vouivre;
-  const hero = new Chasseur(chasseur.scene, chasseur.animations);
+  const heroes: Record<string, Chasseur> = Object.fromEntries([GREATSWORD, TWINBLADES, LANCE].map((weapon) => {
+    const { scene: root, animations } = hunters[weapon.id as keyof typeof hunters];
+    return [weapon.id, new Chasseur(weapon, root, animations)];
+  }));
+  let hero = heroes.epee;
+  /** Ce qu'un bon joueur cherche avec cette arme. */
+  const FEATS: Record<string, string> = { epee: 'Preshots', lames: 'Esquives parfaites', lance: 'Gardes parfaites' };
   let lives = LIVES;
   let pushT = -1; // poussée d'un souffle, en plus du recul normal
   const push = new THREE.Vector3();
@@ -143,7 +152,8 @@ async function start(): Promise<void> {
   let level = 0;
   let pulseAge = 1e9;
   let early = false; // le coup en cours a-t-il été lancé avant l'ouverture du monstre ?
-  let preshots = 0;
+  let feats = 0; // preshots, esquives ou gardes parfaites selon l'arme
+  let blocks = 0;
   const struck: { ms: number; attack: string | null; time: number; damage: number; part: string }[] = []; // pour les mesures
   let yaw = 0;
   // Le chasseur du modèle Blender mesure 0,72 fois celui affiché ici : 1,39 rend les mêmes proportions.
@@ -177,7 +187,7 @@ async function start(): Promise<void> {
   const pulse = flatDisc(new THREE.RingGeometry(0.8, 1, 32).rotateX(-Math.PI / 2), 0xffffff, 0.9);
   // Frise du chasseur, à la même échelle de temps que celle du monstre juste au-dessus.
   const track = $<HTMLCanvasElement>('track').getContext('2d')!;
-  const COLORS: Record<string, string> = { windup: '#c98a2b', strike: '#c264ff', recovery: '#4d5a66', roll: '#6fa052', hurt: '#d4402f', dead: '#6a1a14' };
+  const COLORS: Record<string, string> = { windup: '#c98a2b', strike: '#c264ff', recovery: '#4d5a66', roll: '#6fa052', guard: '#3f86d8', hurt: '#d4402f', dead: '#6a1a14' };
   function trace(): void {
     if (!attack || paused) return;
     const phase = slayerPhase(hero.h);
@@ -238,9 +248,9 @@ async function start(): Promise<void> {
       spark.mesh.position.copy(at);
       spark.v.set(Math.random() - 0.5, 0.3 + Math.random() * 0.6, Math.random() - 0.5).multiplyScalar(11);
     });
-    if (attack && early && time >= opening()) {
+    if (attack && early && moveOf(h)?.charges && time >= opening()) {
       early = false;
-      preshots++;
+      feats++;
       popup('PRESHOT', at.clone().setY(4.2), 'pre');
     }
     if (attack) {
@@ -267,10 +277,27 @@ async function start(): Promise<void> {
   function hurt(by: Attack): void {
     const away = Math.atan2(hero.pos.z - boss.pos.z, hero.pos.x - boss.pos.x);
     const training = $('training').checked;
-    const result = hurtSlayer(hero.h, training ? 0 : by.damage, away);
-    popup(result === 'armor' ? 'encaissé' : training ? 'touché' : `-${by.damage}`, hero.pos.clone().setY(2.6), 'hurt');
-    if (by.push && result !== 'armor') {
-      push.set(Math.cos(away), 0, Math.sin(away)).multiplyScalar(by.push - (SLAYER.hurtPush * SLAYER.hurtMs) / 2000); // le recul normal fait le reste
+    const hp = hero.h.hp;
+    if (training) hero.h.hp = SLAYER.hp; // l'endurance, elle, compte aussi à l'entraînement
+    const { outcome, lost } = hurtSlayer(hero.h, by.damage, away);
+    if (training) hero.h.hp = hp;
+    const safe = outcome === 'guard' || outcome === 'perfect';
+    const label = { armor: 'encaissé', guard: 'bloqué', perfect: 'GARDE PARFAITE', broken: 'garde brisée', hurt: '', dead: '' }[outcome];
+    popup([label, training || !lost ? '' : `-${lost}`].filter(Boolean).join(' ') || 'touché', hero.pos.clone().setY(2.6), outcome === 'perfect' ? 'pre' : safe ? '' : 'hurt');
+    if (safe) blocks++;
+    else {
+      hits++;
+      flash = 300;
+    }
+    if (outcome === 'perfect') {
+      feats++;
+      freeze = 120;
+      pulseAge = 0;
+    }
+    const recoil = outcome === 'hurt' || outcome === 'broken' ? (SLAYER.hurtPush * SLAYER.hurtMs) / 2000 : 0; // déjà donné par shared/
+    const pushed = (by.push ?? 0) * { armor: 0, perfect: 0, guard: 0.35, broken: 1, hurt: 1, dead: 1 }[outcome] - recoil;
+    if (pushed > 0) {
+      push.set(Math.cos(away), 0, Math.sin(away)).multiplyScalar(pushed);
       pushT = 0;
     }
     if (hero.h.action === 'dead' && --lives <= 0) end('lost');
@@ -309,6 +336,13 @@ async function start(): Promise<void> {
     cooldown = 1200;
     $('name').textContent = `Face à ${boss.foe.name}`;
   }
+  function pick(id: string): void {
+    hero = heroes[id];
+    for (const other of Object.values(heroes)) other.show(other === hero);
+    hits = blocks = dodges = feats = 0;
+    $('help').textContent = `ZQSD : bouger · Souris : viser · ${hero.weapon.help} · Espace : roulade · Maj : ranger l’arme et sprinter · A / E : tourner la caméra`;
+    choose($('foe').value);
+  }
   function choose(id: string): void {
     if (attack) finish();
     boss = actors[id];
@@ -335,6 +369,7 @@ async function start(): Promise<void> {
     $('tell').textContent = boss.foe.attacks[0].tell;
     $('name').textContent = `Face à ${boss.foe.name}`;
   }
+  $<HTMLSelectElement>('hunter').onchange = () => { pick($('hunter').value); $('hunter').blur(); };
   $<HTMLSelectElement>('foe').onchange = () => { choose($('foe').value); $('foe').blur(); };
   $('again').onclick = () => { choose($('foe').value); $('again').blur(); };
   $('pause').onclick = () => { paused = !paused; $('pause').blur(); };
@@ -347,7 +382,7 @@ async function start(): Promise<void> {
 
   const keys = new Set<string>();
   const pressed = { roll: false, left: false, right: false }; // appuis gardés jusqu'au prochain pas
-  const mouse = { x: 0, y: 0, seen: false, left: false };
+  const mouse = { x: 0, y: 0, seen: false, left: false, right: false };
   let script: Partial<SlayerInput> | null = null; // les mesures automatiques jouent à la place du clavier
   addEventListener('keydown', (e) => {
     if (e.code === 'Space' || e.code.startsWith('Arrow')) e.preventDefault();
@@ -358,7 +393,7 @@ async function start(): Promise<void> {
     if (e.code === 'KeyE') yaw += Math.PI / 4;
   });
   addEventListener('keyup', (e) => keys.delete(e.code));
-  addEventListener('blur', () => { keys.clear(); mouse.left = false; });
+  addEventListener('blur', () => { keys.clear(); mouse.left = mouse.right = false; });
 
   const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 160);
   const focus = new THREE.Vector3();
@@ -368,9 +403,9 @@ async function start(): Promise<void> {
     e.preventDefault();
     Object.assign(mouse, { x: e.clientX, y: e.clientY, seen: true });
     if (e.button === 0) pressed.left = mouse.left = true;
-    if (e.button === 2) pressed.right = true;
+    if (e.button === 2) pressed.right = mouse.right = true;
   });
-  addEventListener('mouseup', (e) => { if (e.button === 0) mouse.left = false; });
+  addEventListener('mouseup', (e) => { if (e.button === 0) mouse.left = false; if (e.button === 2) mouse.right = false; });
   canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 
   /** Direction de la souris au sol, vue du chasseur (angle de shared/). */
@@ -385,7 +420,7 @@ async function start(): Promise<void> {
     const x = Number(keys.has('KeyD') || keys.has('ArrowRight')) - Number(keys.has('KeyA') || keys.has('ArrowLeft'));
     const z = Number(keys.has('KeyS') || keys.has('ArrowDown')) - Number(keys.has('KeyW') || keys.has('ArrowUp'));
     const move = new THREE.Vector3(x, 0, z).applyAxisAngle(new THREE.Vector3(0, 1, 0), yaw); // relatif à la caméra
-    const input: SlayerInput = { ...noInput(script ? hero.h.facing : aim()), mx: move.x, my: move.z, ...pressed, leftHeld: mouse.left, sprint: sprinting(), ...script };
+    const input: SlayerInput = { ...noInput(script ? hero.h.facing : aim()), mx: move.x, my: move.z, ...pressed, leftHeld: mouse.left, rightHeld: mouse.right, sprint: sprinting(), ...script };
     pressed.roll = pressed.left = pressed.right = false;
     if (script) script = { ...script, roll: false, left: false, right: false };
     return input;
@@ -467,11 +502,15 @@ async function start(): Promise<void> {
 
     if (attack && !paused) {
       const pass = window(time);
-      if (pass >= 0 && hero.h.action !== 'dead' && !slayerInvincible(hero.h) && !touched.has(pass) && discs().some((d) => Math.hypot(hero.pos.x - d.x, hero.pos.z - d.z) < d.r + HERO_RADIUS)) {
-        touched.add(pass);
-        flash = 300;
-        hits++;
-        hurt(attack);
+      if (pass >= 0 && hero.h.action !== 'dead' && !touched.has(pass) && discs().some((d) => Math.hypot(hero.pos.x - d.x, hero.pos.z - d.z) < d.r + HERO_RADIUS)) {
+        if (!slayerInvincible(hero.h)) {
+          touched.add(pass);
+          hurt(attack);
+        } else if (grazeSlayer(hero.h)) {
+          feats++;
+          pulseAge = 0;
+          popup('ÉLAN', hero.pos.clone().setY(2.6), 'pre');
+        }
       }
       const from = time;
       time += ms;
@@ -501,36 +540,51 @@ async function start(): Promise<void> {
     }
   }
 
+  /** Coup en cours, et ce que donneraient les deux boutons. */
+  function describe(): [string, string] {
+    const { h, weapon: w } = hero;
+    const m = moveOf(h);
+    const named = (id: string) => w.moves[id].name.toLowerCase();
+    const both = (left: string, right: string) => `G ${named(left)} · D ${w.guard ? 'garde' : named(right)}`;
+    const flow = h.flow > 0 ? ` · ÉLAN ${Math.ceil(msOf(h.flow) / 1000)} s` : '';
+    if (h.riposte > 0) return ['Garde parfaite', 'G RIPOSTE !'];
+    if (h.action === 'guard') return ['Garde', `G ${named(w.guard!.poke)} · relâche D pour baisser l’écu`];
+    if (!m) return [(h.drawn ? 'Arme sortie' : 'Arme rangée') + flow, both((h.drawn ? w.drawn : w.sheathed).left, (h.drawn ? w.drawn : w.sheathed).right)];
+    const title = m.name + (m.charges ? ` ${'◆'.repeat(level)}${'◇'.repeat(3 - level)}` : '') + flow;
+    if (slayerPhase(h) === 'charge') return [title, `relâche pour frapper · D ${named(w.tackle!.move)}`];
+    const next = h.move === w.tackle?.move ? { left: h.after, right: w.drawn.right } : w.next[h.move!];
+    return [title, both(next.left, next.right)];
+  }
+
   function draw(): void {
     for (const actor of Object.values(actors)) actor.fly(actor === boss && flying());
     hero.place();
     boss.glow(0.16 * (glow / 90)); // discret : il revient à chaque coup
-    slash.visible = slashAge < 200 && hero.h.move !== null;
+    slash.visible = slashAge < 200 && moveOf(hero.h) !== null;
     if (slash.visible) {
-      const m = MOVES[hero.h.move!];
+      const m = moveOf(hero.h)!;
       const span = m.hits[Math.max(0, lastHit)];
       const k = Math.min(1, slashAge / (span.to - span.from));
       slash.geometry.dispose(); // l'arc s'ouvre dans le sens du coup, puis s'efface
       slash.geometry = new THREE.RingGeometry(m.reach * 0.45, m.reach, 24, 1, -m.half, 2 * m.half * k + 0.01).rotateX(-Math.PI / 2);
-      slash.material.color.set(LEVEL_COLORS[Math.max(1, chargeLevel(hero.h))]);
+      slash.material.color.set(LEVEL_COLORS[Math.max(1, hero.heat)]);
       slash.position.copy(hero.pos).setY(1.3);
       slash.rotation.y = -hero.h.facing;
       slash.material.opacity = 0.65 * Math.max(0, 1 - slashAge / 200);
     }
     pulse.visible = pulseAge < 320;
     pulse.position.copy(hero.pos).setY(0.12);
-    pulse.scale.setScalar(0.5 + (pulseAge / 320) * (1.2 + 0.5 * level));
-    pulse.material.color.set(LEVEL_COLORS[level]);
+    pulse.scale.setScalar(0.5 + (pulseAge / 320) * (1.2 + 0.5 * hero.heat));
+    pulse.material.color.set(LEVEL_COLORS[hero.heat]);
     pulse.material.opacity = 0.9 * Math.max(0, 1 - pulseAge / 320);
     for (const { mesh, age } of sparks) { mesh.visible = age < 380; mesh.scale.setScalar(Math.max(0.01, 1 - age / 380)); }
     $('boss-hp').style.width = $('boss-lost').style.width = `${(100 * boss.hp) / boss.foe.hp}%`;
     $('hero-hp').style.width = `${(100 * hero.h.hp) / SLAYER.hp}%`;
     $('stamina').style.width = `${(100 * hero.h.stamina) / SLAYER.stamina}%`;
-    const move = hero.h.move;
-    $('move').textContent = move ? `${MOVES[move].name}${MOVES[move].charges ? ` ${'◆'.repeat(level)}${'◇'.repeat(3 - level)}` : ''}` : hero.h.drawn ? 'Arme sortie' : 'Arme rangée';
-    $('next').textContent = !move ? (hero.h.drawn ? 'G entaille · D balayage' : 'G dégaine · D balayage') : slayerPhase(hero.h) === 'charge' ? 'relâche pour frapper · D charge d’épaule'
-      : move === 'tackle' ? `G ${MOVES[hero.h.after].name.toLowerCase()} · D balayage` : `G ${MOVES[NEXT[move].left].name.toLowerCase()} · D ${MOVES[NEXT[move].right].name.toLowerCase()}`;
-    $('move').style.color = `#${LEVEL_COLORS[level].toString(16).padStart(6, '0')}`;
+    const [title, hint] = describe();
+    $('move').textContent = title;
+    $('next').textContent = hint;
+    $('move').style.color = `#${LEVEL_COLORS[hero.heat].toString(16).padStart(6, '0')}`;
     $('lives').textContent = '♥'.repeat(lives) + '♡'.repeat(LIVES - lives);
     for (const actor of Object.values(actors)) actor.place(size());
     long.scale.setScalar(size());
@@ -577,13 +631,13 @@ async function start(): Promise<void> {
     const last = attack?.active.at(-1)?.[1] ?? 0;
     $('clock').textContent = attack ? `${Math.round(time)} ms · ${window(time) >= 0 ? 'ça touche' : time < last ? 'préparation' : 'récupération : frappe !'}` : '';
     $('time').value = String(attack ? Math.round((time / attack.total) * 1000) : 0);
-    $('score').textContent = `Touché ${hits} · Évité ${dodges} · Preshots ${preshots}${flash > 0 ? ' · TOUCHÉ !' : ''}`;
+    $('score').textContent = `Touché ${hits} · Bloqué ${blocks} · Évité ${dodges} · ${FEATS[hero.weapon.id]} ${feats}${flash > 0 ? ' · TOUCHÉ !' : ''}`;
   }
 
   const resize = () => pixels.resize(Number($('res').value));
   $('res').onchange = resize;
   resize();
-  choose('vouivre');
+  pick('epee');
 
   let last = performance.now();
   let rest = 0;
@@ -603,7 +657,8 @@ async function start(): Promise<void> {
   // Pour les captures et les mesures automatiques.
   const attackNamed = (id: string) => boss.foe.attacks.find((a) => a.id === id)!;
   Object.assign(globalThis, { maquette3d: {
-    step, keys, hero, choose, struck,
+    step, keys, choose, pick, struck,
+    get hero() { return hero; },
     kill() { boss.hp = 1; },
     play(input: Partial<SlayerInput> | null) { script = input; },
     stop() { stopped = true; },
@@ -612,7 +667,7 @@ async function start(): Promise<void> {
     place(hx: number, hz: number, bx: number, bz: number, facing: number) { pushT = -1; hero.pos.set(hx, 0, hz); hero.reset(); boss.pos.set(bx, 0, bz); boss.facing = facing; },
     boss: () => boss.pos,
     parts() { boss.place(size()); boss.foe.model.scene.updateMatrixWorld(true); return boss.foe.parts(boss.foe.model.scene, size()); },
-    state: () => ({ hp: boss.hp, lives, over, active: attack?.active, total: attack?.total, hero: hero.h.hp, action: hero.h.action, attack: attack?.id, time, touched: [...touched], hits, dodges, preshots, cooldown, phase: slayerPhase(hero.h), level }),
+    state: () => ({ hp: boss.hp, lives, over, active: attack?.active, total: attack?.total, hero: hero.h.hp, action: hero.h.action, attack: attack?.id, time, touched: [...touched], hits, dodges, blocks, feats, cooldown, phase: slayerPhase(hero.h), level }),
   } });
 }
 

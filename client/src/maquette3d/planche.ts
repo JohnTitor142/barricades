@@ -11,7 +11,7 @@ const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x1b1714);
 buildArena(scene);
 for (const o of scene.children) if (o.position.y > 1 && o instanceof THREE.Mesh) o.visible = false; // les piliers cachent le modèle
-const { chasseur } = await loadActors();
+const chasseur = (await loadActors()).hunters.epee;
 const model = await new GLTFLoader().loadAsync('/modele.glb');
 const monster = model.scene;
 const mixer = new THREE.AnimationMixer(monster);

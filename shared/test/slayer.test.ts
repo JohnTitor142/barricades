@@ -1,12 +1,18 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { CHARGE, DODGE, MOVES, SLAYER, type MoveId } from '../src/content/greatsword.ts';
+import { GREATSWORD } from '../src/content/greatsword.ts';
+import { LANCE } from '../src/content/lance.ts';
+import { TWINBLADES } from '../src/content/twinblades.ts';
+import { SLAYER } from '../src/content/weapon.ts';
 import { msOf, ticks } from '../src/math.ts';
-import { type Slayer, type SlayerInput, blade, chargeLevel, createSlayer, hurtSlayer, noInput, slayerInvincible, slayerPhase, stepSlayer } from '../src/slayer.ts';
+import { type Slayer, type SlayerInput, blade, chargeLevel, grazeSlayer, createSlayer, guarding, hurtSlayer, noInput, slayerInvincible, slayerPhase, stepSlayer } from '../src/slayer.ts';
 
+const { moves: MOVES, dodge: DODGE, charge } = GREATSWORD;
+const CHARGE = charge!;
+const WEAPONS = [GREATSWORD, TWINBLADES, LANCE];
 const go = (s: Slayer, input: Partial<SlayerInput> = {}, ms = 1000 / 60) => { for (let i = 0; i < ticks(ms); i++) stepSlayer(s, { ...noInput(), ...input }); };
 /** Appuie, tient `hold` ms au-delà de la préparation, relâche ; rend les dégâts de chaque frappe. */
-function swing(s: Slayer, input: Partial<SlayerInput>, hold = 0): { move: MoveId | null; damage: number[] } {
+function swing(s: Slayer, input: Partial<SlayerInput>, hold = 0): { move: string | null; damage: number[] } {
   go(s, { ...input, leftHeld: hold > 0 });
   while (s.action !== 'attack') go(s);
   const move = s.move;
@@ -20,10 +26,10 @@ function swing(s: Slayer, input: Partial<SlayerInput>, hold = 0): { move: MoveId
   } while (slayerPhase(s) === 'strike');
   return { move, damage };
 }
-const recover = (s: Slayer) => { while (s.action === 'attack' && s.t < ticks(MOVES[s.move!].windup) + ticks(MOVES[s.move!].hits.at(-1)!.to + MOVES[s.move!].chain)) go(s); };
+const recover = (s: Slayer) => { while (s.action === 'attack' && s.t < ticks(s.weapon.moves[s.move!].windup) + ticks(s.weapon.moves[s.move!].hits.at(-1)!.to + s.weapon.moves[s.move!].chain)) go(s); };
 
 test('enchaînement : dégainée, puissante, vraie entaille (deux frappes)', () => {
-  const s = createSlayer(0, 0);
+  const s = createSlayer(GREATSWORD, 0, 0);
   assert.equal(swing(s, { left: true }).move, 'draw');
   assert.ok(s.drawn);
   recover(s);
@@ -36,9 +42,9 @@ test('enchaînement : dégainée, puissante, vraie entaille (deux frappes)', () 
 });
 
 test('charge : trois niveaux, puis le coup part seul en retombant au niveau 2', () => {
-  const damage = [0, 460, 1010, 1610].map((hold) => { const s = createSlayer(0, 0); return swing(s, { left: true }, hold).damage[0]; });
+  const damage = [0, 460, 1010, 1610].map((hold) => { const s = createSlayer(GREATSWORD, 0, 0); return swing(s, { left: true }, hold).damage[0]; });
   assert.deepEqual(damage, CHARGE.power.map((p) => Math.round(MOVES.draw.damage * p)));
-  const s = createSlayer(0, 0);
+  const s = createSlayer(GREATSWORD, 0, 0);
   go(s, { left: true, leftHeld: true });
   go(s, { leftHeld: true }, MOVES.draw.windup + CHARGE.max + 50);
   assert.equal(slayerPhase(s), 'strike');
@@ -46,18 +52,18 @@ test('charge : trois niveaux, puis le coup part seul en retombant au niveau 2', 
 });
 
 test('charger rapporte plus par seconde que frapper sans charger', () => {
-  const rate = (id: MoveId, level: number) => (MOVES[id].damage * CHARGE.power[level]) / (MOVES[id].windup + CHARGE.at[level] + MOVES[id].hits.at(-1)!.to + MOVES[id].chain);
+  const rate = (id: string, level: number) => (MOVES[id].damage * CHARGE.power[level]) / (MOVES[id].windup + CHARGE.at[level] + MOVES[id].hits.at(-1)!.to + MOVES[id].chain);
   for (const id of ['chop', 'strong', 'true'] as const) for (const level of [1, 2, 3]) assert.ok(rate(id, level) > rate(id, level - 1), `${id} niveau ${level}`);
 });
 
 test('charge d’épaule : encaisse la moitié sans broncher et avance l’enchaînement', () => {
-  const s = createSlayer(0, 0);
+  const s = createSlayer(GREATSWORD, 0, 0);
   go(s, { left: true, leftHeld: true });
   go(s, { leftHeld: true }, MOVES.draw.windup + 300);
   assert.equal(slayerPhase(s), 'charge');
   go(s, { right: true });
   assert.equal(s.move, 'tackle');
-  assert.equal(hurtSlayer(s, 40, 0), 'armor');
+  assert.deepEqual(hurtSlayer(s, 40, 0), { outcome: 'armor', lost: 20 });
   assert.equal(s.hp, SLAYER.hp - 20);
   assert.equal(s.move, 'tackle');
   recover(s);
@@ -65,18 +71,18 @@ test('charge d’épaule : encaisse la moitié sans broncher et avance l’encha
 });
 
 test('engagé : ni roulade pendant la préparation ou la charge, et un coup reçu casse la charge', () => {
-  const s = createSlayer(0, 0);
+  const s = createSlayer(GREATSWORD, 0, 0);
   go(s, { left: true, leftHeld: true });
   go(s, { leftHeld: true }, MOVES.draw.windup + 100);
   go(s, { roll: true, leftHeld: true });
   assert.equal(s.action, 'attack');
-  assert.equal(hurtSlayer(s, 40, 0), 'hurt');
+  assert.equal(hurtSlayer(s, 40, 0).outcome, 'hurt');
   assert.equal(s.charge, 0);
   assert.ok(slayerInvincible(s));
 });
 
 test('roulade après la frappe : dès le moment d’enchaîner, avec son invincibilité', () => {
-  const s = createSlayer(0, 0);
+  const s = createSlayer(GREATSWORD, 0, 0);
   swing(s, { left: true });
   recover(s);
   const x = s.x;
@@ -89,11 +95,11 @@ test('roulade après la frappe : dès le moment d’enchaîner, avec son invinci
 });
 
 test('sprinter range l’arme ; arme sortie, on marche moins vite', () => {
-  const s = createSlayer(0, 0);
+  const s = createSlayer(GREATSWORD, 0, 0);
   s.drawn = true;
   go(s, { mx: 1 }, 1000);
-  assert.ok(Math.abs(s.x - SLAYER.drawn) < 0.1);
-  go(s, { mx: 1, sprint: true }, SLAYER.sheatheMs + 50);
+  assert.ok(Math.abs(s.x - GREATSWORD.drawnSpeed) < 0.1);
+  go(s, { mx: 1, sprint: true }, GREATSWORD.sheatheMs + 50);
   assert.equal(s.drawn, false);
   const x = s.x;
   go(s, { mx: 1, sprint: true }, 1000);
@@ -101,7 +107,7 @@ test('sprinter range l’arme ; arme sortie, on marche moins vite', () => {
 });
 
 test('tant que la charge est tenue, la lame ne touche pas ; relâchée, elle touche une seule fois au bon niveau', () => {
-  const s = createSlayer(0, 0);
+  const s = createSlayer(GREATSWORD, 0, 0);
   go(s, { left: true, leftHeld: true });
   for (let i = 0; i < ticks(MOVES.draw.windup + 1100); i++) {
     go(s, { leftHeld: true });
@@ -114,4 +120,111 @@ test('tant que la charge est tenue, la lame ne touche pas ; relâchée, elle tou
     if (b) { damage.push(b.damage); s.struck.push(b.hit); }
   }
   assert.deepEqual(damage, [Math.round(MOVES.draw.damage * CHARGE.power[2])]);
+});
+
+test('fiches d’armes cohérentes : enchaînements connus, frappes dans l’ordre, récupération plus longue que l’enchaînement', () => {
+  for (const w of WEAPONS) {
+    const known = (id: string) => assert.ok(w.moves[id], `${w.id} : ${id}`);
+    for (const c of [w.drawn, w.sheathed, ...Object.values(w.next)]) { known(c.left); known(c.right); }
+    if (w.guard) { known(w.guard.poke); known(w.guard.counter); }
+    for (const [id, m] of Object.entries(w.moves)) {
+      if (id !== w.tackle?.move) assert.ok(w.next[id], `${w.id} : suite de ${id}`);
+      assert.ok(m.recovery > m.chain, `${w.id} : ${id}`);
+      m.hits.forEach((h, i) => assert.ok(h.to > h.from && h.from >= (m.hits[i - 1]?.to ?? 0), `${w.id} : frappes de ${id}`));
+    }
+  }
+});
+
+test('lames : la danse frappe six fois, une seule touche par frappe', () => {
+  const s = createSlayer(TWINBLADES, 0, 0);
+  s.drawn = true;
+  assert.equal(swing(s, { left: true }).move, 'cut1');
+  recover(s);
+  const dance = swing(s, { right: true });
+  assert.equal(dance.move, 'dance');
+  assert.equal(dance.damage.length, 6);
+});
+
+test('lames : une roulade interrompt la préparation d’une entaille, pas celle de la danse', () => {
+  const s = createSlayer(TWINBLADES, 0, 0);
+  s.drawn = true;
+  go(s, { left: true });
+  go(s, { roll: true, mx: 1 });
+  assert.equal(s.action, 'roll');
+  const d = createSlayer(TWINBLADES, 0, 0);
+  d.drawn = true;
+  swing(d, { left: true });
+  recover(d);
+  go(d, { right: true });
+  go(d, { roll: true, mx: 1 });
+  assert.equal(d.move, 'dance');
+});
+
+test('lames : rouler à travers une attaque donne l’Élan, une fois par roulade, et des coups plus forts', () => {
+  const s = createSlayer(TWINBLADES, 0, 0);
+  s.drawn = true;
+  assert.equal(grazeSlayer(s), false);
+  go(s, { roll: true, mx: 1 }, 100);
+  assert.equal(grazeSlayer(s), true);
+  assert.equal(grazeSlayer(s), false);
+  while (s.action === 'roll') go(s);
+  assert.deepEqual(swing(s, { left: true }).damage, [Math.round(TWINBLADES.moves.cut1.damage * TWINBLADES.flow!.power)]);
+  go(s, {}, TWINBLADES.flow!.ms);
+  assert.deepEqual(swing(s, { left: true }).damage, [TWINBLADES.moves.cut1.damage]);
+});
+
+const held = (ms: number) => { const s = createSlayer(LANCE, 0, 0); go(s, { rightHeld: true }, ms); return s; };
+const FRONT = Math.PI; // poussé vers l'arrière : le coup vient de devant
+
+test('lance : la garde bloque de face, use l’endurance, et cède quand elle est vide', () => {
+  const s = held(600);
+  assert.ok(guarding(s));
+  assert.deepEqual(hurtSlayer(s, 35, FRONT), { outcome: 'guard', lost: 4 });
+  assert.ok(Math.abs(s.stamina - (100 - 35 * 0.9)) < 0.01);
+  assert.equal(s.action, 'guard');
+  go(s, { rightHeld: true }, 500);
+  assert.ok(s.stamina < 70, 'pas de repos derrière le bouclier');
+  s.stamina = 5;
+  assert.deepEqual(hurtSlayer(s, 40, FRONT), { outcome: 'broken', lost: 20 });
+  assert.equal(s.action, 'hurt');
+});
+
+test('lance : la garde ne protège pas le dos', () => {
+  assert.deepEqual(hurtSlayer(held(600), 35, 0), { outcome: 'hurt', lost: 35 });
+});
+
+test('lance : garde parfaite gratuite, qui ouvre une riposte ; marteler le bouton ne la donne pas', () => {
+  const s = held(150);
+  assert.deepEqual(hurtSlayer(s, 40, FRONT), { outcome: 'perfect', lost: 0 });
+  assert.equal(s.stamina, 100);
+  go(s, { left: true, rightHeld: true });
+  assert.equal(s.move, 'counter');
+  const spam = held(300);
+  go(spam, {}, 50);
+  go(spam, { rightHeld: true }, 150);
+  assert.equal(hurtSlayer(spam, 40, FRONT).outcome, 'guard');
+});
+
+test('lance : l’estoc en garde reste protégé, l’estoc simple non ; puis il revient en garde', () => {
+  const s = held(600);
+  go(s, { left: true, rightHeld: true });
+  assert.equal(s.move, 'poke');
+  assert.equal(hurtSlayer(s, 20, FRONT).outcome, 'guard');
+  assert.equal(s.move, 'poke');
+  while (s.action === 'attack') go(s, { rightHeld: true });
+  assert.equal(s.action, 'guard');
+  const open = createSlayer(LANCE, 0, 0);
+  open.drawn = true;
+  go(open, { left: true });
+  assert.equal(hurtSlayer(open, 20, FRONT).outcome, 'hurt');
+});
+
+test('lance : lever la garde tourne aussitôt vers la visée, même en sortant d’un coup', () => {
+  const s = createSlayer(LANCE, 0, 0);
+  s.drawn = true;
+  swing(s, { left: true, aim: Math.PI });
+  recover(s);
+  go(s, { rightHeld: true, aim: 0 }, 150);
+  assert.equal(s.action, 'guard');
+  assert.equal(hurtSlayer(s, 25, FRONT).outcome, 'perfect');
 });

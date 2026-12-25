@@ -1,6 +1,7 @@
-// Le chasseur à la grande épée : coups engagés, charge à niveaux, charge d'épaule, arme rangée ou sortie.
-// PUR : il ne connaît pas le monstre. L'appelant demande la zone de la lame (blade) et signale les touches.
-import { AFTER_TACKLE, CHARGE, DODGE, MOVES, NEXT, SLAYER, type Hit, type MoveId } from './content/greatsword.ts';
+// Le chasseur de la version 3D : coups engagés, enchaînements, charge, garde, esquive parfaite, arme rangée ou sortie.
+// L'arme n'est qu'une fiche de valeurs (content/). PUR : il ne connaît pas le monstre. L'appelant demande la zone de
+// la lame (blade) et signale les touches (struck, hurtSlayer) et les attaques traversées en roulant (grazeSlayer).
+import { SLAYER, type Hit, type Move, type Weapon } from './content/weapon.ts';
 import { DT, msOf, ticks, turnToward } from './math.ts';
 import type { Shape } from './shapes.ts';
 
@@ -13,13 +14,15 @@ export interface SlayerInput {
   left: boolean;
   right: boolean;
   leftHeld: boolean;
+  rightHeld: boolean;
   sprint: boolean;
 }
-export const noInput = (aim = 0): SlayerInput => ({ mx: 0, my: 0, aim, roll: false, left: false, right: false, leftHeld: false, sprint: false });
+export const noInput = (aim = 0): SlayerInput => ({ mx: 0, my: 0, aim, roll: false, left: false, right: false, leftHeld: false, rightHeld: false, sprint: false });
 
 type Press = 'roll' | 'left' | 'right';
 
 export interface Slayer {
+  weapon: Weapon;
   x: number;
   y: number;
   facing: number;
@@ -27,87 +30,122 @@ export interface Slayer {
   stamina: number;
   staminaWait: number;
   drawn: boolean;
-  action: 'idle' | 'roll' | 'attack' | 'sheathe' | 'hurt' | 'dead';
+  action: 'idle' | 'roll' | 'attack' | 'guard' | 'sheathe' | 'hurt' | 'dead';
   t: number; // ticks dans l'action (la charge n'y compte pas)
-  move: MoveId | null;
+  move: string | null;
   charge: number; // ticks de charge
-  after: MoveId; // coup qui suivra une charge d'épaule
+  after: string; // coup qui suivra une charge d'épaule
   struck: number[]; // frappes de ce coup qui ont déjà touché
   dirX: number;
   dirY: number;
   grace: number;
+  guardRest: number; // tant qu'il n'est pas à 0, relever la garde ne donne pas de garde parfaite
+  slide: number; // recul après un coup bloqué
+  riposte: number; // ticks restants pour riposter
+  flow: number; // ticks restants d'Élan
+  grazed: boolean; // cette roulade a déjà donné son Élan
   buffer: { press: Press; left: number } | null;
 }
 
-export function createSlayer(x: number, y: number, facing = 0): Slayer {
-  return { x, y, facing, hp: SLAYER.hp, stamina: SLAYER.stamina, staminaWait: 0, drawn: false, action: 'idle', t: 0, move: null, charge: 0,
-    after: 'strong', struck: [], dirX: 1, dirY: 0, grace: 0, buffer: null };
+export function createSlayer(weapon: Weapon, x: number, y: number, facing = 0): Slayer {
+  return { weapon, x, y, facing, hp: SLAYER.hp, stamina: SLAYER.stamina, staminaWait: 0, drawn: false, action: 'idle', t: 0, move: null, charge: 0,
+    after: '', struck: [], dirX: 1, dirY: 0, grace: 0, guardRest: 0, slide: 0, riposte: 0, flow: 0, grazed: false, buffer: null };
 }
 
 export type SlayerPhase = 'windup' | 'charge' | 'strike' | 'recovery';
 
-const lastHit = (id: MoveId): Hit => MOVES[id].hits.at(-1)!;
+export function moveOf(s: Slayer): Move | null {
+  if (s.action !== 'attack' || !s.move) return null;
+  const m = s.weapon.moves[s.move];
+  if (!m) throw new Error(`coup inconnu : ${s.move}`);
+  return m;
+}
+const lastHit = (m: Move): Hit => m.hits.at(-1)!;
+/** Tick à partir duquel on peut enchaîner, garder ou rouler. */
+const chainTick = (m: Move) => ticks(m.windup) + ticks(lastHit(m).to + m.chain);
 
 export function slayerPhase(s: Slayer): SlayerPhase | null {
-  if (s.action !== 'attack' || !s.move) return null;
-  const start = ticks(MOVES[s.move].windup);
+  const m = moveOf(s);
+  if (!m) return null;
+  const start = ticks(m.windup);
   if (s.t < start) return 'windup';
-  if (s.t === start && MOVES[s.move].charges) return 'charge'; // armé : la lame ne part qu'une fois le bouton relâché
-  return s.t < start + ticks(lastHit(s.move).to) ? 'strike' : 'recovery';
+  if (s.t === start && m.charges) return 'charge'; // armé : la lame ne part qu'une fois le bouton relâché
+  return s.t < start + ticks(lastHit(m).to) ? 'strike' : 'recovery';
 }
 
 export function chargeLevel(s: Slayer): number {
+  const c = s.weapon.charge;
+  if (!c) return 0;
   const ms = msOf(s.charge);
-  return ms >= CHARGE.max ? CHARGE.overLevel : CHARGE.at.filter((at) => ms >= at).length - 1;
+  return ms >= c.max ? c.overLevel : c.at.filter((at) => ms >= at).length - 1;
 }
 
 /** Numéro de la frappe en cours, ou -1. */
 export function currentHit(s: Slayer): number {
-  const phase = slayerPhase(s);
-  if (phase !== 'strike') return -1;
-  const since = s.t - ticks(MOVES[s.move!].windup);
-  return MOVES[s.move!].hits.findIndex((h) => since >= ticks(h.from) && since < ticks(h.to));
+  const m = moveOf(s);
+  if (!m || slayerPhase(s) !== 'strike') return -1;
+  const since = s.t - ticks(m.windup);
+  return m.hits.findIndex((h) => since >= ticks(h.from) && since < ticks(h.to));
 }
 
 /** Zone de la lame et dégâts, tant que la frappe en cours n'a pas déjà touché. */
 export function blade(s: Slayer): { hit: number; shape: Shape; damage: number } | null {
   const hit = currentHit(s);
-  if (hit < 0 || s.struck.includes(hit)) return null;
-  const m = MOVES[s.move!];
-  return { hit, shape: { kind: 'sector', x: s.x, y: s.y, r: m.reach, angle: s.facing, half: m.half },
-    damage: Math.round(m.damage * m.hits[hit].power * CHARGE.power[chargeLevel(s)]) };
+  const m = moveOf(s);
+  if (!m || hit < 0 || s.struck.includes(hit)) return null;
+  const power = m.hits[hit].power * (s.weapon.charge?.power[chargeLevel(s)] ?? 1) * (s.flow > 0 ? s.weapon.flow!.power : 1);
+  return { hit, shape: { kind: 'sector', x: s.x, y: s.y, r: m.reach, angle: s.facing, half: m.half }, damage: Math.round(m.damage * power) };
 }
 
-export const armored = (s: Slayer): boolean => {
+const holding = (s: Slayer, what: 'armor' | 'guards'): boolean => {
   const phase = slayerPhase(s);
-  return Boolean(s.move && MOVES[s.move].armor) && (phase === 'windup' || phase === 'strike');
+  return Boolean(moveOf(s)?.[what]) && (phase === 'windup' || phase === 'strike');
 };
+export const guarding = (s: Slayer): boolean => (s.action === 'guard' && msOf(s.t) >= s.weapon.guard!.raiseMs) || holding(s, 'guards');
 
 export const slayerInvincible = (s: Slayer): boolean =>
-  s.grace > 0 || s.action === 'hurt' || s.action === 'dead' || (s.action === 'roll' && msOf(s.t) >= DODGE.iframeFrom && msOf(s.t) < DODGE.iframeTo);
+  s.grace > 0 || s.action === 'hurt' || s.action === 'dead' || rolledThrough(s);
+const rolledThrough = (s: Slayer): boolean => s.action === 'roll' && msOf(s.t) >= s.weapon.dodge.iframeFrom && msOf(s.t) < s.weapon.dodge.iframeTo;
 
-function start(s: Slayer, id: MoveId, aim: number): void {
-  if (id === 'tackle') s.after = AFTER_TACKLE[s.move!] ?? 'strong';
+function spend(s: Slayer, stamina: number): void {
+  s.stamina = Math.max(0, s.stamina - stamina);
+  s.staminaWait = ticks(SLAYER.staminaDelay);
+}
+function leaveGuard(s: Slayer): void { if (s.action === 'guard') s.guardRest = ticks(s.weapon.guard!.restMs); }
+
+function start(s: Slayer, id: string, aim: number): void {
+  const tackle = s.weapon.tackle;
+  if (tackle && id === tackle.move) s.after = tackle.after[s.move!];
   else s.facing = aim; // la charge d'épaule part droit devant
+  const cost = s.weapon.moves[id].stamina;
+  if (cost) spend(s, cost);
+  if (id === s.weapon.guard?.counter) s.riposte = 0;
+  leaveGuard(s);
   Object.assign(s, { action: 'attack', move: id, t: 0, charge: 0, struck: [], drawn: true });
 }
 
 /** Coup que donnerait cet appui maintenant, ou null s'il faut encore attendre. */
-function answer(s: Slayer, press: 'left' | 'right'): MoveId | null {
-  if (s.action === 'idle' || s.action === 'sheathe') return s.drawn ? (press === 'left' ? 'chop' : 'sweep') : press === 'left' ? 'draw' : 'sweep';
-  if (s.action === 'roll') return msOf(s.t) >= DODGE.chain ? (press === 'left' ? 'chop' : 'sweep') : null;
-  if (s.action !== 'attack' || !s.move) return null;
-  if (slayerPhase(s) === 'charge') return press === 'right' && s.charge > 0 ? 'tackle' : null;
-  const m = MOVES[s.move];
-  if (s.t < ticks(m.windup) + ticks(lastHit(s.move).to + m.chain)) return null;
-  return s.move === 'tackle' ? (press === 'left' ? s.after : 'sweep') : NEXT[s.move][press];
+function answer(s: Slayer, press: 'left' | 'right'): string | null {
+  const w = s.weapon;
+  if (press === 'left' && s.riposte > 0 && (s.action === 'guard' || s.action === 'idle')) return w.guard!.counter;
+  if (s.action === 'guard') return press === 'left' ? w.guard!.poke : null;
+  const first = (s.drawn ? w.drawn : w.sheathed)[press];
+  if (s.action === 'idle' || s.action === 'sheathe') return first;
+  if (s.action === 'roll') return msOf(s.t) >= w.dodge.chain ? first : null;
+  const m = moveOf(s);
+  if (!m) return null;
+  if (slayerPhase(s) === 'charge') return press === 'right' && s.charge > 0 ? w.tackle?.move ?? null : null;
+  if (s.t < chainTick(m)) return null;
+  return s.move === w.tackle?.move ? (press === 'left' ? s.after : w.drawn.right) : w.next[s.move!][press];
 }
 
-function canRoll(s: Slayer): boolean {
-  if (s.stamina <= 0) return false;
-  if (s.action === 'idle' || s.action === 'sheathe') return true;
-  return s.action === 'attack' && s.move !== null && s.t >= ticks(MOVES[s.move].windup) + ticks(lastHit(s.move).to + MOVES[s.move].chain);
+/** Libre d'enchaîner sur autre chose : roulade ou garde. */
+function free(s: Slayer): boolean {
+  if (s.action === 'idle' || s.action === 'sheathe' || s.action === 'guard') return true;
+  const m = moveOf(s);
+  return m !== null && s.t >= chainTick(m);
 }
+const canRoll = (s: Slayer): boolean => s.stamina > 0 && (free(s) || Boolean(moveOf(s)?.cancel && slayerPhase(s) === 'windup'));
 
 function consume(s: Slayer, input: SlayerInput): void {
   const press = s.buffer?.press;
@@ -117,12 +155,12 @@ function consume(s: Slayer, input: SlayerInput): void {
     const len = Math.hypot(input.mx, input.my);
     s.dirX = len ? input.mx / len : Math.cos(input.aim);
     s.dirY = len ? input.my / len : Math.sin(input.aim);
-    s.stamina = Math.max(0, s.stamina - DODGE.stamina);
-    s.staminaWait = ticks(SLAYER.staminaDelay);
-    Object.assign(s, { action: 'roll', t: 0, move: null, charge: 0, facing: Math.atan2(s.dirY, s.dirX) });
+    spend(s, s.weapon.dodge.stamina);
+    leaveGuard(s);
+    Object.assign(s, { action: 'roll', t: 0, move: null, charge: 0, grazed: false, facing: Math.atan2(s.dirY, s.dirX) });
   } else {
     const id = answer(s, press);
-    if (!id) return;
+    if (!id || (s.weapon.moves[id].stamina && s.stamina <= 0)) return;
     start(s, id, input.aim);
   }
   s.buffer = null;
@@ -138,33 +176,51 @@ function walk(s: Slayer, input: SlayerInput, speed: number): void {
 /** Un tick de 1/60 s. */
 export function stepSlayer(s: Slayer, input: SlayerInput): void {
   if (s.action === 'dead') { s.t++; return; }
+  const w = s.weapon;
   if (s.buffer && --s.buffer.left < 0) s.buffer = null;
-  const press: Press | null = input.roll ? 'roll' : input.right ? 'right' : input.left ? 'left' : null;
+  const press: Press | null = input.roll ? 'roll' : input.right && !w.guard ? 'right' : input.left ? 'left' : null;
   if (press) s.buffer = { press, left: ticks(SLAYER.bufferMs) };
   if (s.grace > 0) s.grace--;
+  if (s.guardRest > 0) s.guardRest--;
+  if (s.riposte > 0) s.riposte--;
+  if (s.flow > 0) s.flow--;
   if (s.staminaWait > 0) s.staminaWait--;
-  else if (s.action !== 'roll') s.stamina = Math.min(SLAYER.stamina, s.stamina + SLAYER.staminaRegen * DT);
+  else if (s.action !== 'roll' && s.action !== 'guard') s.stamina = Math.min(SLAYER.stamina, s.stamina + SLAYER.staminaRegen * DT);
 
   consume(s, input);
 
+  if (w.guard && input.rightHeld && s.action !== 'guard' && (free(s) || (s.action === 'roll' && msOf(s.t) >= w.dodge.chain))) {
+    Object.assign(s, { action: 'guard', t: s.guardRest > 0 ? ticks(w.guard.perfectMs) : 0, move: null, charge: 0, drawn: true, slide: 0, facing: input.aim });
+  }
+  if (s.action === 'guard') {
+    if (!input.rightHeld) { leaveGuard(s); Object.assign(s, { action: 'idle', t: 0 }); }
+    else {
+      const g = w.guard!;
+      s.facing = turnToward(s.facing, input.aim, g.turn * DT);
+      if (s.slide > 0) { s.slide--; s.x += s.dirX * 4 * DT; s.y += s.dirY * 4 * DT; }
+      else walk(s, input, g.speed);
+      s.t++;
+      return;
+    }
+  }
   if (s.action === 'idle') {
     const sprint = input.sprint && (input.mx !== 0 || input.my !== 0);
     if (sprint && s.drawn) Object.assign(s, { action: 'sheathe', t: 0 }); // pour sprinter, il range d'abord son arme
-    walk(s, input, s.drawn ? SLAYER.drawn : sprint ? SLAYER.sprint : SLAYER.run);
+    walk(s, input, s.drawn ? w.drawnSpeed : sprint ? SLAYER.sprint : SLAYER.run);
     s.facing = input.aim;
     return;
   }
   if (s.action === 'sheathe') {
-    walk(s, input, SLAYER.drawn);
+    walk(s, input, w.drawnSpeed);
     s.facing = input.aim;
-    if (++s.t >= ticks(SLAYER.sheatheMs)) Object.assign(s, { action: 'idle', t: 0, drawn: false });
+    if (++s.t >= ticks(w.sheatheMs)) Object.assign(s, { action: 'idle', t: 0, drawn: false });
     return;
   }
   if (s.action === 'roll') {
-    const speed = DODGE.distance / (DODGE.ms / 1000);
+    const speed = w.dodge.distance / (w.dodge.ms / 1000);
     s.x += s.dirX * speed * DT;
     s.y += s.dirY * speed * DT;
-    if (++s.t >= ticks(DODGE.ms)) Object.assign(s, { action: 'idle', t: 0 });
+    if (++s.t >= ticks(w.dodge.ms)) Object.assign(s, { action: 'idle', t: 0 });
     return;
   }
   if (s.action === 'hurt') {
@@ -175,11 +231,11 @@ export function stepSlayer(s: Slayer, input: SlayerInput): void {
     return;
   }
 
-  const m = MOVES[s.move!];
+  const m = moveOf(s)!;
   const begin = ticks(m.windup);
   if (s.t <= begin) s.facing = turnToward(s.facing, input.aim, m.turn * DT);
-  if (m.charges && s.t === begin && input.leftHeld && msOf(s.charge) < CHARGE.max) { s.charge++; return; }
-  const end = begin + ticks(lastHit(s.move!).to);
+  if (m.charges && s.t === begin && input.leftHeld && msOf(s.charge) < w.charge!.max) { s.charge++; return; }
+  const end = begin + ticks(lastHit(m).to);
   if (s.t >= begin && s.t < end) {
     s.x += (Math.cos(s.facing) * m.lunge) / (end - begin);
     s.y += (Math.sin(s.facing) * m.lunge) / (end - begin);
@@ -187,11 +243,49 @@ export function stepSlayer(s: Slayer, input: SlayerInput): void {
   if (++s.t >= end + ticks(m.recovery)) Object.assign(s, { action: 'idle', t: 0, move: null, charge: 0 });
 }
 
-/** Il est touché. La charge d'épaule encaisse : moins de dégâts et le coup continue. */
-export function hurtSlayer(s: Slayer, damage: number, away: number): 'armor' | 'hurt' | 'dead' {
-  const armor = armored(s);
-  s.hp = Math.max(0, s.hp - Math.round(damage * (armor ? SLAYER.armorFactor : 1)));
-  if (s.hp > 0 && armor) return 'armor';
-  Object.assign(s, { action: s.hp > 0 ? 'hurt' : 'dead', t: 0, move: null, charge: 0, buffer: null, dirX: Math.cos(away), dirY: Math.sin(away) });
-  return s.hp > 0 ? 'hurt' : 'dead';
+/** armor : encaissé ; guard : bloqué ; perfect : garde parfaite ; broken : la garde a cédé. */
+export type Outcome = 'armor' | 'guard' | 'perfect' | 'broken' | 'hurt' | 'dead';
+
+/** Une attaque l'atteint et le pousse vers `away`. `lost` = points de vie perdus. */
+export function hurtSlayer(s: Slayer, damage: number, away: number): { outcome: Outcome; lost: number } {
+  const g = s.weapon.guard;
+  const before = s.hp;
+  const lose = (x: number) => { s.hp = Math.max(0, s.hp - Math.round(x)); return before - s.hp; };
+  const facing = g && Math.cos(s.facing - away - Math.PI) >= Math.cos(g.half);
+  let factor = 1;
+  let outcome: Outcome = 'hurt';
+  if (g && facing && guarding(s)) {
+    if (s.action === 'guard' && msOf(s.t) < g.perfectMs) {
+      s.riposte = ticks(g.counterMs);
+      return { outcome: 'perfect', lost: 0 };
+    }
+    const cost = damage * g.cost;
+    if (s.stamina >= cost) {
+      spend(s, cost);
+      const lost = lose(damage * g.chip);
+      if (s.hp > 0) {
+        if (s.action === 'guard') Object.assign(s, { slide: ticks(180), dirX: Math.cos(away), dirY: Math.sin(away) });
+        return { outcome: 'guard', lost };
+      }
+    } else {
+      spend(s, s.stamina);
+      factor = SLAYER.brokenFactor;
+      outcome = 'broken';
+    }
+  } else if (holding(s, 'armor')) {
+    const lost = lose(damage * SLAYER.armorFactor);
+    if (s.hp > 0) return { outcome: 'armor', lost };
+  }
+  if (s.hp > 0) lose(damage * factor);
+  leaveGuard(s);
+  Object.assign(s, { action: s.hp > 0 ? 'hurt' : 'dead', t: 0, move: null, charge: 0, buffer: null, riposte: 0, dirX: Math.cos(away), dirY: Math.sin(away) });
+  return { outcome: s.hp > 0 ? outcome : 'dead', lost: before - s.hp };
+}
+
+/** Une attaque le traverse pendant sa roulade. Vrai si c'est une esquive parfaite qui donne l'Élan. */
+export function grazeSlayer(s: Slayer): boolean {
+  if (!s.weapon.flow || s.grazed || !rolledThrough(s)) return false;
+  s.grazed = true;
+  s.flow = ticks(s.weapon.flow.ms);
+  return true;
 }

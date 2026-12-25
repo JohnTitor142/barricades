@@ -22,17 +22,33 @@ Avis de l'utilisateur sur le béhémoth animé : « c'est pas mal », on repart 
 
 Demandé pour la suite : quelques autres idées de monstres (« mobs »).
 
-Chasseur à la grande épée (25/12/2026, EN ATTENTE d'avis), fait par nous, remplace le chevalier KayKit :
-- Demande : « attaques, mouvements et apparence d'un personnage jouable pour jauger les attaques », esprit Monster Hunter
-  (préparations, combos, preshot). Preshot = lancer sa charge avant l'ouverture pour que le coup tombe dedans.
-- Règles pures : `shared/src/slayer.ts`, valeurs (mètres, ms) dans `shared/src/content/greatsword.ts`, tests
-  `slayer.test.ts`. Le chasseur 2D de P0 (`hunter.ts`) n'est pas touché. Celui-ci a vocation à le remplacer (à décider).
+Trois chasseurs jouables (25/12/2026, EN ATTENTE d'avis), faits par nous ; menu en haut de la maquette. Chacun répond autrement
+aux mêmes attaques : la grande épée encaisse, les lames traversent, la lance bloque.
+- Règles pures : `shared/src/slayer.ts` ; ce qu'est une arme : `content/weapon.ts` ; fiches (mètres, ms) : `greatsword.ts`,
+  `twinblades.ts`, `lance.ts` ; tests `slayer.test.ts`. Nouvelle arme = une fiche + un modèle. Le chasseur 2D de P0 (`hunter.ts`)
+  n'est pas touché. Celui-ci a vocation à le remplacer (à décider).
+- Modèles : `<dossier>/bin/python tools/blender/<chasseur|lames|lance>.py client/src/maquette3d/assets/<même nom>.glb` (5 s).
+  `hero.py` : squelette, poses, courses et roulades communs. Durée d'un clip de coup imposée (vérifiée au chargement).
+  Branchement et étirement des clips : `client/src/maquette3d/chasseur.ts`.
+- Modèles compressés dans la page (`*.glb?gz`, voir `client/vite.config.ts`) : 5 Mo au lieu de 16, limite de la page partagée.
+
+Lames jumelles (renard) : clic gauche entaille, entaille, ciseaux ; clic droit bond tranchant, ou danse des lames (6 frappes, engagée,
+30 d'endurance) pendant un enchaînement. Une roulade peut couper la préparation d'une entaille. Rouler À TRAVERS une attaque =
+Élan : dégâts x 1,35 pendant 5 s. Arme sortie 5,8 m/s.
+
+Lance et bouclier (chevalier-sanglier) : clic gauche estocs (4,2 m de portée, étroits), clic droit tenu = garde de face (150°).
+Bloquer coûte 0,9 d'endurance par point de dégât et laisse passer 12 % ; endurance vide = garde brisée, moitié des dégâts. Garde levée moins de
+260 ms avant l'impact = parfaite, gratuite, ouvre une riposte (clic gauche, 92 dégâts) ; pas en martelant (400 ms de repos). Estoc
+en garde protégé. Arme rangée : ruée de 6 m. Mesuré : la garde bloque toutes les attaques après 250 ms de réaction, fenêtre de garde parfaite
+de 117 à 200 ms.
+
+Grande épée (masque à cornes, écharpe) :
+- Demande d'origine : « attaques, mouvements et apparence d'un personnage jouable pour jauger les attaques », esprit Monster
+  Hunter (préparations, combos, preshot). Preshot = lancer sa charge avant l'ouverture pour que le coup tombe dedans.
 - Clic gauche : entaille -> puissante -> vraie entaille (2 frappes), chacune chargeable : 350 / 750 / 1200 ms = dégâts x 1,7 /
   2,7 / 4 ; à 1900 ms elle part seule, au niveau 2. Clic droit : balayage -> remontée. Clic droit pendant une charge : charge
   d'épaule, moitié des dégâts reçus, sans broncher, l'enchaînement avance. Pas de roulade pendant préparation ni charge.
 - Arme sortie 4,2 m/s, rangée 6,5, sprint 9 (Maj range l'arme en 450 ms). Les coups ne coûtent pas d'endurance.
-- Modèle, squelette (22 os), 17 animations : `<dossier>/bin/python tools/blender/chasseur.py
-  client/src/maquette3d/assets/chasseur.glb` (5 s). Branchement et étirement des clips : `chasseur.ts`.
 - Deux frises sous l'image (monstre, chasseur) à la même échelle ; trait jaune = coup placé ; « PRESHOT » si réussi.
 - Calculé, meilleur enchaînement avant le danger suivant : cleave 242 dégâts en réaction (250 ms), 344 en preshot (vraie entaille
   de niveau 2) ; morsure 242 ; souffle 276 ; piqué et écrasement 344 sans preshot.
@@ -57,14 +73,14 @@ Deux dragons, silhouettes VALIDÉES par l'utilisateur (24/12/2026) :
   tête blesse, le corps fait mur ; perle = point faible.
 - `tools/blender/kit.py` : outils communs, dont `follow()` (quels os suit une pièce), `Rig` (squelette, poids, clés) et `track()`.
 - `client/src/maquette3d/foes.ts` : attaques et temps par monstre ; les touches sont lues sur les os (ce qu'on voit touche).
-- `node tools/dodge.mjs [vouivre|behemoth]` (Playwright requis) : marge d'appui de la roulade après 250 ms de réaction, par
+- `node tools/dodge.mjs [vouivre|behemoth] [epee|lames|lance]` (Playwright requis) : marge d'appui de la roulade après 250 ms de réaction, par
   attaque et par place. Mesuré : au moins 133 ms partout, 167 ms pour le béhémoth.
 - Combat de la maquette (EN ATTENTE d'avis) : 3 vies, 100 PV, roulade 500 ms (invincible de 40 à 290).
   - Zones frappables lues sur les os (`parts` dans `foes.ts`), sous 3,4 m de haut ; tête = dégâts x 1,5 (nouveau, à valider).
   - Points de vie : Vouivre 5500, béhémoth 3700 (provisoires). Dégâts : cleave 35, morsure 25, piqué 40, souffle 15, poings 35.
-  - `node tools/duel.mjs [vouivre|behemoth] [secondes]` : robot qui esquive et frappe (très bon joueur, donc borne haute).
-    Mesuré : Vouivre battue en 1 min 35 à 1 min 40 par le joueur « preshot », 1 min 50 à 2 min par le joueur « réaction » ;
-    béhémoth 40 s pour les deux. La plupart des dégâts tombent dans la pause de 1,2 s entre deux attaques.
+  - `node tools/duel.mjs [vouivre|behemoth] [epee|lames|lance] [secondes]` : robot (très bon joueur, donc borne haute).
+    Mesuré, joueur qui anticipe / qui réagit : Vouivre : épée 95 s / 2 min, lames 100 s / 2 min 05, lance 100 s / 1 min 45.
+    Béhémoth : 34 à 40 s avec les trois. Une bonne part des dégâts tombe dans la pause de 1,2 s entre deux attaques.
 - `tools/planche.mjs` photographie un modèle dans le rendu du jeu, avec le chasseur pour l'échelle.
 - Tailles DÉCIDÉES : on ne réduit pas les monstres (béhémoth 12 m, Vouivre 27 m, Long 41 m), on agrandit l'arène : au moins
   20 s de sprint en ligne droite sans toucher un mur.

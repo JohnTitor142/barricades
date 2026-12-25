@@ -2,11 +2,13 @@
 // Tous les modèles sont les nôtres (tools/blender/).
 import * as THREE from 'three';
 import { GLTFLoader, type GLTF } from 'three/addons/loaders/GLTFLoader.js';
-import { SLAYER } from '../../../shared/src/content/greatsword.ts';
-import chasseurUrl from './assets/chasseur.glb?inline';
-import behemothUrl from './assets/behemoth.glb?inline';
-import vouivreUrl from './assets/vouivre.glb?inline';
-import longUrl from './assets/long.glb?inline';
+import { SLAYER } from '../../../shared/src/content/weapon.ts';
+import epeeData from './assets/chasseur.glb?gz';
+import lamesData from './assets/lames.glb?gz';
+import lanceData from './assets/lance.glb?gz';
+import behemothData from './assets/behemoth.glb?gz';
+import vouivreData from './assets/vouivre.glb?gz';
+import longData from './assets/long.glb?gz';
 
 // Rayon de l'arène : la traverser en sprintant prend 20 secondes.
 export const ARENA = (SLAYER.sprint * 20) / 2 + 1;
@@ -18,9 +20,10 @@ ramp.needsUpdate = true;
 
 export const toon = (color: number, map: THREE.Texture | null = null) => new THREE.MeshToonMaterial({ color, map, gradientMap: ramp });
 
-async function load(dataUrl: string): Promise<GLTF> {
-  const bytes = Uint8Array.from(atob(dataUrl.slice(dataUrl.indexOf(',') + 1)), (c) => c.charCodeAt(0));
-  return new GLTFLoader().parseAsync(bytes.buffer, '');
+async function load(base64: string): Promise<GLTF> {
+  const packed = new Blob([Uint8Array.from(atob(base64), (c) => c.charCodeAt(0))]);
+  const bytes = await new Response(packed.stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+  return new GLTFLoader().parseAsync(bytes, '');
 }
 
 export function dress(root: THREE.Object3D): void {
@@ -40,9 +43,10 @@ export function dress(root: THREE.Object3D): void {
 export async function loadActors() {
   // Une page publiée n'a pas le droit de « télécharger » les textures internes : on passe par des <img>.
   (window as { createImageBitmap?: unknown }).createImageBitmap = undefined;
-  const [chasseur, behemoth, vouivre, long] = await Promise.all([chasseurUrl, behemothUrl, vouivreUrl, longUrl].map(load));
-  for (const model of [chasseur, behemoth, vouivre, long]) dress(model.scene);
-  return { chasseur, behemoth, vouivre, long: long.scene }; // le Long est encore immobile : il donne l'échelle
+  const all = await Promise.all([epeeData, lamesData, lanceData, behemothData, vouivreData, longData].map(load));
+  for (const model of all) dress(model.scene);
+  const [epee, lames, lance, behemoth, vouivre, long] = all;
+  return { hunters: { epee, lames, lance }, behemoth, vouivre, long: long.scene }; // le Long est encore immobile : il donne l'échelle
 }
 
 /** Copie violette du chasseur, dessinée seulement là où quelque chose le cache. */

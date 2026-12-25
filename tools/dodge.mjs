@@ -1,5 +1,6 @@
 // Mesure dans la maquette 3D : pour chaque attaque et chaque place du chasseur, combien de millisecondes a-t-on
-// pour appuyer sur la roulade ? (le témoin « immobile » doit être touché)   node tools/dodge.mjs [monstre]
+// pour appuyer sur la roulade ? (le témoin « immobile » doit être touché)   node tools/dodge.mjs [vouivre|behemoth] [epee|lames|lance]
+// Avec la lance, mesure aussi la garde : tenue 250 ms après le signal, bloque-t-elle ? et combien de ms pour la garde parfaite ?
 import { createRequire } from 'node:module';
 import { createServer } from 'vite';
 
@@ -21,6 +22,7 @@ const CASES = {
 };
 
 const foe = process.argv[2] ?? 'vouivre';
+const weapon = process.argv[3] ?? 'epee';
 const server = await createServer({ root: 'client', configFile: 'client/vite.config.ts', logLevel: 'warn', server: { port: 0, strictPort: false } });
 await server.listen();
 const browser = await chromium.launch();
@@ -32,10 +34,11 @@ try {
     const page = await browser.newPage({ viewport: { width: 500, height: 400 } });
     await page.goto(`${server.resolvedUrls.local[0]}maquette3d.html`);
     await page.waitForFunction(() => window.maquette3d, null, { timeout: 40_000 });
-    return page.evaluate(({ cases, foe, reaction }) => {
+    return page.evaluate(({ cases, foe, weapon, reaction }) => {
       const m = window.maquette3d;
       const tick = 1000 / 60;
       m.stop();
+      m.pick(weapon);
       m.choose(foe);
       document.getElementById('auto').checked = false;
       // Roulade à l'instant `press` dans la direction (dx, dz) ; null = immobile.
@@ -53,6 +56,18 @@ try {
         }
         return m.state().touched.includes(c.pass);
       };
+      // Garde levée à `press` et tenue, face au monstre : [touché ?, garde parfaite ?] pour le passage mesuré.
+      const guard = (c, press) => {
+        m.place(c.x, c.z, 0, 0, 0);
+        m.begin(c.id);
+        let before = null;
+        for (let t = 0; t < c.until + tick; t += tick) {
+          m.play(t >= press ? { rightHeld: true, aim: Math.atan2(m.boss().z - m.hero.pos.z, m.boss().x - m.hero.pos.x) } : {});
+          if (t >= press) before ??= m.state();
+          m.step(tick);
+        }
+        return [m.state().hits > before.hits, m.state().feats > before.feats];
+      };
       return cases.map((c) => {
         const l = Math.hypot(c.x, c.z);
         const [ux, uz] = [c.x / l, c.z / l];
@@ -65,14 +80,20 @@ try {
           }
           return `${name} ${Math.round(best[0])}`;
         });
-        return { label: `${c.id} · ${c.label}`, still: run(c, null, 0, 0), windows };
+        let shield = null;
+        if (weapon === 'lance') {
+          let perfect = 0;
+          for (let t = c.signal + reaction; t <= c.until; t += tick) if (guard(c, t)[1]) perfect += tick;
+          shield = { blocked: !guard(c, c.signal + reaction)[0], perfect: Math.round(perfect) };
+        }
+        return { shield, label: `${c.id} · ${c.label}`, still: run(c, null, 0, 0), windows };
       });
-    }, { cases: cases.filter((_, i) => i % WORKERS === w), foe, reaction: REACTION });
+    }, { cases: cases.filter((_, i) => i % WORKERS === w), foe, weapon, reaction: REACTION });
   }));
   for (const r of results.flat().sort((a, b) => a.label.localeCompare(b.label))) {
-    const ok = !r.still || r.windows.some((x) => Number(x.split(' ').at(-1)) >= 100);
+    const ok = !r.still || r.shield?.blocked || r.windows.some((x) => Number(x.split(' ').at(-1)) >= 100);
     if (!ok) bad++;
-    console.log(`${ok ? 'ok ' : 'NON'} ${r.label.padEnd(30)} immobile : ${r.still ? 'touché' : 'épargné'}   marge (ms) : ${r.windows.join(', ')}`);
+    console.log(`${ok ? 'ok ' : 'NON'} ${r.label.padEnd(30)} immobile : ${r.still ? 'touché' : 'épargné'}   marge (ms) : ${r.windows.join(', ')}${r.shield && r.still ? `   garde : ${r.shield.blocked ? 'bloque' : 'NE BLOQUE PAS'}, parfaite ${r.shield.perfect} ms` : ''}`);
   }
 } finally {
   await browser.close();
