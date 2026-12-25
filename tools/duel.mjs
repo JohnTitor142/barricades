@@ -1,11 +1,12 @@
 // Un robot combat dans la maquette 3D : il esquive ou garde, puis place le meilleur enchaînement qui tient avant le danger
-// suivant.   node tools/duel.mjs [vouivre|behemoth] [epee|lames|lance|arc] [secondes simulées] [tête|ailes|queue : partie à casser d'abord, ou -] [sorts] [potions] [calme : sans la rage] [sans-plaie] [sans-rupture] [sans-recul]
+// suivant.   node tools/duel.mjs [monstre] [epee|lames|lance|arc] [secondes simulées] [tête|ailes|queue : partie à casser d'abord, ou -] [sorts] [potions] [calme : sans la rage] [sans-plaie] [sans-rupture] [sans-recul]
 // Deux joueurs types : « anticipe » frappe dès que le coup du monstre est passé, « réaction » attend l'ouverture puis 250 ms.
 // À l'arc, « réaction » tire dès que l'attaque est reconnue (250 ms) : il est loin.
 // Sans « sorts » il porte l'armure de cuir du départ, avec, les trois pièces de Vouivre.
 // Il connaît les temps des attaques : c'est un très bon joueur, donc une borne haute.
 import { createRequire } from 'node:module';
 import { createServer } from 'vite';
+import { BOSSES } from '../shared/src/content/bosses.ts';
 import { BOW } from '../shared/src/content/bow.ts';
 import { GREATSWORD } from '../shared/src/content/greatsword.ts';
 import { LANCE } from '../shared/src/content/lance.ts';
@@ -15,6 +16,15 @@ const { chromium } = createRequire(import.meta.url)('playwright');
 const foe = process.argv[2] ?? 'vouivre';
 const weapon = [GREATSWORD, TWINBLADES, LANCE, BOW].find((w) => w.id === (process.argv[3] ?? 'epee'));
 const seconds = Number(process.argv[4] ?? 300);
+// Ce que le robot sait des attaques, lu dans la fiche.
+const sheet = BOSSES[foe];
+const lore = {
+  first: Math.min(...sheet.attacks.flatMap((a) => (a.active.length ? [a.active[0][0]] : []))), // premier impact le plus rapide de ce monstre
+  rush: Object.fromEntries(sheet.attacks.filter((a) => a.rush).map((a) => [a.id, a.rush.from])),
+  falls: sheet.attacks.filter((a) => a.shoots?.volleys.some((v) => v.kind === 'drop')).map((a) => a.id),
+  mouth: Math.max(0, ...sheet.attacks.map((a) => (a.shoots?.muzzle ?? 0) * sheet.size)), // la gueule, en mètres devant le centre
+  nose: { vouivre: 10, behemoth: 14 }[foe] ?? 3.6 * sheet.size, // l'avant de ce qui blesse quand il fonce
+};
 const target = (process.argv[5] ?? '-').replace('-', '');
 const spells = process.argv[6] === 'sorts'; // il rugit dès qu'il en a le temps, et met ses Écailles quand il n'évitera pas
 const potions = process.argv.includes('potions'); // blessé (moins de 65 PV) et tranquille, il boit la petite
@@ -29,12 +39,13 @@ try {
   const runs = await Promise.all(['anticipe', 'anticipe', 'réaction', 'réaction'].map(async (style) => {
     const page = await browser.newPage({ viewport: { width: 500, height: 400 } });
     page.on('pageerror', (e) => console.log('ERREUR', e.message));
-    await page.goto(`${server.resolvedUrls.local[0]}`);
+    await page.goto(`${server.resolvedUrls.local[0]}`, { timeout: 120_000 });
     await page.waitForFunction(() => window.maquette3d, null, { timeout: 40_000 });
-    return page.evaluate(({ foe, seconds, style, w, target, spells, potions, calm, whole, plain, meek }) => {
+    await page.evaluate((foe) => window.maquette3d.summon(foe), foe);
+    return page.evaluate(({ foe, lore, seconds, style, w, target, spells, potions, calm, whole, plain, meek }) => {
       const m = window.maquette3d;
       const T = 1000 / 60;
-      const FIRST = foe === 'vouivre' ? 800 : 900; // premier impact le plus rapide de ce monstre
+      const FIRST = lore.first;
       const NEAR = { epee: 2.5, lames: 1.7, lance: 3.4, arc: 0 }[w.id];
       const at = w.charge?.at ?? [0];
       const power = w.charge?.power ?? [1];
@@ -102,8 +113,8 @@ try {
         };
         const flights = s.shots.filter((x) => !s.burned.includes(x.id)).map(arrival).filter((x) => x > -60);
         // Prochain départ : une braise met 1,3 s à tomber, une boule le temps du trajet (sous la gueule, elle passe au-dessus).
-        const away = Math.hypot(pos.x - m.boss().x, pos.z - m.boss().z) - 11;
-        const next = s.shoots ? s.active.map(([a]) => a - s.time).filter((x) => x > 0).map((x) => x + (s.attack === 'rain' ? 1300 : away > 0 ? (away / 17) * 1000 : 1e5)) : [];
+        const away = Math.hypot(pos.x - m.boss().x, pos.z - m.boss().z) - lore.mouth;
+        const next = s.shoots ? s.active.map(([a]) => a - s.time).filter((x) => x > 0).map((x) => x + (lore.falls.includes(s.attack) ? 1300 : away > 0 ? (away / 17) * 1000 : 1e5)) : [];
         const { reel } = m.sim;
         if (reel) reeling += T;
         const melee = s.stun > 0 ? s.stun + 1200 + FIRST : reel ? reel.ms - reel.t + Math.max(0, s.cooldown) + FIRST : (s.shoots ? undefined : s.active?.map(([a]) => a - s.time).find((x) => x > -60)) ?? after;
@@ -137,7 +148,7 @@ try {
         })();
         if (bow) Object.assign(input, { aim: bow.aim, pitch: bow.pitch, mx: bow.walk[0], my: bow.walk[1] });
         // La ruée ne le touche qu'en arrivant sur lui.
-        const rush = s.attack === 'charge' && s.time < 2650 ? Math.max(0, (foe === 'vouivre' ? 1000 : 1100) - s.time) + ((Math.hypot(boss.x - pos.x, boss.z - pos.z) - (foe === 'vouivre' ? 10 : 14)) / (m.sim.dash || 17)) * 1000 : null;
+        const rush = lore.rush[s.attack] && s.time < (s.active.at(-1)?.[1] ?? 0) + 250 ? Math.max(0, lore.rush[s.attack] - s.time) + ((Math.hypot(boss.x - pos.x, boss.z - pos.z) - lore.nose) / (m.sim.dash || 17)) * 1000 : null;
         const busy = h.action === 'attack';
         const near = Math.min(5000, rush ?? danger);
         const open = (bow && s.time >= 250) || style === 'anticipe' || !s.attack || s.time >= (s.active.at(-1)?.[1] ?? 0) + 250;
@@ -190,7 +201,7 @@ try {
         zones[x.part] = (zones[x.part] ?? 0) + x.damage;
       }
       return { style, seconds: t / 1000, full, taken, seen, by, zones, broke, casts, sores, reeling, levels, moves, end: m.state(), top: Math.max(0, ...m.struck.map((x) => x.damage)), drunk: 10 - m.hero.h.flasks.petite };
-    }, { foe, seconds, style, w: weapon, target, spells, potions, calm, whole, plain, meek });
+    }, { foe, lore, seconds, style, w: weapon, target, spells, potions, calm, whole, plain, meek });
   }));
   console.log(`${weapon.name} contre ${foe}${target && `, vise : ${target}`}`);
   for (const r of runs) {
