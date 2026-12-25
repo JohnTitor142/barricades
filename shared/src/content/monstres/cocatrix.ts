@@ -19,10 +19,10 @@ export const COCATRIX: Monstre = {
     trophy: { cocatrix_eperon: 3 },
     attacks: [
       attack('picorage', 3900, 18, [[900, 970], [1550, 1620], [2200, 2270]], [520, 1020, 1180, 1670, 1830], { d: [3, 10], a: [0, 0.8] }, { fells: 4, rest: { at: 2850, ms: 700, sway: 350 } }),
-      attack('eperons', 4400, 32, [[1900, 1990]], 1400, { d: [8, 34] }, { fells: 7, rest: { at: 2600, ms: 900, sway: 400 }, flight: { from: 850, lock: 1400, to: 1900, speed: 22, ahead: 1.5 } }),
+      attack('eperons', 4400, 32, [[1900, 1990]], 1400, { d: [6.5, 34] }, { fells: 7, rest: { at: 2600, ms: 900, sway: 400 }, flight: { from: 850, lock: 1400, to: 1900, speed: 22, ahead: 1.5 } }),
       attack('souffle', 4200, 20, [[1200, 2300]], 800, { d: [6, 15], a: [0, 0.9] }, { rest: { at: 2900, ms: 700, sway: 350 } }),
-      attack('fouet', 3300, 24, [[1050, 1290]], 200, { d: [0, 12], a: [1.1, Math.PI] }, { fells: 6, low: true, rest: { at: 2000, ms: 700, sway: 350 } }),
-      attack('battement', 3200, 16, [[1150, 1250]], 700, { d: [0, 6.5], often: 0.6 }, { fells: 6, push: 6, rest: { at: 2000, ms: 500, sway: 250 } }),
+      attack('fouet', 3500, 24, [[1150, 1350]], 700, { d: [3, 13], a: [0, 1.3] }, { fells: 6, low: true, rest: { at: 2100, ms: 800, sway: 350 }, spin: { from: 850, to: 1450, by: Math.PI, behind: 0.6 } }),
+      attack('battement', 3200, 16, [[1150, 1250]], 700, { d: [0, 7.5], often: 0.7 }, { fells: 6, push: 6, rest: { at: 2000, ms: 500, sway: 250 } }),
       CRY,
     ],
   },

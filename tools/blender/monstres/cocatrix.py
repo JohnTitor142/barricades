@@ -100,9 +100,11 @@ def spurs(ms, a):  # il se tasse, bondit, se renverse en arrière et lance les d
         open=bump(ms, t0*0.5, t0, t1+400, t1+1000), flap=34*wave(ms,300)*air+20*kick), legs)
 b.play('eperons', spurs)
 b.breath('souffle', yaw=38, turn=14, dip=44, gape=52, extra=lambda ms, a: {'open': 0.8*bump(ms,300,900,2300,2900), 'flap': 8*wave(ms,180)*bump(ms,1100,1250,2200,2400), 'curl': -10*bump(ms,1000,1200,2300,2600), 'tail': 26*bump(ms,400,900,2300,2900)})
-def whip(ms, a):  # il jette un œil par-dessus l'épaule, puis la queue fauche à ras du sol, d'un côté à l'autre
-    t0, t1 = a['active'][0]; arm = track([(0,0),(t0-420,1),(t0-60,1.05),(t1+60,0),(a['end'],0)], ms); cut = track([(t0-60,0),(t1+120,1),(t1+450,0.9),(a['end'],0)], ms); look = bump(ms, 100, 500, t0, t1+400)
-    return dict(hips=(0, -0.2*arm, -0.55*(arm+cut)), pitch=-10*(arm+cut), twist=10*arm-10*cut, neck_yaw=70*look, head_yaw=40*look, head=10*look, gape=8+20*cut, tail=-22*(arm+cut), tail_yaw=-92*arm+100*cut, open=0.6*(arm+cut), flap=16*arm, foot_L=(0.35*(arm+cut),0,0), foot_R=(-0.35*(arm+cut),0,0))
+def whip(ms, a):  # volte-face en sautillant (le jeu le retourne), et la longue queue balaie à ras du sol
+    t0, t1 = a['active'][0]; go, stop = a['spin']['from'], a['spin']['to']; arm = track([(0,0),(go-100,1),(t0-100,0.8),(t1,0),(a['end'],0)], ms); cut = track([(t0-100,0),(t1+100,1),(t1+450,0.9),(a['end'],0)], ms)
+    hop = bump(ms, go, go+200, stop-250, stop); low = track([(0,0),(go,0.5),(t0,1),(t1+500,1),(a['end'],0)], ms); look = bump(ms, stop, stop+300, stop+700, a['end']-300)
+    return dict(up=1.1*math.sin(math.pi*clamp((ms-go)/(stop-go))), hips=(0, 0, -0.55*low-0.4*arm*(1-hop)), pitch=-6*arm-8*low, twist=14*arm-12*cut, neck_yaw=-30*arm+75*look, head_yaw=40*look, head=10*look, neck=-12*arm, gape=26*arm+10*cut,
+        tail=-22*low, tail_yaw=-70*arm+62*cut, open=hop+0.4*cut, flap=26*wave(ms,300)*hop, foot_L=(0.3*low, 0, 0.8*hop), foot_R=(-0.3*low, 0, 0.6*hop))
 b.play('fouet', whip)
 def beat(ms, a):  # dressé sur ses ergots, il bat frénétiquement de ses petites ailes, puis les claque
     t = a['active'][0][0]; up = track([(0,0),(t*0.55,1),(t-100,1.1),(t+20,-0.3),(t+500,-0.2),(a['end'],0)], ms); u = max(0,up); d = max(0,-up); frantic = bump(ms, 150, 350, t-160, t-60)

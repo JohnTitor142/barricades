@@ -27,7 +27,7 @@ export const cocatrix: Bete = {
     eperons: m.leap('eperons', 'Éperons sautés', 'Il se tasse et bondit, les deux ergots en avant. Son ombre se fige : sors-en, ou roule.', { color: 0xffb03a, discs: both(bones([['foot_L', 0], ['foot_L', 0.9]], 1.1), bones([['foot_R', 0], ['foot_R', 0.9]], 1.1), front(2.2, 2.1)),
       cues: [gouges([1940], ['foot_L', 'foot_R'])] }),
     souffle: m.breath('souffle', 'Souffle empoisonné', 'Il gonfle le poitrail, la tête sur le côté, puis balaie un jet de poison. Passe derrière le jet, ou contre ses pattes.', { flame: 'poison', reach: 12, cues: [cloud([1300, 2300], 0x8a5ac0, 110)] }),
-    fouet: m.tail('fouet', 'Fouet de queue', 'Tu es derrière lui : il regarde par-dessus son épaule, puis sa queue fauche à ras du sol. Roule à travers, ou saute.', { blade: [['tail2', 0], ['tail6', 0.8]], r: 0.9, color: 0x7ee06a }),
+    fouet: m.tail('fouet', 'Volte-fouet', 'Il tourne le dos d’un bond : sa queue arrive à ras du sol. Roule à travers, ou saute par-dessus.', { blade: [['tail2', 0], ['tail6', 0.8]], r: 0.9, color: 0x7ee06a }),
     battement: m.gust('battement', 'Battement d’ergots', 'Trop près : il se dresse et bat des ailes comme un fou, puis les claque. Roule vers lui au dernier moment, sinon le vent te repousse.', { r: 4.2, color: 0xffe27a, cues: [{ from: 250, to: 1000, every: 120, draw: (fx, on) => {
       for (const s of ['L', 'R']) fx.bit('dust', bone(on, `wing_${s}3`, 0.6), [2 * (Math.random() - 0.5), -1, 2 * (Math.random() - 0.5)], 0.25, 700, 0xf0c83c);
     } }] }),
