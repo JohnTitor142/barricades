@@ -99,7 +99,7 @@ export function createSound() {
 }
 export type Sound = ReturnType<typeof createSound>;
 
-const SWING: Record<string, [string, number]> = { epee: ['air_epee', 0.17], lames: ['air_lames', 0.05], lance: ['air_lance', 0.1] };
+const SWING: Record<string, [string, number]> = { epee: ['air_epee', 0.17], lames: ['air_lames', 0.05], lance: ['air_lance', 0.1], arc: ['corde', 0] };
 const STRIDE = 1.9; // mètres entre deux pas
 
 /** Les sons d'un chasseur, déduits de ce qui a changé dans son état : valable pour soi comme pour un allié. */
@@ -120,9 +120,11 @@ export function heroSounds(sound: Sound, hero: Chasseur, volume = 1): () => void
     if (hit >= 0 && (hit !== before.hit || h.move !== before.move)) {
       const [name, skip] = SWING[hero.weapon.id];
       if (h.move === hero.weapon.tackle?.move) say('epaule');
+      else if (moveOf(h)?.arrows?.pierce! > 1) say('corde_lourde');
       else say(name, { skip, rate: level ? 1 - 0.06 * level : 1, gain: 1 + 0.2 * level });
     }
     if (level > before.level && moveOf(h)?.charges) say(`charge_${level}`);
+    if (moveOf(h)?.arrows && (h.move !== before.move || h.t < before.t)) say('bande');
     if (h.flow > before.flow) say('elan');
     if (began && h.action === 'cast') say('rugissement');
     if (began && h.action === 'vault') say('bond');

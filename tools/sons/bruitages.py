@@ -277,10 +277,19 @@ def spells():
     save('bond', mix(1.1, (0, 0.6, thump(0.2, 150, 60, 0.05)), (0, 1, whoosh(0.45, 90, 520, 130, 1.2, 0.4)), (0.36, 0.7, whoosh(0.4, 90, 420, 110, 1.2, 0.4)), (0.76, 0.7, thump(0.2, 130, 58, 0.05)), (0.77, 0.3, crackle(0.2, 10, 900, 4000))), -19, 0.2)
 
 
+def bow():
+    """L'arc : le bois qui se tend, la corde qui claque, le trait lourd. Et le galop de la Vouivre."""
+    save('bande', mix(0.45, (0, 0.6, crackle(0.38, 26, 500, 2600, 0.006, 0.9)), (0, 0.5, unit(sweep(noise(0.4), curve(0.4, (0, 380), (1, 900)), 9)) * curve(0.4, (0, 0), (0.6, 0.8), (1, 0)))), -29)
+    for i, f in enumerate([172, 188, 160], 1):
+        save(f'corde_{i}', mix(0.55, (0, 0.9, thump(0.2, f * 1.9, f, 0.05, 2)), (0, 0.55, ring(0.35, [f * 2, f * 4.02, f * 6.1, f * 9], 0.06, 0.7)), (0, 0.6, high(noise(0.03), 1800) * decay(0.03, 0.006)), (0.01, 0.7, whoosh(0.3, 1900, 2600, 800, 2.4, 0.2, 0.2))), -20)
+    save('corde_lourde', mix(1.0, (0, 1.1, thump(0.4, 240, 74, 0.11, 2.5)), (0, 0.6, ring(0.6, [148, 297, 450, 742, 1190], 0.12, 0.8)), (0, 0.8, high(noise(0.05), 1500) * decay(0.05, 0.009)), (0.01, 1, whoosh(0.7, 1200, 2300, 300, 1.8, 0.15, 0.3))), -14, 0.3)
+    save('galop', mix(0.8, (0, 1, thump(0.45, 105, 36, 0.13, 2.5)), (0.07, 0.8, thump(0.4, 95, 34, 0.11, 2)), (0, 0.6, crackle(0.5, 30, 400, 3200, 0.009, 1.4)), (0, 0.4, low(noise(0.4), 700) * decay(0.4, 0.09))), -14, 0.25)
+
+
 if __name__ == '__main__':
     folder, only = Path(sys.argv[1]), sys.argv[2:]
     folder.mkdir(parents=True, exist_ok=True)
-    for group in (hunters, monsters, interface, breaks, spells): group()
+    for group in (hunters, monsters, interface, breaks, spells, bow): group()
     for name, x in OUT.items():
         if only and name not in only: continue
         if not np.isfinite(x).all(): raise SystemExit(f'{name} : valeurs invalides')

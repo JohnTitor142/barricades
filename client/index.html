@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <title>Boss coop</title>
-  <meta name="claude:search" content="Jeu de boss en 3D rendu en pixel art, jouable à la souris et au clavier. Trois chasseurs au choix : grande épée (entailles chargées à trois niveaux, charge d’épaule), lames jumelles (rapides, bond, danse des lames, esquive parfaite), lance et bouclier (garde de face, garde parfaite, riposte). Deux monstres : une vouivre ailée (cleave de queue, triple morsure, piqué, battement d’ailes) et un béhémoth à cornes qui abat ses poings. Mode combat ou entraînement sans dégâts.">
+  <meta name="claude:search" content="Jeu de boss en 3D rendu en pixel art, jouable à la souris et au clavier. Quatre chasseurs au choix : grande épée (entailles chargées à trois niveaux, charge d’épaule), lames jumelles (rapides, bond, danse des lames, esquive parfaite), lance et bouclier (garde de face, garde parfaite, riposte), arc (tir bandé en marchant, bonne distance, trait perforant). Deux monstres : une vouivre ailée (cleave de queue, triple morsure, piqué, battement d’ailes) et un béhémoth à cornes qui abat ses poings. Mode combat ou entraînement sans dégâts.">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <style>
     html, body { margin: 0; height: 100%; overflow: hidden; background: #15120f; color: #e8ddc8; font: 15px system-ui, sans-serif; user-select: none; -webkit-user-select: none; }
@@ -30,6 +30,8 @@
     .spell svg { position: absolute; inset: 5px; width: 34px; height: 34px; fill: none; stroke: #f1e3c4; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
     .spell i { position: absolute; left: 0; right: 0; bottom: 0; background: #000b; } .spell b { position: absolute; inset: 0; line-height: 44px; font-size: 18px; }
     .spell kbd { position: absolute; left: 3px; top: 1px; font: 700 12px system-ui, sans-serif; color: #f1cf7a; }
+    #reticle { position: absolute; width: 0; height: 0; } #reticle i { position: absolute; border: 2px solid #f1e3c4; border-radius: 50%; transform: translate(-50%, -50%); box-sizing: border-box; box-shadow: 0 0 0 1px #0008, inset 0 0 0 1px #0008; }
+    #reticle::after { content: ''; position: absolute; width: 4px; height: 4px; margin: -2px; background: currentColor; box-shadow: 0 0 0 1px #000a; } #reticle span { position: absolute; left: 26px; top: 10px; font-weight: 700; font-size: 14px; white-space: nowrap; }
     #hint { display: block; font-size: 17px; color: #ffe08a; }
     #hero-hp { background: #c2453a; } #stamina { background: #6fa052; } #hero-lost { background: #f0d9a8; transition: width .6s .3s ease-out; }
     #combo { position: absolute; right: 14px; top: 14px; width: min(260px, 26vw); box-sizing: border-box; padding: 8px 10px; background: #15120fb8; border-radius: 6px; font-size: 14px; }
@@ -106,6 +108,7 @@
         <div class="way" id="way-right"><svg viewBox="0 0 22 26" aria-label="Clic droit"><path class="on" d="M12 1.5A8 8 0 0 1 20 9.5V11h-8z"/><rect x="2" y="1.5" width="18" height="23" rx="8.5"/><path d="M2 11h18M11 1.5V11"/></svg><b></b><small></small></div>
         <div class="way" id="way-roll"><kbd>Esp</kbd><b>Roulade</b><small></small></div>
       </div>
+      <div id="reticle" hidden><i></i><span></span></div>
       <div id="keys">Échap : menu et commandes</div>
       <div id="banner"></div>
     </div>
@@ -150,11 +153,12 @@
         <button value="epee" aria-pressed="true"><b>Grande épée</b><small>Lente et brutale. Charge tes coups, encaisse d’un coup d’épaule.</small></button>
         <button value="lames" aria-pressed="false"><b>Lames jumelles</b><small>Rapide, toujours en mouvement. Roule à travers les attaques.</small></button>
         <button value="lance" aria-pressed="false"><b>Lance et bouclier</b><small>Solide, reste au contact. Tiens la garde de face, puis riposte.</small></button>
+        <button value="arc" aria-pressed="false"><b>Arc</b><small>De loin, à la bonne distance. Bande en marchant, vise la tête ou les ailes en plein vol.</small></button>
       </div>
       <h2>Le monstre</h2>
       <div class="cards" id="foe">
         <button value="behemoth" aria-pressed="true"><b>Béhémoth</b><small>Une seule attaque, bien annoncée. Parfait pour débuter.</small></button>
-        <button value="vouivre" aria-pressed="false"><b>Vouivre</b><small>Sept attaques, de près, de loin et des airs. Cornes, ailes et queue se cassent.</small></button>
+        <button value="vouivre" aria-pressed="false"><b>Vouivre</b><small>Huit attaques, de près, de loin et des airs. Cornes, ailes et queue se cassent.</small></button>
       </div>
       <div class="go">
         <button id="resume" hidden>Reprendre</button>

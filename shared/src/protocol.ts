@@ -2,28 +2,28 @@
 import type { Shot } from './shots.ts';
 import type { Slayer } from './slayer.ts';
 
-export const PROTOCOL = 4;
+export const PROTOCOL = 5;
 
 /** Ce que les autres voient de mon chasseur, en tableau pour rester court (30 fois par seconde). */
 export type Pose = [x: number, y: number, facing: number, hp: number, stamina: number, drawn: number, action: number, t: number, move: string,
-  charge: number, flow: number, riposte: number, slide: number, dirX: number, dirY: number, mx: number, my: number, sprint: number, lifting: number, shell: number];
+  charge: number, flow: number, riposte: number, slide: number, dirX: number, dirY: number, mx: number, my: number, sprint: number, lifting: number, shell: number, pitch: number];
 const ACTIONS: Slayer['action'][] = ['idle', 'roll', 'attack', 'guard', 'sheathe', 'hurt', 'dead', 'cast', 'vault'];
 const round = (v: number) => Math.round(v * 100) / 100;
 
 /** lifting : identifiant de l'allié que je relève, 0 sinon. */
 export function pack(s: Slayer, mx: number, my: number, sprint: boolean, lifting: number): Pose {
   return [round(s.x), round(s.y), round(s.facing), s.hp, Math.round(s.stamina), Number(s.drawn), ACTIONS.indexOf(s.action), s.t, s.move ?? '',
-    s.charge, s.flow, s.riposte, s.slide, round(s.dirX), round(s.dirY), round(mx), round(my), Number(sprint), lifting, s.shell];
+    s.charge, s.flow, s.riposte, s.slide, round(s.dirX), round(s.dirY), round(mx), round(my), Number(sprint), lifting, s.shell, round(s.pitch)];
 }
 export function unpack(s: Slayer, p: Pose): { mx: number; my: number; sprint: boolean } {
-  const [x, y, facing, hp, stamina, drawn, action, t, move, charge, flow, riposte, slide, dirX, dirY, mx, my, sprint, , shell] = p;
+  const [x, y, facing, hp, stamina, drawn, action, t, move, charge, flow, riposte, slide, dirX, dirY, mx, my, sprint, , shell, pitch] = p;
   const known = move in s.weapon.moves; // un coup d'une autre arme (changement en cours de route) est ignoré
-  Object.assign(s, { x, y, facing, hp, stamina, drawn: Boolean(drawn), action: ACTIONS[action] === 'attack' && !known ? 'idle' : ACTIONS[action], t, move: known ? move : null, charge, flow, riposte, slide, dirX, dirY, shell });
+  Object.assign(s, { x, y, facing, hp, stamina, drawn: Boolean(drawn), action: ACTIONS[action] === 'attack' && !known ? 'idle' : ACTIONS[action], t, move: known ? move : null, charge, flow, riposte, slide, dirX, dirY, shell, pitch });
   return { mx, my, sprint: Boolean(sprint) };
 }
 export const isDown = (p: Pose): boolean => ACTIONS[p[6]] === 'dead';
 export function validPose(p: unknown): p is Pose {
-  return Array.isArray(p) && p.length === 20 && p.every((v, i) => (i === 8 ? typeof v === 'string' && v.length < 16 : Number.isFinite(v))) && p[6] in ACTIONS
+  return Array.isArray(p) && p.length === 21 && p.every((v, i) => (i === 8 ? typeof v === 'string' && v.length < 16 : Number.isFinite(v))) && p[6] in ACTIONS
     && Math.abs(p[0] as number) < 500 && Math.abs(p[1] as number) < 500;
 }
 

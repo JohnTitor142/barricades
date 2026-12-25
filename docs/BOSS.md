@@ -211,7 +211,7 @@ Comment travailler :
 - Butin : les parties cassées du monstre donnent des matériaux, sans hasard ; 2 ou 3 matériaux par pièce à fabriquer.
 - Sauvegarde dans le navigateur pour commencer.
 - Quatrième classe : archer. La Vouivre devra l'inquiéter : attaques à distance et charges plus fréquentes. On finit la Vouivre avant les autres.
-- Ordre : trois sorts (fait), caméra libre (fait), archer, matériaux, fabrication, écran d'équipement.
+- Ordre : trois sorts (fait), caméra libre (fait), archer (fait), matériaux, fabrication, écran d'équipement.
 
 ## Sorts (25/12/2026, chacun porte les trois pour l'instant)
 Valeurs dans `content/spells.ts`, règles dans `slayer.ts`, tests dans `spells.test.ts`.
@@ -225,6 +225,22 @@ Valeurs dans `content/spells.ts`, règles dans `slayer.ts`, tests dans `spells.t
 - Mesure au robot (grande épée, 60 s, `tools/duel.mjs vouivre epee 60 - sorts`) : aucun gain visible. Robot qui anticipe : 51 à 60 dégâts/s
   avec sorts, 46 à 53 sans ; robot qui réagit : 32 à 36 avec, 42 à 43 sans. Étourdissements : 0 en 8 combats avec sorts, 2 en 4 sans
   (peu de combats). Il vise peu la tête, donc une jauge plus pleine lui sert peu, et il ne se sert pas de l'Envol : à juger en jouant.
+
+## Archer et ruée de la Vouivre (25/12/2026, en attente d'avis)
+- Fiche : `content/bow.ts`. Clic gauche : tir, à bander jusqu'à 3 niveaux en marchant (use l'endurance), puis trois flèches. Clic droit : salve
+  en reculant, pour le contact ; pendant un enchaînement, trait perforant (jusqu'à 5 touches dans la longueur du corps). Après une roulade,
+  le tir est déjà à moitié bandé.
+- Bonne distance : 9 à 19 m, +30 % ; plus près −20 %, puis ça tombe jusqu'à 0,4 fois. Le viseur est doré quand la cible y est.
+- Règles : `shared/src/arrows.ts` (vol en 3D, contre les parties du monstre vues comme des boules). Chaque page calcule ses flèches ; celles des
+  alliés sont dessinées sans blesser. Dessin : `client/src/maquette3d/fleches.ts`. Modèle : `tools/blender/arc.py`.
+- Visée : ce que montre le milieu de l'écran (ou le curseur en vue fixe). S'il ne montre pas le monstre mais qu'il est droit devant, la flèche
+  cherche sa hauteur toute seule. `node tools/visee.mjs` tire avec la vraie souris et vérifie la partie touchée, aussi en vol.
+- Ruée (`charge`, champ `rush` d'une fiche d'attaque) : 13 à 42 m, crie, se ramasse, galope tout droit et finit 6 m derrière sa cible. Elle peut
+  faire demi-tour et recommencer, trois ruées au plus. Encore possible ailes brisées. Pendant la ruée son corps ne repousse pas : elle passe.
+- Mesuré : à 16 ou 22 m, 42 à 45 % de ses attaques sont des ruées ; au contact, 2 %. Marge pour rouler de côté : 200 ms à 14 m, plus au-delà.
+- Robot, 90 s : arc 28 à 49 dégâts/s et touché 4 à 9 fois ; sur 60 s, épée 40 à 53, lames 36 à 51, lance 39 à 51, touchées 0 à 3 fois. Le hasard
+  pèse lourd. Le robot bande peu à fond : à juger en jouant.
+- Coop (`PROTOCOL` 5, la pose porte la hauteur de visée) : ruée à moins de 0,5 m d'écart entre deux pages (95 %, 80 ms de latence).
 
 ## Affichage du combat (25/12/2026)
 - Aide aux combos en haut à droite : coup en cours, puis ce que feront clic gauche, clic droit et roulade, et la suite après eux. Une ligne

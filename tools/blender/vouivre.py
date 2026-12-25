@@ -252,6 +252,20 @@ def dive(ms):
     p['glide'] = max(p['glide'], 0.35*tug); pose(**p)
 rig.action('dive', 6000, dive)
 
+# Ruée : elle se dresse et crie, se ramasse en grattant le sol (elle ne vise plus dès 650), puis galope tête basse de 1000 à 2200.
+# Le jeu la fait avancer. Elle dérape jusqu'à 2650, puis souffle, tête basse : punition.
+def charge(ms):
+    T = lambda *keys: track(keys, ms); mix = lambda a, b, k: [x+(y-x)*k for x, y in zip(a, b)]
+    cry = T((0,0),(300,1),(520,1),(760,0)); low = T((420,0),(800,1),(2250,1),(2600,0.7),(3200,0.6),(3800,0)); run = T((940,0),(1040,1),(2200,1),(2380,0)); skid = T((2200,0),(2360,1),(2620,1),(2950,0))
+    beat = 2*math.pi*(ms-1000)/400; bound = math.sin(beat); reach = math.cos(beat); paw = max(0, math.sin(2*math.pi*(ms-560)/220))*T((540,0),(600,1),(860,1),(920,0)); pant = wave(ms, 520)*T((2700,0),(2900,1),(3500,1),(3800,0))
+    wing = T((0,0),(300,0.6),(560,0.5),(850,0.16),(2200,0.16),(2380,0.7),(2800,0.5),(3500,0))
+    fore = lambda s: (s*(0.5*run+0.9*wing), 1.5*reach*run - 1.6*skid, 0.9*max(0, bound)*run + 2.2*wing*cry + (0.5*paw if s > 0 else 0))
+    hind = lambda s: (0.25*s*run, -1.4*reach*run - 1.2*skid, 0.7*max(0, -bound)*run)
+    pose(pitch=-14*cry + 9*bound*run - 12*skid, hips=(0, 0.5*cry + 0.6*T((560,0),(880,1),(1010,0)) + 0.5*skid, 0.3*cry - 0.62*low + 0.42*run + 0.28*reach*run - 0.3*skid), chest=-10*cry + 6*low - 5*bound*run + 1.5*pant,
+        neck=mix(mix(REST, [70,90,74,34], cry), [6,-6,-14,-16], low), head=-12+30*cry*(1-low)+4*run+2*pant, neck_yaw=5*bound*run, gape=10+34*cry+26*run+10*skid+5*pant,
+        tail=mix(STAND['tail'], [-4,2,6,6,4], max(run, skid)), tail_yaw=14*wave(ms,800)*run, whip=5*wave(ms,700), open=0.55*wing, hand_L=fore(1), hand_R=fore(-1), foot_L=hind(1), foot_R=hind(-1), heel_L=24*max(0,-bound)*run, heel_R=24*max(0,-bound)*run)
+rig.action('charge', 3800, charge)
+
 # Battement d'ailes : contre ceux qui restent collés à ses pattes. Il se cabre, ailes dressées (800 à 1060 = signal), puis les
 # abat : souffle à 1200. Les ailes restent à plat jusqu'à 2100 : punition pour qui a roulé à travers le souffle.
 def gust(ms):
@@ -324,6 +338,6 @@ rig.action('death', 3000, death)
 
 for clip in ('bite', 'bite_near'): rig.show(clip, 800); print(clip, 'museau', rig.where('head', True), 'mâchoire', rig.where('jaw', True))
 for ms in (1000, 1400, 1600, 1700, 1800): rig.show('cleave', ms); print('cleave', ms, 'bout de queue', rig.where('tail5', True))
-for clip, times in (('embers', SPITS), ('breath', (1300, 2000, 2700, 3200)), ('rain', BURSTS), ('stun', (1000, 2000, 3000))):
+for clip, times in (('charge', (900, 1100, 1300, 1600)), ('embers', SPITS), ('breath', (1300, 2000, 2700, 3200)), ('rain', BURSTS), ('stun', (1000, 2000, 3000))):
     for ms in times: rig.show(clip, ms); print(clip, ms, 'museau', rig.where('head', True), 'base', rig.where('head'))
 rig.export(sys.argv[1])

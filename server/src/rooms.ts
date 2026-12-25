@@ -8,7 +8,7 @@ import { gauge } from '../../shared/src/stagger.ts';
 import { COOP, roomCode } from '../../shared/src/coop.ts';
 import { PROTOCOL, type Pose, type ToClient, isDown, packShot, validPose } from '../../shared/src/protocol.ts';
 
-const WEAPONS = ['epee', 'lames', 'lance'];
+const WEAPONS = ['epee', 'lames', 'lance', 'arc'];
 const AWAY_MS = 2500; // sans nouvelles (onglet caché) : le monstre l'ignore
 const EMPTY_MS = 120_000; // un salon vide attend un peu : on peut recharger la page
 const MAX_ROOMS = 200;

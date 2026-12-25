@@ -16,7 +16,7 @@ export const COOP = {
   rollShove: 2, // bourrade donnée en roulant dans un allié (m)
 };
 
-const WEIGHT: Record<string, number> = { epee: 1.2, lames: 0.8, lance: 1.5 };
+const WEIGHT: Record<string, number> = { epee: 1.2, lames: 0.8, lance: 1.5, arc: 0.9 };
 export type Body = Pick<Slayer, 'x' | 'y' | 'action'> & { weapon: { id: string }; moving?: boolean };
 
 /** Écu levé, on tient sa place ; qui avance ou roule pousse qui est immobile. */

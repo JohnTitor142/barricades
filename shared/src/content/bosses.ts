@@ -20,6 +20,12 @@ export interface BossAttack {
   push?: number;
   /** Attaque à distance : `muzzle` = distance de la gueule devant lui (modèle). */
   shoots?: { muzzle: number; volleys: Volley[] };
+  /** Il fonce droit devant de `from` à `to`, puis dérape `skid` ms. Vitesse réglée pour finir `past` m après sa cible, entre `min` et `max` m/s. */
+  rush?: { from: number; to: number; skid: number; past: number; min: number; max: number };
+  /** Il peut recommencer aussitôt, `max` fois de suite, si sa cible est encore à plus de `beyond` m. */
+  again?: { max: number; beyond: number; chance: number };
+  /** Fréquence par rapport aux autres attaques possibles au même moment (1 par défaut). */
+  weight?: number;
   /** En l'air de `from` à `to` : il survole sa cible jusqu'à `lock`, à `speed` m/s ; `ahead` = où il tombe devant lui (modèle). */
   flight?: { from: number; lock: number; to: number; speed: number; ahead: number };
 }
@@ -74,6 +80,10 @@ export const VOUIVRE: BossSheet = {
       range: (d, _, random) => (d > 13.5 && d < 38) || (d < 5.5 && random() < 0.4), // de loin ; parfois aussi pour se dégager d'un joueur collé
       broken: { part: 'ailes', within: 0 }, // déchirées, elles ne le portent plus
       flight: { from: 700, lock: 3000, to: 3650, speed: 16, ahead: 5.28 },
+    },
+    { // va chercher qui reste loin ; elle ne vise plus 350 ms avant de partir
+      id: 'charge', total: 3800, damage: 30, active: [[1000, 2450]], aims: (ms) => ms < 650, range: (d, a) => d > 13 && d < 42 && a < 0.7,
+      rush: { from: 1000, to: 2200, skid: 450, past: 6, min: 17, max: 30 }, again: { max: 2, beyond: 9, chance: 0.6 }, weight: 2.5, push: 3,
     },
     // À plusieurs, chaque boule vise un joueur différent. Sous sa gueule, elles passent au-dessus : s'approcher est la réponse.
     {

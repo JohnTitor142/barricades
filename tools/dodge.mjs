@@ -1,5 +1,5 @@
 // Mesure dans la maquette 3D : pour chaque attaque et chaque place du chasseur, combien de millisecondes a-t-on
-// pour appuyer sur la roulade ? (le témoin « immobile » doit être touché)   node tools/dodge.mjs [vouivre|behemoth] [epee|lames|lance]
+// pour appuyer sur la roulade ? (le témoin « immobile » doit être touché)   node tools/dodge.mjs [vouivre|behemoth] [epee|lames|lance|arc]
 // Avec la lance, mesure aussi la garde : tenue 250 ms après le signal, bloque-t-elle ? et combien de ms pour la garde parfaite ?
 import { createRequire } from 'node:module';
 import { createServer } from 'vite';
@@ -22,6 +22,9 @@ const CASES = {
     { id: 'embers', label: 'boule 1, sous sa gueule', x: 0, z: 6, shot: 1, signal: 600, until: 1500 },
     ...[[0, 5], [0, 9], [0, 13], [0, 18], [0, 26], [10, 10], [-10, 10]].map(([x, z]) => ({ id: 'breath', label: `jet, place (${x}, ${z})`, x, z, pass: 0, signal: 1000, until: 2700, stay: true })),
     ...[8, 20].map((d) => ({ id: 'rain', label: `braise, ${d} m`, x: 0, z: d, shot: 1, signal: 1000, until: 2450 })),
+    // Ruée : elle ne vise plus à 650 ms et part à 1000 ; il faut s'écarter avant qu'elle arrive.
+    ...[14, 18, 24, 32, 40].map((d) => ({ id: 'charge', label: `ruée, ${d} m`, x: 0, z: d, pass: 0, signal: 650, until: 2450 })),
+    { id: 'charge', label: 'ruée, fuite en course', x: 0, z: 18, pass: 0, signal: 650, until: 2450, run: 'course' },
     ...['course', 'sprint'].map((run) => ({ id: 'dive', label: `piqué, fuite en ${run}`, x: 0, z: 15, pass: 0, signal: 3000, until: 3700, run })),
   ],
   behemoth: [4, 5.5].map((d) => ({ id: 'slam', label: `devant, ${d} m`, x: 0, z: d, pass: 0, signal: 900, until: 1370 })),

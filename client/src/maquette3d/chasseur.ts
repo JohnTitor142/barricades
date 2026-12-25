@@ -45,12 +45,16 @@ export class Chasseur {
   private action: THREE.AnimationAction | null = null;
   private readonly wings = [1, -1].map((side) => { const w = new THREE.Mesh(WING, MEMBRANE); w.scale.x = side; w.position.set(0.1 * side, 1.55, -0.28); w.castShadow = true; w.renderOrder = 2; return w; });
   private readonly shell = new THREE.Group();
+  private under: THREE.AnimationAction | null = null; // jambes jouées à part, sous un geste du haut du corps
+  private readonly tilted: { bone: THREE.Object3D; at: THREE.Vector3; turn: THREE.Quaternion }[]; // le buste et l'arc, avec leur place avant de se pencher
+  private bent = 0; // l'archer se penche vers ce qu'il vise en hauteur (radians)
   private rise = { before: 0, now: 0 }; // hauteur du bond
 
   constructor(weapon: Weapon, root: THREE.Object3D, clips: THREE.AnimationClip[]) {
     this.weapon = weapon;
     this.h = createSlayer(weapon, 0, 15);
     this.root = root;
+    this.tilted = ['spine', 'bow', 'string', 'arrow'].flatMap((name) => root.getObjectByName(name) ?? []).map((bone) => ({ bone, at: new THREE.Vector3(), turn: new THREE.Quaternion() }));
     this.mixer = new THREE.AnimationMixer(root);
     for (const clip of clips) this.actions.set(clip.name, this.mixer.clipAction(clip));
     // Ranger l'arme en marchant : les jambes d'une animation, le reste d'une autre.
@@ -60,6 +64,8 @@ export class Chasseur {
     };
     this.actions.set('sheathe', only('sheathe', false));
     this.actions.set('legs', only('carry', true));
+    this.actions.set('stand', only('guard', true));
+    for (const [id, m] of Object.entries(weapon.moves)) if (m.walk) { this.get(id); this.actions.set(id, only(id, false)); } // il tire en marchant
     for (const name of ['idle', 'guard', 'run', 'sprint', 'carry', 'roll', 'roll_drawn', 'hurt', 'hurt_drawn', 'dead', 'cast', 'cast_drawn', 'vault', 'vault_drawn', ...(weapon.guard ? ['block', 'block_walk'] : [])]) this.get(name);
     for (const [id, m] of Object.entries(weapon.moves)) { // un clip dont la durée ne colle pas serait joué de travers
       const [want, found] = [marks(m).clip.at(-1)!, this.get(id).getClip().duration * 1000];
@@ -137,11 +143,16 @@ export class Chasseur {
     if (next !== this.action) {
       next.reset().setEffectiveWeight(1).play();
       if (this.action) next.crossFadeFrom(this.action, fade, false);
-      const legs = this.get('legs');
-      if (name === 'sheathe') legs.reset().setEffectiveWeight(1).fadeIn(0.05).play();
-      else if (legs.isRunning()) legs.fadeOut(fade);
       this.action = next;
     }
+    const walks = h.action === 'attack' ? this.weapon.moves[h.move!].walk : undefined;
+    const under = name === 'sheathe' || (walks && this.moving) ? this.get('legs') : walks ? this.get('stand') : null;
+    if (under !== this.under) {
+      this.under?.fadeOut(fade);
+      under?.reset().setEffectiveWeight(1).setEffectiveTimeScale(walks ? walks / this.weapon.drawnSpeed : 1).fadeIn(0.05).play();
+      this.under = under;
+    }
+    if (this.bent) for (const { bone, at, turn } of this.tilted) { bone.position.copy(at); bone.quaternion.copy(turn); }
     this.mixer.update(1 / TICK_RATE);
     const ms = msOf(h.t);
     const length = next.getClip().duration * 1000 - 1;
@@ -159,6 +170,24 @@ export class Chasseur {
     if (at !== null) {
       next.time = Math.max(0, Math.min(length, at)) / 1000;
       this.mixer.update(0);
+    }
+    const lean = this.weapon.moves[h.move ?? '']?.arrows && h.action === 'attack' ? Math.max(-0.5, Math.min(1, h.pitch)) : 0;
+    this.bent += (lean - this.bent) * 0.3;
+    if (Math.abs(this.bent) < 0.01) this.bent = 0;
+    if (this.bent) {
+      this.root.updateMatrixWorld(true);
+      const side = new THREE.Vector3(1, 0, 0).applyQuaternion(this.root.getWorldQuaternion(new THREE.Quaternion())); // sa gauche
+      const swing = new THREE.Quaternion().setFromAxisAngle(side, -this.bent);
+      const pivot = this.tilted[0].bone.getWorldPosition(new THREE.Vector3());
+      for (const x of this.tilted) { // l'arc n'est pas un enfant du buste dans le squelette : chacun tourne autour des reins
+        const { bone } = x;
+        x.at.copy(bone.position);
+        x.turn.copy(bone.quaternion);
+        const place = bone.getWorldPosition(new THREE.Vector3()).sub(pivot).applyQuaternion(swing).add(pivot);
+        const turn = bone.getWorldQuaternion(new THREE.Quaternion()).premultiply(swing);
+        bone.position.copy(bone.parent!.worldToLocal(place));
+        bone.quaternion.copy(bone.parent!.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(turn));
+      }
     }
   }
 

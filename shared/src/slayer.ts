@@ -1,7 +1,7 @@
 // Le chasseur de la version 3D : coups engagés, enchaînements, charge, garde, esquive parfaite, arme rangée ou sortie.
 // L'arme n'est qu'une fiche de valeurs (content/). PUR : il ne connaît pas le monstre. L'appelant demande la zone de
 // la lame (blade) et signale les touches (struck, hurtSlayer) et les attaques traversées en roulant (grazeSlayer).
-import { SLAYER, type Hit, type Move, type Weapon } from './content/weapon.ts';
+import { type ArrowSheet, SLAYER, type Hit, type Move, type Weapon } from './content/weapon.ts';
 import { ROAR, SCALES, SLOTS, SPELLS, type Slot, VAULT } from './content/spells.ts';
 import { DT, msOf, ticks, turnToward } from './math.ts';
 import type { Shape } from './shapes.ts';
@@ -11,6 +11,7 @@ export interface SlayerInput {
   mx: number;
   my: number;
   aim: number;
+  pitch?: number; // hauteur de la visée (radians, + vers le haut) : arc
   roll: boolean;
   left: boolean;
   right: boolean;
@@ -28,6 +29,7 @@ export interface Slayer {
   x: number;
   y: number;
   facing: number;
+  pitch: number;
   hp: number;
   stamina: number;
   staminaWait: number;
@@ -52,7 +54,7 @@ export interface Slayer {
 }
 
 export function createSlayer(weapon: Weapon, x: number, y: number, facing = 0): Slayer {
-  return { weapon, x, y, facing, hp: SLAYER.hp, stamina: SLAYER.stamina, staminaWait: 0, drawn: false, action: 'idle', t: 0, move: null, charge: 0,
+  return { weapon, x, y, facing, pitch: 0, hp: SLAYER.hp, stamina: SLAYER.stamina, staminaWait: 0, drawn: false, action: 'idle', t: 0, move: null, charge: 0,
     after: '', struck: [], dirX: 1, dirY: 0, grace: 0, guardRest: 0, slide: 0, riposte: 0, flow: 0, shell: 0,
     rest: { casque: 0, plastron: 0, bottes: 0 }, grazed: false, buffer: null };
 }
@@ -103,9 +105,16 @@ export interface Blade { hit: number; shape: Shape; damage: number }
 export function sweep(s: Slayer): Blade | null {
   const hit = currentHit(s);
   const m = moveOf(s);
-  if (!m || hit < 0) return null;
-  const power = m.hits[hit].power * (s.weapon.charge?.power[chargeLevel(s)] ?? 1) * (s.flow > 0 ? s.weapon.flow!.power : 1);
-  return { hit, shape: { kind: 'sector', x: s.x, y: s.y, r: m.reach, angle: s.facing, half: m.half }, damage: Math.round(m.damage * power) };
+  if (!m || m.arrows || hit < 0) return null;
+  return { hit, shape: { kind: 'sector', x: s.x, y: s.y, r: m.reach, angle: s.facing, half: m.half }, damage: Math.round(force(s, m, hit)) };
+}
+const force = (s: Slayer, m: Move, hit: number): number =>
+  m.damage * m.hits[hit].power * (s.weapon.charge?.power[chargeLevel(s)] ?? 1) * (s.flow > 0 ? s.weapon.flow!.power : 1);
+/** L'arc lâche la corde : ce qui part, qu'on l'ait déjà fait partir (struck) ou non. */
+export function nock(s: Slayer): { hit: number; sheet: ArrowSheet; damage: number } | null {
+  const hit = currentHit(s);
+  const m = moveOf(s);
+  return m?.arrows && hit >= 0 ? { hit, sheet: m.arrows, damage: force(s, m, hit) } : null;
 }
 
 const holding = (s: Slayer, what: 'armor' | 'guards'): boolean => {
@@ -132,7 +141,8 @@ function start(s: Slayer, id: string, aim: number): void {
   if (cost) spend(s, cost);
   if (id === s.weapon.guard?.counter) s.riposte = 0;
   leaveGuard(s);
-  Object.assign(s, { action: 'attack', move: id, t: 0, charge: 0, struck: [], drawn: true });
+  const primed = inDodge(s) && s.weapon.moves[id].charges ? ticks(s.weapon.dodge.primed ?? 0) : 0;
+  Object.assign(s, { action: 'attack', move: id, t: 0, charge: primed, struck: [], drawn: true });
 }
 
 /** Coup que donnera cet appui, dès que l'action en cours le permettra. */
@@ -304,8 +314,17 @@ export function stepSlayer(s: Slayer, input: SlayerInput): void {
 
   const m = moveOf(s)!;
   const begin = ticks(m.windup);
-  if (s.t <= begin) s.facing = turnToward(s.facing, input.aim, m.turn * DT);
-  if (m.charges && s.t === begin && input.leftHeld && msOf(s.charge) < w.charge!.max) { s.charge++; return; }
+  if (s.t <= begin) {
+    s.facing = turnToward(s.facing, input.aim, m.turn * DT);
+    s.pitch = input.pitch ?? 0;
+    if (m.walk) walk(s, input, m.walk);
+  }
+  const drain = w.charge?.drain ?? 0;
+  if (m.charges && s.t === begin && input.leftHeld && msOf(s.charge) < w.charge!.max && (!drain || s.stamina > 0)) {
+    s.charge++;
+    if (drain) spend(s, drain * DT);
+    return;
+  }
   const end = begin + ticks(lastHit(m).to);
   if (s.t >= begin && s.t < end) {
     s.x += (Math.cos(s.facing) * m.lunge) / (end - begin);

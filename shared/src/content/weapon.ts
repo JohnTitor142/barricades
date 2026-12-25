@@ -23,6 +23,19 @@ export const SLAYER = {
 
 export interface Hit { from: number; to: number; power: number } // ms depuis la fin de la préparation
 
+/** Ce que tire un arc. */
+export interface ArrowSheet {
+  count: number;
+  fan: number; // écart entre deux flèches (radians)
+  speed: number; // m/s
+  range: number;
+  best: [number, number]; // bonne distance (m)
+  near: number; // force en deçà, à la bonne distance, et au plus loin
+  sweet: number;
+  far: number;
+  pierce: number; // touches possibles en traversant
+}
+
 export interface Move {
   name: string;
   windup: number;
@@ -38,6 +51,8 @@ export interface Move {
   stamina?: number;
   armor?: boolean; // encaisse sans broncher pendant la préparation et la frappe
   cancel?: boolean; // une roulade peut interrompre la préparation
+  walk?: number; // m/s : on marche en préparant et en chargeant
+  arrows?: ArrowSheet; // tire au lieu de trancher
   guards?: boolean; // reste derrière son bouclier pendant la préparation et la frappe
 }
 
@@ -49,13 +64,13 @@ export interface Weapon {
   help: string;
   drawnSpeed: number;
   sheatheMs: number;
-  dodge: { ms: number; iframeFrom: number; iframeTo: number; distance: number; stamina: number; chain: number };
+  dodge: { ms: number; iframeFrom: number; iframeTo: number; distance: number; stamina: number; chain: number; primed?: number }; // primed : ms de charge déjà acquises par le coup qui suit
   moves: Record<string, Move>;
   drawn: Choice; // premier coup, arme sortie
   sheathed: Choice; // premier coup, arme rangée
   next: Record<string, Choice>;
   /** Niveaux atteints après `at` ms tenues. Au-delà de `max`, le coup part tout seul, retombé à `overLevel`. */
-  charge?: { at: number[]; power: number[]; max: number; overLevel: number };
+  charge?: { at: number[]; power: number[]; max: number; overLevel: number; drain?: number }; // drain : endurance par seconde ; à sec, le coup part
   /** Clic droit pendant une charge : remplace le coup chargé et fait avancer l'enchaînement d'un cran. */
   tackle?: { move: string; after: Record<string, string> };
   /** Clic droit tenu : bloque de face. Levée moins de `perfectMs` avant l'impact : garde parfaite, gratuite, ouvre une riposte. */

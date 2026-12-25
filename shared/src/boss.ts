@@ -41,16 +41,21 @@ export interface Boss {
   wear: Record<string, number>; // usure de chaque partie cassable, de 0 à 1 = cassée
   shots: Shot[]; // en l'air ; ils survivent à l'attaque qui les a lancés
   shotId: number;
+  dash: number; // vitesse de la ruée (m/s)
+  repeats: number; // ruées déjà enchaînées
+  eager: string | null; // attaque qu'il va relancer dès qu'il fait face
 }
 
 export function createBoss(sheet: BossSheet, seed: number, players = 1, hpScale = 1): Boss {
   const hp = Math.round(sheet.hp * hpScale);
   return { sheet, x: 0, y: -4, facing: 0, hp, attack: null, serial: 0, time: 0, near: 0, cooldown: FIRST_MS + (players - 1) * 500,
     lastTwo: [], walking: 0, target: 0, threat: {}, size: BOSS_SIZE, seed, stagger: createStagger(), rules: staggerRules(hp),
-    full: hp, wear: Object.fromEntries(sheet.parts.map((p) => [p.id, 0])), shots: [], shotId: 0 };
+    full: hp, wear: Object.fromEntries(sheet.parts.map((p) => [p.id, 0])), shots: [], shotId: 0, dash: 0, repeats: 0, eager: null };
 }
 
 export const flying = (b: Boss): boolean => Boolean(b.attack?.flight && b.time >= b.attack.flight.from && b.time < b.attack.flight.to);
+/** Il fonce : son corps ne repousse plus, il passe. */
+export const rushing = (b: Boss): boolean => Boolean(b.attack?.rush && b.time >= b.attack.rush.from && b.time < b.attack.rush.to + b.attack.rush.skid);
 /** Numéro du passage qui touche en ce moment, ou -1. */
 export const activePass = (b: Boss): number => b.attack?.active.findIndex(([from, to]) => b.time >= from && b.time < to) ?? -1;
 /** Distance en dessous de laquelle on est repoussé par son corps. */
@@ -81,7 +86,7 @@ export function hurtBoss(b: Boss, damage: number, by: number, hit: Blow = { part
     topple(b.stagger, BREAK_MS);
   }
   endAttack(b);
-  b.walking = 0;
+  Object.assign(b, { walking: 0, eager: null, repeats: 0 });
   return true;
 }
 
@@ -149,7 +154,20 @@ export function moveBoss(b: Boss, prey: Prey[], ms: number, auto = true): void {
   const want = Math.atan2(dx, dy);
   const a = b.attack;
   if (a) {
+    if (a.rush && rushing(b)) {
+      const { to, skid } = a.rush;
+      b.walking = b.dash * (b.time < to ? 1 : 1 - (b.time - to) / skid);
+      b.x += Math.sin(b.facing) * b.walking * dt;
+      b.y += Math.cos(b.facing) * b.walking * dt;
+      const k = Math.min(1, (ARENA - 6) / (Math.hypot(b.x, b.y) || 1)); // il longe le mur
+      b.x *= k;
+      b.y *= k;
+    }
     if (!a.aims(b.time) || !target) return;
+    if (a.rush) { // en dérapant, il parcourt encore la moitié
+      const { from, to, skid, past, min, max } = a.rush;
+      b.dash = clamp((distance + past) / ((to - from + skid / 2) / 1000), min, max);
+    }
     const flight = flying(b) ? a.flight : undefined;
     if (!flight || distance > 4) b.facing = turnToward(b.facing, want, 2.2 * dt); // presque à la verticale : il ne pivote plus
     if (flight && b.time < flight.lock) {
@@ -160,6 +178,14 @@ export function moveBoss(b: Boss, prey: Prey[], ms: number, auto = true): void {
       b.y += gy * k;
     }
     b.near = clamp((11 * (b.size / BOSS_SIZE) - distance) / 2.3, 0, 1); // morsure : du museau à 11 m jusqu'à 8,7 m
+    return;
+  }
+  if (b.eager && target && auto) { // il pivote sur place et repart
+    b.facing = turnToward(b.facing, want, 4 * dt);
+    b.walking = 3;
+    if (Math.abs(angleDiff(want, b.facing)) > 0.3) return;
+    beginAttack(b, b.eager);
+    b.eager = null;
     return;
   }
   b.facing = turnToward(b.facing, want, 1.6 * dt);
@@ -179,7 +205,8 @@ export function moveBoss(b: Boss, prey: Prey[], ms: number, auto = true): void {
   const fresh = options.filter((x) => b.lastTwo.length < 2 || b.lastTwo.some((id) => id !== x.id)); // pas trois fois de suite…
   const from = fresh.length ? fresh : options; // …sauf s'il n'a rien d'autre
   if (!from.length) return;
-  const next = from[Math.floor(nextRandom(b) * from.length)];
+  let pick = nextRandom(b) * from.reduce((sum, x) => sum + (x.weight ?? 1), 0);
+  const next = from.find((x) => (pick -= x.weight ?? 1) < 0) ?? from.at(-1)!;
   b.lastTwo = [...b.lastTwo, next.id].slice(-2);
   beginAttack(b, next.id);
 }
@@ -191,7 +218,11 @@ export function tickAttack(b: Boss, ms: number, prey: Prey[] = []): boolean {
   b.time += ms;
   for (const v of b.attack.shoots?.volleys ?? []) if (before < v.at && b.time >= v.at) launch(b, b.attack, v, prey);
   if (b.time < b.attack.total) return false;
+  const { id, again } = b.attack;
   endAttack(b);
   pickTarget(b, prey.filter((p) => p.alive));
+  const at = prey.find((p) => p.id === b.target && p.alive);
+  const more = again && at && b.repeats < again.max && Math.hypot(at.x - b.x, at.y - b.y) > again.beyond && nextRandom(b) < again.chance;
+  Object.assign(b, more ? { eager: id, repeats: b.repeats + 1 } : { repeats: 0 });
   return true;
 }

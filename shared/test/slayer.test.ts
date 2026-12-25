@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { BOW } from '../src/content/bow.ts';
 import { GREATSWORD } from '../src/content/greatsword.ts';
 import { LANCE } from '../src/content/lance.ts';
 import { TWINBLADES } from '../src/content/twinblades.ts';
@@ -10,7 +11,7 @@ import { type Slayer, type SlayerInput, blade, chargeLevel, grazeSlayer, createS
 
 const { moves: MOVES, dodge: DODGE, charge } = GREATSWORD;
 const CHARGE = charge!;
-const WEAPONS = [GREATSWORD, TWINBLADES, LANCE];
+const WEAPONS = [GREATSWORD, TWINBLADES, LANCE, BOW];
 const go = (s: Slayer, input: Partial<SlayerInput> = {}, ms = 1000 / 60) => { for (let i = 0; i < ticks(ms); i++) stepSlayer(s, { ...noInput(), ...input }); };
 /** Appuie, tient `hold` ms au-delà de la préparation, relâche ; rend les dégâts de chaque frappe. */
 function swing(s: Slayer, input: Partial<SlayerInput>, hold = 0): { move: string | null; damage: number[] } {

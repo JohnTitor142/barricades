@@ -56,7 +56,7 @@ try {
   await b.click('#hunter [value=lames]');
   await a.waitForFunction(() => document.getElementById('members').textContent.includes('Lames'));
   if (shots) await a.screenshot({ path: `${shots}-salon.png` });
-  if (part === 'feu') await a.click('#foe [value=vouivre]');
+  if (part === 'feu') { await a.click('#foe [value=vouivre]'); await a.click('#hunter [value=arc]'); }
   await a.click('#fight');
   for (const p of [a, b]) await p.waitForFunction(() => document.getElementById('menu').hidden && window.maquette3d.allies[0]?.seen, null, { timeout: 8000 });
   check('le combat démarre chez les deux', true, `salon ${code}`);
@@ -110,6 +110,37 @@ async function flames(a, b) {
     check(kind === 'ball' ? 'les boules de feu volent au même endroit chez les deux' : 'les braises tombent au même endroit et au même moment', gaps.length > 100 && most(0) < 0.8 && most(1) < 60,
       `${gaps.length} comparaisons, ${most(0)?.toFixed(2)} m et ${Math.round(most(1))} ms d'écart (95 %)`);
   }
+  // La ruée : le serveur la mène, les pages la suivent ; elle doit passer au même endroit chez les deux.
+  for (const p of [a, b]) await p.evaluate(() => { window.log = []; window.after = () => { const m = window.maquette3d; if (m.state().attack === 'charge' && m.state().time > 1000) window.log.push([performance.timeOrigin + performance.now(), m.sim.x, m.sim.y, m.state().time]); }; });
+  await far();
+  await sleep(lag + 300);
+  beginAttack(boss, 'charge');
+  await sleep(3000 + 2 * lag);
+  const [ra, rb] = [await a.evaluate(() => window.log), await b.evaluate(() => window.log)];
+  const off = ra.flatMap((r) => { const q = rb.reduce((best, x) => (Math.abs(x[0] - r[0]) < Math.abs((best?.[0] ?? 1e18) - r[0]) ? x : best), null); return q && Math.abs(q[0] - r[0]) < 8 ? [Math.hypot(q[1] - r[1], q[2] - r[2])] : []; }).sort((p, q) => p - q);
+  const ran = ra.length ? Math.hypot(ra.at(-1)[1] - ra[0][1], ra.at(-1)[2] - ra[0][2]) : 0;
+  check('la ruée passe au même endroit chez les deux', off.length > 40 && ran > 15 && off[Math.floor(off.length * 0.95)] < 2, `${ran.toFixed(0)} m parcourus, ${off[Math.floor(off.length * 0.95)]?.toFixed(2)} m d'écart (95 %)`);
+
+  // A tire : B voit la flèche, et le monstre perd les mêmes points chez les deux.
+  const seenBy = b.evaluate(async () => { let most = 0; for (let i = 0; i < 400; i++) { most = Math.max(most, window.maquette3d.arrows.flying); await new Promise((ok) => setTimeout(ok, 8)); } return most; });
+  const before = await a.evaluate(() => window.maquette3d.state().hp);
+  await a.evaluate(() => {
+    const m = window.maquette3d;
+    window.after = null;
+    let n = 0;
+    window.each = () => { // il se place à 13 m et vise la tête
+      const h = m.hero.h; h.hp = 100; n++;
+      const d = m.parts().find((p) => p.name === 'tête').discs[0];
+      if (n === 1) { m.hero.pos.set(d.x + Math.sin(m.sim.facing) * 13, 0, d.z + Math.cos(m.sim.facing) * 13); h.action = 'idle'; }
+      const [x, z] = [d.x - m.hero.pos.x, d.z - m.hero.pos.z];
+      m.play({ aim: Math.atan2(z, x), pitch: Math.atan2(d.y - 1.5, Math.hypot(x, z)), left: h.action !== 'attack', leftHeld: false });
+    };
+  });
+  const most = await seenBy;
+  await a.evaluate(() => { window.each = () => { window.maquette3d.hero.h.hp = 100; }; window.maquette3d.play({}); });
+  await sleep(1800 + 3 * lag); // le temps que la dernière flèche arrive
+  const [ha, hb] = await Promise.all([a, b].map((p) => p.evaluate(() => window.maquette3d.state().hp)));
+  check('A tire à l’arc : B voit les flèches, le monstre perd les mêmes points chez les deux', most > 0 && ha < before && ha === hb, `${most} flèche(s) en vol, ${before} puis ${ha} et ${hb} PV`);
   const burned = await Promise.all([a, b].map((p) => p.evaluate(() => window.maquette3d.state().burned.length)));
   check('qui reste planté est touché, l’un comme l’autre', burned.every((n) => n > 0), `${burned.join(' et ')} fois`);
   if (shots) await a.screenshot({ path: `${shots}-feu.png` });

@@ -1,16 +1,18 @@
 // Un robot combat dans la maquette 3D : il esquive ou garde, puis place le meilleur enchaînement qui tient avant le danger
-// suivant.   node tools/duel.mjs [vouivre|behemoth] [epee|lames|lance] [secondes simulées] [tête|ailes|queue : partie à casser d'abord, ou -] [sorts]
+// suivant.   node tools/duel.mjs [vouivre|behemoth] [epee|lames|lance|arc] [secondes simulées] [tête|ailes|queue : partie à casser d'abord, ou -] [sorts]
 // Deux joueurs types : « anticipe » frappe dès que le coup du monstre est passé, « réaction » attend l'ouverture puis 250 ms.
+// À l'arc, « réaction » tire dès que l'attaque est reconnue (250 ms) : il est loin.
 // Il connaît les temps des attaques : c'est un très bon joueur, donc une borne haute.
 import { createRequire } from 'node:module';
 import { createServer } from 'vite';
+import { BOW } from '../shared/src/content/bow.ts';
 import { GREATSWORD } from '../shared/src/content/greatsword.ts';
 import { LANCE } from '../shared/src/content/lance.ts';
 import { TWINBLADES } from '../shared/src/content/twinblades.ts';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
 const foe = process.argv[2] ?? 'vouivre';
-const weapon = [GREATSWORD, TWINBLADES, LANCE].find((w) => w.id === (process.argv[3] ?? 'epee'));
+const weapon = [GREATSWORD, TWINBLADES, LANCE, BOW].find((w) => w.id === (process.argv[3] ?? 'epee'));
 const seconds = Number(process.argv[4] ?? 300);
 const target = (process.argv[5] ?? '-').replace('-', '');
 const spells = process.argv[6] === 'sorts'; // il rugit dès qu'il en a le temps, et met ses Écailles quand il n'évitera pas
@@ -27,12 +29,14 @@ try {
       const m = window.maquette3d;
       const T = 1000 / 60;
       const FIRST = foe === 'vouivre' ? 800 : 1350; // premier impact le plus rapide de ce monstre
-      const NEAR = { epee: 2.5, lames: 1.7, lance: 3.4 }[w.id];
+      const NEAR = { epee: 2.5, lames: 1.7, lance: 3.4, arc: 0 }[w.id];
       const at = w.charge?.at ?? [0];
       const power = w.charge?.power ?? [1];
       const lastTo = (id) => w.moves[id].hits.at(-1).to;
       const cost = (id, l) => w.moves[id].windup + at[l] + 34 + lastTo(id) + w.moves[id].chain;
       const sides = w.guard ? ['left'] : ['left', 'right'];
+      // Une salve perd ses flèches de côté quand il est loin ; un trait perforant touche environ trois fois dans la longueur.
+      const volume = (id) => { const { arrows } = w.moves[id]; return !arrows ? 1 : id === 'volley' ? 1 : arrows.count * (arrows.pierce > 1 ? 3 : 1); };
       const known = new Map();
       /** Meilleur enchaînement dans ce temps, après ce coup (ou depuis l'arrêt). */
       const plan = (budget, from) => {
@@ -45,7 +49,7 @@ try {
             const left = Math.floor(budget / 25) * 25 - cost(id, level);
             if (left < 0) continue;
             const rest = plan(left, id);
-            const damage = rest.damage + w.moves[id].hits.reduce((a, x) => a + w.moves[id].damage * x.power * power[level], 0);
+            const damage = rest.damage + w.moves[id].hits.reduce((a, x) => a + w.moves[id].damage * x.power * power[level] * volume(id), 0);
             if (damage > top.damage) top = { damage, seq: [{ side, level }, ...rest.seq] };
           }
         }
@@ -101,13 +105,38 @@ try {
         const to = best ?? { gap: 99, x: boss.x - pos.x, z: boss.z - pos.z };
         const len = Math.hypot(to.x, to.z) || 1;
         const input = { mx: 0, my: 0, aim: Math.atan2(to.z, to.x), rightHeld: false };
+        // Arc : il reste entre 10 et 15 m, vise la tête (ou la partie demandée) et tourne autour.
+        const bow = w.id === 'arc' && (() => {
+          const part = m.parts().find((p) => p.name === target && !s.shown.includes(target)) ?? m.parts().find((p) => p.factor > 1);
+          const d = part.discs.reduce((a, b) => (Math.hypot(a.x - pos.x, a.z - pos.z) < Math.hypot(b.x - pos.x, b.z - pos.z) ? a : b));
+          const flat = Math.hypot(d.x - pos.x, d.z - pos.z);
+          const [bx, bz] = [boss.x - pos.x, boss.z - pos.z];
+          const far = Math.hypot(bx, bz);
+          const [ux, uz] = [bx / far, bz / far];
+          const drift = flat < 10 ? -1 : flat > 15 ? 1 : 0;
+          return { aim: Math.atan2(d.z - pos.z, d.x - pos.x), pitch: Math.atan2(d.y - 1.5, flat), flat, far, side: [-uz, ux], walk: [ux * drift - uz * 0.6, uz * drift + ux * 0.6] };
+        })();
+        if (bow) Object.assign(input, { aim: bow.aim, pitch: bow.pitch, mx: bow.walk[0], my: bow.walk[1] });
+        // La ruée ne le touche qu'en arrivant sur lui.
+        const rush = s.attack === 'charge' && s.time < 2650 ? Math.max(0, 1000 - s.time) + ((Math.hypot(boss.x - pos.x, boss.z - pos.z) - 10) / (m.sim.dash || 17)) * 1000 : null;
         const busy = h.action === 'attack';
-        const open = style === 'anticipe' || !s.attack || s.time >= s.active.at(-1)[1] + 250;
+        const near = Math.min(5000, rush ?? danger);
+        const open = (bow && s.time >= 250) || style === 'anticipe' || !s.attack || s.time >= s.active.at(-1)[1] + 250;
         const shield = w.guard && ((!s.shoots && s.active?.some(([a, b]) => s.time > a - 160 && s.time < b + 20)) || flights.some((x) => x < 160));
         if (w.guard && h.riposte > 0 && (h.action === 'guard' || h.action === 'idle')) Object.assign(input, { left: true, rightHeld: h.action === 'guard' });
         else if (shield) Object.assign(input, { rightHeld: true, aim: Math.atan2(boss.z - pos.z, boss.x - pos.x) });
-        else if (!w.guard && danger < 175 && danger > 60 && h.action !== 'roll') Object.assign(input, { roll: true, mx: to.x / len, my: to.z / len });
-        else if (busy && (s.phase === 'windup' || s.phase === 'charge')) input.leftHeld = goal > 0 && h.charge * T < at[goal] + T;
+        else if (bow && near < 175 && near > (rush === null ? 60 : -400) && h.action !== 'roll') Object.assign(input, { roll: true, mx: bow.side[0], my: bow.side[1] });
+        else if (bow && !busy) {
+          const { seq } = plan(Math.max(0, near - 200), h.drawn ? 'sorti' : 'rangé');
+          const first = h.stamina > 32 ? seq[0] : seq[0] && { side: 'left', level: Math.min(1, seq[0].level) };
+          if (first && open) { goal = first.level; Object.assign(input, first.side === 'right' ? { right: true } : { left: true, leftHeld: goal > 0 }); }
+        } else if (bow && busy && s.phase !== 'windup' && s.phase !== 'charge') {
+          const wait = Math.max(0, w.moves[h.move].windup + lastTo(h.move) + w.moves[h.move].chain - h.t * T);
+          const { seq } = plan(Math.max(0, near - 200 - wait), h.move);
+          const first = h.stamina > 32 ? seq[0] : seq[0] && { side: 'left', level: Math.min(1, seq[0].level) };
+          if (first && open && wait < 100) { goal = first.level; Object.assign(input, first.side === 'right' ? { right: true } : { left: true, leftHeld: goal > 0 }); }
+        } else if (!w.guard && !bow && danger < 175 && danger > 60 && h.action !== 'roll') Object.assign(input, { roll: true, mx: to.x / len, my: to.z / len });
+        else if (busy && (s.phase === 'windup' || s.phase === 'charge')) input.leftHeld = goal > 0 && h.charge * T < at[goal] + T && !(bow && near < 260);
         else if (w.id === 'lames' && open && !busy && h.action !== 'roll' && to.gap > 2.4 && to.gap < 5 && danger > 900) input.right = true; // bond
         else if (to.gap > NEAR) Object.assign(input, { mx: to.x / len, my: to.z / len, sprint: to.gap > 9 });
         else if (open) {

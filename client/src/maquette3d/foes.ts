@@ -137,6 +137,14 @@ export const vouivre = (model: GLTF): Foe => ({
       // Un couloir sous le corps, plus le choc là où la tête s'écrase.
       discs: (root, s) => [...along(root, [['chest', 0], ['neck1', 0], ['head', 0]], 1.2, s), ...along(root, [['head', 2], ['head', 2.5]], 2.3, s)],
     },
+    charge: {
+      name: 'Ruée',
+      tell: 'Loin d’elle, elle te charge. Elle crie, se ramasse, puis galope tout droit : roule sur le CÔTÉ au départ. Elle peut faire demi-tour et recommencer.',
+      clips: ['charge'],
+      shakes: [1000, 1400, 1800, 2200],
+      sounds: [[0, 'vouivre_cri'], [560, 'queue_arme'], [980, 'galop'], [1400, 'galop'], [1800, 'galop'], [2200, 'souffle']],
+      discs: (root, s) => along(root, [['hips', 0], ['chest', 0], ['neck1', 0], ['neck3', 0], ['head', 0], ['head', 2]], 1, s),
+    },
     embers: {
       name: 'Crachat de braises',
       tell: 'Sa gorge s’allume, puis il crache : deux boules, et un éventail de cinq. Fais un pas de côté, roule à travers, ou cours sous sa gueule.',

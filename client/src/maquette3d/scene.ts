@@ -6,6 +6,7 @@ import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import { ARENA } from '../../../shared/src/boss.ts';
 import epeeData from './assets/chasseur.glb?gz';
 import lamesData from './assets/lames.glb?gz';
+import arcData from './assets/arc.glb?gz';
 import lanceData from './assets/lance.glb?gz';
 import behemothData from './assets/behemoth.glb?gz';
 import vouivreData from './assets/vouivre.glb?gz';
@@ -76,10 +77,10 @@ export function breakOff(meshes: THREE.Mesh[]): THREE.Group {
 export async function loadActors() {
   // Une page publiée n'a pas le droit de « télécharger » les textures internes : on passe par des <img>.
   (window as { createImageBitmap?: unknown }).createImageBitmap = undefined;
-  const all = await Promise.all([epeeData, lamesData, lanceData, behemothData, vouivreData, longData].map(load));
+  const all = await Promise.all([epeeData, lamesData, lanceData, arcData, behemothData, vouivreData, longData].map(load));
   for (const model of all) dress(model.scene);
-  const [epee, lames, lance, behemoth, vouivre, long] = all;
-  return { hunters: { epee, lames, lance }, behemoth, vouivre, long: long.scene }; // le Long est encore immobile : il donne l'échelle
+  const [epee, lames, lance, arc, behemoth, vouivre, long] = all;
+  return { hunters: { epee, lames, lance, arc }, behemoth, vouivre, long: long.scene }; // le Long est encore immobile : il donne l'échelle
 }
 
 /** Copie indépendante d'un modèle animé : deux joueurs peuvent porter la même arme, et chacune chauffe à part. */
