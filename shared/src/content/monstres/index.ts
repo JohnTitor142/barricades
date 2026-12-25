@@ -14,6 +14,9 @@ import { MINOTAURE } from './minotaure.ts';
 import { SCORPION } from './scorpion.ts';
 import { TISSEUSE } from './tisseuse.ts';
 import { TIGRE } from './tigre.ts';
+import { STRIGE } from './strige.ts';
+import { SPECTRE } from './spectre.ts';
+import { TORTUE } from './tortue.ts';
 
 export const MONSTRES: Monstre[] = [
   ASTRE,
@@ -34,4 +37,7 @@ export const MONSTRES: Monstre[] = [
   TREANT,
   CRAPAUD,
   TIGRE,
+  STRIGE,
+  SPECTRE,
+  TORTUE,
 ];

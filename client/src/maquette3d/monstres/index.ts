@@ -17,6 +17,9 @@ import { minotaure } from './minotaure.ts';
 import { scorpion } from './scorpion.ts';
 import { tisseuse } from './tisseuse.ts';
 import { tigre } from './tigre.ts';
+import { strige } from './strige.ts';
+import { spectre } from './spectre.ts';
+import { tortue } from './tortue.ts';
 
 export const BETES: Record<string, Bete> = {
   astre,
@@ -37,6 +40,9 @@ export const BETES: Record<string, Bete> = {
   treant,
   crapaud,
   tigre,
+  strige,
+  spectre,
+  tortue,
 };
 
 const files = import.meta.glob<string>('../assets/monstres/*.glb', { query: '?gz', import: 'default' });
