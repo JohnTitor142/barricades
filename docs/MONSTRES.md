@@ -15,7 +15,7 @@ Trois fichiers au nom du monstre, deux lignes d'index, un modèle fabriqué par 
 - 5 ou 6 attaques, plus `CRY`. Au moins une de près (devant), une pour qui est derrière ou collé, une à mi-distance, une de loin (≥ 15 m), et partout où il peut
   être une attaque possible. Plus de la moitié ont `fells` (mètres de vol du chasseur, 4 à 8). Distances minimales basses (5 à 9 m) : un joueur qui se tient à 12 m doit toutes les voir.
 - **Évitable avec 250 ms de réaction** : premier coup à 750 ms au plus tôt ; la visée s'arrête au moins 380 ms avant chaque coup ; un coup qui blesse tout autour (`around`) dure 120 ms au plus ;
-  un fauchage 100 à 250 ms ; `flight` : l'ombre se fige (`lock`) au moins 450 ms avant `to`, et `active` commence à `to`. Coups successifs espacés d'au moins 550 ms.
+  un fauchage 100 à 250 ms ; `flight` : l'ombre se fige (`lock`) au moins 450 ms avant `to`, et `active` commence à `to`. Coups successifs espacés d'au moins 550 ms, et si l'attaque a `fells`, 2,2 s au plus du premier au dernier.
 - `rest: { at, ms, sway }` : repos où on le punit, posé après le dernier coup, là où l'animation est immobile et basse. `total` ≥ dernier coup + 1200.
 - `rush` (ruée : le jeu l'avance), `flight` (bond, vol, ou passage sous terre : le jeu le place au-dessus de sa cible), `shoots` (`muzzle` : distance de la gueule au centre, dans l'unité du modèle ; doit coller à l'animation),
   `push` (mètres), `low: true` si le coup rase le sol (on peut sauter par-dessus), `spin` (il tourne vraiment : voir la Vouivre).

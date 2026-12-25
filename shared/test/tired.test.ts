@@ -131,7 +131,8 @@ test('petit coup : il bronche seulement, comme avant', () => {
 test('renversé par le premier coup d’une série, on ne prend pas les suivants', () => {
   const safe = FELLED.ms + FELLED.graceMs;
   for (const { id, attacks } of Object.values(BOSSES)) for (const a of attacks) {
-    if (a.fells) assert.ok(a.active.at(-1)![1] - a.active[0][0] <= safe, `${id}, ${a.id}`);
+    const beats = [...a.active.flat(), ...(a.shoots?.volleys ?? []).map((v) => v.at)];
+    if (a.fells) assert.ok(Math.max(...beats) - Math.min(...beats) <= safe, `${id}, ${a.id}`);
   }
 });
 
