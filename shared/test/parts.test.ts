@@ -63,7 +63,7 @@ function chosen(broken: string[]): Map<string, number> {
 }
 test('ailes déchirées : plus de piqué ; queue tranchée : cleave de près seulement ; le reste demeure', () => {
   const whole = chosen([]);
-  assert.equal(whole.size, VOUIVRE.attacks.length);
+  assert.equal(whole.size, VOUIVRE.attacks.filter((a) => a.damage).length);
   assert.ok(whole.get('cleave')! > 10);
   const hurt = chosen(['ailes', 'queue']);
   assert.deepEqual([...whole.keys()].filter((id) => !hurt.has(id)), ['dive']);

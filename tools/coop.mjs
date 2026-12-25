@@ -26,7 +26,7 @@ const open = async (name, query) => {
   await page.addInitScript((made) => localStorage.setItem('sac', JSON.stringify({ v: 1, bag: {}, made: Object.values(made), worn: made })), { casque: 'vouivre_casque', plastron: 'vouivre_plastron', bottes: 'vouivre_bottes' }); // les trois sorts
   await page.addInitScript(() => { // sans carte graphique, une image prend 200 ms et bloque le réseau : on n'en dessine que deux par seconde
     const draw = window.requestAnimationFrame.bind(window);
-    window.requestAnimationFrame = (f) => (window.sparing ? setTimeout(() => draw(f), 500) : draw(f));
+    window.requestAnimationFrame = (f) => (window.blind ? setTimeout(() => window.requestAnimationFrame(f), 50) : window.sparing ? setTimeout(() => (window.blind ? window.requestAnimationFrame(f) : draw(f)), 500) : draw(f));
   });
   await page.goto(`${base}?retard=${lag}${query}`);
   await page.waitForFunction(() => window.maquette3d && !document.getElementById('create').disabled, null, { timeout: 45_000 });
@@ -92,7 +92,7 @@ async function flames(a, b, code) {
     const m = window.maquette3d;
     window.log = [];
     window.after = (rest) => { for (const s of m.state().shots) window.log.push([performance.timeOrigin + performance.now(), s.id, s.kind, s.age + rest, s.now.x, s.now.y, s.tx, s.ty]); };
-    window.each = () => { m.hero.h.hp = 100; }; // ils restent plantés là : on regarde, on ne joue pas
+    window.each = () => { m.hero.h.hp = 100; m.hero.h.grace = 30; }; // ils restent plantés là, intouchables : on regarde, on ne joue pas
   });
   const far = async () => { const s = await a.evaluate(() => ({ x: window.maquette3d.sim.x, y: window.maquette3d.sim.y })); await put(a, s.x, s.y + 26, 0); await put(b, s.x + 14, s.y + 24, 0); };
   const boss = [...game.rooms.all.values()][0].boss;
@@ -118,9 +118,11 @@ async function flames(a, b, code) {
   // La ruée : le serveur la mène, les pages la suivent ; elle doit passer au même endroit chez les deux.
   for (const p of [a, b]) await p.evaluate(() => { window.log = []; window.after = () => { const m = window.maquette3d; if (m.state().attack === 'charge' && m.state().time > 1000) window.log.push([performance.timeOrigin + performance.now(), m.sim.x, m.sim.y, m.state().time]); }; });
   await far();
-  await sleep(lag + 300);
+  for (const p of [a, b]) await p.evaluate(() => { window.blind = true; }); // une image de 200 ms au départ (25 m/s) ferait 5 m d'écart : c'est l'outil qui rame, pas le jeu
+  await sleep(lag + 800);
   beginAttack(boss, 'charge');
   await sleep(3000 + 2 * lag);
+  for (const p of [a, b]) await p.evaluate(() => { window.blind = false; });
   const [ra, rb] = [await a.evaluate(() => window.log), await b.evaluate(() => window.log)];
   const off = ra.flatMap((r) => { const q = rb.reduce((best, x) => (Math.abs(x[0] - r[0]) < Math.abs((best?.[0] ?? 1e18) - r[0]) ? x : best), null); return q && Math.abs(q[0] - r[0]) < 8 ? [Math.hypot(q[1] - r[1], q[2] - r[2])] : []; }).sort((p, q) => p - q);
   const ran = ra.length ? Math.hypot(ra.at(-1)[1] - ra[0][1], ra.at(-1)[2] - ra[0][2]) : 0;
@@ -140,7 +142,24 @@ async function flames(a, b, code) {
     const worst = gaps[Math.floor(gaps.length * 0.95)];
     check(`${name}, pareil chez les deux`, gaps.length > 30 && worst < 12, `${gaps.length} comparaisons, ${worst?.toFixed(1)}° d'écart (95 %)`);
   }
-  boss.cooldown = 1500;
+
+  // Sous la moitié de ses points de vie, il enrage ; un coup de queue enchaîné sur un autre arrive chez les deux au même moment.
+  Object.assign(boss, { attack: null, cooldown: 1e9, hp: Math.round(0.45 * boss.full) });
+  await sleep(600 + lag);
+  const cry = [a, b].map((p) => p.evaluate(() => { const m = window.maquette3d; return [m.sim.rage, m.sim.attack?.id, document.getElementById('boss-bar').classList.contains('rage')]; }));
+  const seen = await Promise.all(cry);
+  await sleep(2600);
+  const red = await Promise.all([a, b].map((p) => p.evaluate(() => document.getElementById('boss-bar').classList.contains('rage'))));
+  check('il enrage chez les deux', seen.every(([rage, id]) => rage && id === 'fury') && red.every(Boolean), JSON.stringify(seen));
+  for (const p of [a, b]) await p.evaluate(() => { window.log = []; let last = -1; window.after = () => { const { sim } = window.maquette3d; if (sim.attack && sim.serial !== last) { last = sim.serial; window.log.push([performance.timeOrigin + performance.now() - sim.time, sim.attack.id, sim.attack.total]); } }; });
+  for (const [p, d] of [[a, 9], [b, 10]]) await put(p, boss.x + Math.sin(boss.facing) * d, boss.y + Math.cos(boss.facing) * d, 0);
+  await sleep(lag + 200);
+  do beginAttack(boss, 'cleave'); while (boss.keep); // jusqu'à tirer un enchaînement
+  await sleep(4200);
+  const [ca, cb] = [await a.evaluate(() => window.log), await b.evaluate(() => window.log)];
+  const pair = (log) => log.length === 2 && log.every((x) => x[1] === 'cleave') && log[0][2] === 2900 && Math.abs(log[1][0] - log[0][0] - 2900) < 80;
+  check('le double coup de queue arrive au même moment chez les deux', pair(ca) && pair(cb) && ca.every((x, i) => Math.abs(x[0] - cb[i][0]) < 60), JSON.stringify([ca, cb].map((l) => l.map((x) => [Math.round(x[0] - ca[0][0]), x[1], x[2]]))));
+  Object.assign(boss, { attack: null, cooldown: 1500 });
 
   // A tire : B voit la flèche, et le monstre perd les mêmes points chez les deux.
   for (const p of [a, b]) await p.evaluate(() => { // compte les flèches qui partent dans chaque page

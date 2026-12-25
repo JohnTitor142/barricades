@@ -189,7 +189,7 @@ export class Rooms {
     const b = room.boss!;
     const r = (v: number) => Math.round(v * 1000) / 1000;
     const players = room.players.filter((p) => p.pose).map((p): [number, Pose, number, number] => [p.id, p.pose!, Math.round(p.down), r(p.lift)]);
-    this.toAll(room, { t: 'world', clock: Math.round(room.tick * TICK), boss: [r(b.x), r(b.y), r(b.facing), b.hp, b.attack?.id ?? '', b.serial, Math.round(b.time), r(b.near), r(b.walking), b.target, Math.round(b.stagger.left), r(gauge(b.stagger, b.rules)), b.stagger.whole, b.sheet.parts.map((p) => r(Math.floor(b.wear[p.id] * 1000) / 1000)), b.pivot ? [r(b.pivot.by), Math.round(b.pivot.t), b.pivot.ms] : 0],
+    this.toAll(room, { t: 'world', clock: Math.round(room.tick * TICK), boss: [r(b.x), r(b.y), r(b.facing), b.hp, b.attack?.id ?? '', b.serial, Math.round(b.time), r(b.near), r(b.walking), b.target, Math.round(b.stagger.left), r(gauge(b.stagger, b.rules)), b.stagger.whole, b.sheet.parts.map((p) => r(Math.floor(b.wear[p.id] * 1000) / 1000)), b.pivot ? [r(b.pivot.by), Math.round(b.pivot.t), b.pivot.ms] : 0, b.rage ? 1 : 0, b.keep],
       shots: b.shots.map(packShot), players, lives: room.lives });
   }
 }

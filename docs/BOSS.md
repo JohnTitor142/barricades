@@ -293,6 +293,21 @@ Demande de l'utilisateur : qu'elle tourne moins sur elle-même, reste en place a
   perdues au lieu de 8 sur 16 combats. Un peu plus facile, comme attendu avec de vraies ouvertures. PV non touchés : à juger en jouant.
 - Tests : `shared/test/gait.test.ts`.
 
+## Rage de la Vouivre (25/12/2026, en attente d'avis)
+Sous la moitié de ses points de vie, jusqu'à la fin du combat. Fiche : `rage` dans `bosses.ts` ; tests : `shared/test/rage.test.ts`.
+- **Cri de rage** (`fury`, 2,6 s) : elle finit son coup, se ramasse, se dresse ailes ouvertes et hurle à 820 ms. Sans danger : c'est l'annonce, et une ouverture.
+- **Rythme** : repos après un coup à 60 %, pause entre deux attaques de 0,6 s au lieu de 1,2, à-coups 25 % plus rapides. Préparations, coups et dégâts
+  NE CHANGENT PAS : les signaux appris au début du combat restent justes.
+- **Enchaînements** (deux coups au plus, même cible, si elle est encore à portée) : coup de queue puis coup de queue (45 %), ruée puis coup de queue (50 %),
+  battement d'ailes puis souffle (60 %). Le premier coup saute son repos ; le second laisse son ouverture. Renversé par le premier, on est debout au moins
+  250 ms avant que le second touche (testé).
+- Ce qui se voit : écailles incandescentes, gueule en feu, respiration haletante, « en rage » et barre orange ; trait clair à 50 % sur la barre de vie.
+  Entraînement : case « En rage ».
+- Règles : `paced` donne l'attaque au repos raccourci, `Boss.keep` la part gardée (0 = il enchaîne). Les deux voyagent en coop : `PROTOCOL` 10.
+- Rythme mesuré : au contact, 12,7 attaques par minute contre 9,4 ; sans danger 54 % du temps contre 63 %.
+- Robot, 16 combats jusqu'au bout avec et sans rage (`duel.mjs … calme`) : 133 s contre 127, 9 vies perdues contre 6. Il connaît tous les temps
+  des attaques : l'écart sera plus grand pour un joueur.
+
 ## Sorts (25/12/2026, un par pièce de monstre)
 Valeurs dans `content/spells.ts`, règles dans `slayer.ts`, tests dans `spells.test.ts`.
 - **Casque, touche A, Rugissement** (40 s) : +25 % de jauge d'étourdissement à moins de 14 m, immobile 0,7 s. N'étourdit jamais seul.

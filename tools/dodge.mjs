@@ -12,7 +12,8 @@ const CASES = {
   vouivre: [
     ...[5, 8, 11, 14].map((d) => ({ id: 'cleave', label: `devant, ${d} m`, x: 0, z: d, pass: 0, signal: 400, until: 1850 })),
     ...[-9, 9].map((x) => ({ id: 'cleave', label: `côté ${x < 0 ? 'droit' : 'gauche'}, 9 m`, x, z: 0, pass: 0, signal: 400, until: 1850, face: true })),
-    { id: 'cleave', label: 'derrière, 9 m', x: 0, z: -9, pass: 0, signal: 400, until: 1850, face: true },
+    // En rage, la queue balaie juste après une ruée ou un premier coup de queue : le chasseur est alors dans son dos.
+    ...[6, 9, 12].map((d) => ({ id: 'cleave', label: `derrière, ${d} m`, x: 0, z: -d, pass: 0, signal: 400, until: 1850, face: true })),
     { id: 'cleave', label: 'collé aux pattes, 3 m', x: 0, z: 3, pass: 0, signal: 400, until: 1850 },
     ...[[0, 5], [0, 7], [0, 9], [7, 0], [-7, 0], [0, 3]].map(([x, z]) => ({ id: 'cleave', label: `queue tranchée (${x}, ${z})`, x, z, pass: 0, signal: 400, until: 1850, broken: 'queue' })),
     ...[800, 1600, 2850].flatMap((b, pass) => [6.5, 9, 11].map((d) => ({ id: 'bite', label: `morsure ${pass + 1}, ${d} m`, x: 0, z: d, pass, signal: b - 450, until: b + 40 }))),

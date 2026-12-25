@@ -71,7 +71,7 @@ test('étourdissement et projectiles : le serveur les tient, tout le monde les r
   assert.ok(Math.abs(b.last('world')!.boss[11] - 0.5) < 0.01);
   a.say({ t: 'hit', damage: full, part: 'corps', x: 0, y: 0, h: 1 });
   run(50);
-  assert.deepEqual(b.last('world')!.boss.slice(10), [0, 1, 0, [], 0]);
+  assert.deepEqual(b.last('world')!.boss.slice(10), [0, 1, 0, [], 0, 0, 1]);
   b.say({ t: 'hit', damage: 20, part: 'tête', back: false, x: 0, y: 0, h: 1 });
   run(50);
   assert.ok(a.last('world')!.boss[10] > 4500 && b.last('world')!.boss[10] > 4500);

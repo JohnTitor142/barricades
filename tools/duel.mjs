@@ -1,5 +1,5 @@
 // Un robot combat dans la maquette 3D : il esquive ou garde, puis place le meilleur enchaînement qui tient avant le danger
-// suivant.   node tools/duel.mjs [vouivre|behemoth] [epee|lames|lance|arc] [secondes simulées] [tête|ailes|queue : partie à casser d'abord, ou -] [sorts] [potions]
+// suivant.   node tools/duel.mjs [vouivre|behemoth] [epee|lames|lance|arc] [secondes simulées] [tête|ailes|queue : partie à casser d'abord, ou -] [sorts] [potions] [calme : sans la rage, pour comparer]
 // Deux joueurs types : « anticipe » frappe dès que le coup du monstre est passé, « réaction » attend l'ouverture puis 250 ms.
 // À l'arc, « réaction » tire dès que l'attaque est reconnue (250 ms) : il est loin.
 // Sans « sorts » il porte l'armure de cuir du départ, avec, les trois pièces de Vouivre.
@@ -18,6 +18,7 @@ const seconds = Number(process.argv[4] ?? 300);
 const target = (process.argv[5] ?? '-').replace('-', '');
 const spells = process.argv[6] === 'sorts'; // il rugit dès qu'il en a le temps, et met ses Écailles quand il n'évitera pas
 const potions = process.argv.includes('potions'); // blessé (moins de 65 PV) et tranquille, il boit la petite
+const calm = process.argv.includes('calme');
 const server = await createServer({ root: 'client', configFile: 'client/vite.config.ts', logLevel: 'warn', server: { port: 0, strictPort: false } });
 await server.listen();
 const browser = await chromium.launch();
@@ -27,7 +28,7 @@ try {
     page.on('pageerror', (e) => console.log('ERREUR', e.message));
     await page.goto(`${server.resolvedUrls.local[0]}`);
     await page.waitForFunction(() => window.maquette3d, null, { timeout: 40_000 });
-    return page.evaluate(({ foe, seconds, style, w, target, spells, potions }) => {
+    return page.evaluate(({ foe, seconds, style, w, target, spells, potions, calm }) => {
       const m = window.maquette3d;
       const T = 1000 / 60;
       const FIRST = foe === 'vouivre' ? 800 : 900; // premier impact le plus rapide de ce monstre
@@ -61,6 +62,7 @@ try {
       m.stop();
       m.pick(w.id);
       m.choose(foe);
+      if (calm) delete m.sim.sheet.rage;
       if (spells) m.equip({ casque: 'vouivre_casque', plastron: 'vouivre_plastron', bottes: 'vouivre_bottes' });
       const full = m.state().hp;
       let t = 0;
@@ -81,7 +83,7 @@ try {
         last = h.hp;
         if (s.attack && s.attack !== prev) seen[s.attack] = (seen[s.attack] ?? 0) + 1;
         prev = s.attack;
-        const after = (s.attack ? s.total - s.time + 1200 : Math.max(0, s.cooldown)) + FIRST;
+        const after = (s.attack ? s.total - s.time + s.pause : Math.max(0, s.cooldown)) + FIRST;
         const pos = m.hero.pos;
         // Dans combien de ms ce projectile est-il sur lui, s'il ne bouge pas ?
         const arrival = (x) => {
@@ -127,7 +129,7 @@ try {
         const rush = s.attack === 'charge' && s.time < 2650 ? Math.max(0, (foe === 'vouivre' ? 1000 : 1100) - s.time) + ((Math.hypot(boss.x - pos.x, boss.z - pos.z) - (foe === 'vouivre' ? 10 : 14)) / (m.sim.dash || 17)) * 1000 : null;
         const busy = h.action === 'attack';
         const near = Math.min(5000, rush ?? danger);
-        const open = (bow && s.time >= 250) || style === 'anticipe' || !s.attack || s.time >= s.active.at(-1)[1] + 250;
+        const open = (bow && s.time >= 250) || style === 'anticipe' || !s.attack || s.time >= (s.active.at(-1)?.[1] ?? 0) + 250;
         const shield = w.guard && ((!s.shoots && s.active?.some(([a, b]) => s.time > a - 160 && s.time < b + 20)) || flights.some((x) => x < 160));
         if (w.guard && h.riposte > 0 && (h.action === 'guard' || h.action === 'idle')) Object.assign(input, { left: true, rightHeld: h.action === 'guard' });
         else if (shield) Object.assign(input, { rightHeld: true, aim: Math.atan2(boss.z - pos.z, boss.x - pos.x) });
@@ -173,7 +175,7 @@ try {
         zones[x.part] = (zones[x.part] ?? 0) + x.damage;
       }
       return { style, seconds: t / 1000, full, taken, seen, by, zones, broke, casts, levels, moves, end: m.state(), top: Math.max(0, ...m.struck.map((x) => x.damage)), drunk: 10 - m.hero.h.flasks.petite };
-    }, { foe, seconds, style, w: weapon, target, spells, potions });
+    }, { foe, seconds, style, w: weapon, target, spells, potions, calm });
   }));
   console.log(`${weapon.name} contre ${foe}${target && `, vise : ${target}`}`);
   for (const r of runs) {

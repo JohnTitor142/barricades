@@ -20,6 +20,8 @@
     .bar i { position: absolute; inset: 0 auto 0 0; }
     #boss-bar { position: absolute; top: 14px; left: 50%; width: min(620px, 44vw); transform: translateX(-50%); text-align: center; font-weight: 600; font-size: 17px; text-transform: capitalize; }
     #boss-hp { background: #b5332a; }
+    #boss-bar > .bar:not(#stagger-bar)::after { content: ''; position: absolute; left: var(--below, 0); top: 0; bottom: 0; width: 2px; background: #f1e3c4aa; } /* seuil de la rage */
+    #boss-bar.rage #boss-hp { background: linear-gradient(#ff9a3c, #e0401a); } #boss-bar.rage #boss-name { color: #ff9a5a; } #boss-bar.rage #boss-name::after { content: ' · en rage'; text-transform: none; }
     #boss-lost { background: #e8c069; transition: width .7s .35s ease-out; } /* ce que le dernier coup a pris */
     #hero-bar { position: absolute; left: 50%; bottom: 20px; width: min(420px, 34vw); transform: translateX(-50%); text-align: center; }
     #hero-bar .bar i { left: 50%; transform: translateX(-50%); } /* elles se vident des deux bords vers le centre */
@@ -169,6 +171,7 @@
       <b>Entraînement</b>
       <div id="attacks"></div>
       <label><input type="checkbox" id="auto" checked> Il attaque tout seul</label>
+      <label><input type="checkbox" id="rage"> En rage</label>
       <select id="speed" aria-label="Vitesse"><option value="1">Vitesse normale</option><option value="0.5">Moitié</option><option value="0.25">Quart</option></select>
       <p id="tell"></p>
       <small class="legend">Tab : libérer la souris pour cliquer ici</small>

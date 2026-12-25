@@ -78,6 +78,8 @@ function jet(root: THREE.Object3D, s: number, ms: number): Disc[] {
   }
   return out;
 }
+/** Cri de rage : le moment où il hurle. */
+export const FURY_MS = 820;
 const TAIL_END: [string, number][] = [['tail5', 0], ['tail5', 2.6]];
 const NOTHING = (): Disc[] => []; // ce sont ses projectiles qui blessent
 
@@ -171,6 +173,14 @@ export const vouivre = (model: GLTF): Foe => ({
       shakes: [],
       sounds: [[0, 'vouivre_cri'], ...[1000, 1450, 1900, 2350, 2800].map((t): [number, string] => [t, 'feu_tir'])],
       heats: [1000, 1450, 1900, 2350, 2800],
+      discs: NOTHING,
+    },
+    fury: {
+      name: 'Cri de rage',
+      tell: 'Blessée, elle se dresse et hurle : ce cri ne blesse pas, frappe ! Ensuite ses pauses raccourcissent et elle enchaîne deux coups.',
+      clips: ['fury'],
+      shakes: [FURY_MS],
+      sounds: [[0, 'vouivre_grogne'], [FURY_MS - 60, 'vouivre_rage']],
       discs: NOTHING,
     },
   }),

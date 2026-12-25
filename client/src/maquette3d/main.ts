@@ -10,7 +10,7 @@ import { ROAR, SLOTS, SPELLS, type Slot } from '../../../shared/src/content/spel
 import { type SlayerInput, airborne, blade, canCast, chargeLevel, currentHit, grazeSlayer, hurtSlayer, moveOf, noInput, options, roars, canDrink, slayerInvincible, slayerPhase, sweep, weariness } from '../../../shared/src/slayer.ts';
 import { angleDiff, clamp, msOf, ticks } from '../../../shared/src/math.ts';
 import { BOSS_SIZE } from '../../../shared/src/content/bosses.ts';
-import { ARENA, type Boss, beginAttack, bodyRadius, clipTime, createBoss, flying as isFlying, hearRoar, hurtBoss, isBroken, moveBoss, rushing, safeDistance, tickAttack, tickShots, twist } from '../../../shared/src/boss.ts';
+import { ARENA, type Boss, beginAttack, bodyRadius, clipTime, createBoss, flying as isFlying, hearRoar, hurtBoss, isBroken, moveBoss, paced, pauseOf, rushing, safeDistance, tickAttack, tickShots, twist } from '../../../shared/src/boss.ts';
 import { COOP, bodyPush, shoveOf, shoveTaken } from '../../../shared/src/coop.ts';
 import { type Member, type ToClient, type World, pack, unpackShot } from '../../../shared/src/protocol.ts';
 import { DROP, shotAt, shotOver } from '../../../shared/src/shots.ts';
@@ -26,7 +26,7 @@ import { Arrows, type Struck } from './fleches.ts';
 import { Allies, TEAM_COLORS } from './allies.ts';
 import { type Link, connect } from './reseau.ts';
 import { hits as shapeHits } from '../../../shared/src/shapes.ts';
-import { type Attack, type Disc, type Foe, type Part, behemoth, vouivre } from './foes.ts';
+import { FURY_MS, type Attack, type Disc, type Foe, type Part, behemoth, vouivre } from './foes.ts';
 import { Chasseur, LEVEL_COLORS } from './chasseur.ts';
 import { createSound, heroSounds } from './sons.ts';
 import { Effects } from './effets.ts';
@@ -45,6 +45,8 @@ const PUSH_MS = 450; // durée d'une poussée : le joueur ne contrôle plus son 
 
 const JERK = Math.PI / 4; // angle des clips turn_L et turn_R (PIVOT, tools/blender/vouivre.py)
 const UP = new THREE.Vector3(0, 1, 0);
+const EMBER = new THREE.Color(0xd8320c);
+const SCORCH = new THREE.Color(0.8, 0.4, 0.28); // filtre sur ses couleurs : sans lui, le rouge sur ses écailles bleues donne du rose
 
 /** Un monstre, ses animations et sa place dans l'arène. */
 class Actor {
@@ -96,7 +98,7 @@ class Actor {
       const now = fresh ? to : w + clamp(to - w, -dt / 0.15, dt / 0.15);
       if (!now && !to) { this.action(name).stop(); this.moods.delete(name); } else { this.moods.set(name, now); sum += now; }
     }
-    for (const [name, w] of this.moods) this.action(name).setEffectiveWeight(w / (sum || 1)).setEffectiveTimeScale(name === 'walk' ? (walking || sheet.walkSpeed * size) / (sheet.walkSpeed * size) : name === 'idle' ? 1 : 0);
+    for (const [name, w] of this.moods) this.action(name).setEffectiveWeight(w / (sum || 1)).setEffectiveTimeScale(name === 'walk' ? (walking || sheet.walkSpeed * size) / (sheet.walkSpeed * size) : name === 'idle' ? (this.sim.rage ? 1.7 : 1) : 0); // en rage, il halète
     const walk = this.moods.has('walk') ? this.action('walk') : null;
     const half = walk ? walk.getClip().duration / 2 : 1;
     const from = Math.floor((walk?.time ?? 0) / half);
@@ -200,12 +202,14 @@ class Actor {
   }
   advance(dt: number): void { this.mixer.update(dt); }
 
-  /** Blanchit un instant quand il est touché. */
-  glow(k: number): void {
+  /** Blanchit un instant quand il est touché ; en rage, il rougeoie (ember, de 0 à 1). */
+  glow(k: number, ember: number): void {
     for (const m of this.bodies) {
       const material = m.material as THREE.MeshToonMaterial;
       material.userData.base ??= material.emissive.clone();
-      material.emissive.copy(material.userData.base).lerp(new THREE.Color(0xffffff), k);
+      material.userData.tint ??= material.color.clone();
+      material.color.setRGB(1, 1, 1).lerp(SCORCH, Math.min(1, 6 * ember)).multiply(material.userData.tint);
+      material.emissive.copy(material.userData.base).lerp(EMBER, ember).lerp(new THREE.Color(0xffffff), k);
     }
   }
 
@@ -276,6 +280,7 @@ async function start(): Promise<void> {
   let serial = 0; // dernière attaque affichée
   let flash = 0;
   let shake = 0;
+  let ember = 0; // rougeoiement de la rage, de 0 à 1
   let glow = 0; // éclat du monstre touché (ms)
   let freeze = 0; // arrêt à l'impact (ms) : le temps se fige un instant, le coup pèse
   let slashAge = 1e9;
@@ -332,7 +337,7 @@ async function start(): Promise<void> {
   /** Ses passages qui touchent ; pour une attaque à distance, ses départs. */
   const beats = (a: Attack): [number, number][] => (a.shoots ? a.shoots.volleys.map(({ at }) => [at, at + 60]) : a.active);
   /** Moment où l'attaque du monstre ne peut plus toucher : son ouverture commence. */
-  const opening = () => (attack ? beats(attack).at(-1)![1] : 0);
+  const opening = () => (attack ? beats(attack).at(-1)?.[1] ?? 0 : 0);
   /** Place à l'image, de -1 à 1 ; derrière la caméra : hors de l'image, en bas, du bon côté. */
   const project = (at: THREE.Vector3) => { const p = at.clone().project(camera); return p.z > 1 ? p.set(-p.x, -9, p.z) : p; };
   /** Chiffre de dégâts qui monte au-dessus du point touché. */
@@ -565,7 +570,7 @@ async function start(): Promise<void> {
     const { sim, foe } = boss;
     if (sim.attack && sim.serial !== serial) {
       if (attack) finish();
-      open(foe.attacks.find((a) => a.id === sim.attack!.id)!);
+      open(paced(foe.attacks.find((a) => a.id === sim.attack!.id)!, sim.keep));
     } else if (!sim.attack && attack) finish(stunned(sim.stagger));
     const snapped = foe.sheet.parts.filter((p) => boss.broken(p.id) && !boss.shown.has(p.id));
     for (const { id } of snapped) snap(id);
@@ -698,6 +703,9 @@ async function start(): Promise<void> {
     hero.pos.set(0, 0, safeDistance(boss.sim) - 1);
     hero.reset();
     faceFoe();
+    ember = 0;
+    $('boss-bar').style.setProperty('--below', `${100 * (boss.foe.sheet.rage?.below ?? 0)}%`);
+    $('rage').parentElement!.hidden = !boss.foe.sheet.rage;
     $('boss-name').textContent = boss.foe.name.replace(/^l[ae] /, '');
     for (const other of Object.values(actors)) if (other !== boss) Object.assign(other.sim, { attack: null });
     for (const other of Object.values(actors)) other.foe.model.scene.visible = other === boss;
@@ -764,6 +772,7 @@ async function start(): Promise<void> {
     closeMenu();
   };
   $('training').addEventListener('change', () => { if ($('training').checked) earns = false; }); // rendu invincible en route : plus de butin
+  $('rage').onchange = () => { if (!online()) boss.sim.rage = $('rage').checked; $('rage').blur(); };
   for (const id of ['auto', 'speed']) $(id).addEventListener('change', () => $(id).blur());
   for (const id of ['bruits', 'musique'] as const) {
     $(id).value = String(sound.volume[id] * 100);
@@ -949,7 +958,7 @@ async function start(): Promise<void> {
   function follow(ms: number): void {
     if (!world) return;
     const { sim } = boss;
-    const [x, y, facing, hp, id, number, at, close, walking, target, stun, full, whole, wear, jerk] = world.boss;
+    const [x, y, facing, hp, id, number, at, close, walking, target, stun, full, whole, wear, jerk, rage, keep] = world.boss;
     // Le message le moins retardé donne l'heure juste ; les autres ont traîné en route.
     const late = performance.now() + Math.max(...offsets) + (link?.best ?? 0) / 2 - world.clock;
     const now = at + late;
@@ -958,7 +967,7 @@ async function start(): Promise<void> {
     sim.stagger = { stuns: 0, whole, left: stun && Math.max(0, stun - late), buildup: full * needed({ ...sim.stagger, stuns: 0 }, sim.rules) };
     if (number !== sim.serial || Boolean(id) !== Boolean(sim.attack)) {
       const next = sim.sheet.attacks.find((a) => a.id === id) ?? null;
-      Object.assign(sim, { serial: number, attack: next, time: next ? now : 0 });
+      Object.assign(sim, { serial: number, attack: next && paced(next, keep), time: next ? now : 0 });
     } else if (sim.attack) sim.time = Math.abs(now - sim.time) > 250 ? now : sim.time + (now - sim.time) * 0.1;
     if (sim.attack) sim.time = Math.min(sim.time, sim.attack.total);
     const k = 1 - Math.exp(-ms / 60);
@@ -977,7 +986,7 @@ async function start(): Promise<void> {
     const mine = sim.facing - (doing === gesture.name ? gesture.turned : turned);
     sim.facing = mine + angleDiff(base, mine) * k + turned;
     gesture = { name: doing, turned };
-    Object.assign(sim, { hp, near: close, walking, target });
+    Object.assign(sim, { hp, near: close, walking, target, rage: Boolean(rage), keep });
   }
 
   function receive(m: ToClient): void {
@@ -1189,7 +1198,11 @@ async function start(): Promise<void> {
       if (attack.shakes.some((t) => from < t && time >= t)) {
         shake = 350;
         const at = discs().at(-1)!;
-        if (attack.rush) effects.play('gravats', { x: boss.pos.x, z: boss.pos.z }, { size: 1.1, rate: 1.3 }); // sous ses pattes
+        if (attack.id === sim.sheet.rage?.cry) {
+          shake = 600;
+          popup('EN RAGE !', boss.pos.clone().setY(Math.max(6, 3 * size())), 'pre');
+          effects.play('gravats', { x: boss.pos.x, z: boss.pos.z }, { size: 1.6 });
+        } else if (attack.rush) effects.play('gravats', { x: boss.pos.x, z: boss.pos.z }, { size: 1.1, rate: 1.3 }); // sous ses pattes
         else if (attack.push) effects.play('souffle', at, { size: at.r / 6.4, rate: 2 }); // l'anneau de poussière s'arrête au bord de ce qui touche
         else effects.play('gravats', at, { size: at.r > 2 ? Math.max(1.2, at.r / 2.7) : 0.45, rate: 1.2 });
       }
@@ -1309,7 +1322,9 @@ async function start(): Promise<void> {
     between.k = stopped || halted ? 1 : rest / TICK;
     for (const actor of Object.values(actors)) actor.fly(actor === boss && flying());
     hero.place();
-    boss.glow(0.16 * (glow / 90)); // discret : il revient à chaque coup
+    const angry = boss.sim.rage && over !== 'won' && !(attack?.id === boss.sim.sheet.rage?.cry && time < FURY_MS);
+    ember += ((angry ? 1 : 0) - ember) * (1 - Math.exp(-ms / 250));
+    boss.glow(0.16 * (glow / 90), ember * (0.13 + 0.06 * Math.sin(performance.now() / 260))); // discret : il revient à chaque coup
     slash.visible = slashAge < 200 && moveOf(hero.h) !== null && !moveOf(hero.h)!.arrows;
     if (slash.visible) {
       const m = moveOf(hero.h)!;
@@ -1331,6 +1346,8 @@ async function start(): Promise<void> {
     wave.scale.setScalar(Math.max(0.1, ROAR.range * Math.min(1, waveAge / 300)));
     wave.material.opacity = 0.85 * Math.max(0, 1 - waveAge / 420);
     $('boss-hp').style.width = $('boss-lost').style.width = `${(100 * boss.sim.hp) / full}%`;
+    $('boss-bar').classList.toggle('rage', angry);
+    $('rage').checked = boss.sim.rage;
     const { stagger, rules } = boss.sim;
     const ready = !dazed && gauge(stagger, rules) >= 1;
     $('stagger').style.width = `${100 * (dazed ? stagger.left / stagger.whole : gauge(stagger, rules))}%`;
@@ -1355,9 +1372,9 @@ async function start(): Promise<void> {
     for (const g of ghosts) g.visible = $('ghost').checked;
     const burning = attack ? discs() : [];
     const heat = attack?.heats?.find((t) => time < t + 60);
-    const jaw = heat === undefined ? null : boss.foe.model.scene.getObjectByName('jaw')!.localToWorld(new THREE.Vector3(0, 1.3, 0));
+    const jaw = heat === undefined && ember < 0.05 ? null : boss.foe.model.scene.getObjectByName('jaw')!.localToWorld(new THREE.Vector3(0, 1.3, 0));
     fire.draw(boss.sim.shots.filter((s) => !burned.has(s.id) || s.kind === 'drop'), attack?.jet && window(time) >= 0 ? burning : [],
-      heat === undefined ? 0 : Math.max(0, 1 - Math.max(0, heat - time) / 380), jaw, performance.now());
+      heat === undefined ? 0.45 * ember : Math.max(0.45 * ember, 1 - Math.max(0, heat - time) / 380), jaw, performance.now());
     arrows.draw();
     showReticle();
     const shown = $('zones').checked ? burning : [];
@@ -1481,7 +1498,7 @@ async function start(): Promise<void> {
     effects, targets, arrows, bowSight, get bag() { return vault.save.bag; }, vault,
     /** Essaie une armure sans la fabriquer, jusqu'au prochain choix. */
     equip(worn: Partial<Worn>) { hero.kit = kitOf({ ...LEATHER, ...worn }); hero.h.kit = hero.kit; }, get debris() { return debris; },
-    state: () => ({ halted, hp: boss.sim.hp, lives, over, active: attack && beats(attack), shoots: Boolean(attack?.shoots), shots: boss.sim.shots.map((s) => ({ ...s, now: shotAt(s) })), stun: boss.sim.stagger.left, stuns: boss.sim.stagger.stuns, gauge: gauge(boss.sim.stagger, boss.sim.rules), wear: { ...boss.sim.wear }, shown: [...boss.shown], burned: [...burned], total: attack?.total, hero: hero.h.hp, action: hero.h.action, attack: attack?.id, time, touched: [...touched], hits, dodges, blocks, feats, cooldown: boss.sim.cooldown, phase: slayerPhase(hero.h), level }),
+    state: () => ({ halted, hp: boss.sim.hp, lives, over, active: attack && beats(attack), shoots: Boolean(attack?.shoots), shots: boss.sim.shots.map((s) => ({ ...s, now: shotAt(s) })), stun: boss.sim.stagger.left, stuns: boss.sim.stagger.stuns, gauge: gauge(boss.sim.stagger, boss.sim.rules), wear: { ...boss.sim.wear }, shown: [...boss.shown], burned: [...burned], total: attack?.total, pause: attack?.id === 'fury' || boss.sim.keep ? pauseOf(boss.sim) : 0, rage: boss.sim.rage, hero: hero.h.hp, action: hero.h.action, attack: attack?.id, time, touched: [...touched], hits, dodges, blocks, feats, cooldown: boss.sim.cooldown, phase: slayerPhase(hero.h), level }),
   } });
 }
 

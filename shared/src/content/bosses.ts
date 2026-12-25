@@ -59,8 +59,18 @@ export interface Gait {
   arc: number; // rad/s en marchant
   aim: number; // correction possible pendant qu'il arme son coup
 }
+/** Blessé, il enrage jusqu'à la fin du combat. Ses coups gardent leurs temps de préparation : ce sont ses pauses qui fondent. */
+export interface Rage {
+  below: number; // part de ses points de vie de départ
+  cry: string; // l'attaque sans danger qui l'annonce
+  calm: number; // part qu'il garde de ses repos après un coup
+  pauseMs: number; // pause entre deux attaques
+  haste: number; // durée de ses à-coups et de ses arrêts, en part de l'allure calme
+  chains: Record<string, { to: string; chance: number }>; // après ce coup, l'autre part aussitôt
+}
 export interface BossSheet {
   id: string;
+  rage?: Rage;
   gait?: Gait; // absent : il pivote d'un bloc, à la vitesse `turn`
   hp: number; // pour un joueur seul, voir HP_SCALE
   size: number; // agrandissement du modèle ; les distances de la fiche sont en mètres, pour cette taille
@@ -87,6 +97,14 @@ export const VOUIVRE: BossSheet = {
   walkSpeed: 2.53,
   stopAt: 11,
   gait: { jerk: [0.52, 0.79], jerkMs: 520, pause: [60, 340], lookMs: 260, slack: 0.42, arc: 0.65, aim: 0.7 },
+  rage: {
+    below: 0.5, cry: 'fury', calm: 0.6, pauseMs: 600, haste: 0.75,
+    chains: {
+      cleave: { to: 'cleave', chance: 0.45 }, // la queue repasse, et il se retrouve de face
+      charge: { to: 'cleave', chance: 0.5 }, // il t'a dépassé : la queue balaie derrière lui
+      gust: { to: 'breath', chance: 0.6 }, // le vent te pousse là où le feu arrive
+    },
+  },
   parts: [
     { id: 'tête', name: 'Cornes', share: 0.2, gives: { corne: 2 } },
     { id: 'ailes', name: 'Ailes', share: 0.1, gives: { membrane: 2 } },
@@ -126,6 +144,7 @@ export const VOUIVRE: BossSheet = {
       id: 'rain', total: 5200, rest: { at: 4050, ms: 500, sway: 250 }, damage: 20, active: [], aims: (ms) => ms < 700, range: (d, _, random) => random() < (d > 6 ? 0.5 : 0.35),
       shoots: { muzzle: 1.9, volleys: [1000, 1450, 1900, 2350, 2800].map((at) => ({ at, kind: 'drop', extra: 2 })) },
     },
+    { id: 'fury', total: 2600, damage: 0, active: [], aims: (ms) => ms < 500, range: () => false }, // cri de rage : ne blesse pas, voir `rage`
   ],
 };
 

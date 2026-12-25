@@ -6,6 +6,7 @@ import { VOUIVRE } from '../src/content/bosses.ts';
 import { angleDiff } from '../src/math.ts';
 
 const T = 1000 / 60;
+const BLOWS = VOUIVRE.attacks.filter((a) => a.damage); // sans le cri de rage
 const GAIT = VOUIVRE.gait!;
 const at = (d: number, angle: number) => ({ id: 0, x: d * Math.sin(angle), y: d * Math.cos(angle), alive: true });
 /** Au centre de l'arène, face à +y, sans envie d'attaquer. */
@@ -59,7 +60,7 @@ test('elle marche droit devant elle, jamais de côté, et finit par rejoindre sa
 });
 
 test('au sol, elle ne corrige pas sa visée de plus de 40° avant un coup, même si on lui tourne autour', () => {
-  for (const attack of VOUIVRE.attacks) {
+  for (const attack of BLOWS) {
     if (attack.flight) continue;
     const b = calm(1);
     beginAttack(b, attack.id);
@@ -75,7 +76,7 @@ test('au sol, elle ne corrige pas sa visée de plus de 40° avant un coup, même
 });
 
 test('après son dernier coup elle reste exposée, sans suivre sa cible', () => {
-  for (const attack of VOUIVRE.attacks) {
+  for (const attack of BLOWS) {
     const b = calm(1);
     beginAttack(b, attack.id);
     const danger = attack.active.at(-1)?.[1] ?? attack.shoots!.volleys.at(-1)!.at;
@@ -89,7 +90,7 @@ test('après son dernier coup elle reste exposée, sans suivre sa cible', () => 
 });
 
 test('l’animation s’attarde sans jamais sauter', () => {
-  for (const attack of VOUIVRE.attacks) {
+  for (const attack of BLOWS) {
     for (let t = T; t < attack.total; t += T) {
       const step = clipTime(attack, t) - clipTime(attack, t - T);
       assert.ok(Math.abs(step) < 3 * T, `${attack.id} à ${Math.round(t)} ms : ${step.toFixed(0)}`);

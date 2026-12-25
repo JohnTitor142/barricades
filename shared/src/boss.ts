@@ -48,6 +48,8 @@ export interface Boss {
   pivot: Pivot | null; // à-coup en cours
   still: number; // ms avant le prochain à-coup
   held: number; // orientation autour de laquelle il corrige sa visée
+  rage: boolean;
+  keep: number; // part gardée du repos de l'attaque en cours : 1 calme, moins en rage, 0 = il enchaîne
 }
 /** Un à-coup : il part de `from` et tourne de `by`. */
 export interface Pivot { from: number; by: number; t: number; ms: number }
@@ -56,7 +58,7 @@ export function createBoss(sheet: BossSheet, seed: number, players = 1, hpScale 
   const hp = Math.round(sheet.hp * hpScale);
   return { sheet, x: 0, y: -4, facing: 0, hp, attack: null, serial: 0, time: 0, near: 0, cooldown: FIRST_MS + (players - 1) * 500,
     lastTwo: [], walking: 0, target: 0, threat: {}, size: sheet.size, seed, stagger: createStagger(), rules: staggerRules(hp),
-    full: hp, wear: Object.fromEntries(sheet.parts.map((p) => [p.id, 0])), shots: [], shotId: 0, dash: 0, repeats: 0, eager: null, pivot: null, still: sheet.gait?.lookMs ?? 0, held: 0 };
+    full: hp, wear: Object.fromEntries(sheet.parts.map((p) => [p.id, 0])), shots: [], shotId: 0, dash: 0, repeats: 0, eager: null, pivot: null, still: sheet.gait?.lookMs ?? 0, held: 0, rage: false, keep: 1 };
 }
 
 /** Avancée (0 à 1) d'un geste de `ms`, doux au départ et à l'arrivée. */
@@ -68,6 +70,18 @@ export function twist(b: Pick<Boss, 'attack' | 'time' | 'pivot'>): number {
   const spin = b.attack?.spin;
   return spin ? spin.by * smooth((b.time - spin.from) / (spin.to - spin.from)) : b.pivot ? pivoted(b.pivot) : 0;
 }
+const PACED = new WeakMap<BossAttack, Map<number, BossAttack>>();
+/** La même attaque avec un repos plus court. Toujours le même objet pour les mêmes valeurs. */
+export function paced<A extends BossAttack>(attack: A, keep: number): A {
+  const { rest } = attack;
+  if (!rest || keep === 1) return attack;
+  const made = PACED.get(attack) ?? new Map<number, BossAttack>();
+  PACED.set(attack, made);
+  if (!made.has(keep)) made.set(keep, { ...attack, total: attack.total - rest.ms * (1 - keep), rest: { ...rest, ms: rest.ms * keep, sway: rest.sway * keep } });
+  return made.get(keep) as A;
+}
+/** Pause avant l'attaque suivante. */
+export const pauseOf = (b: Boss): number => (b.rage ? b.sheet.rage!.pauseMs : REST_MS);
 /** Instant de l'animation à montrer : elle s'attarde pendant qu'il se remet de son coup. */
 export function clipTime(attack: BossAttack, time: number): number {
   const rest = attack.rest;
@@ -89,12 +103,16 @@ const margin = (b: Boss): number => Math.max(6, 3 * b.size);
 /** Où un chasseur arrive ou revient : hors de son museau, même devant un colosse. */
 export const safeDistance = (b: Boss): number => Math.max(16, 8 * b.size);
 
-export function beginAttack(b: Boss, id: string): void {
+export function beginAttack(b: Boss, id: string, chained = false): void {
   const attack = b.sheet.attacks.find((a) => a.id === id);
   if (!attack) throw new Error(`attaque inconnue : ${id}`);
-  Object.assign(b, { attack, time: 0, walking: 0, serial: b.serial + 1, pivot: null, held: b.facing });
+  const { rage } = b.sheet;
+  const chain = b.rage && !chained ? rage!.chains[id] : undefined; // un enchaînement ne dépasse pas deux coups
+  if (id === rage?.cry) b.rage = true;
+  b.keep = !b.rage ? 1 : chain && nextRandom(b) < chain.chance ? 0 : rage!.calm;
+  Object.assign(b, { attack: paced(attack, b.keep), time: 0, walking: 0, serial: b.serial + 1, pivot: null, held: b.facing });
 }
-export function endAttack(b: Boss): void { Object.assign(b, { attack: null, time: 0, cooldown: REST_MS, pivot: null, still: b.sheet.gait?.lookMs ?? 0 }); }
+export function endAttack(b: Boss): void { Object.assign(b, { attack: null, time: 0, cooldown: pauseOf(b), pivot: null, still: b.sheet.gait?.lookMs ?? 0 }); }
 
 export const isBroken = (b: Boss, part: string): boolean => b.wear[part] >= 1;
 
@@ -210,9 +228,15 @@ export function moveBoss(b: Boss, prey: Prey[], ms: number, auto = true): void {
     b.near = clamp((11 * (b.size / b.sheet.size) - distance) / 2.3, 0, 1); // morsure : du museau à 11 m jusqu'à 8,7 m
     return;
   }
-  const { gait } = b.sheet;
+  const { gait, rage } = b.sheet;
+  if (rage && !b.rage && auto && target && b.hp > 0 && b.hp <= rage.below * b.full) {
+    Object.assign(b, { eager: null, repeats: 0 });
+    beginAttack(b, rage.cry);
+    return;
+  }
+  const haste = b.rage ? rage!.haste : 1;
   if (b.eager && target && auto) { // il pivote sur place et repart
-    if (gait) shift(b, gait, want, ms, 0.6); // plus vif que d'habitude
+    if (gait) shift(b, gait, want, ms, Math.min(0.6, haste)); // plus vif que d'habitude
     else { b.facing = turnToward(b.facing, want, 4 * dt); b.walking = 3; }
     if (b.pivot || Math.abs(angleDiff(want, b.facing)) > (gait ? gait.slack : 0.3)) return;
     beginAttack(b, b.eager);
@@ -223,7 +247,7 @@ export function moveBoss(b: Boss, prey: Prey[], ms: number, auto = true): void {
   const goes = distance > b.sheet.stopAt && target && (!gait || (!b.pivot && Math.abs(off) < 1)); // une bête se met d'abord à peu près dans l'axe
   if (!gait) b.facing = turnToward(b.facing, want, b.sheet.turn * dt);
   else if (goes) { b.facing = turnToward(b.facing, want, gait.arc * dt); b.still = gait.lookMs; }
-  else shift(b, gait, want, ms);
+  else shift(b, gait, want, ms, haste);
   if (goes) { // loin de sa cible, il accélère : sinon il ne la rattrape jamais dans une si grande arène
     b.walking = Math.min(6.5, Math.max(b.sheet.walkSpeed * b.size * b.sheet.pace, (distance - b.sheet.stopAt + 3) / 2));
     const way = gait ? b.facing : want; // une bête ne marche pas en crabe
@@ -236,8 +260,8 @@ export function moveBoss(b: Boss, prey: Prey[], ms: number, auto = true): void {
   b.cooldown -= ms * (distance > Math.max(FAR, b.sheet.stopAt + 3) ? 2.5 : 1); // la pause est là pour qu'on le frappe : de loin, il n'attend pas
   if (!auto || b.cooldown > 0 || !target || b.pivot) return;
   const angle = Math.abs(angleDiff(want, b.facing));
-  if (gait && angle > ASIDE && nextRandom(b) < (distance > FAR - 1 ? 0.85 : 0.5)) { b.cooldown = 900; return; } // il se retourne plutôt que de frapper derrière lui, mais pas toujours
-  const able = b.sheet.attacks.filter((x) => !x.broken || !isBroken(b, x.broken.part) || distance < x.broken.within);
+  if (gait && angle > ASIDE && nextRandom(b) < (distance > FAR - 1 ? 0.85 : 0.5)) { b.cooldown = 0.75 * pauseOf(b); return; } // il se retourne plutôt que de frapper derrière lui, mais pas toujours
+  const able = b.sheet.attacks.filter((x) => canUse(b, x, distance));
   const options = able.filter((x) => x.range(distance, angle, () => nextRandom(b)));
   const fresh = options.filter((x) => b.lastTwo.length < 2 || b.lastTwo.some((id) => id !== x.id)); // pas trois fois de suite…
   const from = fresh.length ? fresh : options; // …sauf s'il n'a rien d'autre
@@ -247,6 +271,9 @@ export function moveBoss(b: Boss, prey: Prey[], ms: number, auto = true): void {
   b.lastTwo = [...b.lastTwo, next.id].slice(-2);
   beginAttack(b, next.id);
 }
+
+/** Une partie cassée le prive de certaines attaques. */
+const canUse = (b: Boss, x: BossAttack, distance: number): boolean => !x.broken || !isBroken(b, x.broken.part) || distance < x.broken.within;
 
 /** Se tourner vers `want` patte après patte : un à-coup, un arrêt, un autre. */
 function shift(b: Boss, gait: Gait, want: number, ms: number, haste = 1): void {
@@ -282,7 +309,18 @@ export function tickAttack(b: Boss, ms: number, prey: Prey[] = []): boolean {
   for (const v of b.attack.shoots?.volleys ?? []) if (before < v.at && b.time >= v.at) launch(b, b.attack, v, prey);
   if (b.time < b.attack.total) return false;
   const { id, again } = b.attack;
+  const next = b.keep === 0 ? b.sheet.attacks.find((x) => x.id === b.sheet.rage!.chains[id].to) : undefined;
+  const same = next && prey.find((p) => p.id === b.target && p.alive);
   endAttack(b);
+  if (same) { // il enchaîne sur la même cible, si elle est encore à portée
+    const [dx, dy] = [same.x - b.x, same.y - b.y];
+    const distance = Math.hypot(dx, dy);
+    if (canUse(b, next, distance) && next.range(distance, Math.abs(angleDiff(Math.atan2(dx, dy), b.facing)), () => 0)) {
+      Object.assign(b, { eager: null, repeats: 0, lastTwo: [...b.lastTwo, next.id].slice(-2) });
+      beginAttack(b, next.id, true);
+      return true;
+    }
+  }
   pickTarget(b, prey.filter((p) => p.alive));
   const at = prey.find((p) => p.id === b.target && p.alive);
   const more = again && at && b.repeats < again.max && Math.hypot(at.x - b.x, at.y - b.y) > again.beyond && nextRandom(b) < again.chance;

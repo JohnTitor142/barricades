@@ -334,6 +334,16 @@ def rain(ms):
         glide=wing, flap=wing*(22+8*wave(ms,900)), hand_L=(2.4*wing,0.6*wing,6.2*wing), hand_R=(-2.4*wing,0.6*wing,6.2*wing))
 rig.action('rain', 4700, rain)
 
+def fury(ms):
+    """Cri de rage : il se ramasse, puis se dresse d'un coup, ailes grandes ouvertes, et hurle au ciel en balançant la tête. Ne blesse pas."""
+    T = lambda *keys: track(keys, ms); mix = lambda a, b, k: [x+(y-x)*k for x, y in zip(a, b)]
+    coil = T((0,0),(420,1),(560,1),(780,0)); up = T((540,0),(820,1),(1850,1),(2450,0)); cry = T((680,0),(840,1),(1800,1),(2050,0)); shiver = wave(ms, 90)*cry
+    pose(pitch=5*coil-17*up, hips=(0, 0.35*coil+0.45*up, -0.6*coil+0.3*up), chest=5*coil-12*up+0.8*shiver, neck=mix(mix(REST, [2,-14,-22,-24], coil), [66,74,62,36], up), head=-12-10*coil+36*up+1.5*shiver,
+        neck_yaw=34*wave(ms, 1040, 0.68)*cry, head_roll=6*wave(ms, 520)*cry, gape=T((0,10),(500,4),(700,20),(840,48),(1800,46),(2150,14),(2600,10))+2*shiver,
+        tail=mix(mix(STAND['tail'], [-14,-16,-10,0,6], coil), [6,14,20,22,20], up), tail_yaw=30*wave(ms, 520)*up, whip=10*wave(ms, 520, 0.25)*up,
+        glide=0.95*up, flap=up*(26+7*wave(ms, 260)), hand_L=(2.6*up,0.8*up,6.4*up), hand_R=(-2.6*up,0.8*up,6.4*up))
+rig.action('fury', 2600, fury)
+
 # Étourdi : il s'effondre (0 à 1000), gît la tête au sol (1000 à 3000, en boucle : même pose aux deux bouts), se relève (3000 à 4000).
 def stun(ms):
     T = lambda *keys: track(keys, ms)
