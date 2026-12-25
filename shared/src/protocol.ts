@@ -1,4 +1,5 @@
 // Messages entre la page et le serveur, en JSON. Changer PROTOCOL à chaque changement incompatible : la page périmée est invitée à se recharger.
+import type { Worn } from './content/armor.ts';
 import type { Shot } from './shots.ts';
 import type { Slayer } from './slayer.ts';
 
@@ -27,10 +28,11 @@ export function validPose(p: unknown): p is Pose {
     && Math.abs(p[0] as number) < 500 && Math.abs(p[1] as number) < 500;
 }
 
-export interface Member { id: number; name: string; weapon: string }
+/** weapon : son modèle d'arme (arsenal.ts). worn : ses trois pièces d'armure. */
+export interface Member { id: number; name: string; weapon: string; worn: Worn }
 export type ToServer =
-  | { t: 'join'; v: number; code: string; name: string; weapon: string } // code vide : créer un salon
-  | { t: 'choose'; weapon?: string; foe?: string }
+  | { t: 'join'; v: number; code: string; name: string; weapon: string; worn: Worn } // code vide : créer un salon
+  | { t: 'choose'; weapon?: string; worn?: Worn; foe?: string }
   | { t: 'start' }
   | { t: 'pose'; p: Pose }
   | { t: 'hit'; damage: number; part: string; back: boolean; x: number; y: number; h: number; burst?: boolean } // back : dans le dos ; burst : Rupture sur une plaie

@@ -65,6 +65,8 @@ try {
   for (const p of [a, b]) await p.waitForFunction(() => document.getElementById('menu').hidden && window.maquette3d.allies[0]?.seen, null, { timeout: 8000 });
   check('le combat démarre chez les deux', true, `salon ${code}`);
   check('A voit B avec son modèle d’arme', await a.evaluate(() => window.maquette3d.allies[0].weaponId) === 'lames_vouivre', 'lames_vouivre');
+  const suit = await a.evaluate(() => window.maquette3d.allies[0].look);
+  check('A voit B avec son armure', suit === 'lames_vouivre vouivre_casque vouivre_plastron vouivre_bottes', suit);
   await drive(a);
   await drive(b);
   for (const far of [78, -78, 78]) { // 7 s : le ping médian retombe à sa vraie valeur. Ils changent de bout, sinon le monstre s'approche et charge (60 m).

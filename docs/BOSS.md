@@ -279,7 +279,7 @@ Pièces et recettes dans `content/armor.ts`, fabrication et sauvegarde dans `loo
 
 ## Menu d'équipement (25/12/2026, en attente d'avis)
 Aperçu 3D (`apercu.ts`), inventaire à onglets et glisser-déposer (`sac.ts`), dessins (`icones.ts`), bloc de compte (`compte.ts`).
-L'armure portée ne se voit pas encore sur le modèle : chaque arme a sa tenue fixe. `node tools/equipement.mjs` vérifie menu, potions et comptes.
+`node tools/equipement.mjs` vérifie menu, potions et comptes.
 
 ## Esquive qui s'use et mise à terre (25/12/2026, en attente d'avis)
 Demande de l'utilisateur : on pardonnait trop avec l'esquive ; un gros coup doit renverser, sans qu'on puisse être enchaîné au sol.
@@ -526,3 +526,26 @@ Demandé : plus d'armes, même façon de jouer, allures différentes et de plus 
   changement d'arme ou d'objet.
 - Menu (`sac.ts`) : un clic montre la fiche, un double clic ou un glisser équipe ; ce qu'on n'a pas se met à l'essai.
 - Pas mesuré : la durée des combats avec les armes de niveau 2 et 3. En théorie 11 % et 20 % plus courts.
+
+## ARMURES ET ACCESSOIRES (25/12/2026, EN ATTENTE d'avis)
+Demandé : des armures dans les mêmes matériaux que les armes, comme Monster Hunter ; des accessoires ; un menu qui ne bouge plus.
+- 5 panoplies x 3 pièces (`armor.ts`), même monstre et même niveau que les armes. Défense : 1 point = 1 % de dégâts reçus en moins.
+  Les trois pièces du même monstre donnent un bonus en plus.
+
+| Panoplie | Défense (casque, plastron, bottes) | Chaque pièce | Les trois ensemble |
+|---|---|---|---|
+| Cuir, au départ (inchangé) | 0, 10, 0 | +10 d'endurance, rien, +5 % de vitesse | rien |
+| Béhémoth | 6, 12, 6 | +10, +10, +5 d'endurance ; aucun sort | l'endurance revient 15 % plus vite |
+| Vouivre | 4, 9, 4 (avant : 0) | son sort | les potions rendent 20 % de plus |
+| Long (à venir) | 6, 13, 6 | son sort, sorts 8 % plus rapides | +6 % de vitesse |
+| Céleste (à venir) | 8, 16, 8 | son sort, +3 % d'attaque | +6 % d'attaque |
+
+- 20 accessoires (`trinkets.ts`) : un anneau (force ou souffle) et une amulette (vie ou esprit), 5 niveaux chacun. Rien au départ ; on peut les retirer.
+  Force +2 à +10 % d'attaque ; souffle +5 à +30 d'endurance ; vie : potions +10 à +60 % ; esprit : sorts 5 à 30 % plus rapides.
+- Les pièces se voient sur le chasseur et sur les alliés. `tools/blender/armures.py` → `armures.glb`, posées sur le corps commun ; `armes.ts` découpe
+  la tenue d'origine par endroit du corps. Restent propres à chaque chasseur : cheveux et capes, avant-bras, bassin et cuisses.
+  Le cuir garde la tenue d'origine, donc son icône ne ressemble pas à ce qui est porté. Les accessoires ne se voient qu'au menu.
+- En salon, chacun annonce aussi ses trois pièces (PROTOCOL 13). Plafond de dégâts d'un coup au serveur : 1300.
+- Menu : autour du chasseur, l'image seule, sans texte ; au survol, un panneau (image, titre, stats). Potions retirées du menu : tout le monde
+  les a. Emplacements et fiche ont une taille fixe ; `tools/equipement.mjs` parcourt toutes les fiches et vérifie que rien ne bouge.
+- Pas mesuré : l'effet sur la durée et la difficulté des combats. Équipement maximal céleste : 1,27 fois plus d'attaque, à arme égale.

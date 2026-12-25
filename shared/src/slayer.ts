@@ -220,9 +220,9 @@ function drink(s: Slayer, flask: Flask): void {
   Object.assign(s, { action: 'drink', t: 0 });
 }
 /** Points de vie rendus après t ticks à boire. */
-const drunk = (flask: Flask, t: number): number => Math.round(SLAYER.hp * POTIONS[flask].heal * Math.min(1, t / ticks(DRINK.ms)));
+const drunk = (flask: Flask, t: number, bonus: number): number => Math.round(SLAYER.hp * POTIONS[flask].heal * bonus * Math.min(1, t / ticks(DRINK.ms)));
 function cast(s: Slayer, slot: Slot, input: SlayerInput): void {
-  s.rest[slot] = ticks(SPELLS[slot].cooldownMs);
+  s.rest[slot] = Math.round(ticks(SPELLS[slot].cooldownMs) * s.kit.rest);
   if (slot === 'plastron') { s.shell = ticks(SCALES.ms); return; } // sans quitter le geste en cours
   leaveGuard(s);
   Object.assign(s, { move: null, charge: 0, t: 0 });
@@ -301,7 +301,7 @@ export function stepSlayer(s: Slayer, input: SlayerInput): void {
   if (s.action !== 'sheathe' && s.action !== 'drink') s.thirst = null; // un autre geste : il ne boira plus
   if (s.calm > 0 && s.action !== 'roll' && s.action !== 'stumble' && s.action !== 'winded' && --s.calm === 0) s.rolls = 0;
   if (s.staminaWait > 0) s.staminaWait--;
-  else if (s.action !== 'roll' && s.action !== 'stumble' && s.action !== 'guard') s.stamina = Math.min(s.kit.stamina, s.stamina + SLAYER.staminaRegen * DT);
+  else if (s.action !== 'roll' && s.action !== 'stumble' && s.action !== 'guard') s.stamina = Math.min(s.kit.stamina, s.stamina + SLAYER.staminaRegen * s.kit.recover * DT);
 
   consume(s, input);
 
@@ -337,7 +337,7 @@ export function stepSlayer(s: Slayer, input: SlayerInput): void {
   if (s.action === 'drink') {
     walk(s, input, DRINK.speed);
     s.facing = input.aim;
-    s.hp = Math.min(SLAYER.hp, s.hp + drunk(s.thirst!, s.t + 1) - drunk(s.thirst!, s.t));
+    s.hp = Math.min(SLAYER.hp, s.hp + drunk(s.thirst!, s.t + 1, s.kit.heal) - drunk(s.thirst!, s.t, s.kit.heal));
     if (++s.t >= ticks(DRINK.ms)) Object.assign(s, { action: 'idle', t: 0, thirst: null });
     return;
   }
