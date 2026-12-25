@@ -10,6 +10,7 @@ import { msOf, ticks } from '../../../shared/src/math.ts';
 import { hits as shapeHits } from '../../../shared/src/shapes.ts';
 import { type Attack, type Disc, type Foe, behemoth, vouivre } from './foes.ts';
 import { Chasseur, LEVEL_COLORS } from './chasseur.ts';
+import { createSound, heroSounds } from './sons.ts';
 import { ARENA, addDropShadow, addGhost, buildArena, createPixelRenderer, loadActors, moveSun } from './scene.ts';
 
 const $ = <T extends HTMLElement = HTMLInputElement>(id: string) => document.getElementById(id) as T;
@@ -48,8 +49,11 @@ class Actor {
     return found;
   }
 
-  loop(name: string, speed: number, dt: number): void {
+  /** Vrai quand une patte se pose : deux fois par cycle de marche. */
+  loop(name: string, speed: number, dt: number): boolean {
     const next = this.action(name);
+    const half = next.getClip().duration / 2;
+    const from = Math.floor(next.time / half);
     if (next !== this.current) {
       next.reset().setEffectiveWeight(1).play();
       if (this.current) next.crossFadeFrom(this.current, 0.2, false);
@@ -57,6 +61,7 @@ class Actor {
     }
     next.setEffectiveTimeScale(speed);
     this.mixer.update(dt);
+    return name === 'walk' && Math.floor(next.time / half) !== from;
   }
 
   begin(attack: Attack): void {
@@ -110,6 +115,7 @@ class Actor {
 
 async function start(): Promise<void> {
   const canvas = $<HTMLCanvasElement>('view');
+  const sound = createSound();
   const pixels = createPixelRenderer(canvas);
   const scene = new THREE.Scene();
   const sun = buildArena(scene);
@@ -127,6 +133,8 @@ async function start(): Promise<void> {
     return [weapon.id, new Chasseur(weapon, root, animations)];
   }));
   let hero = heroes.epee;
+  let heard = heroSounds(sound, hero);
+  let pain = 0; // dégâts depuis le dernier cri de douleur du monstre
   /** Ce qu'un bon joueur cherche avec cette arme. */
   const FEATS: Record<string, string> = { epee: 'Preshots', lames: 'Esquives parfaites', lance: 'Gardes parfaites' };
   let lives = LIVES;
@@ -236,6 +244,14 @@ async function start(): Promise<void> {
     struck.push({ ms: msOf(h.charge), attack: attack?.id ?? null, time, damage, part: part.name });
     glow = 90;
     freeze = 45 + Math.min(150, damage * 0.45); // plus le coup est chargé, plus il pèse
+    const [weapon, spot] = [hero.weapon.id, { x: hero.pos.x, z: hero.pos.z }];
+    sound.play(heavy ? 'touche_lourd' : weapon === 'lance' ? 'touche_pique' : 'touche', { at: spot, gain: heavy ? 1 : 0.6 + Math.min(0.4, damage / 100) });
+    if (part.factor > 1) sound.play('tete', { at: spot, gain: heavy ? 1 : 0.6 });
+    pain += damage;
+    if (pain > boss.foe.hp * 0.08 && boss.hp > 0) {
+      pain = 0;
+      sound.play(`${boss.foe.id}_mal`, { at: boss.pos });
+    }
     if (heavy) shake = Math.max(shake, 120 + Math.min(230, damage * 0.6));
     // Point d'impact : sur le bord touché, du côté du chasseur.
     const d = part.discs.filter(reached).sort((a, b) => Math.hypot(a.x - hero.pos.x, a.z - hero.pos.z) - Math.hypot(b.x - hero.pos.x, b.z - hero.pos.z))[0];
@@ -251,6 +267,7 @@ async function start(): Promise<void> {
     if (attack && early && moveOf(h)?.charges && time >= opening()) {
       early = false;
       feats++;
+      sound.play('preshot');
       popup('PRESHOT', at.clone().setY(4.2), 'pre');
     }
     if (attack) {
@@ -262,10 +279,13 @@ async function start(): Promise<void> {
 
   function end(result: 'won' | 'lost'): void {
     over = result;
+    sound.calm(true);
+    setTimeout(() => sound.play(result === 'won' ? 'victoire' : 'defaite'), result === 'won' ? 900 : 500);
     if (result === 'won') {
       attack = null;
       boss.fly(false);
       boss.die();
+      sound.play(`${boss.foe.id}_mort`, { at: boss.pos });
       freeze = 220;
     }
     setTimeout(() => { if (over === result) openMenu(); }, 2600);
@@ -343,7 +363,7 @@ async function start(): Promise<void> {
     for (const card of document.querySelectorAll<HTMLButtonElement>(`#${group} button`)) card.setAttribute('aria-pressed', String(card.value === value));
   }
   function showControls(): void {
-    const lines = ['ZQSD ou flèches : bouger', 'Souris : viser', ...heroes[chosen('hunter')].weapon.help.split(' · '), 'Espace : roulade', 'Maj : ranger l’arme et sprinter', 'A / E : tourner la caméra', 'Échap : pause'];
+    const lines = ['ZQSD ou flèches : bouger', 'Souris : viser', ...heroes[chosen('hunter')].weapon.help.split(' · '), 'Espace : roulade', 'Maj : ranger l’arme et sprinter', 'A / E : tourner la caméra', 'M : couper le son', 'Échap : pause'];
     $('controls').replaceChildren(...lines.map((line) => {
       const [key, ...what] = line.split(' : ');
       const [li, b] = [document.createElement('li'), document.createElement('b')];
@@ -354,6 +374,7 @@ async function start(): Promise<void> {
   }
   function pick(id: string): void {
     hero = heroes[id];
+    heard = heroSounds(sound, hero);
     for (const other of Object.values(heroes)) other.show(other === hero);
     hits = blocks = dodges = feats = 0;
     press('hunter', id);
@@ -366,6 +387,7 @@ async function start(): Promise<void> {
     boss = actors[id];
     lastTwo = [];
     over = null;
+    pain = 0;
     lives = LIVES;
     cooldown = 1500;
     pushT = -1;
@@ -392,6 +414,7 @@ async function start(): Promise<void> {
   let playing = false; // un combat est commencé et pas fini
   function openMenu(): void {
     halted = true;
+    sound.calm(true);
     playing &&= !over;
     $('title').textContent = playing ? 'Pause' : 'Boss coop';
     $('resume').hidden = !playing;
@@ -404,6 +427,7 @@ async function start(): Promise<void> {
     pressed.roll = pressed.left = pressed.right = mouse.left = mouse.right = false;
     $('menu').hidden = true;
     halted = false;
+    sound.calm(false);
     globalThis.focus(); // dans un cadre, le clavier ne vient qu'à la page active
   }
   function play(training: boolean): void {
@@ -417,10 +441,11 @@ async function start(): Promise<void> {
     choose(foe);
     playing = true;
     closeMenu();
+    sound.play(`${boss.foe.id}_cri`, { at: boss.pos });
   }
   for (const group of ['hunter', 'foe']) $(group).onclick = (e) => {
     const card = (e.target as HTMLElement).closest('button');
-    if (card) press(group, card.value);
+    if (card) { press(group, card.value); sound.play('clic'); }
     showControls();
   };
   $('fight').onclick = () => play(false);
@@ -430,6 +455,11 @@ async function start(): Promise<void> {
     closeMenu();
   };
   for (const id of ['auto', 'speed']) $(id).addEventListener('change', () => $(id).blur());
+  for (const id of ['bruits', 'musique'] as const) {
+    $(id).value = String(sound.volume[id] * 100);
+    $(id).oninput = () => sound.set(id, Number($(id).value) / 100);
+    $(id).onchange = () => { if (id === 'bruits') sound.play('touche'); $(id).blur(); };
+  }
   $('pause').onclick = () => { paused = !paused; $('pause').blur(); };
   $('time').oninput = () => {
     if (!attack) begin(boss.foe.attacks[0]);
@@ -453,6 +483,7 @@ async function start(): Promise<void> {
       if (!halted) openMenu();
       else if (playing) $('resume').click();
     }
+    if (e.key.toLowerCase() === 'm' && !e.repeat) popup(sound.mute() ? 'son coupé' : 'son remis', hero.pos.clone().setY(2.6), '');
     if (halted) return; // le menu garde ses touches
     if (e.code === 'Space' || e.code.startsWith('Arrow')) e.preventDefault();
     keys.add(e.code);
@@ -552,7 +583,7 @@ async function start(): Promise<void> {
       if (walking) boss.pos.addScaledVector(toHero.normalize(), pace * dt);
       const out = boss.pos.length() - (ARENA - 6); // un piqué le long du mur peut finir trop près : il s'en écarte sans sauter
       if (out > 0) boss.pos.setLength(boss.pos.length() - Math.min(out, 7 * dt));
-      boss.loop(walking ? 'walk' : 'idle', walking ? pace / stride : 1, dt);
+      if (boss.loop(walking ? 'walk' : 'idle', walking ? pace / stride : 1, dt)) sound.play('pas_monstre', { at: boss.pos });
       cooldown -= ms;
       if ($('auto').checked && cooldown <= 0 && !over && hero.h.action !== 'dead') {
         const angle = Math.abs(delta(boss.facing, want));
@@ -573,6 +604,7 @@ async function start(): Promise<void> {
     if (hit >= 0 && hit !== lastHit) slashAge = 0;
     lastHit = hit;
     trace();
+    heard();
 
     if (attack && !paused) {
       const pass = window(time);
@@ -588,6 +620,7 @@ async function start(): Promise<void> {
       }
       const from = time;
       time += ms;
+      for (const [at, name] of attack.sounds) if (from <= at && time > at) sound.play(name, { at: boss.pos });
       if (attack.shakes.some((t) => from < t && time >= t)) {
         shake = 350;
         waveAge = 0;
@@ -684,6 +717,7 @@ async function start(): Promise<void> {
       puff.scale.set(wide, wide * 0.55, wide);
       puff.material.opacity = 0.45 * Math.max(0, 1 - k);
     });
+    sound.listen({ x: hero.pos.x, z: hero.pos.z }, yaw);
     // La caméra se décale vers le monstre, mais jamais au point de perdre le chasseur.
     const view = Number($('view-width').value); // largeur de sol visible, en mètres
     const toBoss = boss.pos.clone().sub(hero.pos);
@@ -747,7 +781,7 @@ async function start(): Promise<void> {
   // Pour les captures et les mesures automatiques.
   const attackNamed = (id: string) => boss.foe.attacks.find((a) => a.id === id)!;
   Object.assign(globalThis, { maquette3d: {
-    step, keys, choose, pick, struck,
+    step, keys, choose, pick, struck, sound,
     get hero() { return hero; },
     kill() { boss.hp = 1; },
     play(input: Partial<SlayerInput> | null) { script = input; },

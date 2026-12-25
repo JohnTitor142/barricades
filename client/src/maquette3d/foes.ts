@@ -18,6 +18,7 @@ export interface Attack {
   active: [number, number][]; // chaque passage ne touche qu'une fois
   aims: (ms: number) => boolean; // suit-il encore sa cible ?
   shakes: number[];
+  sounds: [number, string][]; // instant (ms) et bruitage : le signal d'une attaque s'entend toujours au même moment
   range: (distance: number, angle: number) => boolean; // quand il la choisit ; angle = écart à son axe, en radians
   discs: (root: THREE.Object3D, scale: number) => Disc[];
   /** Qui est touché est repoussé d'autant de mètres. */
@@ -27,6 +28,7 @@ export interface Attack {
 }
 
 export interface Foe {
+  id: string; // préfixe de ses cris dans sons/
   name: string;
   model: GLTF;
   walkSpeed: number; // m/s de l'animation de marche à vitesse normale, à l'échelle 1
@@ -56,6 +58,7 @@ function along(root: THREE.Object3D, points: [string, number][], r: number, scal
 const BITES = [800, 1600, 2850];
 
 export const vouivre = (model: GLTF): Foe => ({
+  id: 'vouivre',
   name: 'la Vouivre',
   model,
   walkSpeed: 2.53,
@@ -82,6 +85,7 @@ export const vouivre = (model: GLTF): Foe => ({
       active: [[1050, 1850]],
       aims: (ms) => ms < 900,
       shakes: [],
+      sounds: [[0, 'vouivre_grogne'], [150, 'queue_arme'], [820, 'queue']],
       // Collé à ses pattes, le cleave passe au-dessus : il le tente encore parfois, c'est une ouverture pour le joueur.
       range: (d, a) => (d > 4.5 || Math.random() < 0.4) && d < 14 && (d < 8.5 || a > 0.7 || Math.random() < 0.7),
       // Seul le bout fauche : la base de la queue ne blesse pas, pour qu'on puisse se réfugier contre ses pattes.
@@ -97,6 +101,7 @@ export const vouivre = (model: GLTF): Foe => ({
       active: BITES.map((b) => [b - 50, b + 40]),
       aims: (ms) => ms < 2850 && !BITES.some((b) => ms > b - 450 && ms < b + 180), // la gueule s'ouvre = il ne vise plus
       shakes: BITES,
+      sounds: BITES.flatMap((b): [number, string][] => [[b - 400, 'gueule'], [b - 95, 'croc']]),
       range: (d, a) => d >= 6 && d < 13.5 && a < 0.6,
       discs: (root, s) => along(root, [['head', 0], ['head', 2.5]], 0.85, s),
     },
@@ -110,6 +115,7 @@ export const vouivre = (model: GLTF): Foe => ({
       active: [[1190, 1240]],
       aims: (ms) => ms < 700,
       shakes: [1200],
+      sounds: [[0, 'vouivre_grogne'], [450, 'aile'], [1170, 'souffle']],
       range: (d) => d < 5.5,
       // Les ailes, puis un souffle tout autour de lui : on n'y échappe pas en passant derrière.
       discs: (root, s) => [...['L', 'R'].flatMap((n) => along(root, [[`hand_${n}`, 0], [`finger1b_${n}`, 0], [`finger1b_${n}`, 2]], 1.1, s)), { x: root.position.x, z: root.position.z, r: 4.3 * s }],
@@ -125,6 +131,7 @@ export const vouivre = (model: GLTF): Foe => ({
       active: [[3600, 3700]],
       aims: (ms) => ms < 3000,
       shakes: [3650],
+      sounds: [[0, 'vouivre_cri'], [700, 'envol'], [1250, 'aile'], [1700, 'aile'], [2150, 'aile'], [2600, 'aile'], [2880, 'pique'], [3650, 'ecrasement']],
       range: (d) => (d > 13.5 && d < 38) || (d < 5.5 && Math.random() < 0.4), // de loin ; parfois aussi pour se dégager d'un joueur collé
       // Un couloir sous le corps, plus le choc là où la tête s'écrase.
       discs: (root, s) => [...along(root, [['chest', 0], ['neck1', 0], ['head', 0]], 1.2, s), ...along(root, [['head', 2], ['head', 2.5]], 2.3, s)],
@@ -134,6 +141,7 @@ export const vouivre = (model: GLTF): Foe => ({
 });
 
 export const behemoth = (model: GLTF): Foe => ({
+  id: 'behemoth',
   name: 'le Béhémoth',
   model,
   walkSpeed: 1.58,
@@ -159,6 +167,7 @@ export const behemoth = (model: GLTF): Foe => ({
       active: [[1350, 1370]],
       aims: (ms) => ms < 900,
       shakes: [1350],
+      sounds: [[230, 'behemoth_arme'], [1350, 'poings']],
       range: (d) => d < 8.3,
       discs: (root, s) => {
         const p = root.localToWorld(new THREE.Vector3(0, 0, 2.9)); // là où tombent les poings, plus l'onde de choc

@@ -1,0 +1,136 @@
+// Bruitages et musique. Fichiers : sons/ (tools/sons/bruitages.py) et musique/ (déposer un fichier suffit).
+import type { Chasseur } from './chasseur.ts';
+import { chargeLevel, currentHit, moveOf } from '../../../shared/src/slayer.ts';
+
+const files = import.meta.glob<string>('./sons/*.ogg', { eager: true, query: '?inline', import: 'default' });
+const tracks = Object.values(import.meta.glob<string>('./musique/*.{ogg,mp3,m4a}', { eager: true, query: '?url', import: 'default' }));
+
+export interface Spot { x: number; z: number }
+export interface Options { at?: Spot; gain?: number; skip?: number; rate?: number } // skip : secondes passées au début du son
+
+const NAMES: Record<string, string[]> = {}; // « touche » -> ses variantes touche_1, touche_2…
+for (const path of Object.keys(files)) {
+  const full = path.slice(path.lastIndexOf('/') + 1, -4);
+  (NAMES[full] ??= []).push(full);
+  const family = full.replace(/_\d$/, '');
+  if (family !== full) (NAMES[family] ??= []).push(full);
+}
+
+export function createSound() {
+  const saved = (key: string, fallback: number) => {
+    try { return Number(localStorage.getItem(key) ?? fallback); } catch { return fallback; } // stockage interdit dans certains cadres
+  };
+  const volume = { bruits: saved('bruits', 0.8), musique: saved('musique', 0.5) };
+  let muted = false;
+  const ctx = new AudioContext({ latencyHint: 'interactive' });
+  const master = ctx.createDynamicsCompressor(); // plusieurs gros chocs ensemble ne saturent pas
+  master.threshold.value = -10;
+  master.ratio.value = 6;
+  master.attack.value = 0.002;
+  master.connect(ctx.destination);
+  const effects = ctx.createGain();
+  effects.connect(master);
+  const buffers = new Map<string, AudioBuffer>();
+  const ready = Promise.all(Object.entries(files).map(async ([path, url]) => {
+    const bytes = Uint8Array.from(atob(url.slice(url.indexOf(',') + 1)), (c) => c.charCodeAt(0));
+    buffers.set(path.slice(path.lastIndexOf('/') + 1, -4), await ctx.decodeAudioData(bytes.buffer));
+  })).catch((e: unknown) => console.error('sons illisibles', e)); // le jeu reste jouable sans son
+
+  // La musique passe par une balise audio : elle est lue au fil de l'eau, sans attendre les 3 Mo.
+  const music = tracks.length ? new Audio(tracks[0]) : null;
+  if (music) { music.loop = true; music.preload = 'auto'; }
+  let duck = 1; // baissée dans les menus et sous les fanfares
+  const levels = () => {
+    effects.gain.value = muted ? 0 : volume.bruits ** 2; // l'oreille n'est pas linéaire
+    if (music) music.volume = muted ? 0 : Math.min(1, 0.95 * volume.musique ** 2 * duck);
+  };
+  levels();
+
+  // Le navigateur n'autorise le son qu'après un premier geste.
+  const wake = () => {
+    void ctx.resume();
+    if (music?.paused && volume.musique > 0) void music.play().catch(() => {});
+  };
+  for (const type of ['pointerup', 'keydown'] as const) addEventListener(type, wake, { capture: true });
+
+  let ear: Spot = { x: 0, z: 0 };
+  let right = { x: 1, z: 0 }; // la droite de l'écran, sur le sol
+  const latest = new Map<string, number>();
+  const played: string[] = []; // pour les mesures
+
+  function play(name: string, { at, gain = 1, skip = 0, rate = 1 }: Options = {}): void {
+    const options = NAMES[name];
+    if (!options) throw new Error(`son absent : ${name}`);
+    played.push(name);
+    if (played.length > 5000) played.splice(0, 2500);
+    if (ctx.state !== 'running') return;
+    const now = ctx.currentTime;
+    if (now - (latest.get(name) ?? -1) < 0.03) return; // deux fois le même au même instant : juste plus fort, inutile
+    latest.set(name, now);
+    const buffer = buffers.get(options[Math.floor(Math.random() * options.length)]);
+    if (!buffer) return;
+    const source = ctx.createBufferSource();
+    source.buffer = buffer;
+    source.playbackRate.value = rate * (0.96 + Math.random() * 0.08); // jamais deux fois exactement pareil
+    const level = ctx.createGain();
+    const [dx, dz] = at ? [at.x - ear.x, at.z - ear.z] : [0, 0];
+    const loud = gain / (1 + (Math.hypot(dx, dz) / 22) ** 2);
+    if (skip) { level.gain.setValueAtTime(0, now); level.gain.linearRampToValueAtTime(loud, now + 0.012); } else level.gain.value = loud;
+    const pan = ctx.createStereoPanner();
+    pan.pan.value = Math.max(-0.7, Math.min(0.7, (dx * right.x + dz * right.z) / 22));
+    source.connect(level).connect(pan).connect(effects);
+    source.start(now, skip);
+  }
+
+  return {
+    ready, play, played, volume,
+    listen(at: Spot, yaw: number) { ear = at; right = { x: Math.cos(yaw), z: -Math.sin(yaw) }; },
+    set(which: 'bruits' | 'musique', value: number) {
+      volume[which] = value;
+      try { localStorage.setItem(which, String(value)); } catch { /* le réglage ne sera pas retenu */ }
+      levels();
+      wake();
+    },
+    mute() { muted = !muted; levels(); return muted; },
+    calm(on: boolean) { duck = on ? 0.6 : 1; levels(); },
+    get debug() { return { state: ctx.state, buffers: buffers.size, music: music ? { paused: music.paused, time: music.currentTime, volume: music.volume } : null }; },
+  };
+}
+export type Sound = ReturnType<typeof createSound>;
+
+const SWING: Record<string, [string, number]> = { epee: ['air_epee', 0.17], lames: ['air_lames', 0.05], lance: ['air_lance', 0.1] };
+const STRIDE = 1.9; // mètres entre deux pas
+
+/** Les sons d'un chasseur, déduits de ce qui a changé dans son état : valable pour soi comme pour un allié. */
+export function heroSounds(sound: Sound, hero: Chasseur, volume = 1): () => void {
+  let before = { ...hero.h, hit: -1, level: 0 };
+  let walked = 0;
+  return () => {
+    const h = hero.h;
+    const at = { x: hero.pos.x, z: hero.pos.z };
+    const say = (name: string, more: Options = {}) => sound.play(name, { at, ...more, gain: (more.gain ?? 1) * volume });
+    const hit = currentHit(h);
+    const level = h.action === 'attack' && h.charge > 0 ? chargeLevel(h) : 0;
+    const began = h.action !== before.action;
+    if (h.drawn && !before.drawn) say('degaine');
+    if (began && h.action === 'sheathe') say('range');
+    if (h.action === 'roll' && (began || h.t < before.t)) say('roulade');
+    if (began && h.action === 'guard') say('ecu');
+    if (hit >= 0 && (hit !== before.hit || h.move !== before.move)) {
+      const [name, skip] = SWING[hero.weapon.id];
+      if (h.move === hero.weapon.tackle?.move) say('epaule');
+      else say(name, { skip, rate: level ? 1 - 0.06 * level : 1, gain: 1 + 0.2 * level });
+    }
+    if (level > before.level && moveOf(h)?.charges) say(`charge_${level}`);
+    if (h.flow > before.flow) say('elan');
+    if (h.riposte > before.riposte) say('parfaite');
+    if (h.action === 'dead' && began) say('a_terre');
+    else if (h.action === 'hurt' && (began || h.t < before.t)) say(hero.weapon.guard && h.stamina <= 0 ? 'brisee' : 'blesse');
+    else if (h.slide > before.slide) say('bloque');
+    else if (h.hp < before.hp && h.action === 'attack') say(hero.weapon.guard ? 'bloque' : 'encaisse');
+    const moved = Math.hypot(h.x - before.x, h.y - before.y);
+    if ((h.action === 'idle' || h.action === 'sheathe' || h.action === 'guard') && moved < 1) walked += moved;
+    if (walked > STRIDE) { walked = 0; say('pas'); }
+    before = { ...h, hit, level };
+  };
+}

@@ -1,0 +1,261 @@
+"""Fabrique tous les bruitages du jeu (numpy + scipy + soundfile). Aucun enregistrement : tout est calculé.
+
+    python tools/sons/bruitages.py client/src/maquette3d/sons [nom ...]
+
+Un son = un fichier `nom.ogg` ; `nom_1.ogg`, `nom_2.ogg`... = variantes tirées au hasard. Pour mettre un vrai enregistrement,
+il suffit de remplacer le fichier (et de retirer le nom d'ici, sinon le script l'écrase).
+"""
+import sys
+from pathlib import Path
+
+import numpy as np
+import soundfile as sf
+from scipy.signal import butter, fftconvolve, sosfilt, sosfiltfilt
+
+SR = 44100
+rng = np.random.default_rng(7)
+OUT: dict[str, np.ndarray] = {}
+
+
+# --- briques -------------------------------------------------------------------------------------------------------
+def T(sec): return np.arange(int(sec * SR)) / SR
+def noise(sec): return rng.standard_normal(int(sec * SR))
+def curve(sec, *points):
+    """Ligne brisée : (instant de 0 à 1, valeur)..."""
+    x, y = zip(*points)
+    return np.interp(np.linspace(0, 1, int(sec * SR)), x, y)
+def band(x, lo, hi, order=2): return sosfilt(butter(order, [lo, min(hi, SR * 0.45)], 'band', fs=SR, output='sos'), x)
+def low(x, f, order=2): return sosfilt(butter(order, f, 'low', fs=SR, output='sos'), x)
+def high(x, f, order=2): return sosfilt(butter(order, f, 'high', fs=SR, output='sos'), x)
+def decay(sec, tau, attack=0.002):
+    t = T(sec)
+    return np.minimum(1, t / attack) * np.exp(-t / tau)
+def drive(x, k): return np.tanh(x * k) / np.tanh(k)
+def unit(x): return x / (np.max(np.abs(x)) + 1e-9)
+
+
+def sweep(x, freq, q):
+    """Passe-bande dont la fréquence bouge (filtre à variables d'état) : le cœur d'un « fouch »."""
+    f = 2 * np.sin(np.pi * np.minimum(freq, SR / 7) / SR)
+    q = np.broadcast_to(q, len(x))
+    lo = bd = 0.0
+    out = np.empty(len(x))
+    for i in range(len(x)):
+        lo += f[i] * bd
+        bd += f[i] * (x[i] - lo - bd / q[i])
+        out[i] = bd
+    return out
+
+
+def mix(sec, *layers):
+    """Couches (instant en s, volume, son)."""
+    out = np.zeros(int(sec * SR))
+    for at, gain, x in layers:
+        i = int(at * SR)
+        x = x[:max(0, len(out) - i)]
+        out[i:i + len(x)] += gain * x
+    return out
+
+
+def whoosh(sec, f0, f1, f2, q=1.6, peak=0.55, edge=0.0):
+    """Air fendu : monte jusqu'à f1 au passage, retombe à f2. edge = sifflement de la lame."""
+    env = curve(sec, (0, 0), (peak * 0.6, 0.25), (peak, 1), (min(0.98, peak + 0.15), 0.5), (1, 0)) ** 1.5
+    x = unit(sweep(noise(sec), curve(sec, (0, f0), (peak, f1), (1, f2)), q)) * env
+    if edge:
+        x += edge * unit(sweep(noise(sec), curve(sec, (0, f0 * 3), (peak, f1 * 3.2), (1, f2 * 2.5)), 9)) * env ** 2
+    return x
+
+
+def thump(sec, f0, f1, tau, k=1.5):
+    f = f1 + (f0 - f1) * np.exp(-T(sec) / 0.03)
+    return drive(np.sin(2 * np.pi * np.cumsum(f) / SR) * decay(sec, tau, 0.001), k)
+
+
+def ring(sec, freqs, tau, bright=1.0, beat=0.004):
+    """Métal : partiels inharmoniques, chacun dédoublé (battement), les aigus meurent plus vite."""
+    t = T(sec)
+    out = np.zeros(len(t))
+    for i, f in enumerate(freqs):
+        d = tau / (1 + 0.45 * i)
+        for g in (1, 1 + beat):
+            out += bright ** i * np.sin(2 * np.pi * f * g * t + rng.uniform(0, 6.3)) * np.exp(-t / d)
+    return unit(out) * np.minimum(1, t / 0.0008)
+
+
+def crackle(sec, count, lo, hi, tau=0.006, spread=2.0):
+    """Os, pierre, chair qui cède : petites ruptures serrées au début."""
+    out = np.zeros(int(sec * SR))
+    for at in rng.random(count) ** spread * sec * 0.85:
+        n = noise(0.04) * decay(0.04, tau * rng.uniform(0.5, 1.6), 0.0005)
+        i = int(at * SR)
+        n = n[:len(out) - i]
+        out[i:i + len(n)] += n * rng.uniform(0.3, 1)
+    return unit(band(out, lo, hi))
+
+
+def roar(sec, pitch, env, formants, rough=0.6, air=0.35, sub=0.5, trill=0.0):
+    """Gorge de monstre. pitch, env : points de curve(). formants : [(points de fréquence, q, volume)]."""
+    n = int(sec * SR)
+    wander = low(noise(sec), 14)
+    wander = wander / (np.std(wander) + 1e-9)
+    f = curve(sec, *pitch) * (1 + 0.035 * rough * wander)
+    if trill: f = f * (1 + trill * np.sin(2 * np.pi * 27 * T(sec)))
+    phase = np.cumsum(f) / SR
+    voice = sum(w * (2 * ((phase * m + o) % 1) - 1) for m, o, w in [(1, 0, 1), (1.013, 0.3, 0.7), (0.5, 0.1, sub), (0.252, 0.2, sub * 0.6)])
+    flutter = 1 + rough * 0.7 * np.sign(np.sin(2 * np.pi * np.cumsum(f * 0.25) / SR + wander)) * rng.uniform(0.6, 1, n // 400 + 1).repeat(400)[:n]
+    breath = noise(sec)
+    source = drive(voice * flutter * 0.6 + breath * air, 1.6)
+    out = sum(g * unit(sweep(source, curve(sec, *pts), q)) for pts, q, g in formants)
+    chest = low(voice, 160)
+    return drive(unit(out + 0.45 * unit(chest)) * curve(sec, *env), 2.2)
+
+
+def hall(x, sec=0.7, wet=0.18, dark=2600):
+    """Écho court d'une grande cour de pierre : tous les sons viennent du même endroit."""
+    tail = low(noise(sec), dark) * np.exp(-T(sec) / (sec / 5)) * curve(sec, (0, 0), (0.03, 1), (1, 1))
+    tail /= np.sqrt(np.sum(tail ** 2))
+    y = np.concatenate([x, np.zeros(len(tail) - 1)])
+    return y + wet * fftconvolve(x, tail)
+
+
+def save(name, x, level, wet=0.18, sec=0.7, dark=2600):
+    """level : volume perçu visé (RMS des 80 ms les plus fortes, en dB)."""
+    x = high(hall(x, sec, wet, dark), 28)
+    loudest = lambda y: np.sqrt(np.convolve(y ** 2, np.ones(int(0.08 * SR)) / int(0.08 * SR)).max())
+    # Un petit haut-parleur ne rend rien sous 180 Hz : le grave ne doit jamais porter le son à lui seul.
+    deep = sosfiltfilt(butter(4, 180, 'low', fs=SR, output='sos'), x)  # sans décalage : grave + reste = le son entier
+    rest = x - deep
+    x = rest + deep * min(1, 1.2 * loudest(rest) / (loudest(deep) + 1e-9))
+    x = x * 10 ** (level / 20) / loudest(x)
+    x = np.where(np.abs(x) > 0.7, np.sign(x) * (0.7 + 0.28 * np.tanh((np.abs(x) - 0.7) / 0.28)), x)
+    loud = np.nonzero(np.abs(x) > 0.0015)[0]
+    x = x[:loud[-1] + 1]
+    fade = min(len(x), int(0.03 * SR))
+    x[-fade:] *= np.linspace(1, 0, fade)
+    OUT[name] = x
+
+
+# --- chasseurs -----------------------------------------------------------------------------------------------------
+STEEL = [1870, 2790, 4130, 5320, 7010, 8900]
+PLATE = [412, 655, 987, 1490, 2210, 3130, 4480]
+
+
+def hunters():
+    for i, (sec, f) in enumerate([(0.46, 620), (0.5, 560), (0.44, 690)], 1):  # large plaque de fer : grave et long
+        save(f'air_epee_{i}', whoosh(sec, 140, f, 170, 1.3, edge=0.12) + 0.5 * whoosh(sec, 70, 210, 80, 1.2), -21)
+    for i, (sec, f) in enumerate([(0.2, 2100), (0.18, 2500), (0.22, 1850)], 1):
+        save(f'air_lames_{i}', whoosh(sec, 700, f, 900, 2.2, edge=0.3), -25)
+    for i, (sec, f) in enumerate([(0.24, 1300), (0.22, 1550)], 1):  # estoc : sec, l'air se referme d'un coup
+        save(f'air_lance_{i}', whoosh(sec, 300, f, 1000, 2.6, peak=0.72, edge=0.2), -24)
+    save('epaule', mix(0.5, (0, 0.6, whoosh(0.4, 110, 380, 120)), (0.1, 0.5, thump(0.25, 120, 55, 0.07)), (0.08, 0.25, crackle(0.3, 14, 900, 5000))), -19)
+
+    for i in (1, 2, 3):  # lame dans la chair et les écailles
+        save(f'touche_{i}', mix(0.4, (0, 0.9, thump(0.2, 210 + 25 * i, 70, 0.05)), (0, 0.8, band(noise(0.16), 500, 3800) * decay(0.16, 0.03)),
+                                (0.004, 0.45, crackle(0.2, 16, 1200, 6500)), (0, 0.16, ring(0.25, [f * (1 + 0.03 * i) for f in STEEL], 0.05))), -17)
+    for i in (1, 2):
+        save(f'touche_lourd_{i}', mix(0.9, (0, 1.2, thump(0.5, 150 + 20 * i, 38, 0.15, 2.5)), (0, 0.9, low(noise(0.3), 1700) * decay(0.3, 0.06)),
+                                      (0.006, 0.7, crackle(0.45, 42, 500, 5200, 0.009)), (0.05, 0.35, band(noise(0.4), 200, 900) * decay(0.4, 0.12, 0.03)),
+                                      (0, 0.2, ring(0.6, [f * 0.55 for f in STEEL], 0.12))), -12)
+    for i in (1, 2):  # estoc : court, creux
+        save(f'touche_pique_{i}', mix(0.4, (0, 1, thump(0.2, 260 + 30 * i, 85, 0.045)), (0, 0.7, band(noise(0.09), 900, 5200) * decay(0.09, 0.018)),
+                                      (0.02, 0.4, band(noise(0.16), 250, 1100) * decay(0.16, 0.04, 0.012))), -17)
+    save('tete', mix(0.5, (0, 0.8, crackle(0.12, 12, 1800, 9000, 0.004, 1.3)), (0, 0.6, ring(0.4, [980, 1530, 2380, 3570], 0.07))), -20)  # corne fendue, ajouté au coup
+
+    for i, f in enumerate([523, 698, 1047], 1):  # niveaux de charge : quinte, puis octave
+        save(f'charge_{i}', mix(0.8, (0, 0.6, ring(0.7, [f, f * 2, f * 3.01, f * 4.2], 0.2, 0.55)), (0, 0.3, whoosh(0.3, 900, 2500 + 900 * i, 5000, 2, 0.2)),
+                                (0, 0.25 * i, thump(0.3, 110, 60, 0.09))), -23 + 1.5 * i)
+    save('preshot', mix(1.2, (0, 0.7, ring(1.1, [784, 1175, 1568, 2349, 3140], 0.35, 0.7)), (0.06, 0.6, ring(1.0, [1175, 1760, 2350, 3520], 0.35, 0.7))), -19)
+    save('elan', mix(1.1, (0, 0.7, whoosh(0.5, 500, 3800, 6500, 2.4, 0.6)), *[(0.05 * k, 0.4, ring(0.8, [f, f * 2.01, f * 3.02], 0.24, 0.5)) for k, f in enumerate([659, 880, 1319])]), -19)
+    save('degaine', mix(0.6, (0, 0.6, unit(sweep(noise(0.3), curve(0.3, (0, 2500), (1, 6500)), 7)) * curve(0.3, (0, 0), (0.7, 1), (1, 0.1))),
+                        (0.2, 0.35, ring(0.4, STEEL, 0.13))), -26)
+    save('range', mix(0.5, (0, 0.6, unit(sweep(noise(0.26), curve(0.26, (0, 5500), (1, 1800)), 6)) * curve(0.26, (0, 0), (0.5, 0.8), (1, 0.2))),
+                      (0.24, 0.9, thump(0.12, 240, 110, 0.03)), (0.24, 0.3, crackle(0.08, 6, 1500, 6000))), -27)
+    for i in (1, 2, 3, 4):
+        save(f'pas_{i}', mix(0.2, (0, 0.9, thump(0.1, 150 + 14 * i, 75, 0.022)), (0.004, 0.5, crackle(0.09, 9, 900 + 150 * i, 5200, 0.004))), -33, wet=0.1)
+    for i in (1, 2):
+        save(f'roulade_{i}', mix(0.6, (0, 0.8, band(noise(0.42), 250, 1500) * curve(0.42, (0, 0), (0.2, 0.7), (0.45, 0.3), (0.7, 0.8), (1, 0))),
+                                 (0.1, 0.6, thump(0.15, 130, 60, 0.045)), (0.3, 0.45, thump(0.15, 150, 70, 0.035)), (0.05, 0.25, crackle(0.4, 18, 1500, 6000, spread=1))), -24)
+    save('ecu', mix(0.3, (0, 0.6, thump(0.12, 200, 110, 0.03)), (0, 0.35, ring(0.25, PLATE, 0.05))), -28)
+    for i in (1, 2):
+        save(f'bloque_{i}', mix(0.9, (0, 1, thump(0.35, 180, 62, 0.09, 2)), (0, 0.75, ring(0.8, [f * (0.94 + 0.05 * i) for f in PLATE], 0.2, 0.85)),
+                                (0, 0.5, high(noise(0.05), 1500) * decay(0.05, 0.009))), -15)
+    save('parfaite', mix(1.8, (0, 0.8, ring(1.7, [1046, 1571, 2093, 3142, 4710, 6290], 0.5, 0.8)), (0, 0.8, thump(0.3, 240, 90, 0.07, 2)),
+                         (0, 0.7, high(noise(0.06), 2500) * decay(0.06, 0.008)), (0.03, 0.3, whoosh(0.5, 2500, 6500, 3000, 3, 0.2))), -14, wet=0.3)
+    save('brisee', mix(1.0, (0, 1, thump(0.5, 140, 42, 0.14, 2.5)), (0, 0.6, ring(0.7, [f * 0.8 for f in PLATE], 0.14)), (0.02, 0.8, crackle(0.5, 40, 500, 5000, 0.01))), -13)
+    save('encaisse', mix(0.5, (0, 1, thump(0.3, 140, 60, 0.08, 2)), (0, 0.4, ring(0.35, PLATE, 0.08)), (0, 0.5, low(noise(0.12), 1200) * decay(0.12, 0.03))), -17)
+    for i in (1, 2):
+        save(f'blesse_{i}', mix(0.6, (0, 1.1, thump(0.35, 170, 48, 0.1, 2.5)), (0, 0.8, low(noise(0.2), 1500) * decay(0.2, 0.04)), (0.01, 0.35, crackle(0.25, 18, 800, 4000))), -14)
+    save('a_terre', mix(1.6, (0, 0.8, thump(0.4, 120, 45, 0.12, 2)), (0.25, 0.5, thump(0.3, 110, 50, 0.07)), (0.02, 0.4, crackle(0.5, 26, 700, 4500)),
+                        (0.1, 0.4, ring(1.4, [147, 220.5, 294.8, 440], 0.6, 0.6))), -16, wet=0.35)
+    save('releve', mix(1.5, *[(0.09 * k, 0.5, ring(1.1, [f, f * 2, f * 3.01], 0.35, 0.45)) for k, f in enumerate([392, 523, 659, 784])], (0, 0.3, whoosh(0.7, 300, 1800, 3500, 2, 0.7))), -18)
+    save('bouscule', mix(0.3, (0, 0.9, thump(0.16, 170, 80, 0.045)), (0, 0.5, band(noise(0.14), 300, 1800) * decay(0.14, 0.035, 0.01)), (0, 0.12, ring(0.2, PLATE, 0.04))), -23)
+
+
+# --- monstres ------------------------------------------------------------------------------------------------------
+def quake(sec, depth, gravel=60):
+    """Tonnes de chair contre la pierre : le choc, le grondement, les gravats."""
+    return mix(sec, (0, 1.4, thump(0.9, 110, depth, 0.28, 3)), (0, 1.6, band(noise(0.5), 160, 1500) * decay(0.5, 0.09)), (0, 0.8, high(noise(0.06), 1200) * decay(0.06, 0.01)),
+               (0.02, 0.7, low(noise(sec - 0.05), 220) * decay(sec - 0.05, 0.35, 0.02)), (0.03, 0.9, crackle(sec - 0.1, gravel, 500, 4200, 0.012, 1.6)))
+
+
+def monsters():
+    wyvern = lambda k: [([(0, 700 * k), (0.3, 1250 * k), (0.8, 1000 * k), (1, 600 * k)], 5, 1), ([(0, 1700 * k), (0.3, 2700 * k), (1, 1900 * k)], 7, 0.8),
+                        ([(0, 3200), (1, 3900)], 5, 0.35)]
+    beast = lambda k: [([(0, 260 * k), (0.35, 520 * k), (1, 300 * k)], 3.5, 1), ([(0, 750 * k), (0.35, 1150 * k), (1, 800 * k)], 5, 0.55), ([(0, 2200), (1, 1900)], 4, 0.15)]
+    # Vouivre : perçante, un cri d'oiseau de proie par-dessus un grognement.
+    save('vouivre_cri', mix(2.4, (0, 1, roar(2.1, [(0, 190), (0.15, 330), (0.55, 300), (1, 130)], [(0, 0), (0.08, 0.9), (0.6, 1), (1, 0)], wyvern(1), trill=0.05)),
+                            (0.05, 0.5, roar(1.9, [(0, 420), (0.2, 780), (0.6, 690), (1, 300)], [(0, 0), (0.12, 0.8), (0.6, 0.9), (1, 0)], wyvern(1.35), 0.4, 0.5, 0.2))), -11, 0.4, 1.4)
+    for i, k in enumerate([1, 1.12], 1):
+        save(f'vouivre_grogne_{i}', roar(0.95, [(0, 85 * k), (0.4, 120 * k), (1, 70 * k)], [(0, 0), (0.25, 1), (0.7, 0.8), (1, 0)], beast(1.3 * k), 1, 0.4), -18, 0.25)
+        save(f'vouivre_mal_{i}', roar(0.55, [(0, 340 * k), (0.2, 460 * k), (1, 180 * k)], [(0, 0), (0.08, 1), (0.5, 0.7), (1, 0)], wyvern(1.1 * k), 0.7, 0.45), -16, 0.25)
+    save('gueule', roar(0.42, [(0, 120), (0.5, 230), (1, 280)], [(0, 0), (0.6, 0.8), (0.9, 1), (1, 0)], wyvern(0.8), 0.9, 0.7), -18)  # signal de la morsure
+    for i in (1, 2):  # mâchoires
+        save(f'croc_{i}', mix(0.6, (0, 0.5, whoosh(0.12, 400, 1500, 900, 1.5, 0.8)), (0.09, 1, thump(0.25, 260 - 20 * i, 75, 0.06, 2)), (0.09, 1, crackle(0.05, 9, 1400, 8000, 0.004, 1)),
+                              (0.09, 0.45, ring(0.2, [860, 1390, 2240], 0.03)), (0.1, 0.4, low(noise(0.25), 1100) * decay(0.25, 0.06))), -13)
+    save('queue', mix(1.3, (0, 1, whoosh(1.15, 60, 420, 80, 1.2, 0.5)), (0, 0.7, whoosh(1.15, 160, 950, 200, 1.6, 0.5)), (0.1, 0.3, crackle(0.9, 40, 300, 2500, 0.01, 1))), -13, 0.25)
+    save('queue_arme', mix(1.0, (0, 0.6, crackle(0.85, 46, 250, 2400, 0.012, 0.8)), (0, 0.6, whoosh(0.9, 60, 240, 90, 1.5, 0.7))), -23)
+    for i in (1, 2):
+        save(f'aile_{i}', mix(0.6, (0, 1, whoosh(0.5, 60, 260 + 30 * i, 70, 1.1, 0.35)), (0.12, 0.7, thump(0.3, 95, 42, 0.09)), (0.05, 0.4, band(noise(0.3), 300, 1400) * decay(0.3, 0.07, 0.03))), -18, 0.25)
+    save('souffle', mix(1.7, (0, 1, thump(0.6, 95, 36, 0.2, 2.5)), (0, 1, whoosh(1.4, 90, 700, 130, 0.9, 0.12)), (0.02, 0.5, high(noise(1.2), 1500) * decay(1.2, 0.25, 0.04))), -11, 0.3)
+    save('pique', mix(0.9, (0, 0.8, whoosh(0.85, 200, 1700, 2400, 2.5, 0.9)), (0, 0.6, unit(sweep(noise(0.85), curve(0.85, (0, 2600), (1, 900)), 16)) * curve(0.85, (0, 0), (0.85, 1), (1, 0)))), -15, 0.3)
+    save('envol', mix(1.2, (0, 1, thump(0.4, 100, 40, 0.13, 2)), (0, 1, whoosh(0.8, 60, 380, 70, 1, 0.3)), (0.02, 0.4, crackle(0.6, 30, 500, 3500))), -14, 0.3)
+    save('ecrasement', quake(1.7, 30, 80), -9, 0.3, 1.1)
+    # Béhémoth : tout dans la poitrine.
+    save('behemoth_cri', roar(2.5, [(0, 62), (0.2, 98), (0.65, 88), (1, 48)], [(0, 0), (0.12, 0.8), (0.35, 1), (0.7, 0.9), (1, 0)], beast(1), 1, 0.45, 0.9), -10, 0.4, 1.4, 1800)
+    for i, k in enumerate([1, 0.9], 1):
+        save(f'behemoth_grogne_{i}', roar(1.05, [(0, 52 * k), (0.4, 74 * k), (1, 45 * k)], [(0, 0), (0.3, 1), (0.7, 0.8), (1, 0)], beast(0.85 * k), 1, 0.4, 0.9), -17, 0.25)
+        save(f'behemoth_mal_{i}', roar(0.6, [(0, 120 * k), (0.2, 150 * k), (1, 70 * k)], [(0, 0), (0.08, 1), (0.5, 0.7), (1, 0)], beast(1.2 * k), 1, 0.5, 0.7), -15, 0.25)
+    save('behemoth_arme', roar(1.1, [(0, 55), (0.6, 100), (1, 135)], [(0, 0), (0.5, 0.6), (0.92, 1), (1, 0)], beast(1.1), 1, 0.6, 0.8), -15, 0.25)
+    save('poings', quake(1.6, 34, 90), -9, 0.3, 1.1)
+    for i in (1, 2, 3):
+        save(f'pas_monstre_{i}', mix(0.8, (0, 1, thump(0.45, 85 + 7 * i, 34, 0.12, 2)), (0, 0.4, low(noise(0.2), 500) * decay(0.2, 0.05)), (0.02, 0.25, crackle(0.35, 14, 500, 3000))), -20, 0.25)
+    save('vouivre_mort', mix(3.6, (0, 1, roar(2.6, [(0, 360), (0.2, 420), (0.6, 210), (1, 60)], [(0, 0), (0.05, 1), (0.5, 0.8), (1, 0)], wyvern(0.95), 0.8, trill=0.08)), (2.0, 1.3, quake(1.5, 32))), -10, 0.4, 1.4)
+    save('behemoth_mort', mix(3.8, (0, 1, roar(2.8, [(0, 100), (0.2, 125), (0.6, 70), (1, 30)], [(0, 0), (0.05, 1), (0.5, 0.8), (1, 0)], beast(1), 1, 0.5, 0.9)), (2.1, 1.3, quake(1.6, 30))), -10, 0.4, 1.4)
+
+
+# --- menu, fin de combat -------------------------------------------------------------------------------------------
+def horn(f, sec):
+    """Cor : harmoniques qui s'ouvrent avec le souffle."""
+    t, env = T(sec), curve(sec, (0, 0), (0.08, 1), (0.6, 0.8), (1, 0))
+    vibrato = 2 * np.pi * f * t + 0.12 * np.sin(2 * np.pi * 5.2 * t) * np.minimum(1, t * 2)
+    return unit(sum(np.sin(k * vibrato) / k ** 0.9 * env ** (0.6 + 0.35 * k) for k in range(1, 11)))
+
+
+def interface():
+    save('clic', mix(0.12, (0, 0.7, thump(0.06, 420, 260, 0.014)), (0, 0.3, ring(0.1, [1300, 2100], 0.02))), -30, 0.08)
+    chord = lambda at, notes, sec: [(at, 0.33, horn(n, sec)) for n in notes]
+    save('victoire', mix(4.2, *chord(0, [196, 294], 0.35), *chord(0.34, [196, 294], 0.2), *chord(0.52, [247, 392], 0.5), *chord(1.0, [196, 294, 392, 494, 587], 2.6),
+                         (0, 0.8, thump(0.6, 90, 45, 0.2)), (1.0, 1, thump(0.8, 90, 40, 0.3)), (1.0, 0.12, ring(2.5, [784, 1175, 1568], 0.8))), -14, 0.45, 1.6)
+    save('defaite', mix(3.8, *chord(0, [147, 220, 294], 0.9), *chord(0.85, [139, 208, 277], 0.9), *chord(1.7, [110, 165, 220, 262], 1.9), (0, 0.8, thump(0.8, 70, 36, 0.3)), (1.7, 1, thump(1, 62, 32, 0.4))), -15, 0.45, 1.6, 1500)
+
+
+if __name__ == '__main__':
+    folder, only = Path(sys.argv[1]), sys.argv[2:]
+    folder.mkdir(parents=True, exist_ok=True)
+    for group in (hunters, monsters, interface): group()
+    for name, x in OUT.items():
+        if only and name not in only: continue
+        if not np.isfinite(x).all(): raise SystemExit(f'{name} : valeurs invalides')
+        sf.write(folder / f'{name}.ogg', x.astype(np.float32), SR, format='OGG', subtype='VORBIS')
+    total = sum(f.stat().st_size for f in folder.glob('*.ogg'))
+    print(f'{len(OUT)} sons, {total / 1024:.0f} Ko, {sum(len(x) for x in OUT.values()) / SR:.0f} s')

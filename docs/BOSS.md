@@ -117,6 +117,15 @@ Comment travailler :
   `assets/behemoth.glb`. Écrasement : impact à 1350 ms, il cesse de viser à 900 ms.
 - Essai précédent (squelette KayKit agrandi) : ses animations préparaient à peine les coups.
 
+## Son (25/12/2026)
+- Bruitages : `tools/sons/bruitages.py` (numpy, scipy, soundfile) calcule les 72 fichiers de `client/src/maquette3d/sons/` (10 s). Pour un vrai
+  enregistrement : remplacer le fichier du même nom. Contrôlés par la mesure (volume, pic, graves), JAMAIS à l'oreille par Claude.
+- Pièges : un choc fait surtout de graves est muet sur un petit haut-parleur (le script limite la part sous 180 Hz) ; le pic doit tomber sur
+  l'impact, d'où les départs en avance dans `sounds` (`foes.ts`) et le `skip` des armes (`sons.ts`).
+- Sons des chasseurs déduits de leur état (`heroSounds`) : ils valent aussi pour un allié en réseau.
+- Musique : « Rising Sun March », de l'utilisateur (Suno). Déposer un fichier dans `client/src/maquette3d/musique/` suffit (le premier est
+  joué) ; retirer d'abord ses métadonnées, le dépôt et le site sont publics.
+
 ## P0 (hors ligne, 2D, formes simples)
 `npm install` puis `npm run dev` -> http://localhost:5180 (Node >= 22.18). `npm test`, `npm run typecheck`,
 `npm run windows` (à quels instants la roulade évite chaque attaque).
