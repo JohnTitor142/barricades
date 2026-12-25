@@ -59,7 +59,7 @@ Vérifié dans le code :
 - **Côté chasseur** : `shared/src/content/hunter.ts` (`hurtMs: 350`, étourdi après un coup ; `graceMs: 400`
   d'intouchabilité après). Roulade 500 ms.
 - **Armure du chasseur** : `shared/src/content/greatsword.ts`, coup `tackle` avec `armor: true` (encaisse la charge
-  d'épaule, moitié des dégâts reçus selon le README de la branche). Le recul est coupé pour les issues `armor`,
+  d'épaule, `docs/BOSS.md` indique moitié des dégâts reçus). Le recul est coupé pour les issues `armor`,
   `perfect`, `guard` (`client/src/maquette3d/main.ts`, fonction `hurt`).
 
 ## 3. Réponse à la question : ce que le Stayer peut faire au monstre
