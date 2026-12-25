@@ -1,4 +1,4 @@
-# Jeu de boss en coop (prototype P0)
+# Jeu de boss en coop
 
 Un personnage, un boss, des attaques qu'on lit et qu'on esquive. Voir [docs/BOSS.md](docs/BOSS.md).
 

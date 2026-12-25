@@ -32,7 +32,7 @@ let bad = 0;
 try {
   const results = await Promise.all(Array.from({ length: WORKERS }, async (_, w) => {
     const page = await browser.newPage({ viewport: { width: 500, height: 400 } });
-    await page.goto(`${server.resolvedUrls.local[0]}maquette3d.html`);
+    await page.goto(`${server.resolvedUrls.local[0]}`);
     await page.waitForFunction(() => window.maquette3d, null, { timeout: 40_000 });
     return page.evaluate(({ cases, foe, weapon, reaction }) => {
       const m = window.maquette3d;

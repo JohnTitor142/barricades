@@ -1,34 +1,128 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="fr">
 <head>
   <meta charset="utf-8">
+  <title>Boss coop</title>
+  <meta name="claude:search" content="Jeu de boss en 3D rendu en pixel art, jouable à la souris et au clavier. Trois chasseurs au choix : grande épée (entailles chargées à trois niveaux, charge d’épaule), lames jumelles (rapides, bond, danse des lames, esquive parfaite), lance et bouclier (garde de face, garde parfaite, riposte). Deux monstres : une vouivre ailée (cleave de queue, triple morsure, piqué, battement d’ailes) et un béhémoth à cornes qui abat ses poings. Mode combat ou entraînement sans dégâts.">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Boss coop : prototype P0</title>
   <style>
-    html, body { margin: 0; height: 100%; overflow: hidden; background: #0d0b0a; color: #e8dfd0; font: 14px system-ui, sans-serif; }
-    #game canvas { display: block; }
-    .panel { position: fixed; pointer-events: none; text-shadow: 0 1px 2px #000; }
-    .bar { width: 100%; height: 14px; background: #2a211c; border: 1px solid #5a4a3a; margin-top: 4px; }
-    .bar i { display: block; height: 100%; width: 100%; }
-    #player { left: 16px; top: 12px; width: 280px; }
-    #boss { left: 50%; top: 12px; width: 440px; transform: translateX(-50%); text-align: center; }
-    #help { left: 16px; bottom: 10px; color: #a89a86; }
-    #banner { left: 0; right: 0; top: 40%; text-align: center; font-size: 34px; font-weight: 700; }
-    #debug { right: 12px; top: 12px; white-space: pre; font: 12px ui-monospace, monospace; background: #000a; padding: 8px 10px; display: none; }
+    html, body { margin: 0; height: 100%; overflow: hidden; background: #15120f; color: #e8ddc8; font: 15px system-ui, sans-serif; user-select: none; -webkit-user-select: none; }
+    button, select { background: #2a241e; color: inherit; border: 1px solid #6b5a45; border-radius: 4px; padding: 6px 9px; font: inherit; cursor: pointer; }
+    button:hover:enabled { border-color: #c9a568; } button:disabled { opacity: .5; cursor: default; }
+    :focus-visible { outline: 2px solid #f1cf7a; outline-offset: 2px; }
+    [hidden] { display: none !important; }
+    #stage, #menu { position: fixed; inset: 0; }
+    #view { width: 100%; height: 100%; display: block; image-rendering: pixelated; touch-action: none; cursor: crosshair; }
+    #hud { position: absolute; inset: 0; pointer-events: none; overflow: hidden; text-shadow: 0 1px 2px #000, 0 0 4px #000; }
+    .bar { position: relative; height: 14px; background: #1a1411cc; border: 1px solid #8a7452; }
+    .bar.thin { height: 8px; margin-top: 3px; }
+    .bar i { position: absolute; inset: 0 auto 0 0; }
+    #boss-bar { position: absolute; top: 14px; left: 50%; width: min(620px, 60vw); transform: translateX(-50%); text-align: center; font-weight: 600; font-size: 17px; text-transform: capitalize; }
+    #boss-hp { background: #b5332a; }
+    #boss-lost { background: #e8c069; transition: width .7s .35s ease-out; } /* ce que le dernier coup a pris */
+    #hero-bar { position: absolute; left: 20px; bottom: 20px; width: min(300px, 32vw); }
+    #lives { color: #e0584a; letter-spacing: 2px; font-size: 20px; }
+    #hero-hp { background: #c2453a; } #stamina { background: #6fa052; }
+    #moves { position: absolute; left: calc(min(300px, 32vw) + 44px); bottom: 20px; display: flex; flex-direction: column; } #move { font-size: 19px; }
+    #keys { position: absolute; right: 20px; bottom: 20px; color: #cbbda4; font-size: 13px; }
+    #banner { position: absolute; top: 34%; width: 100%; text-align: center; font: 700 clamp(34px, 6vw, 72px) Georgia, serif; letter-spacing: 6px; padding: 10px 0; }
+    #banner:not(:empty) { background: linear-gradient(90deg, #0000, #000b 30%, #000b 70%, #0000); }
+    #banner.won { color: #f1cf7a; } #banner.lost { color: #c8463a; }
+    .pop { position: absolute; transform: translate(-50%, -100%); font-weight: 700; font-size: 19px; animation: pop .9s ease-out forwards; }
+    .pop.big, .pop.weak { font-size: 27px; } .pop.weak { color: #ffcf4a; } .pop.hurt { color: #ff7a66; }
+    .pop.pre { font-size: 23px; color: #8fe6ff; letter-spacing: 2px; }
+    @keyframes pop { to { transform: translate(-50%, -260%); opacity: 0; } }
+
+    .panel { position: absolute; background: #15120fd9; border: 1px solid #5a4a38; border-radius: 6px; padding: 10px; display: flex; flex-direction: column; gap: 8px; font-size: 14px; }
+    #trainer { left: 20px; top: 20px; width: 210px; }
+    #attacks { display: grid; gap: 5px; }
+    #tell { margin: 0; color: #cbbda4; font-size: 13px; }
+    #timeline { right: 20px; bottom: 20px; width: min(520px, 36vw); gap: 4px; pointer-events: none; }
+    #phases { display: flex; height: 9px; } #track { width: 100%; height: 9px; background: #221c17; display: block; }
+    .legend { margin: 0; color: #cbbda4; font-size: 12px; } .legend i { display: inline-block; width: 12px; height: 8px; }
+    #lab { right: 20px; top: 20px; width: 230px; } #lab label { display: flex; justify-content: space-between; gap: 8px; } #lab input[type=range] { width: 110px; } #lab #time { width: 100%; }
+
+    #menu { background: #0d0b0ac9; display: grid; place-items: center; overflow: auto; }
+    #sheet { width: min(980px, calc(100vw - 32px)); padding: 20px 0; box-sizing: border-box; }
+    h1 { font: 700 clamp(30px, 5vw, 50px) Georgia, serif; letter-spacing: 3px; margin: 0 0 14px; color: #f1cf7a; text-align: center; }
+    h2 { font-size: 15px; font-weight: 600; margin: 16px 0 7px; color: #cbbda4; }
+    .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 10px; }
+    .cards button { text-align: left; padding: 12px 14px; display: flex; flex-direction: column; gap: 4px; }
+    .cards b { font-size: 18px; } .cards small { color: #cbbda4; font-size: 14px; line-height: 1.35; }
+    .cards button[aria-pressed=true] { border-color: #f1cf7a; background: #3b3022; box-shadow: inset 0 0 0 1px #f1cf7a; }
+    .go { display: flex; flex-wrap: wrap; gap: 10px; margin: 18px 0 4px; justify-content: center; }
+    .go button { font-size: 18px; padding: 12px 26px; } #fight { background: #7c2a20; border-color: #d0694f; }
+    #controls { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 4px 28px; margin: 0; padding: 0; list-style: none; line-height: 1.45; }
+    #controls b { color: #f1cf7a; font-weight: 600; }
+    #error { color: #ff8f7a; text-align: center; margin: 8px 0 0; } #error:empty { display: none; }
   </style>
 </head>
 <body>
-  <div id="game"></div>
-  <div class="panel" id="player">
-    <div id="lives"></div>
-    <div class="bar"><i id="hp" style="background:#b8362c"></i></div>
-    <div class="bar"><i id="stamina" style="background:#4f9a46"></i></div>
+  <div id="stage">
+    <canvas id="view"></canvas>
+    <div id="hud">
+      <div id="boss-bar"><span id="boss-name"></span><div class="bar"><i id="boss-lost"></i><i id="boss-hp"></i></div></div>
+      <div id="hero-bar"><span id="lives"></span><div class="bar"><i id="hero-hp"></i></div><div class="bar thin"><i id="stamina"></i></div></div>
+      <div id="moves"><b id="move"></b><small id="next"></small></div>
+      <div id="keys">Échap : menu et commandes</div>
+      <div id="banner"></div>
+    </div>
+
+    <div id="trainer" class="panel" hidden>
+      <b>Entraînement</b>
+      <div id="attacks"></div>
+      <label><input type="checkbox" id="auto" checked> Il attaque tout seul</label>
+      <select id="speed" aria-label="Vitesse"><option value="1">Vitesse normale</option><option value="0.5">Moitié</option><option value="0.25">Quart</option></select>
+      <p id="tell"></p>
+    </div>
+    <div id="timeline" class="panel" hidden>
+      <div><strong id="name"></strong> <span id="clock"></span></div>
+      <div id="phases"></div>
+      <canvas id="track" width="900" height="9" aria-label="Frise du chasseur"></canvas>
+      <p class="legend">En haut le monstre : <i style="background:#c98a2b"></i> prépare <i style="background:#d4402f"></i> touche <i style="background:#4d7896"></i> ouvert. En bas toi : <i style="background:#c98a2b"></i> prépare <i style="background:linear-gradient(90deg,#5adcff,#f4f0d0,#ffb638,#ff4a26)"></i> charge <i style="background:#c264ff"></i> frappe (trait jaune : touché) <i style="background:#4d5a66"></i> récupère <i style="background:#6fa052"></i> roule <i style="background:#3f86d8"></i> garde</p>
+      <span id="score"></span>
+    </div>
+
+    <!-- Outils d'essai : F2 -->
+    <div id="lab" class="panel" hidden>
+      <b>Outils d’essai (F2) · <span id="fps"></span></b>
+      <label>Sans dégâts <input type="checkbox" id="training"></label>
+      <button id="pause">Figer l’attaque</button>
+      <input id="time" type="range" min="0" max="1000" value="0" aria-label="Temps de l’attaque">
+      <label>Inclinaison <input type="range" id="tilt" min="25" max="75" value="38"></label>
+      <label>Recul <input type="range" id="view-width" min="30" max="80" value="46"></label>
+      <label>Taille du monstre <input type="range" id="size" min="22" max="44" value="32"></label>
+      <label>Pixels <select id="res"><option value="360">Gros</option><option value="480" selected>Moyens</option><option value="720">Fins</option></select></label>
+      <label>Contours <input type="checkbox" id="outline" checked></label>
+      <label>Silhouette cachée <input type="checkbox" id="ghost" checked></label>
+      <label>Zones de touche <input type="checkbox" id="zones"></label>
+    </div>
   </div>
-  <div class="panel" id="boss">La Brute<div class="bar"><i id="bosshp" style="background:#8c2f6b"></i></div></div>
-  <div class="panel" id="banner"></div>
-  <div class="panel" id="help">ZQSD : bouger · souris : viser · Espace : roulade · clic gauche : léger · clic droit : lourd (tenir = charger) · R : recommencer<br>
-    Débogage : F2 zones de touche · F4 ralenti · P pause · O pas à pas · B boss passif · 1 2 3 forcer une attaque · M son</div>
-  <div class="panel" id="debug"></div>
-  <script type="module" src="/src/main.ts"></script>
+
+  <div id="menu">
+    <div id="sheet">
+      <h1 id="title">Boss coop</h1>
+      <h2>Ton chasseur</h2>
+      <div class="cards" id="hunter">
+        <button value="epee" aria-pressed="true"><b>Grande épée</b><small>Lente et brutale. Charge tes coups, encaisse d’un coup d’épaule.</small></button>
+        <button value="lames" aria-pressed="false"><b>Lames jumelles</b><small>Rapide, toujours en mouvement. Roule à travers les attaques.</small></button>
+        <button value="lance" aria-pressed="false"><b>Lance et bouclier</b><small>Solide, reste au contact. Tiens la garde de face, puis riposte.</small></button>
+      </div>
+      <h2>Le monstre</h2>
+      <div class="cards" id="foe">
+        <button value="behemoth" aria-pressed="true"><b>Béhémoth</b><small>Une seule attaque, bien annoncée. Parfait pour débuter.</small></button>
+        <button value="vouivre" aria-pressed="false"><b>Vouivre</b><small>Quatre attaques, du sol et des airs.</small></button>
+      </div>
+      <div class="go">
+        <button id="resume" hidden>Reprendre</button>
+        <button id="fight" disabled>Chargement…</button>
+        <button id="train" disabled>S’entraîner sans dégâts</button>
+      </div>
+      <p id="error"></p>
+      <h2>Commandes</h2>
+      <ul id="controls"></ul>
+    </div>
+  </div>
+  <script type="module" src="/src/maquette3d/main.ts"></script>
 </body>
 </html>

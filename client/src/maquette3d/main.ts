@@ -1,4 +1,4 @@
-// Maquette 3D jetable : juger la profondeur, la lisibilité des attaques et la taille des monstres.
+// Le jeu en 3D : affichage, commandes, menu, et combat contre un monstre. F2 ouvre les outils d'essai.
 // Les règles du chasseur viennent de shared/ ; celles des monstres sont encore des essais, ici et dans foes.ts.
 import * as THREE from 'three';
 import { GREATSWORD } from '../../../shared/src/content/greatsword.ts';
@@ -268,6 +268,7 @@ async function start(): Promise<void> {
       boss.die();
       freeze = 220;
     }
+    setTimeout(() => { if (over === result) openMenu(); }, 2600);
     $('banner').textContent = result === 'won' ? 'VICTOIRE' : 'VAINCU';
     $('banner').className = result;
     $('name').textContent = result === 'won' ? `Tu as terrassé ${boss.foe.name}` : `${boss.foe.name.replace(/^l/, 'L')} t’a vaincu`;
@@ -336,15 +337,32 @@ async function start(): Promise<void> {
     cooldown = 1200;
     $('name').textContent = `Face à ${boss.foe.name}`;
   }
+  /** Choix fait dans le menu : la carte enfoncée. */
+  const chosen = (group: string) => document.querySelector<HTMLButtonElement>(`#${group} [aria-pressed=true]`)!.value;
+  function press(group: string, value: string): void {
+    for (const card of document.querySelectorAll<HTMLButtonElement>(`#${group} button`)) card.setAttribute('aria-pressed', String(card.value === value));
+  }
+  function showControls(): void {
+    const lines = ['ZQSD ou flèches : bouger', 'Souris : viser', ...heroes[chosen('hunter')].weapon.help.split(' · '), 'Espace : roulade', 'Maj : ranger l’arme et sprinter', 'A / E : tourner la caméra', 'Échap : pause'];
+    $('controls').replaceChildren(...lines.map((line) => {
+      const [key, ...what] = line.split(' : ');
+      const [li, b] = [document.createElement('li'), document.createElement('b')];
+      b.textContent = what.length ? key : '';
+      li.append(b, what.length ? ` : ${what.join(' : ')}` : line);
+      return li;
+    }));
+  }
   function pick(id: string): void {
     hero = heroes[id];
     for (const other of Object.values(heroes)) other.show(other === hero);
     hits = blocks = dodges = feats = 0;
-    $('help').textContent = `ZQSD : bouger · Souris : viser · ${hero.weapon.help} · Espace : roulade · Maj : ranger l’arme et sprinter · A / E : tourner la caméra`;
-    choose($('foe').value);
+    press('hunter', id);
+    showControls();
+    choose(chosen('foe'));
   }
   function choose(id: string): void {
     if (attack) finish();
+    press('foe', id);
     boss = actors[id];
     lastTwo = [];
     over = null;
@@ -369,9 +387,49 @@ async function start(): Promise<void> {
     $('tell').textContent = boss.foe.attacks[0].tell;
     $('name').textContent = `Face à ${boss.foe.name}`;
   }
-  $<HTMLSelectElement>('hunter').onchange = () => { pick($('hunter').value); $('hunter').blur(); };
-  $<HTMLSelectElement>('foe').onchange = () => { choose($('foe').value); $('foe').blur(); };
-  $('again').onclick = () => { choose($('foe').value); $('again').blur(); };
+
+  let halted = true; // menu ouvert : le temps est arrêté
+  let playing = false; // un combat est commencé et pas fini
+  function openMenu(): void {
+    halted = true;
+    playing &&= !over;
+    $('title').textContent = playing ? 'Pause' : 'Boss coop';
+    $('resume').hidden = !playing;
+    press('hunter', hero.weapon.id);
+    showControls();
+    $('menu').hidden = false;
+  }
+  function closeMenu(): void {
+    keys.clear();
+    pressed.roll = pressed.left = pressed.right = mouse.left = mouse.right = false;
+    $('menu').hidden = true;
+    halted = false;
+    globalThis.focus(); // dans un cadre, le clavier ne vient qu'à la page active
+  }
+  function play(training: boolean): void {
+    $('training').checked = training;
+    $('trainer').hidden = $('timeline').hidden = !training;
+    $('keys').hidden = training;
+    $('auto').checked = true;
+    $('speed').value = '1';
+    const foe = chosen('foe');
+    pick(chosen('hunter'));
+    choose(foe);
+    playing = true;
+    closeMenu();
+  }
+  for (const group of ['hunter', 'foe']) $(group).onclick = (e) => {
+    const card = (e.target as HTMLElement).closest('button');
+    if (card) press(group, card.value);
+    showControls();
+  };
+  $('fight').onclick = () => play(false);
+  $('train').onclick = () => play(true);
+  $('resume').onclick = () => { // les choix faits pendant la pause ne valent que pour un nouveau combat
+    press('foe', Object.keys(actors).find((id) => actors[id] === boss)!);
+    closeMenu();
+  };
+  for (const id of ['auto', 'speed']) $(id).addEventListener('change', () => $(id).blur());
   $('pause').onclick = () => { paused = !paused; $('pause').blur(); };
   $('time').oninput = () => {
     if (!attack) begin(boss.foe.attacks[0]);
@@ -380,11 +438,22 @@ async function start(): Promise<void> {
     time = (Number($('time').value) / 1000) * attack.total;
   };
 
+  let stopped = false; // les mesures automatiques avancent le temps elles-mêmes
   const keys = new Set<string>();
   const pressed = { roll: false, left: false, right: false }; // appuis gardés jusqu'au prochain pas
   const mouse = { x: 0, y: 0, seen: false, left: false, right: false };
   let script: Partial<SlayerInput> | null = null; // les mesures automatiques jouent à la place du clavier
   addEventListener('keydown', (e) => {
+    if (e.code === 'F2') {
+      e.preventDefault();
+      $('lab').hidden = !$('lab').hidden;
+      $('timeline').hidden = $('lab').hidden && $('trainer').hidden;
+    }
+    if (e.code === 'Escape' && !e.repeat) {
+      if (!halted) openMenu();
+      else if (playing) $('resume').click();
+    }
+    if (halted) return; // le menu garde ses touches
     if (e.code === 'Space' || e.code.startsWith('Arrow')) e.preventDefault();
     keys.add(e.code);
     if (e.repeat) return;
@@ -393,14 +462,19 @@ async function start(): Promise<void> {
     if (e.code === 'KeyE') yaw += Math.PI / 4;
   });
   addEventListener('keyup', (e) => keys.delete(e.code));
-  addEventListener('blur', () => { keys.clear(); mouse.left = mouse.right = false; });
+  addEventListener('blur', () => { // sans clavier, on ne laisse pas le monstre frapper
+    keys.clear();
+    mouse.left = mouse.right = false;
+    if (!halted && !stopped && !over) openMenu();
+  });
 
   const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 160);
   const focus = new THREE.Vector3();
   addEventListener('pointermove', (e) => Object.assign(mouse, { x: e.clientX, y: e.clientY, seen: true }));
   // « mousedown » et non « pointerdown » : ce dernier ne signale pas un 2e bouton appuyé pendant que le 1er est tenu.
   canvas.addEventListener('mousedown', (e) => {
-    e.preventDefault();
+    // Pas de preventDefault : dans un cadre, il empêcherait la page de recevoir le clavier.
+    globalThis.focus();
     Object.assign(mouse, { x: e.clientX, y: e.clientY, seen: true });
     if (e.button === 0) pressed.left = mouse.left = true;
     if (e.button === 2) pressed.right = mouse.right = true;
@@ -615,10 +689,11 @@ async function start(): Promise<void> {
     const toBoss = boss.pos.clone().sub(hero.pos);
     if (flying()) toBoss.multiplyScalar(0.6); // en vol, il est déjà plus haut dans l'image
     focus.copy(toBoss).multiplyScalar(0.55).clampLength(0, view / 5).add(hero.pos).setY(2.2); // marge en haut quand il se dresse
-    arrow.visible = toBoss.length() > view * 0.5;
+    const half = (view / 3) * (canvas.width / canvas.height); // hauteur visible fixe : un écran large voit plus sur les côtés
+    arrow.visible = toBoss.length() > Math.min(half, view * 0.6);
     arrow.rotation.y = Math.atan2(-toBoss.z, toBoss.x);
     arrow.position.copy(toBoss).setLength(3).add(hero.pos).setY(0.1);
-    Object.assign(camera, { left: -view / 2, right: view / 2, top: view / 3, bottom: -view / 3 });
+    Object.assign(camera, { left: -half, right: half, top: view / 3, bottom: -view / 3 });
     camera.updateProjectionMatrix();
     moveSun(sun, focus);
     const tilt = THREE.MathUtils.degToRad(Number($('tilt').value));
@@ -634,25 +709,40 @@ async function start(): Promise<void> {
     $('score').textContent = `Touché ${hits} · Bloqué ${blocks} · Évité ${dodges} · ${FEATS[hero.weapon.id]} ${feats}${flash > 0 ? ' · TOUCHÉ !' : ''}`;
   }
 
-  const resize = () => pixels.resize(Number($('res').value));
+  // Chaque pixel du jeu couvre un nombre entier de pixels d'écran : ils restent tous carrés et égaux.
+  const resize = () => {
+    const [w, h] = [canvas.clientWidth * devicePixelRatio, canvas.clientHeight * devicePixelRatio];
+    const zoom = Math.max(1, Math.round(h / ((Number($('res').value) * 2) / 3)));
+    pixels.resize(Math.max(1, Math.round(w / zoom)), Math.max(1, Math.round(h / zoom)));
+  };
   $('res').onchange = resize;
+  addEventListener('resize', resize);
   resize();
   pick('epee');
 
   let last = performance.now();
   let rest = 0;
-  let stopped = false; // les mesures automatiques avancent le temps elles-mêmes
+  let shown = 0;
+  let since = last;
   const frame = (now: number) => {
-    if (!stopped) {
+    if (!stopped && !halted) {
       if (freeze > 0) freeze -= now - last;
       else rest += Math.min(100, now - last) * Number($('speed').value);
       for (; rest >= TICK; rest -= TICK) step(TICK);
     }
     last = now;
+    shown++;
+    if (now - since > 500) {
+      $('fps').textContent = `${Math.round((shown * 1000) / (now - since))} images/s`;
+      shown = 0;
+      since = now;
+    }
     draw();
     requestAnimationFrame(frame);
   };
   requestAnimationFrame(frame);
+  $('fight').textContent = 'Combattre';
+  $('fight').disabled = $('train').disabled = false;
 
   // Pour les captures et les mesures automatiques.
   const attackNamed = (id: string) => boss.foe.attacks.find((a) => a.id === id)!;
@@ -661,17 +751,18 @@ async function start(): Promise<void> {
     get hero() { return hero; },
     kill() { boss.hp = 1; },
     play(input: Partial<SlayerInput> | null) { script = input; },
-    stop() { stopped = true; },
+    stop() { stopped = true; $('menu').hidden = true; },
     begin: (id: string) => begin(attackNamed(id)),
     show(id: string, ms: number) { begin(attackNamed(id)); time = ms; paused = true; },
     place(hx: number, hz: number, bx: number, bz: number, facing: number) { pushT = -1; hero.pos.set(hx, 0, hz); hero.reset(); boss.pos.set(bx, 0, bz); boss.facing = facing; },
     boss: () => boss.pos,
     parts() { boss.place(size()); boss.foe.model.scene.updateMatrixWorld(true); return boss.foe.parts(boss.foe.model.scene, size()); },
-    state: () => ({ hp: boss.hp, lives, over, active: attack?.active, total: attack?.total, hero: hero.h.hp, action: hero.h.action, attack: attack?.id, time, touched: [...touched], hits, dodges, blocks, feats, cooldown, phase: slayerPhase(hero.h), level }),
+    state: () => ({ halted, hp: boss.hp, lives, over, active: attack?.active, total: attack?.total, hero: hero.h.hp, action: hero.h.action, attack: attack?.id, time, touched: [...touched], hits, dodges, blocks, feats, cooldown, phase: slayerPhase(hero.h), level }),
   } });
 }
 
 start().catch((e: unknown) => {
+  $('fight').textContent = 'Indisponible';
   $('error').textContent = `La scène 3D n’a pas pu démarrer : ${e instanceof Error ? e.message : String(e)}`;
   console.error(e);
 });

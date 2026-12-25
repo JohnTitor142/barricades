@@ -105,7 +105,11 @@ Comment travailler :
 - Idée proposée, pas encore validée : ajouter un coup de queue.
 
 ## Maquette 3D et premier monstre (24/12/2026, en attente d'avis)
-- `client/maquette3d.html` + `client/src/maquette3d/` : Three.js, image calculée petite puis agrandie, contours,
+- LE JEU EN LIGNE depuis le 25/12/2026 : `client/index.html` + `client/src/maquette3d/` (menu, combat, entraînement, Échap = pause,
+  F2 = outils d'essai). L'ancien prototype 2D P0 reste sur `/p0.html`. Encore un seul joueur : pas de réseau.
+- Piège : `preventDefault` sur `mousedown` empêche une page affichée dans un cadre de recevoir le clavier (la maquette partagée
+  était injouable) ; perdre le clavier met le jeu en pause.
+- `client/index.html` + `client/src/maquette3d/` : Three.js, image calculée petite puis agrandie, contours,
   silhouette du chasseur quand il est caché. `npm run maquette3d` = page unique. Pas en ligne sur le site du jeu.
 - Modèles du commerce écartés (rien de payant ; le gratuit ne convainc pas). Monstres et chasseur sont les nôtres, faits
   avec Blender en Python.

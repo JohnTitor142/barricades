@@ -185,8 +185,7 @@ export function createPixelRenderer(canvas: HTMLCanvasElement) {
   screen.add(quad);
   const flat = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
   return {
-    resize(width: number) {
-      const height = Math.round((width * 2) / 3);
+    resize(width: number, height = Math.round((width * 2) / 3)) {
       renderer.setSize(width, height, false);
       target.setSize(width, height);
       uniforms.texel.value.set(1 / width, 1 / height);

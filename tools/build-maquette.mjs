@@ -1,5 +1,5 @@
 // Fabrique une page unique (JavaScript et modèles inclus) d'une maquette.
-// node tools/build-maquette.mjs <sortie.html> [client/maquette3d.html]
+// node tools/build-maquette.mjs <sortie.html> [client/index.html]
 import { readFileSync, writeFileSync } from 'node:fs';
 import { build } from 'vite';
 

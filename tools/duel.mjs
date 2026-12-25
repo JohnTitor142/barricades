@@ -19,7 +19,7 @@ try {
   const runs = await Promise.all(['anticipe', 'anticipe', 'réaction', 'réaction'].map(async (style) => {
     const page = await browser.newPage({ viewport: { width: 500, height: 400 } });
     page.on('pageerror', (e) => console.log('ERREUR', e.message));
-    await page.goto(`${server.resolvedUrls.local[0]}maquette3d.html`);
+    await page.goto(`${server.resolvedUrls.local[0]}`);
     await page.waitForFunction(() => window.maquette3d, null, { timeout: 40_000 });
     return page.evaluate(({ foe, seconds, style, w }) => {
       const m = window.maquette3d;
