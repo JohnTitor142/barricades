@@ -2,12 +2,12 @@
 import type { Shot } from './shots.ts';
 import type { Slayer } from './slayer.ts';
 
-export const PROTOCOL = 5;
+export const PROTOCOL = 6;
 
 /** Ce que les autres voient de mon chasseur, en tableau pour rester court (30 fois par seconde). */
 export type Pose = [x: number, y: number, facing: number, hp: number, stamina: number, drawn: number, action: number, t: number, move: string,
   charge: number, flow: number, riposte: number, slide: number, dirX: number, dirY: number, mx: number, my: number, sprint: number, lifting: number, shell: number, pitch: number];
-const ACTIONS: Slayer['action'][] = ['idle', 'roll', 'attack', 'guard', 'sheathe', 'hurt', 'dead', 'cast', 'vault'];
+const ACTIONS: Slayer['action'][] = ['idle', 'roll', 'attack', 'guard', 'sheathe', 'hurt', 'dead', 'cast', 'vault', 'drink'];
 const round = (v: number) => Math.round(v * 100) / 100;
 
 /** lifting : identifiant de l'allié que je relève, 0 sinon. */

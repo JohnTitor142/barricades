@@ -265,6 +265,12 @@ def loot():
     save('forge', mix(1.8, *blow(0, 0.7), *blow(0.26, 0.8), *blow(0.52, 1), (0.6, 0.35, whoosh(0.8, 3000, 5200, 2400, 1.2, 0.1))), -18, 0.3)
 
 
+def potion():
+    """Une gorgée : deux bulles graves qui montent, et un peu de liquide."""
+    glug = lambda a, b: unit(np.sin(2 * np.pi * np.cumsum(np.linspace(a, b, len(T(0.13)))) / SR) * np.hanning(len(T(0.13))))
+    save('gorgee', mix(0.5, (0, 1, glug(170, 420)), (0.15, 0.7, glug(210, 520)), (0, 0.25, low(noise(0.3), 1400) * decay(0.3, 0.08))), -20, 0.1)
+
+
 def breaks():
     """Une partie du monstre cède (Vouivre) : corne, membrane, queue."""
     save('casse_cornes', mix(1.4, (0, 1, thump(0.3, 330, 90, 0.05, 3)), (0, 1.3, crackle(0.12, 16, 900, 7000, 0.006, 1)), (0.05, 0.7, ring(0.5, [690, 1130, 1840], 0.06)), (0.09, 0.9, crackle(1.0, 40, 700, 5000, 0.007, 2.2))), -11, 0.3)
@@ -296,7 +302,7 @@ def bow():
 if __name__ == '__main__':
     folder, only = Path(sys.argv[1]), sys.argv[2:]
     folder.mkdir(parents=True, exist_ok=True)
-    for group in (hunters, monsters, interface, breaks, spells, bow, loot): group()
+    for group in (hunters, monsters, interface, breaks, spells, bow, loot, potion): group()
     for name, x in OUT.items():
         if only and name not in only: continue
         if not np.isfinite(x).all(): raise SystemExit(f'{name} : valeurs invalides')

@@ -128,6 +128,7 @@ export function heroSounds(sound: Sound, hero: Chasseur, volume = 1): () => void
     if (h.flow > before.flow) say('elan');
     if (began && h.action === 'cast') say('rugissement');
     if (began && h.action === 'vault') say('bond');
+    if (h.action === 'drink' && Math.floor(h.t / 36) !== (before.action === 'drink' ? Math.floor(before.t / 36) : -1) && h.t < 110) say('gorgee');
     if (h.shell > before.shell) say('ecailles');
     else if (h.shell && h.hp < before.hp) say('ecailles_choc'); // elles encaissent une part du coup
     if (h.riposte > before.riposte) say('parfaite');
@@ -137,7 +138,7 @@ export function heroSounds(sound: Sound, hero: Chasseur, volume = 1): () => void
     else if (h.slide > before.slide) say('bloque');
     else if (h.hp < before.hp && h.action === 'attack') say(hero.weapon.guard ? 'bloque' : 'encaisse');
     const moved = Math.hypot(h.x - before.x, h.y - before.y);
-    if ((h.action === 'idle' || h.action === 'sheathe' || h.action === 'guard') && moved < 1) walked += moved;
+    if ((h.action === 'idle' || h.action === 'sheathe' || h.action === 'guard' || h.action === 'drink') && moved < 1) walked += moved;
     if (walked > STRIDE) { walked = 0; say('pas'); }
     before = { ...h, hit, level };
   };

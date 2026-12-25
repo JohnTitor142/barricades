@@ -1,5 +1,6 @@
 // Un chasseur de la maquette : règles de shared/src/slayer.ts, modèle et animations de tools/blender/ (voir hero.py).
 import { ROAR, VAULT } from '../../../shared/src/content/spells.ts';
+import { DRINK, type Flask } from '../../../shared/src/content/potions.ts';
 import { between, blend, toon } from './scene.ts';
 import * as THREE from 'three';
 import { SLAYER, type Move, type Weapon } from '../../../shared/src/content/weapon.ts';
@@ -31,6 +32,12 @@ const MEMBRANE = toon(0xc23a2c);
 MEMBRANE.side = THREE.DoubleSide;
 const SCALE_SHELL = new THREE.IcosahedronGeometry(1.45, 1);
 
+/** Une fiole : verre rouge ou doré, bouchon de liège. */
+const GLASS: Record<Flask, THREE.Material> = { petite: toon(0xd8382e), grande: toon(0xf0a92c) };
+for (const m of Object.values(GLASS)) (m as THREE.MeshToonMaterial).emissive.copy((m as THREE.MeshToonMaterial).color).multiplyScalar(0.35);
+const BULB = new THREE.SphereGeometry(0.15, 10, 8);
+const NECK = new THREE.CylinderGeometry(0.055, 0.07, 0.2, 8).translate(0, 0.2, 0);
+
 export class Chasseur {
   readonly weapon: Weapon;
   h: Slayer;
@@ -50,12 +57,24 @@ export class Chasseur {
   private readonly tilted: { bone: THREE.Object3D; at: THREE.Vector3; turn: THREE.Quaternion }[]; // le buste et l'arc, avec leur place avant de se pencher
   private bent = 0; // l'archer se penche vers ce qu'il vise en hauteur (radians)
   private rise = { before: 0, now: 0 }; // hauteur du bond
+  private readonly arm: { bone: THREE.Object3D; turn: THREE.Quaternion }[]; // bras droit et tête : le geste de boire est calculé, pas dans le modèle
+  private sip = 0; // de 0 à 1 : main à la bouche
+  private readonly bottle = new THREE.Mesh(BULB, GLASS.petite);
 
   constructor(weapon: Weapon, root: THREE.Object3D, clips: THREE.AnimationClip[]) {
     this.weapon = weapon;
     this.h = createSlayer(weapon, 0, 15);
     this.root = root;
     this.tilted = ['spine', 'bow', 'string', 'arrow'].flatMap((name) => root.getObjectByName(name) ?? []).map((bone) => ({ bone, at: new THREE.Vector3(), turn: new THREE.Quaternion() }));
+    this.arm = ['upperarm_R', 'forearm_R', 'hand_R', 'head'].map((name) => {
+      const bone = root.getObjectByName(name);
+      if (!bone) throw new Error(`os absent : ${name}`);
+      return { bone, turn: new THREE.Quaternion() };
+    });
+    this.bottle.add(new THREE.Mesh(NECK, this.bottle.material));
+    this.bottle.visible = false;
+    for (const m of [this.bottle, this.bottle.children[0]]) m.renderOrder = 2; // après la silhouette « cachée », comme lui
+    root.add(this.bottle);
     this.mixer = new THREE.AnimationMixer(root);
     for (const clip of clips) this.actions.set(clip.name, this.mixer.clipAction(clip));
     // Ranger l'arme en marchant : les jambes d'une animation, le reste d'une autre.
@@ -66,6 +85,8 @@ export class Chasseur {
     this.actions.set('sheathe', only('sheathe', false));
     this.actions.set('legs', only('carry', true));
     this.actions.set('stand', only('guard', true));
+    this.actions.set('drink', only('idle', false));
+    this.actions.set('rest', only('idle', true));
     for (const [id, m] of Object.entries(weapon.moves)) if (m.walk) { this.get(id); this.actions.set(id, only(id, false)); } // il tire en marchant
     for (const name of ['idle', 'guard', 'run', 'sprint', 'carry', 'roll', 'roll_drawn', 'hurt', 'hurt_drawn', 'dead', 'cast', 'cast_drawn', 'vault', 'vault_drawn', ...(weapon.guard ? ['block', 'block_walk'] : [])]) this.get(name);
     for (const [id, m] of Object.entries(weapon.moves)) { // un clip dont la durée ne colle pas serait joué de travers
@@ -96,11 +117,11 @@ export class Chasseur {
   kit: Kit = kitOf(LEATHER); // ce que donne son armure ; vaut à la prochaine remise en place
   get seen(): THREE.Vector3 { return this.root.position; }
 
-  /** tired : il se relève en plein combat, ses sorts continuent de se recharger. */
+  /** tired : il se relève en plein combat, ses sorts continuent de se recharger et ses potions bues le restent. */
   reset(tired = false): void {
-    const { rest } = this.h;
+    const { rest, flasks } = this.h;
     this.h = createSlayer(this.weapon, this.pos.x, this.pos.z, this.h.facing, this.kit);
-    if (tired) this.h.rest = rest;
+    if (tired) Object.assign(this.h, { rest, flasks });
   }
   show(on: boolean): void { this.root.visible = on; }
   private veiled = false;
@@ -140,7 +161,7 @@ export class Chasseur {
     this.rise = { before: this.rise.now, now: heightOf(h) };
     this.moving = mx !== 0 || my !== 0;
     // En marchant il regarde où il va ; sinon, là où vise la souris (ou le coup).
-    const walking = (h.action === 'idle' || h.action === 'sheathe') && this.moving;
+    const walking = (h.action === 'idle' || h.action === 'sheathe' || h.action === 'drink') && this.moving;
     const angle = walking ? Math.atan2(my, mx) : h.action === 'hurt' || h.action === 'dead' ? Math.atan2(-h.dirY, -h.dirX) : h.facing;
     const gap = Math.PI / 2 - angle - this.facing;
     this.facing += Math.max(-0.35, Math.min(0.35, Math.atan2(Math.sin(gap), Math.cos(gap))));
@@ -160,13 +181,14 @@ export class Chasseur {
       if (this.action) next.crossFadeFrom(this.action, fade, false);
       this.action = next;
     }
-    const walks = h.action === 'attack' ? this.weapon.moves[h.move!].walk : undefined;
-    const under = name === 'sheathe' || (walks && this.moving) ? this.get('legs') : walks ? this.get('stand') : null;
+    const walks = h.action === 'attack' ? this.weapon.moves[h.move!].walk : h.action === 'drink' ? DRINK.speed : undefined;
+    const under = h.action === 'drink' && !this.moving ? this.get('rest') : name === 'sheathe' || (walks && this.moving) ? this.get('legs') : walks ? this.get('stand') : null;
     if (under !== this.under) {
       this.under?.fadeOut(fade);
       under?.reset().setEffectiveWeight(1).setEffectiveTimeScale(walks ? walks / this.weapon.drawnSpeed : 1).fadeIn(0.05).play();
       this.under = under;
     }
+    if (this.sip) for (const { bone, turn } of this.arm) bone.quaternion.copy(turn);
     if (this.bent) for (const { bone, at, turn } of this.tilted) { bone.position.copy(at); bone.quaternion.copy(turn); }
     this.mixer.update(1 / TICK_RATE);
     const ms = msOf(h.t);
@@ -204,6 +226,43 @@ export class Chasseur {
         bone.quaternion.copy(bone.parent!.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(turn));
       }
     }
+    this.raiseFlask(h.action === 'drink' ? Math.min(1, ms / 250, (DRINK.ms - ms) / 250) : 0);
+  }
+
+  /** Porte la main droite à la bouche : l'épaule et le coude sont tournés pour que la main arrive au but (k de 0 à 1). */
+  private raiseFlask(k: number): void {
+    this.sip = Math.max(0, k);
+    this.bottle.visible = this.sip > 0;
+    if (!this.sip) return;
+    for (const x of this.arm) x.turn.copy(x.bone.quaternion);
+    this.root.updateMatrixWorld(true);
+    const [upper, fore, hand, head] = this.arm.map((x) => x.bone);
+    const at = (o: THREE.Object3D) => o.getWorldPosition(new THREE.Vector3());
+    const world = this.root.getWorldQuaternion(new THREE.Quaternion());
+    const way = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z).applyQuaternion(world); // z : devant lui, x : sa gauche
+    /** Tourne un os (axes du monde) sans toucher au reste. */
+    const spin = (bone: THREE.Object3D, by: THREE.Quaternion) => {
+      const turned = bone.getWorldQuaternion(new THREE.Quaternion()).premultiply(by);
+      bone.quaternion.copy(bone.parent!.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(turned));
+      bone.updateMatrixWorld(true);
+    };
+    spin(head, new THREE.Quaternion().setFromAxisAngle(way(1, 0, 0), -0.3 * this.sip));
+    const [a, b, c] = [at(upper), at(fore), at(hand)];
+    const goal = c.clone().lerp(at(head).add(way(-0.1, 0.12, 0.38)), this.sip);
+    const [l1, l2] = [a.distanceTo(b), b.distanceTo(c)];
+    const reach = goal.clone().sub(a);
+    const d = Math.min(reach.length(), 0.98 * (l1 + l2));
+    reach.normalize();
+    const along = (l1 * l1 - l2 * l2 + d * d) / (2 * d); // triangle épaule, coude, main
+    const out = way(-0.8, -1, 0.1); // le coude va vers le bas et l'extérieur
+    out.addScaledVector(reach, -out.dot(reach)).normalize();
+    const elbow = a.clone().addScaledVector(reach, along).addScaledVector(out, Math.sqrt(Math.max(0, l1 * l1 - along * along)));
+    spin(upper, new THREE.Quaternion().setFromUnitVectors(b.sub(a).normalize(), elbow.clone().sub(a).normalize()));
+    spin(fore, new THREE.Quaternion().setFromUnitVectors(at(hand).sub(at(fore)).normalize(), a.addScaledVector(reach, d).sub(at(fore)).normalize()));
+    const glass = GLASS[this.h.thirst ?? 'petite'];
+    this.bottle.material = (this.bottle.children[0] as THREE.Mesh).material = glass;
+    this.bottle.position.copy(this.root.worldToLocal(at(hand).add(way(0.02, 0.06, 0.1))));
+    this.bottle.rotation.set(-2.1 * this.sip, 0, 0); // le goulot vers la bouche
   }
 
   place(): void {

@@ -2,13 +2,12 @@
 // Les règles viennent de shared/. Seul, le monstre vit ici ; à plusieurs, il vit sur le serveur et la page le suit.
 import * as THREE from 'three';
 import { type Arrow, type Ball, firstBall, loose as looseArrows, outOfRange, sweetSpot } from '../../../shared/src/arrows.ts';
+import { DRINK, FLASKS, type Flask, POTIONS } from '../../../shared/src/content/potions.ts';
+import { WEAPONS } from '../../../shared/src/content/weapons.ts';
 import { BOW } from '../../../shared/src/content/bow.ts';
-import { GREATSWORD } from '../../../shared/src/content/greatsword.ts';
-import { LANCE } from '../../../shared/src/content/lance.ts';
-import { TWINBLADES } from '../../../shared/src/content/twinblades.ts';
 import { SLAYER } from '../../../shared/src/content/weapon.ts';
 import { ROAR, SLOTS, SPELLS, type Slot } from '../../../shared/src/content/spells.ts';
-import { type SlayerInput, airborne, blade, canCast, chargeLevel, currentHit, grazeSlayer, hurtSlayer, moveOf, noInput, options, roars, slayerInvincible, slayerPhase, sweep } from '../../../shared/src/slayer.ts';
+import { type SlayerInput, airborne, blade, canCast, chargeLevel, currentHit, grazeSlayer, hurtSlayer, moveOf, noInput, options, roars, canDrink, slayerInvincible, slayerPhase, sweep } from '../../../shared/src/slayer.ts';
 import { angleDiff, msOf, ticks } from '../../../shared/src/math.ts';
 import { ARENA, type Boss, beginAttack, bodyRadius, createBoss, flying as isFlying, hearRoar, hurtBoss, isBroken, moveBoss, rushing, tickAttack, tickShots } from '../../../shared/src/boss.ts';
 import { COOP, bodyPush, shoveOf, shoveTaken } from '../../../shared/src/coop.ts';
@@ -174,7 +173,7 @@ async function start(): Promise<void> {
   const ghosts = Object.values(hunters).flatMap((x) => addGhost(x.scene));
 
   let boss = actors.vouivre;
-  const heroes: Record<string, Chasseur> = Object.fromEntries([GREATSWORD, TWINBLADES, LANCE, BOW].map((weapon) => {
+  const heroes: Record<string, Chasseur> = Object.fromEntries(Object.values(WEAPONS).map((weapon) => {
     const { scene: root, animations } = hunters[weapon.id as keyof typeof hunters];
     return [weapon.id, new Chasseur(weapon, root, animations)];
   }));
@@ -579,7 +578,7 @@ async function start(): Promise<void> {
     for (const card of document.querySelectorAll<HTMLButtonElement>(`#${group} button`)) card.setAttribute('aria-pressed', String(card.value === value));
   }
   function showControls(): void {
-    const lines = ['ZQSD ou flèches : bouger', ...(free() ? ['Souris : tourner la vue, tu frappes droit devant', 'Molette : reculer ou avancer la vue', 'Tab : libérer la souris'] : ['Souris : viser', 'Molette : reculer ou avancer la vue']), ...heroes[chosen('hunter')].weapon.help.split(' · '), 'Espace : roulade', ...SLOTS.flatMap((slot, i) => (satchel.kit($('training').checked).spells.includes(slot) ? [`${'AER'[i]} : ${SPELLS[slot].name}. ${SPELLS[slot].help}`] : [])), 'Maj : ranger l’arme et sprinter', ...(free() ? [] : ['W / X : tourner la caméra']), 'M : couper le son', 'F maintenu : relever un allié', 'Barre jaune sous ses PV : pleine, un coup à la tête l’étourdit', 'Cornes, ailes, queue de la Vouivre : frappe-les assez et elles cassent, chacune donne ses matériaux', 'Échap : pause'];
+    const lines = ['ZQSD ou flèches : bouger', ...(free() ? ['Souris : tourner la vue, tu frappes droit devant', 'Molette : reculer ou avancer la vue', 'Tab : libérer la souris'] : ['Souris : viser', 'Molette : reculer ou avancer la vue']), ...heroes[chosen('hunter')].weapon.help.split(' · '), 'Espace : roulade', ...SLOTS.flatMap((slot, i) => (satchel.kit($('training').checked).spells.includes(slot) ? [`${'AER'[i]} : ${SPELLS[slot].name}. ${SPELLS[slot].help}`] : [])), '1 et 2 : boire une petite ou une grande potion (2 s, l’arme se range ; un coup reçu interrompt)', 'Maj : ranger l’arme et sprinter', ...(free() ? [] : ['W / X : tourner la caméra']), 'M : couper le son', 'F maintenu : relever un allié', 'Barre jaune sous ses PV : pleine, un coup à la tête l’étourdit', 'Cornes, ailes, queue de la Vouivre : frappe-les assez et elles cassent, chacune donne ses matériaux', 'Échap : pause'];
     $('controls').replaceChildren(...lines.map((line) => {
       const [key, ...what] = line.split(' : ');
       const [li, b] = [document.createElement('li'), document.createElement('b')];
@@ -742,7 +741,7 @@ async function start(): Promise<void> {
 
   let stopped = false; // les mesures automatiques avancent le temps elles-mêmes
   const keys = new Set<string>();
-  const pressed: { roll: boolean; left: boolean; right: boolean; cast: Slot | null } = { roll: false, left: false, right: false, cast: null }; // appuis gardés jusqu'au prochain pas
+  const pressed: { roll: boolean; left: boolean; right: boolean; cast: Slot | null; drink: Flask | null } = { roll: false, left: false, right: false, cast: null, drink: null }; // appuis gardés jusqu'au prochain pas
   const mouse = { x: 0, y: 0, seen: false, left: false, right: false };
   let script: Partial<SlayerInput> | null = null; // les mesures automatiques jouent à la place du clavier
   addEventListener('keydown', (e) => {
@@ -765,6 +764,13 @@ async function start(): Promise<void> {
     if (e.code === 'Space') pressed.roll = true;
     const spell = ['KeyQ', 'KeyE', 'KeyR'].indexOf(e.code); // A, E, R sur un clavier français
     if (spell >= 0) pressed.cast = SLOTS[spell];
+    const flask = ['Digit1', 'Digit2'].indexOf(e.code); // sans Maj, même sur un clavier français
+    if (flask >= 0) {
+      const { h } = hero;
+      if (!h.flasks[FLASKS[flask]]) popup('plus de potion', hero.pos.clone().setY(2.6), '');
+      else if (h.hp >= SLAYER.hp) popup('tu es en pleine forme', hero.pos.clone().setY(2.6), '');
+      else pressed.drink = FLASKS[flask];
+    }
     if (e.code === 'KeyZ' && !free()) view.goal.yaw -= Math.PI / 4;
     if (e.code === 'KeyX' && !free()) view.goal.yaw += Math.PI / 4;
     if (e.code === 'Tab' && free()) { if (held()) release(); else { loose = false; grab(); } }
@@ -841,8 +847,8 @@ async function start(): Promise<void> {
     if (friend) input = noInput(Math.atan2(friend.hero.pos.z - hero.pos.z, friend.hero.pos.x - hero.pos.x)); // penché sur lui, sans défense
     sent = input;
     pressed.roll = pressed.left = pressed.right = false;
-    pressed.cast = null;
-    if (script) script = { ...script, cast: null, roll: false, left: false, right: false };
+    pressed.cast = pressed.drink = null;
+    if (script) script = { ...script, cast: null, drink: null, roll: false, left: false, right: false };
     return input;
   }
 
@@ -1152,7 +1158,7 @@ async function start(): Promise<void> {
       if (small.textContent !== more) small.textContent = more;
     };
     $('move').textContent = m ? m.name + (m.charges ? ` ${'◆'.repeat(level)}${'◇'.repeat(3 - level)}` : '')
-      : h.action === 'dead' ? 'À terre' : h.action === 'guard' ? 'Garde' : h.action === 'roll' ? 'Roulade' : h.action === 'cast' ? SPELLS.casque.name : h.action === 'vault' ? SPELLS.bottes.name : h.drawn ? 'Arme sortie' : 'Arme rangée';
+      : h.action === 'dead' ? 'À terre' : h.action === 'guard' ? 'Garde' : h.action === 'roll' ? 'Roulade' : h.action === 'cast' ? SPELLS.casque.name : h.action === 'vault' ? SPELLS.bottes.name : h.action === 'drink' ? `${POTIONS[h.thirst ?? 'petite'].name} · ${Math.ceil((DRINK.ms - msOf(h.t)) / 1000)} s` : h.drawn ? 'Arme sortie' : 'Arme rangée';
     $('move').style.color = `#${LEVEL_COLORS[hero.heat].toString(16).padStart(6, '0')}`;
     if (charging) row('way-left', true, 'Relâche pour frapper', level < 3 ? 'tiens encore : plus fort' : 'charge pleine !', level === 3);
     else if (left?.move) row('way-left', left.ready, name(left.move), then(left.move), left.move === w.guard?.counter);
@@ -1177,6 +1183,16 @@ async function start(): Promise<void> {
       veil.style.height = `${100 * Math.min(1, msOf(h.rest[slot]) / ($('training').checked ? TRAINING_REST_MS : SPELLS[slot].cooldownMs))}%`;
       const text = left ? String(left) : '';
       if (count.textContent !== text) count.textContent = text;
+    });
+  }
+
+  function showFlasks(): void {
+    const { h } = hero;
+    [...$('flasks').children].forEach((el, i) => {
+      const flask = FLASKS[i];
+      el.className = `spell${h.action === 'drink' && h.thirst === flask ? ' on' : ''}${canDrink(h, flask) ? ' ready' : ''}`;
+      const count = el.querySelector('b')!;
+      if (count.textContent !== String(h.flasks[flask])) count.textContent = String(h.flasks[flask]);
     });
   }
 
@@ -1254,6 +1270,7 @@ async function start(): Promise<void> {
     $('stamina').style.width = `${(100 * hero.h.stamina) / hero.h.kit.stamina}%`;
     advise();
     showSpells();
+    showFlasks();
     $('hint').textContent = hint();
     allies.draw(project);
     $('keys').textContent = link ? `${Math.round(link.ping)} ms · Échap : menu` : 'Échap : menu et commandes';
