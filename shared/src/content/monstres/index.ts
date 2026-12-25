@@ -2,6 +2,7 @@
 import type { Monstre } from './base.ts';
 import { CRAPAUD } from './crapaud.ts';
 import { GRIFFON } from './griffon.ts';
+import { MAMMOUTH } from './mammouth.ts';
 import { MEDUSE } from './meduse.ts';
 import { SCORPION } from './scorpion.ts';
 import { TIGRE } from './tigre.ts';
@@ -12,4 +13,5 @@ export const MONSTRES: Monstre[] = [
   SCORPION,
   CRAPAUD,
   TIGRE,
+  MAMMOUTH,
 ];

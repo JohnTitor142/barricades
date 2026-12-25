@@ -5,6 +5,7 @@ import { type Foe, dress } from '../foes.ts';
 import type { Bete } from './gestes.ts';
 import { crapaud } from './crapaud.ts';
 import { griffon } from './griffon.ts';
+import { mammouth } from './mammouth.ts';
 import { meduse } from './meduse.ts';
 import { scorpion } from './scorpion.ts';
 import { tigre } from './tigre.ts';
@@ -15,6 +16,7 @@ export const BETES: Record<string, Bete> = {
   scorpion,
   crapaud,
   tigre,
+  mammouth,
 };
 
 const files = import.meta.glob<string>('../assets/monstres/*.glb', { query: '?gz', import: 'default' });
