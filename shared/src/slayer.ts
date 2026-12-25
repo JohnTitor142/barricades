@@ -3,6 +3,7 @@
 // la lame (blade) et signale les touches (struck, hurtSlayer) et les attaques traversées en roulant (grazeSlayer).
 import { type ArrowSheet, SLAYER, type Hit, type Move, type Weapon } from './content/weapon.ts';
 import { type Kit, LEATHER, kitOf } from './content/armor.ts';
+import { DRINK, type Flask, POTIONS } from './content/potions.ts';
 import { ROAR, SCALES, SLOTS, SPELLS, type Slot, VAULT } from './content/spells.ts';
 import { DT, msOf, ticks, turnToward } from './math.ts';
 import type { Shape } from './shapes.ts';
@@ -20,10 +21,11 @@ export interface SlayerInput {
   rightHeld: boolean;
   sprint: boolean;
   cast?: Slot | null; // sort demandé, vient d'être appuyé
+  drink?: Flask | null; // potion demandée, vient d'être appuyée
 }
 export const noInput = (aim = 0): SlayerInput => ({ mx: 0, my: 0, aim, roll: false, left: false, right: false, leftHeld: false, rightHeld: false, sprint: false });
 
-type Press = 'roll' | 'left' | 'right' | Slot;
+type Press = 'roll' | 'left' | 'right' | Slot | Flask;
 
 export interface Slayer {
   weapon: Weapon;
@@ -36,7 +38,7 @@ export interface Slayer {
   stamina: number;
   staminaWait: number;
   drawn: boolean;
-  action: 'idle' | 'roll' | 'attack' | 'guard' | 'sheathe' | 'hurt' | 'dead' | 'cast' | 'vault';
+  action: 'idle' | 'roll' | 'attack' | 'guard' | 'sheathe' | 'hurt' | 'dead' | 'cast' | 'vault' | 'drink';
   t: number; // ticks dans l'action (la charge n'y compte pas)
   move: string | null;
   charge: number; // ticks de charge
@@ -51,6 +53,8 @@ export interface Slayer {
   flow: number; // ticks restants d'Élan
   shell: number; // ticks restants d'Écailles
   rest: Record<Slot, number>; // ticks avant de pouvoir relancer chaque sort
+  flasks: Record<Flask, number>; // potions restantes
+  thirst: Flask | null; // celle qu'il boit, ou qu'il boira une fois l'arme rangée
   grazed: boolean; // cette roulade a déjà donné son Élan
   buffer: { press: Press; left: number } | null;
 }
@@ -58,7 +62,7 @@ export interface Slayer {
 export function createSlayer(weapon: Weapon, x: number, y: number, facing = 0, kit: Kit = kitOf(LEATHER)): Slayer {
   return { weapon, kit, x, y, facing, pitch: 0, hp: SLAYER.hp, stamina: kit.stamina, staminaWait: 0, drawn: false, action: 'idle', t: 0, move: null, charge: 0,
     after: '', struck: [], dirX: 1, dirY: 0, grace: 0, guardRest: 0, slide: 0, riposte: 0, flow: 0, shell: 0,
-    rest: { casque: 0, plastron: 0, bottes: 0 }, grazed: false, buffer: null };
+    rest: { casque: 0, plastron: 0, bottes: 0 }, flasks: { petite: POTIONS.petite.count, grande: POTIONS.grande.count }, thirst: null, grazed: false, buffer: null };
 }
 
 export type SlayerPhase = 'windup' | 'charge' | 'strike' | 'recovery';
@@ -189,13 +193,24 @@ const inDodge = (s: Slayer): boolean => s.action === 'roll' || s.action === 'vau
 const dodged = (s: Slayer): boolean => inDodge(s) && msOf(s.t) >= (s.action === 'roll' ? s.weapon.dodge.chain : VAULT.chainMs);
 const canGuard = (s: Slayer): boolean => free(s) || dodged(s);
 const canLeave = (s: Slayer): boolean => free(s) || Boolean(moveOf(s)?.cancel && slayerPhase(s) === 'windup');
-const canRoll = (s: Slayer): boolean => s.stamina > 0 && canLeave(s);
+const canRoll = (s: Slayer): boolean => s.stamina > 0 && (canLeave(s) || s.action === 'drink'); // on peut toujours fuir : la potion est perdue
 /** Ce sort peut-il partir maintenant ? */
 export function canCast(s: Slayer, slot: Slot): boolean {
   if (!s.kit.spells.includes(slot) || s.rest[slot] > 0 || s.action === 'hurt' || s.action === 'dead') return false;
   if (slot === 'bottes') return s.action !== 'vault' || dodged(s); // coupe tout, c'est son intérêt
   return slot === 'plastron' || canLeave(s) || dodged(s);
 }
+/** Peut-il boire (ou ranger son arme pour boire) maintenant ? */
+export const canDrink = (s: Slayer, flask: Flask): boolean => s.flasks[flask] > 0 && s.hp < SLAYER.hp && !s.thirst && (free(s) || dodged(s));
+function drink(s: Slayer, flask: Flask): void {
+  leaveGuard(s);
+  Object.assign(s, { thirst: flask, move: null, charge: 0 });
+  if (s.drawn) { if (s.action !== 'sheathe') Object.assign(s, { action: 'sheathe', t: 0 }); return; }
+  s.flasks[flask]--;
+  Object.assign(s, { action: 'drink', t: 0 });
+}
+/** Points de vie rendus après t ticks à boire. */
+const drunk = (flask: Flask, t: number): number => Math.round(SLAYER.hp * POTIONS[flask].heal * Math.min(1, t / ticks(DRINK.ms)));
 function cast(s: Slayer, slot: Slot, input: SlayerInput): void {
   s.rest[slot] = ticks(SPELLS[slot].cooldownMs);
   if (slot === 'plastron') { s.shell = ticks(SCALES.ms); return; } // sans quitter le geste en cours
@@ -227,6 +242,9 @@ function consume(s: Slayer, input: SlayerInput): void {
     spend(s, s.weapon.dodge.stamina);
     leaveGuard(s);
     Object.assign(s, { action: 'roll', t: 0, move: null, charge: 0, grazed: false });
+  } else if (press === 'petite' || press === 'grande') {
+    if (!canDrink(s, press)) return;
+    drink(s, press);
   } else if (press !== 'left' && press !== 'right') {
     if (!canCast(s, press)) return;
     cast(s, press, input);
@@ -251,13 +269,14 @@ export function stepSlayer(s: Slayer, input: SlayerInput): void {
   if (s.action === 'dead') { s.t++; return; }
   const w = s.weapon;
   if (s.buffer && --s.buffer.left < 0) s.buffer = null;
-  const press: Press | null = input.cast ?? (input.roll ? 'roll' : input.right && !w.guard ? 'right' : input.left ? 'left' : null);
+  const press: Press | null = input.cast ?? input.drink ?? (input.roll ? 'roll' : input.right && !w.guard ? 'right' : input.left ? 'left' : null);
   if (press) s.buffer = { press, left: ticks(SLAYER.bufferMs) };
   if (s.grace > 0) s.grace--;
   if (s.guardRest > 0) s.guardRest--;
   if (s.riposte > 0) s.riposte--;
   if (s.flow > 0) s.flow--;
   if (s.shell > 0) s.shell--;
+  if (s.action !== 'sheathe' && s.action !== 'drink') s.thirst = null; // un autre geste : il ne boira plus
   if (s.staminaWait > 0) s.staminaWait--;
   else if (s.action !== 'roll' && s.action !== 'guard') s.stamina = Math.min(s.kit.stamina, s.stamina + SLAYER.staminaRegen * DT);
 
@@ -287,7 +306,16 @@ export function stepSlayer(s: Slayer, input: SlayerInput): void {
   if (s.action === 'sheathe') {
     walk(s, input, w.drawnSpeed);
     s.facing = input.aim;
-    if (++s.t >= ticks(w.sheatheMs)) Object.assign(s, { action: 'idle', t: 0, drawn: false });
+    if (++s.t < ticks(w.sheatheMs)) return;
+    Object.assign(s, { action: 'idle', t: 0, drawn: false });
+    if (s.thirst) drink(s, s.thirst);
+    return;
+  }
+  if (s.action === 'drink') {
+    walk(s, input, DRINK.speed);
+    s.facing = input.aim;
+    s.hp = Math.min(SLAYER.hp, s.hp + drunk(s.thirst!, s.t + 1) - drunk(s.thirst!, s.t));
+    if (++s.t >= ticks(DRINK.ms)) Object.assign(s, { action: 'idle', t: 0, thirst: null });
     return;
   }
   if (s.action === 'roll') {

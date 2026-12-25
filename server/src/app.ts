@@ -1,14 +1,20 @@
-// Serveur HTTP : /health (la CI) et /ws (le jeu à plusieurs). Les règles des salons sont dans rooms.ts.
+// Serveur HTTP : /health (la CI), /api (les comptes, api.ts) et /ws (le jeu à plusieurs). Les règles des salons sont dans rooms.ts.
 import { createServer, type Server } from 'node:http';
 import { WebSocketServer } from 'ws';
 import type { ToClient } from '../../shared/src/protocol.ts';
+import { Accounts } from './accounts.ts';
+import { createApi } from './api.ts';
 import { Rooms, type Seat } from './rooms.ts';
 
 const TICK = 1000 / 60;
 const MAX_PER_SECOND = 150; // une page en envoie environ 40
 
-export function createApp(commit: string): Server & { rooms: Rooms } {
+/** data : fichier des comptes ; par défaut en mémoire, pour les essais. */
+export function createApp(commit: string, data = ':memory:'): Server & { rooms: Rooms } {
+  const accounts = new Accounts(data);
+  const api = createApi(accounts);
   const server = createServer((req, res) => {
+    if (req.url?.startsWith('/api/')) { void api(req, res); return; }
     const found = req.url?.split('?')[0] === '/health';
     res.writeHead(found ? 200 : 404, { 'content-type': 'application/json', 'cache-control': 'no-store' });
     res.end(JSON.stringify(found ? { ok: true, commit } : { ok: false }));
@@ -56,6 +62,6 @@ export function createApp(commit: string): Server & { rooms: Rooms } {
     for (; rest >= TICK; rest -= TICK) rooms.step();
   }, 8);
   loop.unref();
-  server.on('close', () => { clearInterval(loop); sockets.close(); });
+  server.on('close', () => { clearInterval(loop); sockets.close(); accounts.close(); });
   return Object.assign(server, { rooms }); // rooms : pour les essais (tools/coop.mjs)
 }

@@ -15,15 +15,16 @@ avance par petites étapes testables, mesure avant de conclure. On parle frança
 - `shared/` : simulation PURE (aucune entrée-sortie, ni horloge, ni affichage), 60 ticks/s ; valeurs de jeu dans
   `src/content/`. `client/` : Three.js + Vite (`index.html` = le jeu,
   `src/maquette3d/` ; `p0.html` = ancien prototype PixiJS). `server/` : Node, exécute le TypeScript directement (`/health`,
-  et `/ws` : salons de coop).
+  `/ws` : salons de coop, `/api` : comptes, base SQLite dans `DATA_DIR`).
 - Les règles vont dans `shared/` avec un test. Chaque attaque de boss doit rester évitable avec 250 ms de réaction.
 
 ## Commandes (racine, Node >= 22.18)
 `npm install`, `npm run dev` (http://localhost:5180), `npm run server`, `npm test`, `npm run typecheck`, `npm run build`,
-`npm run windows` (tolérance de la roulade), `node tools/coop.mjs` (coop de bout en bout, Playwright), `node tools/camera.mjs` (caméra), `node tools/visee.mjs` (arc), `node tools/butin.mjs` (butin). La coop demande `server` ET `dev`.
+`npm run windows` (tolérance de la roulade), `node tools/coop.mjs` (coop de bout en bout, Playwright), `node tools/camera.mjs` (caméra), `node tools/visee.mjs` (arc), `node tools/butin.mjs` (butin), `node tools/equipement.mjs` (menu, potions, comptes). La coop demande `server` ET `dev`.
 
 ## Déploiement
 En ligne : https://barricade.212.227.181.202.sslip.io (Coolify, `docker-compose.coolify.yml`). Un push sur `main`
 teste (`.github/workflows/ci.yml`) puis REMPLACE le jeu en ligne. Ne jamais toucher aux autres services du VPS.
+Le volume `barricade_data` porte les comptes des joueurs : ne jamais le supprimer ni le renommer.
 `/health` en ligne répond sans commit (cause probable, non vérifiée : variable `SOURCE_COMMIT` vide gardée par Coolify ; ne pas
 la redéclarer dans les compose). La CI vérifie donc le déploiement en comparant la page servie à celle qu'elle construit.
