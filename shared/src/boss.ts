@@ -109,7 +109,7 @@ export const rushing = (b: Boss): boolean => Boolean(b.attack?.rush && b.time >=
 /** Numéro du passage qui touche en ce moment, ou -1. */
 export const activePass = (b: Boss): number => b.attack?.active.findIndex(([from, to]) => b.time >= from && b.time < to) ?? -1;
 /** Distance en dessous de laquelle on est repoussé par son corps. */
-export const bodyRadius = (b: Boss): number => 1.7 * b.size;
+export const bodyRadius = (b: Boss): number => (b.sheet.girth ?? 1.7) * b.size;
 /** Son centre reste à cette distance du mur. */
 const margin = (b: Boss): number => Math.max(6, 3 * b.size);
 /** Où un chasseur arrive ou revient : hors de son museau, même devant un colosse. */

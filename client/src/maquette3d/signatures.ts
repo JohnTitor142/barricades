@@ -15,9 +15,9 @@ export interface Stage {
   discs: () => Disc[]; // ce qui blesse
   broken: (part: string) => boolean;
 }
-type Draw = (fx: Volumes, on: Stage, ms: number) => void;
+export type Draw = (fx: Volumes, on: Stage, ms: number) => void;
 /** Un effet à des instants précis, ou répété tous les `every` ms. */
-type Cue = { at: number[]; draw: Draw } | { from: number; to: number; every: number; draw: Draw };
+export type Cue = { at: number[]; draw: Draw } | { from: number; to: number; every: number; draw: Draw };
 
 const DUST = 0xb09a7c;
 const STONE = 0x7d7160;
@@ -26,11 +26,11 @@ const WIND = 0xe4f1ff;
 const BLOOD = 0xff3b2a;
 const FLAME = 0xff8a1f;
 
-const bone = ({ root }: Stage, name: string, y = 0): THREE.Vector3 => root.getObjectByName(name)!.localToWorld(new THREE.Vector3(0, y, 0));
-const heading = ({ root }: Stage): THREE.Vector3 => new THREE.Vector3(Math.sin(root.rotation.y), 0, Math.cos(root.rotation.y));
-const flat = (p: THREE.Vector3): Spot => ({ x: p.x, z: p.z });
+export const bone = ({ root }: Stage, name: string, y = 0): THREE.Vector3 => root.getObjectByName(name)!.localToWorld(new THREE.Vector3(0, y, 0));
+export const heading = ({ root }: Stage): THREE.Vector3 => new THREE.Vector3(Math.sin(root.rotation.y), 0, Math.cos(root.rotation.y));
+export const flat = (p: THREE.Vector3): Spot => ({ x: p.x, z: p.z });
 /** La gueule, et le sens où elle crache. */
-const mouth = (on: Stage): { at: THREE.Vector3; way: THREE.Vector3 } => {
+export const mouth = (on: Stage): { at: THREE.Vector3; way: THREE.Vector3 } => {
   const at = bone(on, 'jaw', 1.3);
   return { at, way: bone(on, 'head', 2.1).sub(bone(on, 'head')).normalize() };
 };
@@ -38,9 +38,9 @@ const times = (sheet: typeof VOUIVRE, id: string) => sheet.attacks.find((a) => a
 const volleys = (id: string) => times(VOUIVRE, id).shoots!.volleys.map((v) => v.at);
 const rushOf = (sheet: typeof VOUIVRE) => times(sheet, 'charge').rush!;
 
-type Point = [bone: string, y: number];
+export type Point = [bone: string, y: number];
 /** Il fauche : un ruban à plat suit la queue, un autre, debout, suit son bout (vu de profil, le premier disparaît) ; le sol est rayé dessous. */
-const sweep = (blade: (on: Stage) => [Point, Point], color: number, span: [number, number], chips: number): Cue[] => [
+export const sweep = (blade: (on: Stage) => [Point, Point], color: number, span: [number, number], chips: number): Cue[] => [
   { from: span[0], to: span[1], every: 1, draw: (fx, on) => {
     const [base, end] = blade(on).map((p) => bone(on, ...p));
     fx.trail('queue', base, end, color, 260);
@@ -186,7 +186,7 @@ for (const sheet of [VOUIVRE, BEHEMOTH]) for (const { id } of sheet.attacks) if 
 
 /** Joue ce que l'attaque montre entre deux instants (ms). */
 export function sign(fx: Volumes, foe: string, attack: Attack, from: number, time: number, stage: () => Stage): void {
-  const due = SIGNATURES[foe][attack.id].filter((cue) => ('at' in cue ? cue.at.some((t) => from < t && time >= t)
+  const due = (attack.cues ?? SIGNATURES[foe][attack.id]).filter((cue) => ('at' in cue ? cue.at.some((t) => from < t && time >= t)
     : time >= cue.from && time < cue.to && Math.floor((time - cue.from) / cue.every) !== Math.floor((from - cue.from) / cue.every)));
   if (!due.length) return;
   const on = stage();

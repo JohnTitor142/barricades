@@ -85,9 +85,16 @@
     #unsaved { margin: 10px 0 0; color: #ff8f7a; }
     #top { display: flex; align-items: center; justify-content: space-between; gap: 8px 20px; margin-bottom: 12px; }
     #account { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px 10px; font-size: 14px; } #account form { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; } #account input { width: 130px; } #account small { flex-basis: 100%; text-align: right; color: #ffcf8a; }
-    #quest { display: flex; align-items: stretch; gap: 14px; margin-top: 14px; } #quest .cards { flex: 1; grid-template-columns: 1fr 1fr; } #quest .go { flex-direction: column; margin: 0; gap: 8px; } #quest .go button { flex: 1; padding: 8px 22px; }
+    #quest { display: flex; align-items: stretch; gap: 14px; margin-top: 14px; } #foe { flex: 1; display: grid; grid-template-columns: 1fr 300px; gap: 12px; min-width: 0; }
+    #beasts { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 6px; align-content: start; height: 236px; overflow-y: auto; padding: 2px; }
+    #beasts button { position: relative; display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 3px 2px 5px; font-size: 13px; line-height: 1.1; } #beasts b { font-weight: 600; } #beasts button[aria-pressed=true] { border-color: #f1cf7a; background: #3b3022; box-shadow: inset 0 0 0 1px #f1cf7a; }
+    #beasts button > span:last-child { position: absolute; right: 5px; top: 5px; display: flex; flex-direction: column; gap: 3px; } #beasts i { width: 9px; height: 9px; border-radius: 50%; box-shadow: 0 0 0 1px #000a; }
+    .face { --s: 64px; width: var(--s); height: var(--s); display: block; background: var(--portraits) calc(var(--x) * -1 * var(--s)) calc(var(--y) * -1 * var(--s)) / calc(var(--troupe) * var(--s)) calc(var(--files) * var(--s)); image-rendering: pixelated; }
+    #beast { background: #14100c; border: 1px solid #4a3f30; border-radius: 5px; padding: 9px 11px; font-size: 13px; line-height: 1.35; height: 236px; box-sizing: border-box; overflow-y: auto; } #beast h3 { margin: 0; font: 700 19px Georgia, serif; color: #f1e3c4; } #beast p { margin: 3px 0 6px; } #beast .kind { color: #cbbda4; }
+    .chips { display: flex; flex-wrap: wrap; gap: 3px 10px; list-style: none; margin: 0 0 4px; padding: 0; } .chips li { color: var(--tint); font-weight: 600; } .chips em { font-style: normal; color: #ffd54a; letter-spacing: -1px; } .chips .none { opacity: .45; }
+    #quest .go { flex-direction: column; margin: 0; gap: 8px; } #quest .go button { flex: 1; padding: 8px 22px; }
     @media (max-width: 1080px) { #shelves { grid-template-columns: 1fr; height: auto; } }
-    @media (max-width: 860px) { #outfit { grid-template: none / 1fr; } #quest, #top { flex-direction: column; } #account { justify-content: flex-start; } }
+    @media (max-width: 860px) { #foe { grid-template-columns: 1fr; } #beast { height: auto; } #outfit { grid-template: none / 1fr; } #quest, #top { flex-direction: column; } #account { justify-content: flex-start; } }
     #hint { display: block; font-size: 17px; color: #ffe08a; }
     #hero-hp { background: #c2453a; } #stamina { background: #6fa052; } #hero-lost { background: #f0d9a8; transition: width .6s .3s ease-out; }
     #combo { position: absolute; right: 14px; top: 14px; width: min(260px, 26vw); box-sizing: border-box; padding: 8px 10px; background: #15120fb8; border-radius: 6px; font-size: 14px; }
@@ -242,10 +249,7 @@
         </section>
       </div>
       <div id="quest">
-        <div class="cards" id="foe">
-          <button value="behemoth" aria-pressed="true"><b>Béhémoth</b><small>Un colosse lent : quatre attaques bien annoncées, une pour chaque place autour de lui. Parfait pour débuter.</small></button>
-          <button value="vouivre" aria-pressed="false"><b>Vouivre</b><small>Huit attaques, de près, de loin et des airs. Cornes, ailes et queue se cassent.</small></button>
-        </div>
+        <div id="foe"></div>
         <div class="go">
           <button id="resume" hidden>Reprendre</button>
           <button id="fight" disabled>Chargement…</button>

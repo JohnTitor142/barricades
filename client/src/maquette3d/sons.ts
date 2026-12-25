@@ -85,7 +85,7 @@ export function createSound() {
   }
 
   return {
-    ready, play, played, volume,
+    ready, play, played, volume, has: (name: string) => Boolean(NAMES[name]),
     listen(at: Spot, yaw: number) { ear = at; right = { x: Math.cos(yaw), z: -Math.sin(yaw) }; },
     set(which: 'bruits' | 'musique', value: number) {
       volume[which] = value;

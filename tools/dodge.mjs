@@ -1,9 +1,11 @@
 // Mesure dans la maquette 3D : pour chaque attaque et chaque place du chasseur, combien de millisecondes a-t-on
-// pour appuyer sur la roulade ? (le témoin « immobile » doit être touché)   node tools/dodge.mjs [vouivre|behemoth] [epee|lames|lance|arc] [texte à chercher dans les cas]
+// pour appuyer sur la roulade ? (le témoin « immobile » doit être touché)   node tools/dodge.mjs [monstre] [epee|lames|lance|arc] [texte à chercher dans les cas]
 // `series` : attaque en plusieurs coups, traversée d'une seule série de roulades (l'esquive s'use) ; marge = avance possible sur chaque coup.
 // Avec la lance, mesure aussi la garde : tenue 250 ms après le signal, bloque-t-elle ? et combien de ms pour la garde parfaite ?
 import { createRequire } from 'node:module';
 import { createServer } from 'vite';
+import { BOSSES } from '../shared/src/content/bosses.ts';
+import { BALL } from '../shared/src/shots.ts';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
 const REACTION = 250;
@@ -46,6 +48,22 @@ const server = await createServer({ root: 'client', configFile: 'client/vite.con
 await server.listen();
 const browser = await chromium.launch();
 const only = process.argv[4]; // ne garde que les cas dont le nom contient ce texte
+// Les autres monstres : des places essayées pour chaque coup de leur fiche ; seules restent celles où un chasseur immobile est touché.
+CASES[foe] ??= BOSSES[foe].attacks.flatMap((a) => {
+  const spots = (far) => far.flatMap((d) => [0, 45, 90, 135, 180, -90].map((deg) => [Math.round(10 * d * Math.sin((deg * Math.PI) / 180)) / 10, Math.round(10 * d * Math.cos((deg * Math.PI) / 180)) / 10]));
+  if (a.shoots) return a.shoots.volleys.flatMap((v, i) => {
+    const before = a.shoots.volleys.slice(0, i).reduce((n, w) => n + (w.fan ?? 1), 0);
+    const reach = a.shoots.muzzle * BOSSES[foe].size;
+    return (v.kind === 'drop' ? [8, 20] : [reach + 4, reach + 12, reach + 24].map(Math.round)).map((d) => ({ id: a.id, label: `tir ${i + 1}, ${d} m`, x: 0, z: d, shot: before + Math.ceil((v.fan ?? 1) / 2), fan: Math.floor((v.fan ?? 1) / 2), signal: v.kind === 'drop' ? v.at : v.at - 350, until: v.at + (v.kind === 'drop' ? 1450 : ((d - reach) / BALL.speed) * 1000 + 160), auto: a.id }));
+  });
+  return a.active.flatMap(([from, to], pass) => {
+    // Le signal : il a fini de viser pour ce coup, et le geste se reconnaît (450 ms avant, au plus tard).
+    let aim = 0;
+    for (let ms = pass ? a.active[pass - 1][1] : 0; ms < from; ms += 10) if (a.aims(ms)) aim = ms + 10;
+    const signal = Math.max(aim, a.flight?.lock ?? 0, a.rush ? a.rush.from - 350 : from - 450);
+    return (a.rush ? [12, 20, 30].map((d) => [0, d]) : a.flight ? [[0, 3], [0, 15], [0, 25]] : spots([3, 6, 9, 12, 16])).map(([x, z]) => ({ id: a.id, label: `coup ${pass + 1}, place (${x}, ${z})`, x, z, pass, signal, until: a.rush ? Math.min(to + 40, signal + 3500) : Math.min(to, from + 1500) + 40, auto: `${a.id} ${pass + 1}` }));
+  });
+});
 const cases = CASES[foe].filter((c) => !only || c.label.includes(only));
 const WORKERS = 4;
 let bad = 0;
@@ -53,7 +71,8 @@ try {
   const results = await Promise.all(Array.from({ length: WORKERS }, async (_, w) => {
     const page = await browser.newPage({ viewport: { width: 500, height: 400 } });
     await page.goto(`${server.resolvedUrls.local[0]}`);
-    await page.waitForFunction(() => window.maquette3d, null, { timeout: 40_000 });
+    await page.waitForFunction(() => { const why = document.getElementById('error')?.textContent; if (why && !window.maquette3d) throw new Error(why); return window.maquette3d; }, null, { timeout: 40_000 });
+    await page.evaluate((foe) => window.maquette3d.summon(foe), foe);
     return page.evaluate(({ cases, foe, weapon, reaction }) => {
       const m = window.maquette3d;
       const tick = 1000 / 60;
@@ -106,7 +125,13 @@ try {
         }
         return m.state().hits === before;
       };
-      return cases.map((c) => {
+      const seen = {}; // places déjà gardées pour chaque coup d'un monstre au plan automatique
+      return cases.flatMap((c) => {
+        if (c.auto) { // jamais touché là, ou assez de places déjà mesurées
+          seen[c.auto] ??= 0;
+          if (seen[c.auto] >= 2 || !run(c, null, 0, 0)) return [];
+          seen[c.auto]++;
+        }
         const l = Math.hypot(c.x, c.z);
         const [ux, uz] = [c.x / l, c.z / l];
         if (c.series) {
@@ -152,6 +177,8 @@ try {
       });
     }, { cases: cases.filter((_, i) => i % WORKERS === w), foe, weapon, reaction: REACTION });
   }));
+  const harmless = [...new Set(cases.flatMap((c) => c.auto ?? []))].filter((what) => !cases.some((c) => c.auto === what && results.flat().some((r) => r.label === `${c.id} · ${c.label}`)));
+  for (const what of harmless) { bad++; console.log(`NON ${what} ne touche personne, d'aucune place essayée`); }
   for (const r of results.flat().sort((a, b) => a.label.localeCompare(b.label))) {
     const ok = !r.still || r.shield?.blocked || r.windows.some((x) => Number(x.split(' ').at(-1)) >= 100);
     if (!ok) bad++;

@@ -1,12 +1,12 @@
-// Le feu : boules, braises qui retombent, jet de flammes. Tout est dessiné avec des boules de couleur, en un seul ordre
+// Le feu (et l'eau, la foudre, le venin… : flammes.ts) : boules, braises qui retombent, jet. Tout est dessiné avec des boules de couleur, en un seul ordre
 // d'affichage. Chaque flamme se déduit de l'âge du projectile : rien à synchroniser, et ce qu'on voit est ce qui brûle.
 import * as THREE from 'three';
 import { DROP, type Shot, shotAt } from '../../../shared/src/shots.ts';
+import { type Flame, flameColor, flameHue } from './flammes.ts';
 import type { Disc } from './foes.ts';
 
 const MAX = 900;
-const MOUTH = { ball: 4.2, drop: 15.4 }; // hauteur de la gueule quand il crache droit devant, ou dressé vers le ciel (m)
-const HEAT = [0xfff3b0, 0xffc23d, 0xff8a1f, 0xe2451a, 0x7a2416, 0x3a2a2a].map((c) => new THREE.Color(c)); // du cœur à la fumée
+const MOUTH = { ball: 4.2, drop: 15.4 }; // hauteur de la gueule (m), pour un projectile qu'on n'a pas vu partir
 const noise = (n: number) => { const v = Math.sin(n * 127.1) * 43758.5453; return v - Math.floor(v); };
 
 export class Fire {
@@ -15,10 +15,12 @@ export class Fire {
   private readonly matrix = new THREE.Matrix4();
   private readonly color = new THREE.Color();
   private n = 0;
+  private flame: Flame = 'feu';
+  private readonly from = new Map<number, number>(); // hauteur d'où chaque projectile est parti
 
   constructor(scene: THREE.Scene) {
     this.puffs.frustumCulled = false;
-    this.puffs.setColorAt(0, HEAT[0]);
+    this.puffs.setColorAt(0, flameColor('feu', 0));
     scene.add(this.puffs);
     this.shadows = Array.from({ length: 64 }, () => {
       const mesh = new THREE.Mesh(new THREE.CircleGeometry(1, 28).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false }));
@@ -33,13 +35,13 @@ export class Fire {
   private puff(x: number, y: number, z: number, r: number, heat: number): void {
     if (this.n >= MAX || r <= 0.03) return;
     this.puffs.setMatrixAt(this.n, this.matrix.makeScale(r, r, r).setPosition(x, y, z));
-    const k = Math.max(0, Math.min(0.999, heat)) * HEAT.length;
-    this.puffs.setColorAt(this.n++, this.color.copy(HEAT[Math.floor(k)])); // des aplats, pas de dégradé
+    this.puffs.setColorAt(this.n++, this.color.copy(flameColor(this.flame, heat)));
   }
 
-  /** jet : disques du souffle de feu en cours. glow : 0 à 1, feu qui monte dans la gorge, en `throat`. */
-  draw(shots: Shot[], jet: Disc[], glow: number, throat: THREE.Vector3 | null, now: number, wounds: THREE.Vector3[] = []): void {
+  /** jet : disques du souffle en cours. glow : 0 à 1, feu qui monte dans la gorge, en `throat`. kinds : ce que lance une attaque ; doing : celle en cours. */
+  draw(shots: Shot[], jet: Disc[], glow: number, throat: THREE.Vector3, now: number, wounds: THREE.Vector3[], kinds: (attack: string) => Flame, doing: Flame): void {
     this.n = 0;
+    this.flame = 'feu';
     for (const at of wounds) for (let i = 0; i < 9; i++) { // son sang est de la braise : il goutte des plaies ouvertes
       const k = (now / 850 + i / 9) % 1;
       const [a, r] = [i * 2.4, 0.25 + 0.5 * k];
@@ -47,7 +49,13 @@ export class Fire {
     }
     let shade = 0;
     for (const s of shots) {
-      const mouth = MOUTH[s.kind];
+      this.flame = kinds(s.from);
+      const hue = flameHue(this.flame);
+      if (!this.from.has(s.id)) {
+        if (this.from.size > 200) this.from.clear();
+        this.from.set(s.id, s.age < 120 ? throat.y : MOUTH[s.kind]);
+      }
+      const mouth = this.from.get(s.id)!;
       if (s.kind === 'ball') {
         for (let i = 0; i < 9; i++) { // la tête, puis sa traînée
           const age = s.age - i * 26;
@@ -58,11 +66,11 @@ export class Fire {
           this.puff(p.x + w, y + 0.09 * i, p.y - w, p.r * (1 - i * 0.085), i ? 0.12 + i * 0.1 : 0);
         }
         const p = shotAt(s);
-        shade = this.shadow(shade, p.x, p.y, p.r, 0xff7a1f, 0.3);
+        shade = this.shadow(shade, p.x, p.y, p.r, hue, 0.3);
       } else {
         const k = s.age / DROP.fallMs;
-        shade = this.shadow(shade, s.tx, s.ty, DROP.r, k < 1 ? 0x1c0f0c : 0xff7a1f, k < 1 ? 0.25 + 0.4 * k : 0.7);
-        if (k < 1) shade = this.shadow(shade, s.tx, s.ty, DROP.r * k, 0xff5a1f, 0.35); // se remplit : pleine, ça tombe
+        shade = this.shadow(shade, s.tx, s.ty, DROP.r, k < 1 ? 0x1c0f0c : hue, k < 1 ? 0.25 + 0.4 * k : 0.7);
+        if (k < 1) shade = this.shadow(shade, s.tx, s.ty, DROP.r * k, hue, 0.35); // se remplit : pleine, ça tombe
         if (s.age < 330) { // elle monte hors de vue…
           for (let i = 0; i < 4; i++) this.puff(s.x + (s.tx - s.x) * 0.06 * k, mouth + ((s.age - i * 22) / 1000) * 75, s.y + (s.ty - s.y) * 0.06 * k, 0.75 - i * 0.13, i * 0.2);
         } else if (k > 0.6 && k < 1) { // …et retombe droit
@@ -70,6 +78,7 @@ export class Fire {
         }
       }
     }
+    this.flame = doing;
     for (let i = 0; i < jet.length; i++) { // le jet remplit exactement les disques qui brûlent
       const d = jet[i];
       const y = d.y ?? 1;
@@ -82,7 +91,7 @@ export class Fire {
         this.puff(d.x + Math.cos(a) * (d.r - r), y + (e - 0.35) * d.r, d.z + Math.sin(a) * (d.r - r), r, 0.15 + far * 0.45 + 0.3 * e);
       }
     }
-    if (throat && glow > 0) for (let i = 0; i < 6; i++) {
+    if (glow > 0) for (let i = 0; i < 6; i++) {
       const a = noise(i + Math.floor(now / 45)) * 6.28;
       this.puff(throat.x + Math.cos(a) * 0.4 * glow, throat.y + Math.sin(a) * 0.35 * glow, throat.z + Math.sin(a * 2) * 0.35 * glow, (0.6 - i * 0.06) * glow, i * 0.1);
     }

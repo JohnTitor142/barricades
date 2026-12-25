@@ -1,0 +1,46 @@
+# Ajouter un monstre
+
+Trois fichiers au nom du monstre, deux lignes d'index, un modèle fabriqué par script. Modèles à imiter : `griffon` (quadrupède ailé),
+`scorpion` (insecte, bras, queue), `meduse` (flotte, tentacules). Lire ces trois-là avant d'écrire.
+
+| Fichier | Contenu |
+|---|---|
+| `shared/src/content/monstres/<id>.ts` | la fiche : points de vie, faiblesses, parties, matériaux, attaques et leurs temps (ms). **Seule source des temps** |
+| `tools/blender/monstres/<id>.py` | le modèle et ses animations ; lit la fiche, écrit `client/src/maquette3d/assets/monstres/<id>.glb` |
+| `client/src/maquette3d/monstres/<id>.ts` | ce qui blesse, ce qu'on voit et entend, les zones qu'on frappe, les textes |
+| `shared/src/content/monstres/index.ts` et `client/src/maquette3d/monstres/index.ts` | une ligne d'import et une ligne dans la liste |
+
+## La fiche (`base.ts` : `attack`, `rage`, `CRY`, `GAIT`, `WOUND`)
+`attack(id, total, dégâts, [[début, fin]…], visée, { d: [de, à], a: [angle de, à], often }, extra)`.
+- 5 ou 6 attaques, plus `CRY`. Au moins une de près (devant), une pour qui est derrière ou collé, une à mi-distance, une de loin (≥ 15 m), et partout où il peut
+  être une attaque possible. Plus de la moitié ont `fells` (mètres de vol du chasseur, 4 à 8). Distances minimales basses (5 à 9 m) : un joueur qui se tient à 12 m doit toutes les voir.
+- **Évitable avec 250 ms de réaction** : premier coup à 750 ms au plus tôt ; la visée s'arrête au moins 380 ms avant chaque coup ; un coup qui blesse tout autour (`around`) dure 120 ms au plus ;
+  un fauchage 100 à 250 ms ; `flight` : l'ombre se fige (`lock`) au moins 450 ms avant `to`, et `active` commence à `to`. Coups successifs espacés d'au moins 550 ms.
+- `rest: { at, ms, sway }` : repos où on le punit, posé après le dernier coup, là où l'animation est immobile et basse. `total` ≥ dernier coup + 1200.
+- `rush` (ruée : le jeu l'avance), `flight` (bond, vol, ou passage sous terre : le jeu le place au-dessus de sa cible), `shoots` (`muzzle` : distance de la gueule au centre, dans l'unité du modèle ; doit coller à l'animation),
+  `push` (mètres), `low: true` si le coup rase le sol (on peut sauter par-dessus), `spin` (il tourne vraiment : voir la Vouivre).
+- Faiblesses : exactement un élément à 3, au moins un à 0 (le sien), une altération à 3. `hp` 3000 à 7000, `size` = 1 à 2,2 × `BOSS_SIZE`. `stopAt` : la distance où sa première attaque de face touche. `girth` : rayon du corps (unité du modèle).
+- 2 ou 3 parties cassables (`share` 0,1 à 0,18), chacune donne son matériau ; `trophy` en donne un autre. Identifiants `<id>_quelquechose`, `look: { shape, tint, rank }` (formes : `materials.ts`).
+
+## Le modèle (`kit.py` : pièces ; `bete.py` : squelette et gestes)
+Face vers -Y, Z en haut, sol à z = 0 ; le chasseur mesure 1,7. `follow([os…])` avant chaque pièce ; `flesh` = muscles fondus, `tube` = écailles, `spike` = corne, griffe, plume, plaque, `web` = membrane, `ball`.
+`layer('x')` … `layer('x_casse')` … `layer()` : ce qui part quand la partie casse, et ce qui reste (obligatoire si `falls: false`).
+- La silhouette doit se reconnaître en noir, de loin : proportions franches (une chose énorme, une chose petite), 3 ou 4 couleurs saturées, un accent lumineux. Pas de petits détails : 1 pixel ≈ 8 cm.
+- `Beast(...)` : lire sa documentation. Tout monstre a `head` et `jaw` (même sans gueule visible : l'os d'où il crache). Au plus 14 000 triangles et 60 os.
+- Un geste par attaque : `bite, slam, swipe, sweep_tail, charge, leap, dig, spit, breath, stomp, spin, gust, roar`, enrichi par `extra=lambda ms, a: {...}`, ou une fonction à soi avec `b.play`. `basics()` donne attente, marche, à-coups, étourdi, chancelle, mort.
+  **Personnaliser** : `idle`, `walk`, `slump` (effondré), `dead`. Deux monstres ne doivent pas bouger pareil. Dans `pose`, angles en degrés, déplacements en unités du modèle.
+- `finish((os…))` imprime où sont ces os quand ça touche, en mètres : les zones de la fiche et du client doivent s'y accorder.
+
+## L'apparence (`gestes.ts`)
+`moves(MONSTRE, { head, feet })` puis `m.bite, m.slam, m.claw, m.tail, m.gust, m.stomp, m.charge, m.leap, m.dig, m.spit, m.breath, m.aura, m.rage`. Le second nombre d'un `Point` est la distance le long de l'os (unité du modèle).
+- Ce qu'on voit est ce qui touche. Une couleur et une forme d'effet par attaque : on ne doit jamais confondre deux attaques.
+- `tell` : une ou deux phrases, le signal puis quoi faire. Français simple, tutoiement, apostrophes ’. Contenu original : aucun nom ni monstre d'un autre jeu.
+
+## Vérifier (tous doivent passer)
+```bash
+python tools/blender/monstres/<id>.py        # Python avec bpy
+node tools/voir.mjs <id> planche.png         # planche contact : REGARDER l'image ; "silhouette" ou "clip,clip" pour voir de près
+node tools/dodge.mjs <id>                    # aucune ligne NON
+node tools/effets.mjs captures <id>          # aucune ligne NON ; REGARDER les captures
+npm run typecheck && npm test                # (les images du menu : node tools/icones.mjs)
+```

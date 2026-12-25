@@ -24,7 +24,7 @@ ramp.needsUpdate = true;
 
 export const toon = (color: number, map: THREE.Texture | null = null) => new THREE.MeshToonMaterial({ color, map, gradientMap: ramp });
 
-async function load(base64: string): Promise<GLTF> {
+async function unpack(base64: string): Promise<GLTF> {
   const packed = new Blob([Uint8Array.from(atob(base64), (c) => c.charCodeAt(0))]);
   const bytes = await new Response(packed.stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
   return new GLTFLoader().parseAsync(bytes, '');
@@ -43,6 +43,13 @@ export function dress(root: THREE.Object3D): void {
     o.frustumCulled = false; // les boîtes englobantes d'un squelette animé sont fausses
     o.visible = !layerOf(o).endsWith('_casse');
   });
+}
+
+/** Un modèle prêt à jouer, à partir de son fichier compressé. */
+export async function loadModel(base64: string): Promise<GLTF> {
+  const model = await unpack(base64);
+  dress(model.scene);
+  return model;
 }
 
 /** Couche d'un maillage (tools/blender/kit.py, layer) : « corps », « queue », « queue_casse »… */
@@ -81,7 +88,7 @@ export function breakOff(meshes: THREE.Mesh[]): THREE.Group {
 export async function loadActors() {
   // Une page publiée n'a pas le droit de « télécharger » les textures internes : on passe par des <img>.
   (window as { createImageBitmap?: unknown }).createImageBitmap = undefined;
-  const all = await Promise.all([epeeData, lamesData, lanceData, arcData, behemothData, vouivreData, longData, armesData, armuresData].map(load));
+  const all = await Promise.all([epeeData, lamesData, lanceData, arcData, behemothData, vouivreData, longData, armesData, armuresData].map(unpack));
   for (const model of all) dress(model.scene);
   const [epee, lames, lance, arc, behemoth, vouivre, long, armes, armures] = all;
   const hunters = { epee, lames, lance, arc };

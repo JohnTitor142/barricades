@@ -2,6 +2,7 @@
 // posés à leur place : ils restent justes sous tous les angles de caméra (une image tournée vers la caméra, elle, décolle du sol).
 // Tout se déduit de l'âge : aucun calcul d'un pas à l'autre.
 import * as THREE from 'three';
+import { type Flame, flameColor, flameHue } from './flammes.ts';
 import { toon } from './scene.ts';
 
 export interface Spot { x: number; y?: number; z: number }
@@ -9,12 +10,11 @@ type Stuff = 'rock' | 'dust' | 'fire' | 'streak';
 export type Mark = 'crack' | 'scorch' | 'gouge' | 'fangs';
 
 const MAX: Record<Stuff, number> = { rock: 420, dust: 520, fire: 520, streak: 300 };
-const HEAT = [0xfff3b0, 0xffc23d, 0xff8a1f, 0xe2451a, 0x7a2416, 0x3a2a2a].map((c) => new THREE.Color(c)); // du cœur à la fumée, comme feu.ts
 const DRAG = 3.4; // la poussière et les flammes sont vite freinées par l'air
 const FALL = 26; // m/s²
 const UP = new THREE.Vector3(0, 1, 0);
 
-interface Bit { stuff: Stuff; at: THREE.Vector3; v: THREE.Vector3; r: number; life: number; age: number; color: THREE.Color; axis: THREE.Vector3; cool: number }
+interface Bit { stuff: Stuff; at: THREE.Vector3; v: THREE.Vector3; r: number; life: number; age: number; color: THREE.Color; axis: THREE.Vector3; cool: number; flame: Flame }
 interface Ring { mesh: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>; at: THREE.Vector3; way: THREE.Vector3; from: number; to: number; life: number; age: number; drift: number }
 interface Print { mesh: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>; life: number; age: number }
 interface Trail { mesh: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>; color: THREE.Color; life: number; points: { a: THREE.Vector3; b: THREE.Vector3; age: number }[] }
@@ -83,7 +83,7 @@ export class Volumes {
     const pool = (stuff: Stuff, geometry: THREE.BufferGeometry, material: THREE.Material) => {
       const mesh = new THREE.InstancedMesh(geometry, material, MAX[stuff]);
       mesh.frustumCulled = false;
-      mesh.setColorAt(0, HEAT[0]); // crée le tableau des couleurs avant le premier dessin
+      mesh.setColorAt(0, flameColor('feu', 0)); // crée le tableau des couleurs avant le premier dessin
       mesh.count = 0;
       scene.add(mesh);
       return mesh;
@@ -104,8 +104,8 @@ export class Volumes {
   }
 
   /** Un morceau, lancé à la vitesse v (m/s). delay : il apparaît plus tard (ms). */
-  bit(stuff: Stuff, at: Spot, v: [number, number, number], r: number, life: number, color = 0xffffff, delay = 0): void {
-    this.bits.push({ stuff, at: new THREE.Vector3(at.x, at.y ?? 0, at.z), v: new THREE.Vector3(...v), r, life, age: -delay, color: new THREE.Color(color), axis: new THREE.Vector3().randomDirection(), cool: 0.3 * Math.random() });
+  bit(stuff: Stuff, at: Spot, v: [number, number, number], r: number, life: number, color = 0xffffff, delay = 0, flame: Flame = 'feu'): void {
+    this.bits.push({ flame, stuff, at: new THREE.Vector3(at.x, at.y ?? 0, at.z), v: new THREE.Vector3(...v), r, life, age: -delay, color: new THREE.Color(color), axis: new THREE.Vector3().randomDirection(), cool: 0.3 * Math.random() });
   }
 
   /** Des cailloux arrachés au sol : ils retombent et y restent un moment. */
@@ -126,14 +126,14 @@ export class Volumes {
     }
   }
 
-  /** Une explosion de feu : flammes qui montent, puis fumée, et le sol noirci. */
-  blast(at: Spot, r: number, scorched = true): void {
+  /** Une explosion : flammes (ou gerbe d'eau, de glace, d'éclairs) qui montent, puis fumée, et le sol noirci. */
+  blast(at: Spot, r: number, scorched = true, flame: Flame = 'feu'): void {
     const y = at.y ?? 0.4;
     for (let i = 0; i < 30; i++) {
       const [a, k] = [rand(0, 2 * Math.PI), Math.sqrt(Math.random())];
-      this.bit('fire', { x: at.x, y, z: at.z }, [Math.cos(a) * r * DRAG * k * 0.85, r * rand(0.6, 3.4) * (1.25 - k), Math.sin(a) * r * DRAG * k * 0.85], r * rand(0.16, 0.36), rand(380, 760));
+      this.bit('fire', { x: at.x, y, z: at.z }, [Math.cos(a) * r * DRAG * k * 0.85, r * rand(0.6, 3.4) * (1.25 - k), Math.sin(a) * r * DRAG * k * 0.85], r * rand(0.16, 0.36), rand(380, 760), 0xffffff, 0, flame);
     }
-    this.sparks({ x: at.x, y, z: at.z }, 8, 3.2 * r, 0.09 * r, 0xffc23d);
+    this.sparks({ x: at.x, y, z: at.z }, 8, 3.2 * r, 0.09 * r, flameHue(flame));
     if (scorched) this.print('scorch', at, r, r, 0, 2600, 0x1d1513);
   }
 
@@ -263,7 +263,7 @@ export class Volumes {
           r *= Math.min(1, 0.35 + 5 * k, (1 - k) * (b.stuff === 'fire' ? 2.2 : 1.7)); // elle gonfle, puis se dissipe
           scale.setScalar(r);
           at.y = Math.max(at.y, r * 0.3);
-          if (b.stuff === 'fire') color.copy(HEAT[Math.min(HEAT.length - 1, Math.floor((k + b.cool) * HEAT.length))]).multiply(b.color);
+          if (b.stuff === 'fire') color.copy(flameColor(b.flame, k + b.cool)).multiply(b.color);
         }
       }
       pool.setMatrixAt(n[b.stuff], matrix.compose(at, turn, scale));

@@ -100,7 +100,7 @@ test('quand lancer : en pleine préparation à la grande épée, tout sauf le cr
 });
 
 test('ce qui rase le sol : queue, souffle, poings ; ni morsure, ni jet, ni piqué', () => {
-  const low = Object.values(BOSSES).flatMap((b) => b.attacks).filter((a) => a.low).map((a) => a.id);
+  const low = [BOSSES.vouivre, BOSSES.behemoth].flatMap((b) => b.attacks).filter((a) => a.low).map((a) => a.id);
   assert.deepEqual(low.sort(), ['cleave', 'gust', 'slam', 'stomp', 'tail']);
 });
 

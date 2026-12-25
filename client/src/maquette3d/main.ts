@@ -23,6 +23,8 @@ import { gauge, needed, stunned } from '../../../shared/src/stagger.ts';
 import { LEATHER, type Worn, kitOf } from '../../../shared/src/content/armor.ts';
 import { claim } from '../../../shared/src/loot.ts';
 import { Fire } from './feu.ts';
+import { foeOf, modelOf } from './monstres/index.ts';
+import { mountBestiary } from './bestiaire.ts';
 import { Preview } from './apercu.ts';
 import { Vault } from './coffre.ts';
 import { mountAccount } from './compte.ts';
@@ -41,7 +43,7 @@ import { Effects } from './effets.ts';
 import { sign, swing } from './signatures.ts';
 import { Volumes } from './volumes.ts';
 import { View } from './camera.ts';
-import { addDropShadow, addGhost, between, blend, breakOff, buildArena, cloneActor, createPixelRenderer, layerOf, loadActors, moveSun } from './scene.ts';
+import { addDropShadow, addGhost, between, blend, breakOff, buildArena, cloneActor, createPixelRenderer, layerOf, loadActors, loadModel, moveSun } from './scene.ts';
 
 const $ = <T extends HTMLElement = HTMLInputElement>(id: string) => document.getElementById(id) as T;
 const TICK = 1000 / 60;
@@ -83,11 +85,11 @@ class Actor {
     this.shadows = addDropShadow(foe.model.scene);
     this.fly(false);
     for (const clip of foe.model.animations) this.actions.set(clip.name, this.mixer.clipAction(clip));
-    this.spine = foe.sheet.gait ? ['neck1', 'neck2', 'neck3', 'neck4', 'head', 'tail1', 'tail2', 'tail3', 'tail4', 'tail5'].map((name) => {
-      const bone = foe.model.scene.getObjectByName(name);
-      if (!bone) throw new Error(`os absent : ${name}`);
-      return bone;
-    }) : [];
+    for (const name of ['hips', 'chest', ...Object.values(foe.breaks).map((b) => b.bone), ...Object.values(foe.sores).flatMap((s) => s.bones), ...(foe.sheet.gait ? ['head', 'jaw'] : [])]) if (!foe.model.scene.getObjectByName(name)) throw new Error(`os absent : ${foe.sheet.id}/${name}`);
+    for (const { layer, falls } of Object.values(foe.breaks)) for (const name of falls ? [layer] : [layer, `${layer}_casse`]) if (![...this.layers.values()].includes(name)) throw new Error(`couche absente : ${foe.sheet.id}/${name}`);
+    // Cou et tête d'un côté, queue de l'autre : autant d'os que le modèle en a, et autant de têtes (neck1b, headb…).
+    if (foe.sheet.gait) foe.model.scene.traverse((o) => { if (/^(neck\d|head|tail\d)/.test(o.name)) this.spine.push(o); });
+    this.chains = this.spine.map((o) => { const key = (name: string) => name.replace(/^(neck\d+|head)/, 'cou').replace(/^tail\d+/, 'queue'); return { tail: o.name.startsWith('tail'), length: this.spine.filter((other) => key(other.name) === key(o.name)).length }; });
     for (const name of ['idle', 'walk', ...(foe.sheet.gait ? ['turn_L', 'turn_R'] : []), 'death', 'stun', 'reel', ...foe.attacks.flatMap((a) => a.clips)]) this.action(name);
   }
 
@@ -137,7 +139,7 @@ class Actor {
     this.bent = this.spine.map((bone) => bone.quaternion.clone());
     this.foe.model.scene.updateMatrixWorld(true);
     this.spine.forEach((bone, i) => {
-      const angle = i < 5 ? this.look / 5 : this.trail / 5;
+      const angle = (this.chains[i].tail ? this.trail : this.look) / this.chains[i].length;
       const parent = bone.parent!.getWorldQuaternion(new THREE.Quaternion());
       const turned = parent.clone().multiply(bone.quaternion).premultiply(new THREE.Quaternion().setFromAxisAngle(UP, angle));
       bone.quaternion.copy(parent.invert().multiply(turned));
@@ -146,7 +148,8 @@ class Actor {
   }
   /** Rend au squelette la pose de l'animation, avant de la faire avancer. */
   private unbend(): void { this.bent.forEach((turn, i) => this.spine[i].quaternion.copy(turn)); this.bent = []; }
-  private readonly spine: THREE.Object3D[];
+  private readonly spine: THREE.Object3D[] = [];
+  private readonly chains: { tail: boolean; length: number }[];
   private bent: THREE.Quaternion[] = [];
   private look = 0;
   private trail = 0;
@@ -259,6 +262,7 @@ async function start(): Promise<void> {
 
   const models = await loadActors();
   const { hunters, long, wardrobe } = models;
+  const showBeast = mountBestiary($('foe'));
   const actors: Record<string, Actor> = { vouivre: new Actor(vouivre(models.vouivre)), behemoth: new Actor(behemoth(models.behemoth)) };
   const pristine = Object.fromEntries(Object.entries(hunters).map(([id, x]) => [id, cloneActor(x.scene)])); // modèles des alliés
   scene.add(...Object.values(hunters).map((x) => x.scene), long, ...Object.values(actors).map((a) => a.foe.model.scene));
@@ -271,6 +275,26 @@ async function start(): Promise<void> {
     wear(root, wardrobe, look);
     return { root, animations: hunters[kind as keyof typeof hunters].animations };
   };
+
+  /** Le modèle d'un monstre n'est téléchargé que si on le choisit ; un second appel attend le même téléchargement. */
+  const coming = new Map<string, Promise<void>>();
+  function summon(id: string): Promise<void> {
+    if (actors[id]) return Promise.resolve();
+    if (!coming.has(id)) coming.set(id, (async () => {
+      const actor = new Actor(foeOf(id, await loadModel(await modelOf(id))));
+      actor.foe.model.scene.visible = false;
+      scene.add(actor.foe.model.scene);
+      actors[id] = actor;
+    })().catch((e: unknown) => { coming.delete(id); throw e; }));
+    return coming.get(id)!;
+  }
+  /** Un cri dans la voix du monstre : la sienne, ou une famille existante jouée plus grave ou plus aiguë. */
+  const voice = (kind: string, gain = 1): void => {
+    const { of, rate } = boss.foe.voice ?? { of: boss.foe.sheet.id, rate: 1 };
+    const own = [`${of}_${kind}`, `${of}_${{ rage: 'cri', arme: 'grogne' }[kind]}`].find((name) => sound.has(name));
+    sound.play(own ?? `behemoth_${{ rage: 'cri' }[kind] ?? kind}`, { at: boss.pos, gain, rate });
+  };
+  const flameOf = (id: string) => boss.foe.attacks.find((a) => a.id === id)?.flame ?? 'feu';
 
   let boss = actors.vouivre;
   const heroes: Record<string, Chasseur> = Object.fromEntries(Object.values(WEAPONS).map((weapon) => {
@@ -409,7 +433,7 @@ async function start(): Promise<void> {
     pain += damage;
     if (pain > full * 0.08 && boss.sim.hp > 0) {
       pain = 0;
-      sound.play(`${boss.foe.sheet.id}_mal`, { at: boss.pos });
+      voice('mal');
     }
   }
 
@@ -420,7 +444,7 @@ async function start(): Promise<void> {
     effects.play('critique', at, { above: true, size: 1.5 });
     popup('RUPTURE !', at.clone().setY(at.y + 2.6), 'gash');
     sound.play('rupture', { at });
-    sound.play(`${boss.foe.sheet.id}_mal`, { at: boss.pos });
+    voice('mal');
     pain = 0;
     shake = Math.max(shake, 380);
   }
@@ -470,7 +494,7 @@ async function start(): Promise<void> {
     if (!cut) return;
     boss.place(size());
     boss.foe.model.scene.updateMatrixWorld(true);
-    const reached = (d: Disc) => (d.y ?? 0) - d.r < BLADE_TOP && shapeHits(cut.shape, d.x, d.z, d.r);
+    const reached = (d: Disc) => (d.y ?? 0) - d.r < BLADE_TOP && (d.y ?? 1) + d.r > 0 && shapeHits(cut.shape, d.x, d.z, d.r);
     // La plaie ouverte d'abord, puis la tête, puis une partie encore à casser (la première sur le chemin de la lame), puis le corps : on casse ce qu'on vise.
     const gap = (d: Disc) => Math.hypot(d.x - hero.pos.x, d.z - hero.pos.z) - d.r;
     const rank = (p: Part) => (boss.sim.wounds.open?.zone === p.name ? -300 : p.name === 'tête' ? -200 : boss.sim.wear[p.name] < 1 ? -100 : 0);
@@ -555,7 +579,7 @@ async function start(): Promise<void> {
       boss.fly(false);
       boss.die();
       setTimeout(() => { if (over === 'won') volumes.roll(boss.pos, 2 * size(), 5 * size(), 40, { r: 0.75 * size(), life: 1300 }); }, 1500); // quand il s'affale
-      sound.play(`${boss.foe.sheet.id}_mort`, { at: boss.pos });
+      voice('mort');
       freeze = 220;
     }
     setTimeout(() => { if (over === result) openMenu(); }, 2600);
@@ -591,7 +615,7 @@ async function start(): Promise<void> {
       pulseAge = 0;
       deflect(hero.pos, true);
       const pushed = body && repels(boss.sim);
-      if (pushed) { glow = 90; sound.play(`${boss.foe.sheet.id}_mal`, { at: boss.pos, gain: 0.7 }); }
+      if (pushed) { glow = 90; voice('mal', 0.7); }
       if (!online()) { if (pushed) parry(boss.sim, hero.pos.x, hero.pos.z); }
       else {
         link!.send({ t: 'parry', serial: pushed ? boss.sim.serial : -1 });
@@ -617,7 +641,7 @@ async function start(): Promise<void> {
       const p = shotAt(s);
       if (s.kind === 'drop' && s.age >= DROP.fallMs && !landed.has(s.id)) {
         landed.add(s.id);
-        volumes.blast({ x: p.x, z: p.y }, DROP.r);
+        volumes.blast({ x: p.x, z: p.y }, DROP.r, true, flameOf(s.from));
         sound.play('feu_choc', { at: { x: p.x, z: p.y } });
         if (Math.hypot(p.x - hero.pos.x, p.y - hero.pos.z) < 9) shake = Math.max(shake, 120);
       }
@@ -630,7 +654,7 @@ async function start(): Promise<void> {
       }
       burned.add(s.id);
       if (attack?.id === s.from) touched.add(1000 + s.id);
-      if (s.kind === 'ball') { volumes.blast({ x: hero.pos.x, y: 1.2, z: hero.pos.z }, 1.5, false); sound.play('feu_choc', { at: hero.pos }); }
+      if (s.kind === 'ball') { volumes.blast({ x: hero.pos.x, y: 1.2, z: hero.pos.z }, 1.5, false, flameOf(s.from)); sound.play('feu_choc', { at: hero.pos }); }
       hurt(sim.sheet.attacks.find((a) => a.id === s.from)!);
     }
   }
@@ -663,7 +687,7 @@ async function start(): Promise<void> {
       dazed = !dazed;
       if (dazed && !snapped.length) {
         sound.play('etourdi', { at: boss.pos });
-        sound.play(`${foe.sheet.id}_mal`, { at: boss.pos });
+        voice('mal');
         popup('ÉTOURDI !', boss.pos.clone().setY(Math.max(6, 3 * size())), 'pre');
       }
     }
@@ -675,7 +699,7 @@ async function start(): Promise<void> {
         showFlare(volumes, kind, soreSpots(sim.ailing.flare.part)[0] ?? boss.pos.clone().setY(2 * size()), sim.size);
         popup(`${auraOf(kind).name.toUpperCase()} !`, at, 'pre');
         sound.play(kind === 'explosion' ? 'feu_choc' : kind === 'paralysie' ? 'parfaite' : 'plaie', { at: boss.pos });
-        if (kind !== 'sommeil') sound.play(`${foe.sheet.id}_mal`, { at: boss.pos });
+        if (kind !== 'sommeil') voice('mal');
         if (kind === 'explosion') shake = Math.max(shake, 260);
       }
     }
@@ -712,7 +736,7 @@ async function start(): Promise<void> {
   }
   /** Une partie casse : son maillage change, les morceaux volent. */
   function snap(part: string): void {
-    const { bone, cry, falls } = boss.foe.breaks[part];
+    const { bone, cry, falls, sound: sounded } = boss.foe.breaks[part];
     const root = boss.foe.model.scene;
     boss.place(size()); // le modèle n'est sinon déplacé qu'au dessin
     root.updateMatrixWorld(true);
@@ -731,8 +755,8 @@ async function start(): Promise<void> {
     volumes.sparks(at, 26, 13, 0.14, 0xfff0cc, 600);
     volumes.rocks({ x: at.x, z: at.z }, 10, { speed: 6 });
     popup(cry, at.clone().setY(at.y + 2.5), 'pre');
-    sound.play(`casse_${boss.foe.breaks[part].layer}`, { at });
-    sound.play(`${boss.foe.sheet.id}_mal`, { at: boss.pos });
+    sound.play(sounded ?? `casse_${boss.foe.breaks[part].layer}`, { at });
+    voice('mal');
     shake = Math.max(shake, 300);
   }
   function open(next: Attack): void {
@@ -759,8 +783,9 @@ async function start(): Promise<void> {
     $('name').textContent = `Face à ${boss.foe.name}`.replace('à le ', 'au ');
   }
   /** Choix fait dans le menu : la carte enfoncée. */
-  const chosen = (group: string) => document.querySelector<HTMLButtonElement>(`#${group} [aria-pressed=true]`)!.value;
+  const chosen = (group: string) => document.querySelector<HTMLButtonElement>(`#${group} [aria-pressed=true]`)?.value ?? 'behemoth';
   function press(group: string, value: string): void {
+    if (group === 'foe') showBeast(value);
     for (const card of document.querySelectorAll<HTMLButtonElement>(`#${group} button`)) card.setAttribute('aria-pressed', String(card.value === value));
   }
   function showControls(): void {
@@ -872,29 +897,47 @@ async function start(): Promise<void> {
     loose = false;
     grab();
   }
-  function play(training: boolean): void {
+  async function play(training: boolean): Promise<void> {
+    const foe = chosen('foe');
+    if (!await fetched(foe)) return;
     $('training').checked = training;
     earns = !training;
     $('trainer').hidden = $('timeline').hidden = !training;
     $('keys').hidden = training;
     $('auto').checked = true;
     $('speed').value = '1';
-    const foe = chosen('foe');
     pick(training ? satchel.shown : satchel.weapon);
     choose(foe);
     playing = true;
     closeMenu();
-    sound.play(`${boss.foe.sheet.id}_cri`, { at: boss.pos });
+    voice('cri');
   }
+  /** Attend le modèle du monstre choisi ; faux s'il n'arrive pas. */
+  async function fetched(foe: string): Promise<boolean> {
+    if (actors[foe]) return true;
+    $('error').textContent = '';
+    $('fight').disabled = $('train').disabled = true;
+    $('fight').textContent = 'Le monstre arrive…';
+    try { await summon(foe); return true; } catch (e) {
+      console.error(e);
+      $('error').textContent = 'Le monstre n’a pas pu être téléchargé : vérifie ta connexion et recommence.';
+      return false;
+    } finally {
+      $('fight').textContent = 'Combattre';
+      $('fight').disabled = $('train').disabled = false;
+    }
+  }
+  const ahead = (foe: string) => { summon(foe).catch(() => {}); }; // en avance ; une erreur sera dite au départ du combat
   $('foe').onclick = (e) => {
     const card = (e.target as HTMLElement).closest('button');
     if (!card || (link && fighting)) return; // en salon, chacun choisit son arme et le monstre vaut pour tous
     press('foe', card.value);
+    ahead(card.value);
     sound.play('clic');
     link?.send({ t: 'choose', foe: card.value });
   };
-  $('fight').onclick = () => { if (link) link.send({ t: 'start' }); else play(false); };
-  $('train').onclick = () => play(true);
+  $('fight').onclick = () => { if (link) link.send({ t: 'start' }); else void play(false); };
+  $('train').onclick = () => void play(true);
   $('resume').onclick = () => { // les choix faits pendant la pause ne valent que pour un nouveau combat
     press('foe', Object.keys(actors).find((id) => actors[id] === boss)!);
     closeMenu();
@@ -1138,12 +1181,18 @@ async function start(): Promise<void> {
       fighting = m.fighting;
       allies.sync(members, me);
       press('foe', m.foe);
+      ahead(m.foe);
       try { history.replaceState(null, '', `?${lagParam()}salon=${m.code}`); } catch { /* cadre sans adresse */ }
       $('room-code').textContent = m.code;
       showRoom();
       return;
     }
     if (m.t === 'go') {
+      if (!actors[m.foe]) { // son modèle n'est pas encore là : le combat commence sans nous, on y entre dès qu'il arrive
+        const room = link;
+        void fetched(m.foe).then((ok) => { if (link !== room) return; if (ok) receive(m); else leaveRoom($('error').textContent ?? ''); });
+        return;
+      }
       const mine = members.find((x) => x.id === me);
       $('training').checked = false;
       earns = true;
@@ -1162,7 +1211,7 @@ async function start(): Promise<void> {
       faceFoe();
       playing = true;
       closeMenu();
-      sound.play(`${boss.foe.sheet.id}_cri`, { at: boss.pos });
+      voice('cri');
       return;
     }
     if (!playing || over) return;
@@ -1340,7 +1389,7 @@ async function start(): Promise<void> {
       time = from + ms;
       if (online()) sim.time = Math.min(time, attack.total);
       else tickAttack(sim, ms, prey());
-      for (const [at, name] of attack.sounds) if (from <= at && time > at) sound.play(name, { at: boss.pos });
+      for (const [at, name, rate] of attack.sounds) if (from <= at && time > at) { if (name.startsWith('~')) voice(name.slice(1)); else sound.play(name, { at: boss.pos, rate }); }
       if (attack.shakes.some((t) => from < t && time >= t)) {
         shake = 350;
         if (attack.id === sim.sheet.rage?.cry) {
@@ -1526,9 +1575,9 @@ async function start(): Promise<void> {
     showWound(gash);
     showAilments($('ailments'), over === 'won' ? null : ailingView(boss.sim.ailing, (kind: Ailment) => boss.sim.sheet.frail[kind], toughness(boss.sim)));
     const heat = attack?.heats?.find((t) => time < t + 60);
-    const jaw = heat === undefined && ember < 0.05 ? null : boss.foe.model.scene.getObjectByName('jaw')!.localToWorld(new THREE.Vector3(0, 1.3, 0));
+    const jaw = boss.foe.model.scene.getObjectByName('jaw')!.localToWorld(new THREE.Vector3(0, 1.3, 0));
     fire.draw(boss.sim.shots.filter((s) => !burned.has(s.id) || s.kind === 'drop'), attack?.jet && window(time) >= 0 ? burning : [],
-      heat === undefined ? 0.45 * ember : Math.max(0.45 * ember, 1 - Math.max(0, heat - time) / 380), jaw, performance.now(), gashSpots);
+      heat === undefined ? 0.45 * ember : Math.max(0.45 * ember, 1 - Math.max(0, heat - time) / 380), jaw, performance.now(), gashSpots, flameOf, attack?.flame ?? 'feu');
     gashes.draw(gashSpots, gash.left, gash.sore, boss.sim.sheet.wound?.openMs ?? 1, performance.now());
     arrows.draw();
     showReticle();
@@ -1631,7 +1680,7 @@ async function start(): Promise<void> {
   const attackNamed = (id: string) => boss.foe.attacks.find((a) => a.id === id)!;
   Object.assign(globalThis, { maquette3d: {
     view, advance: (ms: number) => { stopped = false; advance(ms); stopped = true; },
-    step, keys, choose, pick, struck, sound,
+    step, keys, choose, pick, summon, struck, sound,
     get hero() { return hero; },
     kill() { boss.sim.hp = 1; },
     get allies() { return [...allies.list.values()].map((a) => ({ id: a.id, weaponId: a.weaponId, look: a.look, x: a.hero.pos.x, z: a.hero.pos.z, action: a.hero.h.action, shell: a.hero.h.shell, move: a.hero.h.move, hp: a.hero.h.hp, down: a.down, lift: a.lift, seen: a.seen })); },

@@ -212,12 +212,13 @@ class Rig:
     def where(self, n, end=False):
         b = self.pb[n]; return [round(x, 2) for x in (b.tail if end else b.head)]
 
-    def export(self, path):
+    def export(self, path, step=2):
+        """step : une image sur combien est gardée (2 = 30 par seconde)."""
         for b in self.pb: b.rotation_quaternion = (1,0,0,0); b.location = (0,0,0)
         bpy.ops.object.select_all(action='DESELECT'); self.ob.select_set(True)
         for body in self.bodies: body.select_set(True)
         bpy.ops.export_scene.gltf(filepath=path, use_selection=True, export_format='GLB', export_animation_mode='ACTIONS',
-            export_def_bones=True, export_force_sampling=True, export_optimize_animation_size=True)
+            export_def_bones=True, export_force_sampling=True, export_optimize_animation_size=True, export_frame_step=step, export_texcoords=False)
         print(path, 'triangles', {b.name: sum(len(p.vertices)-2 for p in b.data.polygons) for b in self.bodies}, 'os', len(self.bones)-len(self.controls))
 
 def track(keys, ms):

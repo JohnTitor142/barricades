@@ -42,4 +42,4 @@ function shoot(yaw: number, tilt: number, view: number, width: number, zoom: num
   camera.lookAt(focus);
   pixels.render(scene, camera, true);
 }
-(window as { planche?: unknown }).planche = shoot;
+(window as { planche?: unknown }).planche = Object.assign(shoot, { clips: model.animations.map((c) => [c.name, 1000 * c.duration]) });

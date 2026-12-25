@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { ARMS } from '../../../shared/src/content/arsenal.ts';
 import { PIECES } from '../../../shared/src/content/armor.ts';
+import { BOSSES } from '../../../shared/src/content/bosses.ts';
 import { MATERIALS } from '../../../shared/src/content/materials.ts';
 import { CHARMS } from '../../../shared/src/content/trinkets.ts';
 import { partsOf } from './armes.ts';
@@ -20,6 +21,8 @@ const { wardrobe, hunters } = await loadActors();
 const props = (await new GLTFLoader().loadAsync('/objets.glb')).scene;
 dress(props);
 props.updateMatrixWorld(true);
+const shapes = (await new GLTFLoader().loadAsync('/formes.glb')).scene; // formes communes des matériaux, à teinter
+dress(shapes);
 
 /** Une partie d'arme, ramenée dans son repère : pointe vers `tip`, tranchant vers `edge` (dans le plan de l'image). */
 function lay(id: string, bone: string, tip: THREE.Vector3, edge: THREE.Vector3, long = 1): THREE.Group {
@@ -45,6 +48,20 @@ function model(id: string): THREE.Group {
   const g = new THREE.Group();
   if (Object.hasOwn(PIECES, id) && !id.startsWith('cuir_')) { // les armures sont photographiées telles qu'on les porte
     for (const { geometry, material } of wardrobe[id]) g.add(new THREE.Mesh(geometry, material));
+    return g;
+  }
+  const look = MATERIALS[id]?.look;
+  if (look) {
+    const shape = shapes.getObjectByName(look.shape);
+    if (!shape) throw new Error(`forme absente : ${look.shape} (tools/blender/formes.py)`);
+    const copy = shape.clone();
+    copy.traverse((o) => { // blanc = la teinte, gris = la même en sombre ; le reste garde sa couleur
+      if (!(o instanceof THREE.Mesh)) return;
+      const old = o.material as THREE.MeshToonMaterial;
+      const share = { teinte: 1, ombre: 0.5 }[old.name.replace(/\.\d+$/, '')];
+      if (share) (o.material = old.clone()).color.set(look.tint).multiplyScalar(share);
+    });
+    g.add(copy);
     return g;
   }
   if (!Object.hasOwn(ARMS, id)) { g.add(props.getObjectByName(id)!.clone()); return g; }
@@ -73,11 +90,10 @@ function model(id: string): THREE.Group {
   return g;
 }
 
-function shoot(id: string, size: number): ImageData {
-  const g = model(id);
+function shoot(id: string, size: number, g = model(id)): ImageData {
   const holder = new THREE.Group();
   holder.add(g);
-  holder.rotation.set(0.22, Object.hasOwn(ARMS, id) ? 0.25 : 0.4, 0);
+  holder.rotation.set(0.22, Object.hasOwn(ARMS, id) ? 0.25 : Object.hasOwn(BOSSES, id) ? 0.6 : 0.4, 0);
   scene.add(holder);
   const box = new THREE.Box3().setFromObject(holder, true);
   const [middle, extent] = [box.getCenter(v(0, 0)), box.getSize(v(0, 0))];
@@ -100,15 +116,29 @@ function shoot(id: string, size: number): ImageData {
   return image;
 }
 
-/** Toutes les icônes sur une planche, et la place de chacune. */
-(window as { atelier?: unknown }).atelier = (size: number) => {
-  const ids = [...Object.keys(ARMS), ...Object.keys(PIECES), ...Object.keys(CHARMS), ...Object.keys(MATERIALS), 'petite', 'grande'];
-  const columns = 10;
+function page(ids: string[], columns: number, size: number, photo: (id: string) => ImageData) {
   const sheet = document.createElement('canvas');
   sheet.width = columns * size;
   sheet.height = Math.ceil(ids.length / columns) * size;
   const paper = sheet.getContext('2d')!;
   const places: Record<string, [number, number]> = {};
-  ids.forEach((id, i) => { places[id] = [i % columns, Math.floor(i / columns)]; paper.putImageData(shoot(id, size), places[id][0] * size, places[id][1] * size); });
+  ids.forEach((id, i) => { places[id] = [i % columns, Math.floor(i / columns)]; paper.putImageData(photo(id), places[id][0] * size, places[id][1] * size); });
   return { url: sheet.toDataURL(), places, columns, rows: sheet.height / size };
-};
+}
+/** Toutes les icônes sur une planche, et la place de chacune ; puis les portraits des monstres sur une autre. */
+Object.assign(window, {
+  atelier: (size: number) => page([...Object.keys(ARMS), ...Object.keys(PIECES), ...Object.keys(CHARMS), ...Object.keys(MATERIALS), 'petite', 'grande'], 14, size, (id) => shoot(id, size)),
+  portraits: async (size: number) => {
+    const beasts: Record<string, THREE.Object3D> = {};
+    for (const id of Object.keys(BOSSES)) {
+      const { scene: root, animations } = await new GLTFLoader().loadAsync(`/monstres/${id}.glb`);
+      dress(root);
+      const mixer = new THREE.AnimationMixer(root);
+      mixer.clipAction(THREE.AnimationClip.findByName(animations, 'idle')!).play();
+      mixer.setTime(0.4);
+      root.scale.setScalar(4 / new THREE.Box3().setFromObject(root, true).getSize(v(0, 0)).length()); // la profondeur vue par l'appareil est limitée
+      beasts[id] = root;
+    }
+    return page(Object.keys(BOSSES), 9, size, (id) => { const g = new THREE.Group(); g.add(beasts[id]); return shoot(id, size, g); });
+  },
+});

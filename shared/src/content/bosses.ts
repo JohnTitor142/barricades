@@ -4,8 +4,10 @@
 import type { WoundRules } from '../wound.ts';
 import type { Ailment, Element, Stars } from './elements.ts';
 
-/** Agrandissement de base des modèles : à 1,39, le chasseur a la taille prévue dans Blender. */
-export const BOSS_SIZE = 1.39;
+import { BOSS_SIZE } from './monstres/base.ts';
+import { MONSTRES } from './monstres/index.ts';
+
+export { BOSS_SIZE };
 
 export interface BossAttack {
   id: string;
@@ -78,6 +80,7 @@ export interface BossSheet {
   wound?: WoundRules; // absent : on ne peut pas lui ouvrir de plaie
   gait?: Gait; // absent : il pivote d'un bloc, à la vitesse `turn`
   hp: number; // pour un joueur seul, voir HP_SCALE
+  girth?: number; // rayon du corps qui repousse le chasseur, dans l'unité du modèle (1,7 par défaut)
   size: number; // agrandissement du modèle ; les distances de la fiche sont en mètres, pour cette taille
   pace: number; // cadence de ses pas (1 = celle de l'animation) : un colosse marche lentement
   turn: number; // rad/s : à quelle vitesse il se retourne
@@ -187,4 +190,4 @@ export const BEHEMOTH: BossSheet = {
   ],
 };
 
-export const BOSSES: Record<string, BossSheet> = { vouivre: VOUIVRE, behemoth: BEHEMOTH };
+export const BOSSES: Record<string, BossSheet> = { vouivre: VOUIVRE, behemoth: BEHEMOTH, ...Object.fromEntries(MONSTRES.map(({ sheet }) => [sheet.id, sheet])) };

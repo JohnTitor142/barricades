@@ -1,6 +1,8 @@
 // Les monstres vus par la page : ce qui touche, animations et sons. Temps, dégâts et comportement : shared/ (bosses.ts, boss.ts).
 import * as THREE from 'three';
 import type { GLTF } from 'three/addons/loaders/GLTFLoader.js';
+import type { Flame } from './flammes.ts';
+import type { Cue } from './signatures.ts';
 import { BEHEMOTH, BITES, STOMPS, type BossAttack, type BossSheet, VOUIVRE } from '../../../shared/src/content/bosses.ts';
 
 /** Zone qui touche, en mètres, vue de dessus. */
@@ -13,14 +15,16 @@ export type Broken = (part: string) => boolean;
 export interface Part { name: string; factor: number; discs: Disc[] }
 
 /** La part d'une attaque qui dépend du modèle. */
-interface Look {
+export interface Look {
   name: string;
   tell: string;
   clips: [string] | [string, string]; // deux versions (loin, près) mélangées selon la distance de la cible
   shakes: number[];
-  sounds: [number, string][]; // instant (ms) et bruitage : le signal d'une attaque s'entend toujours au même moment
+  sounds: [number, string, number?][]; // instant (ms), bruitage (« ~cri » : dans la voix du monstre) et vitesse : le signal d'une attaque s'entend toujours au même moment
   discs: (root: THREE.Object3D, scale: number, ms: number, broken: Broken) => Disc[]; // ce qui blesse, lu sur les os
   jet?: boolean; // ses disques sont des flammes
+  flame?: Flame; // la couleur de ce qu'il crache (le feu par défaut)
+  cues?: Cue[]; // sa signature (celles de la Vouivre et du Béhémoth sont dans signatures.ts)
   heats?: number[]; // instants où le feu lui sort de la gueule : sa gorge s'allume avant
 }
 export type Attack = BossAttack & Look;
@@ -28,6 +32,7 @@ export type Attack = BossAttack & Look;
 export interface Foe {
   sheet: BossSheet; // sheet.id = préfixe de ses cris dans sons/
   name: string;
+  voice?: { of: string; rate: number }; // famille de cris, plus grave ou plus aiguë ; par défaut, la sienne
   model: GLTF;
   attacks: Attack[];
   parts: (root: THREE.Object3D, scale: number, broken: Broken) => Part[];
@@ -37,17 +42,18 @@ export interface Foe {
 /** Ce qu'on voit quand une partie casse : le maillage `layer` laisse la place à `layer_casse` (tools/blender/). */
 export interface Break {
   layer: string;
+  sound?: string; // casse_ailes, casse_cornes ou casse_queue ; par défaut, celui de sa couche
   cry: string; // affiché en grand
   falls: boolean; // les morceaux tombent au sol et y restent
   bone: string; // d'où part l'éclat
 }
-const dress = (sheet: BossSheet, looks: Record<string, Look>): Attack[] => sheet.attacks.map((a) => {
+export const dress = (sheet: BossSheet, looks: Record<string, Look>): Attack[] => sheet.attacks.map((a) => {
   if (!looks[a.id]) throw new Error(`attaque sans animation : ${sheet.id}/${a.id}`);
   return { ...a, ...looks[a.id] };
 });
 
 /** Le long d'une suite d'os : des disques qui se chevauchent. Ce qu'on voit est donc ce qui touche. */
-function along(root: THREE.Object3D, points: [string, number][], r: number, scale: number): Disc[] {
+export function along(root: THREE.Object3D, points: [string, number][], r: number, scale: number): Disc[] {
   const at = points.map(([name, y]) => {
     const bone = root.getObjectByName(name);
     if (!bone) throw new Error(`os absent : ${name}`);
@@ -63,26 +69,25 @@ function along(root: THREE.Object3D, points: [string, number][], r: number, scal
   return out;
 }
 
-/** Le jet de flammes part du museau et s'allonge vite ; il descend vers le sol en s'élargissant. */
-const JET = { from: 1300, reach: 13.5, grow: 22 }; // reach, grow (par seconde) : à l'échelle du modèle
-function jet(root: THREE.Object3D, s: number, ms: number): Disc[] {
-  const head = root.getObjectByName('head')!;
-  const mouth = head.localToWorld(new THREE.Vector3(0, 2.1, 0));
+/** Un jet part du museau et s'allonge vite ; il descend vers le sol en s'élargissant. reach, wide, grow (par seconde) : à l'échelle du modèle ; bone : os de la tête, et longueur du museau. */
+export const jet = ({ from, reach = 13.5, grow = 22, wide = 1, bone = ['head', 2.1] as [string, number] }: { from: number; reach?: number; grow?: number; wide?: number; bone?: [string, number] }) => (root: THREE.Object3D, s: number, ms: number): Disc[] => {
+  const head = root.getObjectByName(bone[0])!;
+  const mouth = head.localToWorld(new THREE.Vector3(0, bone[1], 0));
   const way = mouth.clone().sub(head.getWorldPosition(new THREE.Vector3())).setY(0).normalize();
-  const length = s * Math.min(JET.reach, (Math.max(0, ms - JET.from) / 1000) * JET.grow);
+  const length = s * Math.min(reach, (Math.max(0, ms - from) / 1000) * grow);
   const out: Disc[] = [];
   for (let d = 0; d <= length;) {
-    const k = d / (JET.reach * s);
-    const r = (0.5 + 0.75 * k) * s;
+    const k = d / (reach * s);
+    const r = (0.5 + 0.75 * k) * wide * s;
     out.push({ x: mouth.x + way.x * d, y: 1 + (mouth.y - 1) * Math.max(0, 1 - 2 * k), z: mouth.z + way.z * d, r });
     d += r * 0.9;
   }
   return out;
-}
+};
 /** Cri de rage : le moment où il hurle. */
 export const FURY_MS = 820;
 const TAIL_END: [string, number][] = [['tail5', 0], ['tail5', 2.6]];
-const NOTHING = (): Disc[] => []; // ce sont ses projectiles qui blessent
+export const NOTHING = (): Disc[] => []; // ce sont ses projectiles qui blessent
 
 export const vouivre = (model: GLTF): Foe => ({
   sheet: VOUIVRE,
@@ -171,7 +176,7 @@ export const vouivre = (model: GLTF): Foe => ({
       sounds: [[100, 'inspire'], [1270, 'flammes']],
       heats: [1300],
       jet: true,
-      discs: jet,
+      discs: jet({ from: 1300 }),
     },
     rain: {
       name: 'Pluie de braises',
