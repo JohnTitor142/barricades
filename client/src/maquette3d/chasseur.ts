@@ -27,7 +27,7 @@ function marks(m: Move): { rule: number[]; clip: number[] } {
 /** Ailes de l'Envol : une membrane de chaque côté, visibles le temps du bond. */
 const WING = new THREE.ShapeGeometry(new THREE.Shape([[0, 0.1], [1.2, 0.75], [2.1, 0.95], [2.5, 0], [1.95, -0.15], [1.7, -0.8], [1.15, -0.45], [0.75, -1], [0.35, -0.5], [0, -0.7]].map(([x, y]) => new THREE.Vector2(x, y))));
 const MEMBRANE = toon(0xc23a2c);
-MEMBRANE.clone().side = THREE.DoubleSide;
+MEMBRANE.side = THREE.DoubleSide;
 const SCALE_SHELL = new THREE.IcosahedronGeometry(1.45, 1);
 
 export class Chasseur {
