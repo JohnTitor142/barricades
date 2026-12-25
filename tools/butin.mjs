@@ -39,7 +39,7 @@ try {
     same('un vrai coup le termine', await kill(page), 'won');
     same('victoire : les écailles en plus', await bag(page), { aiguillon: 1, corne: 2, ecaille: 3 });
     await page.waitForFunction(() => !document.getElementById('menu').hidden, null, { timeout: 5000 });
-    same('le menu montre ce que ce combat a donné', await page.evaluate(() => Object.fromEntries([...document.querySelectorAll('#satchel div')].filter((d) => d.querySelector('em')).map((d) => [d.dataset.id, d.querySelector('em').textContent]))), { corne: '+2', aiguillon: '+1', ecaille: '+3' });
+    same('le menu montre ce que ce combat a donné', await page.evaluate(() => Object.fromEntries([...document.querySelectorAll('#satchel .cell')].filter((d) => d.querySelector('em')).map((d) => [d.value, d.querySelector('em').textContent]))), { corne: '+2', aiguillon: '+1', ecaille: '+3' });
     if (shots) await page.screenshot({ path: `${shots}-menu.png` });
 
     await start(page, '#train');
@@ -56,17 +56,19 @@ try {
     same('défaite : la partie cassée reste acquise', await bag(page), { aiguillon: 1, corne: 2, ecaille: 3, membrane: 2 });
 
     // Fabriquer : rouge tant qu'il manque quelque chose, puis on la porte, elle donne son sort et perd le bonus du cuir.
-    const gear = () => page.evaluate(() => Object.fromEntries([...document.querySelectorAll('#gear .item')].map((x) => [x.querySelector('button').value, x.querySelector('[aria-pressed=true]') ? 'porté' : x.querySelector('.make:disabled') ? 'manque' : 'possible'])));
+    const gear = () => page.evaluate(() => Object.fromEntries([...document.querySelectorAll('#gear .cell')].map((x) => [x.value, x.dataset.state])));
     const kit = () => page.evaluate(() => { const { h } = window.maquette3d.hero; return [...h.kit.spells, h.kit.stamina, [...document.querySelectorAll('#spells .spell')].filter((x) => !x.hidden).length]; });
     const reopen = async () => { await page.evaluate(() => { document.getElementById('menu').hidden = false; }); };
     await page.waitForFunction(() => !document.getElementById('menu').hidden, null, { timeout: 5000 });
-    same('ce qu’on peut fabriquer', await gear(), { cuir_casque: 'porté', vouivre_casque: 'possible', cuir_plastron: 'porté', vouivre_plastron: 'manque', cuir_bottes: 'porté', vouivre_bottes: 'manque' });
+    same('ce qu’on peut fabriquer', await gear(), { cuir_casque: 'porté', vouivre_casque: 'à fabriquer', cuir_plastron: 'porté', vouivre_plastron: 'manque', cuir_bottes: 'porté', vouivre_bottes: 'manque' });
+    await page.click('[data-tab=armure]');
     if (shots) { await page.locator('#gear').scrollIntoViewIfNeeded(); await page.screenshot({ path: `${shots}-armure.png` }); }
     await start(page, '#fight');
     await page.evaluate(() => window.maquette3d.advance(16));
     same('en cuir : aucun sort, 90 d’endurance, rien à l’écran', await kit(), [90, 0]);
     await reopen();
-    await page.click('#gear .make[value=vouivre_casque]');
+    await page.click('#gear [value=vouivre_casque]');
+    await page.click('#card [data-act=forge]');
     same('heaume fabriqué : payé et porté', [await bag(page), (await gear()).vouivre_casque], [{ aiguillon: 1, ecaille: 1, membrane: 2 }, 'porté']);
     await start(page, '#fight');
     await page.evaluate(() => window.maquette3d.advance(16));
@@ -82,8 +84,9 @@ try {
     same('en vrai combat, les essais ne comptent pas', await kit(), ['casque', 80, 1]);
     await ready(page);
     same('page rechargée : il le porte toujours', (await gear()).vouivre_casque, 'porté');
-    await page.click('#gear [value=cuir_casque]');
-    same('on peut remettre le cuir', [(await gear()).cuir_casque, (await gear()).vouivre_casque], ['porté', 'possible']);
+    await page.click('[data-tab=armure]');
+    await page.dblclick('#gear [value=cuir_casque]');
+    same('on peut remettre le cuir', [(await gear()).cuir_casque, (await gear()).vouivre_casque], ['porté', 'à toi']);
   })(), (async () => { // sauvegarde abîmée, puis refusée par le navigateur
     for (const [what, script] of [['abîmée', () => { if (!sessionStorage.once) { sessionStorage.once = 1; localStorage.setItem('sac', '{"v":1,"bag":{"corne"'); } }], ['refusée', () => { Object.defineProperty(window, 'localStorage', { get() { throw new Error('interdit'); } }); }]]) {
       const page = await (await browser.newContext({ viewport: { width: 1280, height: 720 } })).newPage();

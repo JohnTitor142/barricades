@@ -3,7 +3,9 @@
 import * as THREE from 'three';
 import { type Arrow, type Ball, firstBall, loose as looseArrows, outOfRange, sweetSpot } from '../../../shared/src/arrows.ts';
 import { DRINK, FLASKS, type Flask, POTIONS } from '../../../shared/src/content/potions.ts';
+import { ARMS } from '../../../shared/src/content/arsenal.ts';
 import { WEAPONS } from '../../../shared/src/content/weapons.ts';
+import { arm } from './armes.ts';
 import { BOW } from '../../../shared/src/content/bow.ts';
 import { SLAYER } from '../../../shared/src/content/weapon.ts';
 import { ROAR, SLOTS, SPELLS, type Slot } from '../../../shared/src/content/spells.ts';
@@ -229,12 +231,20 @@ async function start(): Promise<void> {
   const sun = buildArena(scene);
 
   const models = await loadActors();
-  const { hunters, long } = models;
+  const { hunters, long, arsenal } = models;
   const actors: Record<string, Actor> = { vouivre: new Actor(vouivre(models.vouivre)), behemoth: new Actor(behemoth(models.behemoth)) };
   const pristine = Object.fromEntries(Object.entries(hunters).map(([id, x]) => [id, cloneActor(x.scene)])); // modèles des alliés
   scene.add(...Object.values(hunters).map((x) => x.scene), long, ...Object.values(actors).map((a) => a.foe.model.scene));
   long.visible = false; // le Long n'a pas encore de combat
   const ghosts = Object.values(hunters).flatMap((x) => addGhost(x.scene));
+  const inHand: Record<string, string> = Object.fromEntries(Object.keys(hunters).map((kind) => [kind, kind])); // le modèle d'arme de chaque chasseur
+  /** Copie d'un chasseur, avec ce modèle d'arme. */
+  const dressed = (id: string) => {
+    const { kind } = ARMS[id];
+    const root = cloneActor(pristine[kind]);
+    arm(root, arsenal, id);
+    return { root, animations: hunters[kind as keyof typeof hunters].animations };
+  };
 
   let boss = actors.vouivre;
   const heroes: Record<string, Chasseur> = Object.fromEntries(Object.values(WEAPONS).map((weapon) => {
@@ -257,10 +267,10 @@ async function start(): Promise<void> {
   const vault = new Vault();
   const satchel = new Satchel(vault, () => !(link && fighting), (what) => {
     sound.play(what === 'forge' ? 'forge' : 'clic');
-    if (what === 'arme') link?.send({ t: 'choose', weapon: satchel.weapon });
+    if (what !== 'porte') link?.send({ t: 'choose', weapon: satchel.weapon });
     showControls();
   });
-  const preview = new Preview($<HTMLCanvasElement>('preview'), (id) => ({ root: cloneActor(pristine[id]), animations: hunters[id as keyof typeof hunters].animations }));
+  const preview = new Preview($<HTMLCanvasElement>('preview'), dressed);
   let paid = new Set<string>(); // butin de ce combat déjà reçu
   let earns = false; // un vrai combat, pas l'entraînement
   let arrived = false; // en salon : a-t-on déjà vu l'état du monstre ? Ce qui était cassé avant ne rapporte rien
@@ -650,7 +660,7 @@ async function start(): Promise<void> {
     for (const card of document.querySelectorAll<HTMLButtonElement>(`#${group} button`)) card.setAttribute('aria-pressed', String(card.value === value));
   }
   function showControls(): void {
-    const lines = ['ZQSD ou flèches : bouger', ...(free() ? ['Souris : tourner la vue, tu frappes droit devant', 'Molette : reculer ou avancer la vue', 'Tab : libérer la souris'] : ['Souris : viser', 'Molette : reculer ou avancer la vue']), ...WEAPONS[satchel.weapon].help.split(' · '), 'Espace : roulade ; d’affilée, elle protège moins, puis tu trébuches (1 s de repos suffit)', 'Un gros coup te renverse : intouchable, le temps de te relever', ...SLOTS.flatMap((slot, i) => (satchel.kit($('training').checked).spells.includes(slot) ? [`${'AER'[i]} : ${SPELLS[slot].name}. ${SPELLS[slot].help}`] : [])), '1 et 2 : boire une petite ou une grande potion (2 s, l’arme se range ; un coup reçu interrompt)', 'Maj : ranger l’arme et sprinter', ...(free() ? [] : ['W / X : tourner la caméra']), 'M : couper le son', 'F maintenu : relever un allié', 'Barre jaune sous ses PV : pleine, un coup à la tête l’étourdit', 'Cornes, ailes, queue de la Vouivre : frappe-les assez et elles cassent, chacune donne ses matériaux', 'Échap : pause'];
+    const lines = ['ZQSD ou flèches : bouger', ...(free() ? ['Souris : tourner la vue, tu frappes droit devant', 'Molette : reculer ou avancer la vue', 'Tab : libérer la souris'] : ['Souris : viser', 'Molette : reculer ou avancer la vue']), ...WEAPONS[ARMS[satchel.shown].kind].help.split(' · '), 'Espace : roulade ; d’affilée, elle protège moins, puis tu trébuches (1 s de repos suffit)', 'Un gros coup te renverse : intouchable, le temps de te relever', ...SLOTS.flatMap((slot, i) => (satchel.kit($('training').checked).spells.includes(slot) ? [`${'AER'[i]} : ${SPELLS[slot].name}. ${SPELLS[slot].help}`] : [])), '1 et 2 : boire une petite ou une grande potion (2 s, l’arme se range ; un coup reçu interrompt)', 'Maj : ranger l’arme et sprinter', ...(free() ? [] : ['W / X : tourner la caméra']), 'M : couper le son', 'F maintenu : relever un allié', 'Barre jaune sous ses PV : pleine, un coup à la tête l’étourdit', 'Cornes, ailes, queue de la Vouivre : frappe-les assez et elles cassent, chacune donne ses matériaux', 'Échap : pause'];
     $('controls').replaceChildren(...lines.map((line) => {
       const [key, ...what] = line.split(' : ');
       const [li, b] = [document.createElement('li'), document.createElement('b')];
@@ -660,7 +670,13 @@ async function start(): Promise<void> {
     }));
   }
   function pick(id: string): void {
-    hero = heroes[id];
+    const { kind } = ARMS[id];
+    hero = heroes[kind];
+    if (inHand[kind] !== id) {
+      inHand[kind] = id;
+      ghosts.push(...addGhost(arm(hunters[kind as keyof typeof hunters].scene, arsenal, id)));
+      hero.rearm();
+    }
     heard = heroSounds(sound, hero);
     for (const other of Object.values(heroes)) other.show(other === hero);
     hero.kit = satchel.kit($('training').checked);
@@ -752,7 +768,7 @@ async function start(): Promise<void> {
     $('auto').checked = true;
     $('speed').value = '1';
     const foe = chosen('foe');
-    pick(satchel.weapon);
+    pick(training ? satchel.shown : satchel.weapon);
     choose(foe);
     playing = true;
     closeMenu();
@@ -945,12 +961,12 @@ async function start(): Promise<void> {
   function online(): boolean { return Boolean(link) && fighting && !over; }
   const allies = new Allies({
     scene, hud: $('hud'), sound,
-    weapon: (id) => heroes[id].weapon,
+    weapon: (id) => WEAPONS[ARMS[id].kind],
     loosed: (shot: Arrow[]) => arrows.add(shot, false),
     copy: (id) => {
-      const root = cloneActor(pristine[id]);
-      addGhost(root);
-      return { root, animations: hunters[id as keyof typeof hunters].animations };
+      const copy = dressed(id);
+      addGhost(copy.root);
+      return copy;
     },
   });
 
@@ -1033,7 +1049,7 @@ async function start(): Promise<void> {
       downLeft = m.players.find(([id]) => id === me)?.[2] ?? 0;
       allies.receive(m);
     } else if (m.t === 'hit') {
-      if (!document.hidden) impact(new THREE.Vector3(m.x, m.h, m.y), m.damage, m.part === 'tête', members.find((x) => x.id === m.by)?.weapon ?? '', false);
+      if (!document.hidden) impact(new THREE.Vector3(m.x, m.h, m.y), m.damage, m.part === 'tête', ARMS[members.find((x) => x.id === m.by)?.weapon ?? 'epee'].kind, false);
       glow = 90;
     } else if (m.t === 'roar') {
       const by = m.by === me ? hero : allies.list.get(m.by)?.hero;
@@ -1064,7 +1080,7 @@ async function start(): Promise<void> {
     $('train').hidden = Boolean(link);
     $('members').replaceChildren(...members.map((m, i) => {
       const li = document.createElement('li');
-      li.textContent = `${m.name}${m.id === me ? ' (toi)' : ''} · ${heroes[m.weapon].weapon.name}`;
+      li.textContent = `${m.name}${m.id === me ? ' (toi)' : ''} · ${ARMS[m.weapon].name}`;
       li.style.color = TEAM_COLORS[i % 4];
       return li;
     }));
@@ -1452,7 +1468,7 @@ async function start(): Promise<void> {
       shown = 0;
       since = now;
     }
-    if (!$('menu').hidden) preview.draw(satchel.weapon, ms);
+    if (!$('menu').hidden) preview.draw(satchel.shown, ms);
     if (!stopped && (!halted || online())) advance(ms);
     else draw(ms);
     requestAnimationFrame(frame);
@@ -1477,7 +1493,7 @@ async function start(): Promise<void> {
     step, keys, choose, pick, struck, sound,
     get hero() { return hero; },
     kill() { boss.sim.hp = 1; },
-    get allies() { return [...allies.list.values()].map((a) => ({ id: a.id, x: a.hero.pos.x, z: a.hero.pos.z, action: a.hero.h.action, shell: a.hero.h.shell, move: a.hero.h.move, hp: a.hero.h.hp, down: a.down, lift: a.lift, seen: a.seen })); },
+    get allies() { return [...allies.list.values()].map((a) => ({ id: a.id, weaponId: a.weaponId, x: a.hero.pos.x, z: a.hero.pos.z, action: a.hero.h.action, shell: a.hero.h.shell, move: a.hero.h.move, hp: a.hero.h.hp, down: a.down, lift: a.lift, seen: a.seen })); },
     get sim() { return boss.sim; },
     get link() { return link; },
     play(input: Partial<SlayerInput> | null) { script = input; },

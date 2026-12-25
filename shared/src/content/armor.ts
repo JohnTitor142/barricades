@@ -1,14 +1,15 @@
 // Les pièces d'armure. Au départ, du cuir : de petits bonus, aucun sort. Une pièce de monstre remplace le bonus par son sort.
 import { SLOTS, SPELLS, type Slot } from './spells.ts';
 
-/** Ce que l'armure portée change au chasseur. */
+/** Ce que l'équipement porté change au chasseur. */
 export interface Kit {
   stamina: number; // endurance maximale
   taken: number; // part des dégâts reçus (1 = tous)
   speed: number; // vitesse de marche et de course
   spells: Slot[]; // sorts disponibles
+  power: number; // force de l'arme en main (arsenal.ts) : multiplie ses dégâts
 }
-export const BARE: Kit = { stamina: 80, taken: 1, speed: 1, spells: [] };
+export const BARE: Kit = { stamina: 80, taken: 1, speed: 1, spells: [], power: 1 };
 
 export interface Piece {
   slot: Slot;
@@ -30,8 +31,8 @@ export const PIECES: Record<string, Piece> = {
 export type Worn = Record<Slot, string>;
 export const LEATHER: Worn = { casque: 'cuir_casque', plastron: 'cuir_plastron', bottes: 'cuir_bottes' };
 
-export function kitOf(worn: Worn): Kit {
-  const kit = { ...BARE, spells: [] };
+export function kitOf(worn: Worn, power = 1): Kit {
+  const kit = { ...BARE, spells: [], power };
   for (const slot of SLOTS) PIECES[worn[slot]].gives(kit);
   return kit;
 }

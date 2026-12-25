@@ -4,7 +4,7 @@
 import { ARENA, type Boss, createBoss, hearRoar, hurtBoss, moveBoss, type Prey, safeDistance, tickAttack, tickShots } from '../../shared/src/boss.ts';
 import { BOSSES, HP_SCALE } from '../../shared/src/content/bosses.ts';
 import { SLAYER } from '../../shared/src/content/weapon.ts';
-import { WEAPONS } from '../../shared/src/content/weapons.ts';
+import { ARMS } from '../../shared/src/content/arsenal.ts';
 import { gauge } from '../../shared/src/stagger.ts';
 import { COOP, roomCode } from '../../shared/src/coop.ts';
 import { PROTOCOL, type Pose, type ToClient, isDown, packShot, validPose } from '../../shared/src/protocol.ts';
@@ -49,7 +49,7 @@ export class Rooms {
     }
     const id = room.nextId++;
     const name = String(m.name ?? '').replace(/\p{C}/gu, '').trim().slice(0, 16) || `Joueur ${id}`;
-    const player: Player = { id, name, weapon: Object.hasOwn(WEAPONS, String(m.weapon)) ? String(m.weapon) : 'epee', send, pose: null, silent: 0, down: 0, lift: 0, rising: 0 };
+    const player: Player = { id, name, weapon: Object.hasOwn(ARMS, String(m.weapon)) ? String(m.weapon) : 'epee', send, pose: null, silent: 0, down: 0, lift: 0, rising: 0 };
     room.players.push(player);
     room.empty = 0;
     this.tell(room);
@@ -81,7 +81,7 @@ export class Rooms {
     if (m.t === 'ping' && finite(m.at)) player.send({ t: 'pong', at: m.at as number });
     else if (m.t === 'choose') {
       if (room.boss) return; // pas en plein combat
-      if (Object.hasOwn(WEAPONS, String(m.weapon))) player.weapon = String(m.weapon);
+      if (Object.hasOwn(ARMS, String(m.weapon))) player.weapon = String(m.weapon);
       if (Object.hasOwn(BOSSES, String(m.foe))) room.foe = String(m.foe);
       this.tell(room);
     } else if (m.t === 'start') {

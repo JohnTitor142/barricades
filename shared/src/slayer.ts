@@ -29,7 +29,7 @@ type Press = 'roll' | 'left' | 'right' | Slot | Flask;
 
 export interface Slayer {
   weapon: Weapon;
-  kit: Kit; // ce que donne son armure
+  kit: Kit; // ce que donne son équipement
   x: number;
   y: number;
   facing: number;
@@ -119,7 +119,7 @@ export function sweep(s: Slayer): Blade | null {
   return { hit, shape: { kind: 'sector', x: s.x, y: s.y, r: m.reach, angle: s.facing, half: m.half }, damage: Math.round(force(s, m, hit)) };
 }
 const force = (s: Slayer, m: Move, hit: number): number =>
-  SLAYER.power * m.damage * m.hits[hit].power * (s.weapon.charge?.power[chargeLevel(s)] ?? 1) * (s.flow > 0 ? s.weapon.flow!.power : 1);
+  SLAYER.power * s.kit.power * m.damage * m.hits[hit].power * (s.weapon.charge?.power[chargeLevel(s)] ?? 1) * (s.flow > 0 ? s.weapon.flow!.power : 1);
 /** L'arc lâche la corde : ce qui part, qu'on l'ait déjà fait partir (struck) ou non. */
 export function nock(s: Slayer): { hit: number; sheet: ArrowSheet; damage: number } | null {
   const hit = currentHit(s);

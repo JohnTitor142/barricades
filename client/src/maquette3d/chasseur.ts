@@ -94,16 +94,22 @@ export class Chasseur {
       const [want, found] = [marks(m).clip.at(-1)!, this.get(id).getClip().duration * 1000];
       if (Math.abs(want - found) > 20) throw new Error(`${weapon.id}/${id} : clip de ${Math.round(found)} ms au lieu de ${want}`);
     }
-    root.traverse((o) => {
+    this.rearm();
+    this.shell.add(new THREE.Mesh(SCALE_SHELL, new THREE.MeshBasicMaterial({ color: 0x7fe3a8, transparent: true, opacity: 0.2, depthWrite: false })),
+      new THREE.LineSegments(new THREE.EdgesGeometry(SCALE_SHELL), new THREE.LineBasicMaterial({ color: 0xc9ffd9, transparent: true, opacity: 0.4, depthWrite: false })));
+    this.shell.position.y = 1.2;
+    root.add(this.shell, ...this.wings);
+  }
+
+  /** Son modèle vient de changer d'arme (armes.ts) : ce sont d'autres matières qui brillent et qui chauffent. */
+  rearm(): void {
+    this.runes.length = this.steel.length = 0;
+    this.root.getObjectByName('arme')?.traverse((o) => {
       if (!(o instanceof THREE.Mesh)) return;
       const material = o.material as THREE.MeshToonMaterial;
       if (material.name === 'rune') this.runes.push(material);
       if (material.name === 'acier' || material.name === 'fil') this.steel.push({ material, base: material.color.clone() });
     });
-    this.shell.add(new THREE.Mesh(SCALE_SHELL, new THREE.MeshBasicMaterial({ color: 0x7fe3a8, transparent: true, opacity: 0.2, depthWrite: false })),
-      new THREE.LineSegments(new THREE.EdgesGeometry(SCALE_SHELL), new THREE.LineBasicMaterial({ color: 0xc9ffd9, transparent: true, opacity: 0.4, depthWrite: false })));
-    this.shell.position.y = 1.2;
-    root.add(this.shell, ...this.wings);
     if (!this.runes.length || this.steel.length < 2) throw new Error('matières de l’arme absentes');
   }
 

@@ -7,10 +7,10 @@ import { SLOTS } from '../src/content/spells.ts';
 import { MATERIALS } from '../src/content/materials.ts';
 import { type Save, addLoot, canMake, claim, make, merge, owns, readSave, wear, writeSave } from '../src/loot.ts';
 
-test('butin : chaque matériau existe et peut s’obtenir', () => {
+test('butin : chaque matériau existe, et peut s’obtenir si son monstre est là', () => {
   const given = Object.values(BOSSES).flatMap((s) => [s.trophy, ...s.parts.map((p) => p.gives)]);
   for (const loot of given) assert.ok(Object.values(loot).every((n) => n > 0) && Object.keys(loot).length > 0);
-  assert.deepEqual([...new Set(given.flatMap((g) => Object.keys(g)))].sort(), Object.keys(MATERIALS).sort());
+  assert.deepEqual([...new Set(given.flatMap((g) => Object.keys(g)))].sort(), Object.keys(MATERIALS).filter((id) => !MATERIALS[id].soon).sort());
 });
 
 test('butin : une partie cassée paie une seule fois, la victoire aussi', () => {

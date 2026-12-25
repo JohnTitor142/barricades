@@ -3,7 +3,7 @@ import { LEATHER, PIECES, type Worn } from './content/armor.ts';
 import type { BossSheet } from './content/bosses.ts';
 import { MATERIALS } from './content/materials.ts';
 import { SLOTS } from './content/spells.ts';
-import { WEAPONS } from './content/weapons.ts';
+import { ARMS } from './content/arsenal.ts';
 
 /** Combien de chaque matériau. */
 export type Bag = Record<string, number>;
@@ -24,18 +24,22 @@ export function claim(sheet: BossSheet, broken: (part: string) => boolean, dead:
   return loot;
 }
 
-/** Tout ce qu'un joueur possède. made : les pièces fabriquées ; weapon : l'arme en main (on les a toutes). */
+/** Tout ce qu'un joueur possède. made : pièces et armes fabriquées ; weapon : l'arme en main (arsenal.ts). */
 export interface Save { bag: Bag; made: string[]; worn: Worn; weapon: string }
-export const owns = (s: Save, id: string): boolean => PIECES[id]?.cost === null || s.made.includes(id);
-export const canMake = (s: Save, id: string): boolean => !owns(s, id) && Object.entries(PIECES[id].cost!).every(([m, n]) => (s.bag[m] ?? 0) >= n);
+/** Son prix en matériaux ; null : on l'a dès le départ ; undefined : inconnu. */
+export const costOf = (id: string): Bag | null | undefined => (Object.hasOwn(ARMS, id) ? ARMS[id].cost : Object.hasOwn(PIECES, id) ? PIECES[id].cost : undefined);
+export const owns = (s: Save, id: string): boolean => costOf(id) === null || s.made.includes(id);
+/** Un de ses matériaux vient d'un monstre qui n'existe pas encore : personne ne peut la fabriquer. */
+export const comingSoon = (id: string): boolean => Object.keys(costOf(id) ?? {}).some((m) => MATERIALS[m].soon);
+export const canMake = (s: Save, id: string): boolean => !owns(s, id) && Object.entries(costOf(id)!).every(([m, n]) => (s.bag[m] ?? 0) >= n);
 /** Fabrique et enfile. Rend la même sauvegarde si ce n'est pas possible. */
 export function make(s: Save, id: string): Save {
   if (!canMake(s, id)) return s;
   const bag = { ...s.bag };
-  for (const [m, n] of Object.entries(PIECES[id].cost!)) if (!(bag[m] -= n)) delete bag[m];
+  for (const [m, n] of Object.entries(costOf(id)!)) if (!(bag[m] -= n)) delete bag[m];
   return wear({ ...s, bag, made: [...s.made, id] }, id);
 }
-export const wear = (s: Save, id: string): Save => (owns(s, id) ? { ...s, worn: { ...s.worn, [PIECES[id].slot]: id } } : s);
+export const wear = (s: Save, id: string): Save => (!owns(s, id) ? s : Object.hasOwn(ARMS, id) ? { ...s, weapon: id } : { ...s, worn: { ...s.worn, [PIECES[id].slot]: id } });
 
 /** Texte à garder dans le navigateur. `v` : version du format, pour pouvoir le changer sans rien perdre. */
 export const writeSave = (s: Save): string => JSON.stringify({ v: 1, ...s });
@@ -44,9 +48,9 @@ export function readSave(text: string | null): Save {
   let saved: Record<string, unknown> = {};
   try { saved = Object(JSON.parse(text ?? '')); } catch { /* rien de lisible */ }
   const bag = Object.fromEntries(Object.entries(Object(saved.bag)).filter((x): x is [string, number] => Object.hasOwn(MATERIALS, x[0]) && Number.isInteger(x[1]) && (x[1] as number) > 0).map(([id, n]) => [id, Math.min(MOST, n)]));
-  const made = [...new Set(Array.isArray(saved.made) ? saved.made : [])].filter((id): id is string => typeof id === 'string' && Object.hasOwn(PIECES, id) && PIECES[id].cost !== null);
-  const weapon = typeof saved.weapon === 'string' && Object.hasOwn(WEAPONS, saved.weapon) ? saved.weapon : 'epee';
-  const s: Save = { bag, made, worn: { ...LEATHER }, weapon };
+  const made = [...new Set(Array.isArray(saved.made) ? saved.made : [])].filter((id): id is string => typeof id === 'string' && Boolean(costOf(id)));
+  const s: Save = { bag, made, worn: { ...LEATHER }, weapon: 'epee' };
+  if (typeof saved.weapon === 'string' && Object.hasOwn(ARMS, saved.weapon) && owns(s, saved.weapon)) s.weapon = saved.weapon;
   for (const slot of SLOTS) {
     const id = Object(saved.worn)[slot];
     if (typeof id === 'string' && Object.hasOwn(PIECES, id) && PIECES[id].slot === slot && owns(s, id)) s.worn[slot] = id;

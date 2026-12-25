@@ -455,3 +455,19 @@ Mesures faites (fichiers `.glb`, boîtes englobantes, en supposant 1 unité = 1 
 - Donc la taille du chasseur n'est pas le problème ; l'écart vient du rapport avec les monstres et de la lisibilité.
 
 Modèle suivant : l'utilisateur passe à un modèle plus puissant pour la suite.
+
+## ARSENAL ET INVENTAIRE (25/12/2026, EN ATTENTE d'avis)
+Demandé : plus d'armes, même façon de jouer, allures différentes et de plus en plus fortes ; de vraies icônes ; un menu avec de vrais objets.
+- 20 armes : 4 types x 5 niveaux (`shared/src/content/arsenal.ts`). Un modèle garde coups, portée et durées de son type ; seule sa
+  force change : 100, 112, 125, 140, 160 d'attaque (`Kit.power`). Niveau 1 offert, 2 Béhémoth, 3 Vouivre, 4 le Long, 5 la Bête céleste.
+- Niveaux 4 et 5 : leurs monstres n'existent pas (`soon` dans `materials.ts`), donc pas fabricables, seulement à l'essai à
+  l'entraînement. Le jour où le monstre arrive : retirer `soon` et mettre les matériaux dans sa fiche (un test vérifie les deux).
+  « Bête céleste » est un nom provisoire.
+- Sauvegardes : `weapon` et `made` portent des identifiants d'armes ; ceux d'avant (`epee`, `lance`...) sont les armes de niveau 1.
+  En salon, chacun annonce son modèle (PROTOCOL 12), les alliés le voient. Le serveur ne vérifie pas qu'il le possède.
+- Modèles : `tools/blender/armes.py` → `armes.glb` (et `objets.glb`, pour les icônes seulement). `client/src/maquette3d/armes.ts` découpe
+  l'arme d'origine du chasseur et accroche l'autre aux mêmes os : pas besoin de refaire les chasseurs. La corde et la flèche restent.
+- Icônes : `node tools/icones.mjs` photographie les modèles dans le rendu du jeu (40 pixels, `assets/icones.png`). À relancer après tout
+  changement d'arme ou d'objet.
+- Menu (`sac.ts`) : un clic montre la fiche, un double clic ou un glisser équipe ; ce qu'on n'a pas se met à l'essai.
+- Pas mesuré : la durée des combats avec les armes de niveau 2 et 3. En théorie 11 % et 20 % plus courts.

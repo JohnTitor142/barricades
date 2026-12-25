@@ -23,7 +23,7 @@ try {
     page.on('pageerror', (e) => check('page sans erreur', false, e.message));
     await page.goto(web.resolvedUrls.local[0]);
     await page.waitForFunction(() => window.maquette3d && !document.getElementById('fight').disabled, null, { timeout: 45_000 });
-    await page.click('[data-tab=armes]'); await page.click('#hunter [value=arc]');
+    await page.click('[data-tab=armes]'); await page.dblclick('#hunter [value=arc]');
     await page.click('#foe [value=vouivre]');
     await page.evaluate(() => { document.getElementById('train').addEventListener('click', () => { document.getElementById('auto').checked = false; }); }); // dès le début du combat : sinon il lance une attaque au hasard, et chaque passage teste une autre pose
     await page.click('#train');

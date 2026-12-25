@@ -12,7 +12,7 @@ import { type Slayer, type SlayerInput, blade, chargeLevel, grazeSlayer, createS
 const { moves: MOVES, dodge: DODGE, charge } = GREATSWORD;
 const CHARGE = charge!;
 /** Une armure neutre : ni bonus, ni malus, tous les sorts. */
-const PLAIN = { stamina: 100, taken: 1, speed: 1, spells: SLOTS };
+const PLAIN = { stamina: 100, taken: 1, speed: 1, spells: SLOTS, power: 1 };
 const createSlayer = (w: Weapon, x: number, y: number) => create(w, x, y, 0, PLAIN);
 const dealt = (x: number) => Math.round(SLAYER.power * x);
 const WEAPONS = [GREATSWORD, TWINBLADES, LANCE, BOW];

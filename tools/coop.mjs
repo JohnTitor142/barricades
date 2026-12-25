@@ -55,13 +55,15 @@ try {
   await b.keyboard.press('Enter');
   await a.waitForFunction(() => document.getElementById('members').textContent.includes('Bob'));
   await b.click('[data-tab=armes]');
-  await b.click('#hunter [value=lames]');
-  await a.waitForFunction(() => document.getElementById('members').textContent.includes('Lames'));
+  await b.evaluate(() => { const { vault } = window.maquette3d; vault.save = { ...vault.save, made: [...vault.save.made, 'lames_vouivre'] }; });
+  await b.dblclick('#hunter [value=lames_vouivre]');
+  await a.waitForFunction(() => document.getElementById('members').textContent.includes('Griffes de braise'));
   if (shots) await a.screenshot({ path: `${shots}-salon.png` });
-  if (part === 'feu') { await a.click('#foe [value=vouivre]'); await a.click('[data-tab=armes]'); await a.click('#hunter [value=arc]'); }
+  if (part === 'feu') { await a.click('#foe [value=vouivre]'); await a.click('[data-tab=armes]'); await a.dblclick('#hunter [value=arc]'); }
   await a.click('#fight');
   for (const p of [a, b]) await p.waitForFunction(() => document.getElementById('menu').hidden && window.maquette3d.allies[0]?.seen, null, { timeout: 8000 });
   check('le combat démarre chez les deux', true, `salon ${code}`);
+  check('A voit B avec son modèle d’arme', await a.evaluate(() => window.maquette3d.allies[0].weaponId) === 'lames_vouivre', 'lames_vouivre');
   await drive(a);
   await drive(b);
   for (const far of [78, -78, 78]) { // 7 s : le ping médian retombe à sa vraie valeur. Ils changent de bout, sinon le monstre s'approche et charge (60 m).

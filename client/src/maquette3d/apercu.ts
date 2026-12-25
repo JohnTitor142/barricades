@@ -1,5 +1,6 @@
 // L'aperçu du chasseur dans le menu : son modèle, arme en main, qu'on fait tourner à la souris.
 import * as THREE from 'three';
+import { ARMS } from '../../../shared/src/content/arsenal.ts';
 import { WEAPONS } from '../../../shared/src/content/weapons.ts';
 import { TICK_RATE } from '../../../shared/src/math.ts';
 import { Chasseur } from './chasseur.ts';
@@ -46,12 +47,13 @@ export class Preview {
       this.size = `${w}:${h}`;
       this.pixels.resize(w, h);
       this.camera.aspect = w / h;
+      this.camera.position.z = 8.6 * Math.max(1, 0.53 / this.camera.aspect); // cadre étroit : on recule, pour voir l'arme entière
       this.camera.updateProjectionMatrix();
     }
     let shown = this.heroes.get(weapon);
     if (!shown) {
       const { root, animations } = this.copy(weapon);
-      const hero = new Chasseur(WEAPONS[weapon], root, animations);
+      const hero = new Chasseur(WEAPONS[ARMS[weapon].kind], root, animations);
       hero.pos.set(0, 0, 0);
       hero.facing = 0;
       Object.assign(hero.h, { drawn: true, facing: Math.PI / 2 });

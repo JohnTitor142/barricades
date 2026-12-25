@@ -43,16 +43,37 @@ const sign = async (page, act, password) => { await page.click(`#account [data-a
 
 try {
   const one = await device('appareil 1', BAG);
-  await drag(one, '#gear .item > [value=vouivre_bottes]', shots && `${shots}-glisser.png`);
+  await one.click('[data-tab=armure]');
+  await drag(one, '#gear [value=vouivre_bottes]', shots && `${shots}-glisser.png`);
   await one.click('[data-tab=armes]');
   await drag(one, '#hunter [value=lance]');
-  same('glisser sur le chasseur : bottes à l’essai et lance', await slots(one), { casque: 'Capuche de cuir', plastron: 'Veste de cuir', bottes: 'Grèves ailées à l’essai', arme: 'Lance et bouclier' });
+  same('glisser sur le chasseur : bottes à l’essai et lance', await slots(one), { casque: 'Capuche de cuir', plastron: 'Veste de cuir', bottes: 'Grèves ailées à l’essai', arme: 'Lance du rempart' });
   if (shots) { await one.waitForTimeout(600); await one.screenshot({ path: `${shots}-armes.png` }); }
   await one.click('[data-tab=armure]');
   await one.mouse.move(700, 160); await one.mouse.down(); await one.mouse.move(900, 300, { steps: 4 }); await one.mouse.up();
   same('lâcher à côté : rien ne change', (await slots(one)).plastron, 'Veste de cuir');
-  await one.click('#gear .make[value=vouivre_casque]');
+  await one.click('#gear [value=vouivre_casque]');
+  same('un clic montre la fiche, sans rien équiper', [await one.textContent('#card h3'), (await slots(one)).casque], ['Heaume à cornes', 'Capuche de cuir']);
+  await one.click('#card [data-act=forge]');
   same('fabriqué et enfilé', await save(one), { bag: { ecaille: 1 }, made: ['vouivre_casque'], casque: 'vouivre_casque', weapon: 'lance' });
+
+  // Une arme plus forte : fabriquée, elle sert au combat ; à l'essai, seulement à l'entraînement. Même type d'arme, donc mêmes coups.
+  const hand = () => one.evaluate(() => { const { hero, vault } = window.maquette3d; return [hero.weapon.id, hero.h.kit.power, vault.save.weapon]; });
+  const go = async (button) => { await one.click(button); const seen = await hand(); await one.evaluate(() => { window.maquette3d.stop(); document.exitPointerLock(); document.getElementById('menu').hidden = false; }); return seen; };
+  const smith = await device('arsenal', { cuir: 5 });
+  await smith.click('#hunter [value=epee_behemoth]');
+  await smith.click('#card [data-act=forge]');
+  same('arme fabriquée : payée et en main', await save(smith), { bag: {}, made: ['epee_behemoth'], casque: 'cuir_casque', weapon: 'epee_behemoth' });
+  await smith.context().close();
+  await one.click('[data-tab=armes]');
+  await one.click('#hunter [value=arc_astre]');
+  same('monstre à venir : on ne propose que l’essai', await one.locator('#card [data-act]').allTextContents(), ['Essayer']);
+  await one.dblclick('#hunter [value=arc_astre]');
+  same('double clic : à l’essai', (await slots(one)).arme, 'Croissant noir à l’essai');
+  same('entraînement : l’arme à l’essai', await go('#train'), ['arc', 1.6, 'lance']);
+  same('vrai combat : l’arme qu’il possède', await go('#fight'), ['lance', 1, 'lance']);
+  await one.click('#card [data-act=try]');
+  same('fin de l’essai', (await slots(one)).arme, 'Lance du rempart');
 
   // Potions, au clavier, en plein combat : l'arme se range, il boit, la vie remonte.
   await one.click('#foe [value=vouivre]');

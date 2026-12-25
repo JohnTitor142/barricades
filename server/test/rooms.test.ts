@@ -37,6 +37,16 @@ function fight(n = 2) {
   return { rooms, bots, run, room: bots[0].seat.room };
 }
 
+test('on annonce le modèle de son arme ; un inconnu devient l’épée de départ', () => {
+  const rooms = new Rooms(4);
+  const join = (weapon: unknown) => rooms.join({ ...hello(), weapon }, () => {})!;
+  assert.deepEqual(['arc_vouivre', 'epee', 'toString', 7].map((w) => join(w).player.weapon), ['arc_vouivre', 'epee', 'epee', 'epee']);
+  const seat = join('lames');
+  rooms.receive(seat, { t: 'choose', weapon: 'lance_astre' });
+  rooms.receive(seat, { t: 'choose', weapon: 'zut' });
+  assert.equal(seat.player.weapon, 'lance_astre');
+});
+
 test('salon : créer, rejoindre avec le code, plein à 4, refus clairs', () => {
   const rooms = new Rooms(1);
   const a = new Bot(rooms);
