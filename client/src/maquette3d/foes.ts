@@ -32,6 +32,7 @@ export interface Foe {
   attacks: Attack[];
   parts: (root: THREE.Object3D, scale: number, broken: Broken) => Part[];
   breaks: Record<string, Break>;
+  sores: Record<string, { name: string; bones: string[] }>; // zones où une plaie peut s'ouvrir, et où elle se voit
 }
 /** Ce qu'on voit quand une partie casse : le maillage `layer` laisse la place à `layer_casse` (tools/blender/). */
 export interface Break {
@@ -91,6 +92,12 @@ export const vouivre = (model: GLTF): Foe => ({
     tête: { layer: 'cornes', cry: 'CORNES BRISÉES !', falls: true, bone: 'head' },
     ailes: { layer: 'ailes', cry: 'AILES DÉCHIRÉES !', falls: false, bone: 'chest' },
     queue: { layer: 'queue', cry: 'QUEUE TRANCHÉE !', falls: true, bone: 'tail4' },
+  },
+  sores: {
+    tête: { name: 'tête', bones: ['head'] },
+    ailes: { name: 'ailes', bones: ['hand_L', 'hand_R'] },
+    queue: { name: 'queue', bones: ['tail3'] },
+    corps: { name: 'corps', bones: ['chest'] },
   },
   parts: (root, s, broken) => [
     { name: 'tête', factor: broken('tête') ? 1.75 : 1.5, discs: along(root, [['head', 0], ['head', 2.1]], 0.6, s) }, // sans ses cornes, le crâne est à nu
@@ -191,6 +198,7 @@ export const behemoth = (model: GLTF): Foe => ({
   name: 'le Béhémoth',
   model,
   breaks: {},
+  sores: {},
   parts: (root, s) => [
     { name: 'tête', factor: 1.5, discs: along(root, [['neck', 0], ['head', 0], ['head', 1]], 0.55, s) },
     { name: 'corps', factor: 1, discs: [

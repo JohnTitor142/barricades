@@ -38,8 +38,13 @@ export class Fire {
   }
 
   /** jet : disques du souffle de feu en cours. glow : 0 à 1, feu qui monte dans la gorge, en `throat`. */
-  draw(shots: Shot[], jet: Disc[], glow: number, throat: THREE.Vector3 | null, now: number): void {
+  draw(shots: Shot[], jet: Disc[], glow: number, throat: THREE.Vector3 | null, now: number, wounds: THREE.Vector3[] = []): void {
     this.n = 0;
+    for (const at of wounds) for (let i = 0; i < 9; i++) { // son sang est de la braise : il goutte des plaies ouvertes
+      const k = (now / 850 + i / 9) % 1;
+      const [a, r] = [i * 2.4, 0.25 + 0.5 * k];
+      this.puff(at.x + Math.sin(a) * r, at.y * (1 - k * k), at.z + Math.cos(a) * r, 0.2 * (1 - 0.5 * k), 0.15 + 0.6 * k);
+    }
     let shade = 0;
     for (const s of shots) {
       const mouth = MOUTH[s.kind];

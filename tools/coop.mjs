@@ -5,6 +5,7 @@ import { createRequire } from 'node:module';
 import { createServer } from 'vite';
 import { createApp } from '../server/src/app.ts';
 import { beginAttack } from '../shared/src/boss.ts';
+import { createWounds } from '../shared/src/wound.ts';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
 const lag = Number(process.argv[2] ?? 100);
@@ -218,10 +219,13 @@ async function flames(a, b, code) {
   await a.waitForFunction(() => { const [ally] = window.maquette3d.allies; return ally.action === 'vault' && ally.shell > 0; }, null, { timeout: 3000, polling: 30 }).then(() => check('A voit B bondir sous ses écailles', true), () => check('A voit B bondir sous ses écailles', false));
 
   await a.waitForFunction(() => window.maquette3d.state().attack !== 'dive', null, { timeout: 8000 });
+  boss.wounds = createWounds(); // les coups d'avant ont pu ouvrir une plaie ailleurs
   await b.evaluate(() => { for (let i = 0; i < 2; i++) window.maquette3d.link.send({ t: 'hit', damage: 500, part: 'queue', back: true, x: 0, y: 0, h: 1 }); });
   await sleep(2 * lag + 1200);
   const cut = await Promise.all([a, b].map((p) => p.evaluate(() => ({ ...window.maquette3d.state(), pieces: window.maquette3d.debris.length }))));
   check('queue tranchée par B : elle tombe chez les deux, et il chancelle', cut.every((s) => s.shown.join() === 'queue' && s.pieces === 1 && s.stun > 0 && s.stun < 2600), `encore ${cut.map((s) => Math.round(s.stun)).join(' et ')} ms`);
+  const sores = await Promise.all([a, b].map((p) => p.evaluate(() => { const m = window.maquette3d; return { ...m.sim.wounds.open, k: m.parts().map((x) => x.name === 'queue' && x.factor).find(Boolean), text: document.getElementById('wound').textContent }; })));
+  check('plaie ouverte par B : même zone et même durée chez les deux, les coups y font plus mal', sores.every((s) => s.zone === 'queue' && s.left > 5000 && s.k === 1.3 && s.text.includes('queue')) && Math.abs(sores[0].left - sores[1].left) < 150, sores.map((s) => `${s.text}, encore ${Math.round(s.left)} ms`).join(' ; '));
   if (shots) await a.screenshot({ path: `${shots}-queue.png` });
 
   // Butin : la queue paie les deux. C arrive après : elle ne lui rapporte rien, mais la victoire paie les trois.

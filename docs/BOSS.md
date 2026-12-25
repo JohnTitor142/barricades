@@ -308,6 +308,21 @@ Sous la moitié de ses points de vie, jusqu'à la fin du combat. Fiche : `rage` 
 - Robot, 16 combats jusqu'au bout avec et sans rage (`duel.mjs … calme`) : 133 s contre 127, 9 vies perdues contre 6. Il connaît tous les temps
   des attaques : l'écart sera plus grand pour un joueur.
 
+## Blessure ouverte de la Vouivre (25/12/2026, en attente d'avis)
+Frapper la même zone (tête, ailes, queue, corps) l'entame, puis y ouvre une plaie : c'est la fenêtre de punition. Règles : `shared/src/wound.ts` ;
+valeurs : `wound` dans `bosses.ts` ; tests : `shared/test/wound.test.ts`.
+- **Ouvrir** : 7 % des PV de départ sur les ailes ou la queue ; 10,5 % sur le corps (facile à toucher) et sur la tête (les coups y comptent déjà 1,5 fois :
+  à 7 %, l'arc, qui ne vise qu'elle, en ouvrait 3,5 par combat). Zone délaissée 5 s : elle se remet en 10 s.
+- **Ouverte** : 10 s, +30 % de dégâts à cet endroit, en plus du point faible. Une seule plaie à la fois : pendant ce temps, rien d'autre ne s'entame.
+- **Cicatrice** : rouvrir la même zone demande +50 % à chaque fois. Il faut donc changer de zone.
+- La lame va d'abord à la plaie, avant la tête et les parties à casser. L'usure des parties cassables compte les dégâts augmentés.
+- Ce qui se voit (`plaie.ts`, dessiné par nous) : entaille incandescente visible même à travers le corps, gouttes de braise, « PLAIE OUVERTE ! »,
+  chiffres orange ; sous la barre de vie, la zone entamée puis le temps restant. Son `plaie`.
+- Coop : le serveur tient les plaies, les pages les suivent (dernier champ de `World.boss`, `PROTOCOL` 11).
+- Robot, 8 combats par arme jusqu'au bout avec et sans plaie (`duel.mjs … sans-plaie`) : 2 à 3 plaies par combat ; 16 à 27 % des dégâts tombent dedans, donc
+  4 à 6 % de dégâts gagnés, arc compris. Durée des combats : l'écart se perd dans la variation d'un combat à l'autre. Le robot ne change pas
+  de zone exprès : un joueur qui exploite la plaie y gagnera plus.
+
 ## Sorts (25/12/2026, un par pièce de monstre)
 Valeurs dans `content/spells.ts`, règles dans `slayer.ts`, tests dans `spells.test.ts`.
 - **Casque, touche A, Rugissement** (40 s) : +25 % de jauge d'étourdissement à moins de 14 m, immobile 0,7 s. N'étourdit jamais seul.
@@ -356,7 +371,7 @@ Ordre retenu, un pas testable à la fois :
 2. **Armure réelle** : le coup `tackle` de la grande épée (et ses équivalents) ne se fait pas interrompre, sans
    invulnérabilité. Déjà en partie (`armor: true`) ; à vérifier qu'il ne recule pas.
 3. **FAIT (Vouivre)** : parties cassables, voir la section suivante. Le Béhémoth n'en a pas.
-4. **Blessure ouverte** : frapper la même zone à répétition ouvre une fenêtre de punition.
+4. **FAIT (Vouivre)** : blessure ouverte, voir la section « Blessure ouverte de la Vouivre ». Le Béhémoth n'en a pas.
 5. **Garde parfaite à compteur** : la riposte se fait de plus en plus rare si l'on abuse (type Power Clash).
 6. **Coups d'arme qui désaxent (offset)** : réservés à certaines armes.
 7. **Piège qui immobilise** : avec immunités par monstre.

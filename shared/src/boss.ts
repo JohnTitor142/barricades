@@ -5,6 +5,7 @@ import { SLAYER } from './content/weapon.ts';
 import { ROAR } from './content/spells.ts';
 import { type Shot, shotOver } from './shots.ts';
 import { type Stagger, type StaggerRules, createStagger, hitStagger, needed, staggerRules, stunned, tickStagger, topple } from './stagger.ts';
+import { type Wounds, bruise, createWounds, tickWounds } from './wound.ts';
 import { angleDiff, clamp, nextRandom, turnToward } from './math.ts';
 
 // Rayon de l'arène : la traverser en sprintant prend 20 secondes.
@@ -48,6 +49,7 @@ export interface Boss {
   pivot: Pivot | null; // à-coup en cours
   still: number; // ms avant le prochain à-coup
   held: number; // orientation autour de laquelle il corrige sa visée
+  wounds: Wounds;
   rage: boolean;
   keep: number; // part gardée du repos de l'attaque en cours : 1 calme, moins en rage, 0 = il enchaîne
 }
@@ -58,7 +60,7 @@ export function createBoss(sheet: BossSheet, seed: number, players = 1, hpScale 
   const hp = Math.round(sheet.hp * hpScale);
   return { sheet, x: 0, y: -4, facing: 0, hp, attack: null, serial: 0, time: 0, near: 0, cooldown: FIRST_MS + (players - 1) * 500,
     lastTwo: [], walking: 0, target: 0, threat: {}, size: sheet.size, seed, stagger: createStagger(), rules: staggerRules(hp),
-    full: hp, wear: Object.fromEntries(sheet.parts.map((p) => [p.id, 0])), shots: [], shotId: 0, dash: 0, repeats: 0, eager: null, pivot: null, still: sheet.gait?.lookMs ?? 0, held: 0, rage: false, keep: 1 };
+    full: hp, wear: Object.fromEntries(sheet.parts.map((p) => [p.id, 0])), shots: [], shotId: 0, dash: 0, repeats: 0, eager: null, pivot: null, still: sheet.gait?.lookMs ?? 0, held: 0, rage: false, keep: 1, wounds: createWounds() };
 }
 
 /** Avancée (0 à 1) d'un geste de `ms`, doux au départ et à l'arrivée. */
@@ -125,6 +127,7 @@ export function hurtBoss(b: Boss, damage: number, by: number, hit: Blow = { part
   const part = b.sheet.parts.find((p) => p.id === hit.part);
   const breaks = part && !isBroken(b, part.id) && (b.wear[part.id] = Math.min(1, b.wear[part.id] + damage / (part.share * b.full))) >= 1;
   if (!b.hp) return false;
+  if (b.sheet.wound) bruise(b.wounds, hit.part, damage, b.full, b.sheet.wound);
   const air = flying(b); // en vol, il ne peut pas tomber
   const down = stunned(b.stagger);
   if (!hitStagger(b.stagger, damage, { back: hit.back, head: hit.part === 'tête' && !air }, b.rules)) {
@@ -188,6 +191,7 @@ function pickTarget(b: Boss, prey: Prey[]): void {
 export function moveBoss(b: Boss, prey: Prey[], ms: number, auto = true): void {
   const dt = ms / 1000;
   for (const id in b.threat) b.threat[id] *= Math.exp(-dt / 12);
+  if (b.sheet.wound) tickWounds(b.wounds, ms, b.sheet.wound);
   if (stunned(b.stagger)) { tickStagger(b.stagger, ms); return; }
   const alive = prey.filter((p) => p.alive);
   let target = alive.find((p) => p.id === b.target);
