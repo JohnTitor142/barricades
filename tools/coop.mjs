@@ -75,7 +75,11 @@ try {
   if (part === 'feu') await flames(a, b, code);
   else await bodies(a, b);
   await b.close();
-  await a.waitForFunction(() => document.getElementById('members').children.length === 1 && window.maquette3d.allies.length === 0, null, { timeout: 4000 }).then(() => check('B parti : il disparaît chez A', true), () => check('B parti : il disparaît chez A', false));
+  // Échec vu 1 fois sur 9 le 25/12/2026, jamais reproduit depuis : en cas de nouvel échec, on attend plus longtemps pour savoir s'il finit par partir.
+  const alone = (timeout) => a.waitForFunction(() => document.getElementById('members').children.length === 1 && window.maquette3d.allies.length === 0, null, { timeout }).then(() => true, () => false);
+  const quit = await alone(4000);
+  const seen = quit ? '' : await a.evaluate(() => `${document.getElementById('members').textContent}, ${window.maquette3d.allies.length} allié(s)`);
+  check('B parti : il disparaît chez A', quit, quit ? '' : `après 4 s : ${seen} ; ${(await alone(20_000)) ? 'parti ensuite' : 'toujours là après 24 s'}`);
 } catch (e) {
   check('déroulé complet', false, e.message.split('\n')[0]);
 } finally {
