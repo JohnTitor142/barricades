@@ -15,6 +15,7 @@ import { mammouth } from './mammouth.ts';
 import { mante } from './mante.ts';
 import { meduse } from './meduse.ts';
 import { minotaure } from './minotaure.ts';
+import { phenix } from './phenix.ts';
 import { scorpion } from './scorpion.ts';
 import { spectre } from './spectre.ts';
 import { strige } from './strige.ts';
@@ -36,6 +37,7 @@ export const BETES: Record<string, Bete> = {
   mante,
   meduse,
   minotaure,
+  phenix,
   scorpion,
   spectre,
   strige,

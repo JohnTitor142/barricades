@@ -12,6 +12,7 @@ import { MAMMOUTH } from './mammouth.ts';
 import { MANTE } from './mante.ts';
 import { MEDUSE } from './meduse.ts';
 import { MINOTAURE } from './minotaure.ts';
+import { PHENIX } from './phenix.ts';
 import { SCORPION } from './scorpion.ts';
 import { SPECTRE } from './spectre.ts';
 import { STRIGE } from './strige.ts';
@@ -33,6 +34,7 @@ export const MONSTRES: Monstre[] = [
   MANTE,
   MEDUSE,
   MINOTAURE,
+  PHENIX,
   SCORPION,
   SPECTRE,
   STRIGE,
