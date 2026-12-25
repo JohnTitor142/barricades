@@ -12,7 +12,10 @@ import { ROAR, SLOTS, SPELLS, type Slot } from '../../../shared/src/content/spel
 import { type SlayerInput, airborne, blade, canCast, chargeLevel, currentHit, grazeSlayer, hurtSlayer, moveOf, noInput, options, roars, canDrink, slayerInvincible, slayerPhase, sweep, weariness } from '../../../shared/src/slayer.ts';
 import { angleDiff, clamp, msOf, ticks } from '../../../shared/src/math.ts';
 import { BOSS_SIZE } from '../../../shared/src/content/bosses.ts';
-import { ARENA, type Boss, beginAttack, bodyRadius, clipTime, createBoss, flying as isFlying, hearRoar, hurtBoss, isBroken, moveBoss, paced, parry, pauseOf, repels, rushing, safeDistance, tickAttack, tickShots, twist } from '../../../shared/src/boss.ts';
+import { ARENA, type Boss, beginAttack, bodyRadius, clipTime, createBoss, flying as isFlying, hearRoar, helpless, hurtBoss, isBroken, moveBoss, paced, parry, pauseOf, repels, rushing, safeDistance, tickAttack, tickShots, toughness, twist } from '../../../shared/src/boss.ts';
+import { type Ailing, ailingView, ailmentNeed, elementDamage, wakeFactor } from '../../../shared/src/ailments.ts';
+import { type Ailment, auraOf, isElement } from '../../../shared/src/content/elements.ts';
+import { showAilments, showFlare, wisps } from './alterations.ts';
 import { COOP, bodyPush, shoveOf, shoveTaken } from '../../../shared/src/coop.ts';
 import { type Member, type ToClient, type World, pack, unpackShot } from '../../../shared/src/protocol.ts';
 import { DROP, shotAt, shotOver } from '../../../shared/src/shots.ts';
@@ -127,7 +130,7 @@ class Actor {
     const { attack, facing } = this.sim;
     const spinning = angleDiff(facing, this.heading) / dt;
     this.heading = facing;
-    const calm = !attack && !this.sim.reel && !stunned(this.sim.stagger) && this.sim.hp > 0;
+    const calm = !attack && !this.sim.reel && !helpless(this.sim) && this.sim.hp > 0;
     const look = calm ? clamp(target, -1.25, 1.25) : 0;
     this.look += (look - this.look) * (1 - Math.exp(-dt / (calm ? 0.16 : 0.07)));
     this.trail += ((calm ? clamp(-0.4 * spinning, -0.75, 0.75) : 0) - this.trail) * (1 - Math.exp(-dt / (calm ? 0.22 : 0.07)));
@@ -175,6 +178,11 @@ class Actor {
   daze(ms: number, total: number, dt: number): void {
     const left = total - ms;
     this.fall('stun', (ms < 1000 ? ms : left < 1000 ? 4000 - left : 1000 + ((ms - 1000) % LYING)) / 1000 - 1e-4 * Number(left <= 0), 0.2, dt);
+  }
+  /** Paralysé : figé dans un sursaut, il tremble. Endormi : il s'écroule et ne bouge plus. */
+  hold({ kind, left, whole }: NonNullable<Ailing['held']>, dt: number): void {
+    if (kind === 'sommeil') this.daze(whole - left, whole, dt);
+    else this.fall('reel', 0.21 + 0.05 * Math.sin(left / 13), 0.08, dt);
   }
   /** Il chancelle : le recul est joué à sa vraie vitesse, puis il se reprend dans le temps qui reste. */
   reel({ t, ms }: { t: number; ms: number }, dt: number): void {
@@ -269,6 +277,7 @@ async function start(): Promise<void> {
     const { scene: root, animations } = hunters[weapon.id as keyof typeof hunters];
     return [weapon.id, new Chasseur(weapon, root, animations)];
   }));
+  let armed = 'epee'; // modèle de l'arme en main (arsenal.ts)
   let hero = heroes.epee;
   let heard = heroSounds(sound, hero);
   let pain = 0; // dégâts depuis le dernier cri de douleur du monstre
@@ -283,6 +292,7 @@ async function start(): Promise<void> {
   const fire = new Fire(scene);
   const gashes = new Gashes(scene);
   const shocks = new Shocks(scene);
+  let flared = 0; // dernière altération affichée
   let gashed = ''; // zone de la plaie affichée
   let burstAt = -1e9; // dernière plaie éclatée (heure)
   let chain = 0; // gardes parfaites d'affilée
@@ -355,6 +365,8 @@ async function start(): Promise<void> {
   // Frise du chasseur, à la même échelle de temps que celle du monstre juste au-dessus.
   const track = $<HTMLCanvasElement>('track').getContext('2d')!;
   const COLORS: Record<string, string> = { windup: '#c98a2b', strike: '#c264ff', recovery: '#4d5a66', roll: '#6fa052', stumble: '#a8743a', winded: '#6b5a48', felled: '#8f2a20', guard: '#3f86d8', cast: '#d8b13a', vault: '#4fb3a6', hurt: '#d4402f', dead: '#6a1a14' };
+  /** La trace de la lame prend la couleur de son élément, sauf pendant une grosse charge. */
+  const trailColor = () => { const { charge } = ARMS[armed]; return charge && hero.heat < 2 ? Number(`0x${auraOf(charge.kind).color.slice(1)}`) : LEVEL_COLORS[Math.max(1, hero.heat)]; };
   function trace(): void {
     if (!attack || paused) return;
     const phase = slayerPhase(hero.h);
@@ -382,7 +394,8 @@ async function start(): Promise<void> {
   }
 
   /** Chiffre, étincelles et bruit d'un coup reçu par le monstre, qu'il vienne de moi ou d'un allié. */
-  function impact(at: THREE.Vector3, damage: number, head: string, gash: boolean, weapon: string, mine = true): void {
+  function impact(at: THREE.Vector3, damage: number, head: string, gash: boolean, arm: string, mine = true): void {
+    const weapon = ARMS[arm].kind;
     const weak = Boolean(head) || gash;
     const heavy = damage >= 80;
     popup(String(damage), at, mine ? (gash ? 'gash' : weak ? 'weak' : heavy ? 'big' : '') : 'ally');
@@ -391,6 +404,8 @@ async function start(): Promise<void> {
     const spot = { x: at.x, z: at.z };
     sound.play(heavy ? 'touche_lourd' : weapon === 'lance' || weapon === 'arc' ? 'touche_pique' : 'touche', { at: spot, gain: k * (heavy ? 1 : 0.6 + Math.min(0.4, damage / 100)) });
     if (weak) sound.play('tete', { at: spot, gain: k * (heavy ? 1 : 0.6) });
+    const { charge } = ARMS[arm];
+    if (charge) volumes.sparks(at, mine ? 9 : 4, 9, 0.11, Number(`0x${auraOf(charge.kind).color.slice(1)}`), 420);
     pain += damage;
     if (pain > full * 0.08 && boss.sim.hp > 0) {
       pain = 0;
@@ -499,23 +514,26 @@ async function start(): Promise<void> {
     arrows.step(ms, balls, ({ i, damage, gone, at, arrow }: Struck) => {
       if (over) return; // la flèche précédente l'a achevé
       if (arrow.sheet.sweet > 1 && sweetSpot(arrow.sheet, gone)) feats++;
-      const dealt = wound(owners[i], damage, at, Boolean(arrow.sheet.bursts));
+      const dealt = wound(owners[i], damage, at, Boolean(arrow.sheet.bursts), arrow.level);
       if (dealt >= 80) shake = Math.max(shake, 90);
     });
   }
 
   /** Une partie du monstre prend un coup de lame ou une flèche. Rend les dégâts, point faible compris. */
-  function wound(part: Part, raw: number, at: THREE.Vector3, bursts: boolean): number {
+  function wound(part: Part, raw: number, at: THREE.Vector3, bursts: boolean, draw?: number): number {
     const h = hero.h;
     const gash = woundFactor(boss.sim.wounds, part.name, boss.sim.sheet.wound, bursts);
     const burst = bursts && gash > 1;
-    const damage = Math.round(raw * part.factor * gash);
     const head = part.name === 'tête';
+    const { charge } = ARMS[armed];
+    const magic = charge && isElement(charge.kind) ? elementDamage(charge.value, boss.sim.sheet.weak[charge.kind], head, draw) : 0;
+    const damage = Math.round(raw * part.factor * gash + magic);
+    const seen = Math.round(damage * wakeFactor(boss.sim.ailing)); // endormi : le serveur, ou hurtBoss, double le coup
     const back = !head && behind();
-    if (!online()) hurtBoss(boss.sim, damage, 0, { part: part.name, back, burst }); // à plusieurs, c'est le serveur qui compte
+    if (!online()) hurtBoss(boss.sim, damage, 0, { part: part.name, back, burst, charge, sure: draw !== undefined }); // à plusieurs, c'est le serveur qui compte
     struck.push({ ms: msOf(h.charge), attack: dazed ? 'étourdi' : attack?.id ?? null, time, damage, part: part.name, burst });
     glow = 90;
-    impact(at, damage, part.factor > 1 ? 'weak' : '', gash > 1, hero.weapon.id);
+    impact(at, seen, part.factor > 1 ? 'weak' : '', gash > 1, armed);
     link?.send({ t: 'hit', damage, part: part.name, back, x: at.x, y: at.z, h: at.y, burst });
     if (burst) erupt(at);
     if (attack) {
@@ -649,6 +667,18 @@ async function start(): Promise<void> {
         popup('ÉTOURDI !', boss.pos.clone().setY(Math.max(6, 3 * size())), 'pre');
       }
     }
+    if (sim.ailing.flare.n !== flared) {
+      flared = sim.ailing.flare.n;
+      const { kind } = sim.ailing.flare;
+      if (kind) {
+        const at = boss.pos.clone().setY(Math.max(5, 2.6 * size()));
+        showFlare(volumes, kind, soreSpots(sim.ailing.flare.part)[0] ?? boss.pos.clone().setY(2 * size()), sim.size);
+        popup(`${auraOf(kind).name.toUpperCase()} !`, at, 'pre');
+        sound.play(kind === 'explosion' ? 'feu_choc' : kind === 'paralysie' ? 'parfaite' : 'plaie', { at: boss.pos });
+        if (kind !== 'sommeil') sound.play(`${foe.sheet.id}_mal`, { at: boss.pos });
+        if (kind === 'explosion') shake = Math.max(shake, 260);
+      }
+    }
     const { open: gash } = sim.wounds;
     if ((gash?.zone ?? '') !== gashed) {
       gashed = gash?.zone ?? '';
@@ -722,7 +752,7 @@ async function start(): Promise<void> {
     $('tell').textContent = next.tell;
   }
   function finish(): void {
-    const falls = stunned(boss.sim.stagger) || Boolean(boss.sim.reel);
+    const falls = helpless(boss.sim) || Boolean(boss.sim.reel);
     dodges += Math.max(0, beats(attack!).filter(([, to]) => time >= to).length - touched.size);
     attack = null;
     if (!falls) boss.end(); // étourdi ou repoussé, il part de la pose où il était
@@ -745,6 +775,7 @@ async function start(): Promise<void> {
   }
   function pick(id: string, worn: Worn = satchel.armor($('training').checked)): void {
     const { kind } = ARMS[id];
+    armed = id;
     hero = heroes[kind];
     hero.veil(false);
     const fresh = wear(hunters[kind as keyof typeof hunters].scene, wardrobe, { weapon: id, worn });
@@ -778,6 +809,7 @@ async function start(): Promise<void> {
     serial = boss.sim.serial;
     dazed = false;
     gashed = '';
+    flared = 0;
     chain = 0;
     cut = -1;
     shocks.clear();
@@ -1057,7 +1089,7 @@ async function start(): Promise<void> {
   function follow(ms: number): void {
     if (!world) return;
     const { sim } = boss;
-    const [x, y, facing, hp, doingId, number, at, close, walking, target, stun, full, whole, wear, jerk, rage, keep, [zone, left, sore], reel] = world.boss;
+    const [x, y, facing, hp, doingId, number, at, close, walking, target, stun, full, whole, wear, jerk, rage, keep, [zone, left, sore], reel, ail] = world.boss;
     // Le message le moins retardé donne l'heure juste ; les autres ont traîné en route.
     const late = performance.now() + Math.max(...offsets) + (link?.best ?? 0) / 2 - world.clock;
     const now = at + late;
@@ -1073,6 +1105,12 @@ async function start(): Promise<void> {
       Object.assign(sim, { serial: number, attack: next && paced(next, keep), time: next ? now : 0 });
     } else if (sim.attack) sim.time = Math.abs(now - sim.time) > 250 ? now : sim.time + (now - sim.time) * 0.1;
     if (sim.attack) sim.time = Math.min(sim.time, sim.attack.total);
+    const { ailing } = sim;
+    ailing.gauges = Object.fromEntries(ail.gauges.map(([kind, share]) => [kind, share * ailmentNeed(ailing, kind, sim.sheet.frail[kind], toughness(sim))]));
+    ailing.held = ail.held ? { kind: ail.held[0], left: Math.max(1, ail.held[1] - late), whole: ail.held[2] } : null;
+    ailing.poison = Math.max(0, ail.poison - late);
+    ailing.flare = { n: ail.flare[0], kind: ail.flare[1], part: ail.flare[2] };
+    if (!arrived) flared = ail.flare[0]; // arrivé en cours de combat
     const k = 1 - Math.exp(-ms / 60);
     // En pleine ruée, il a déjà avancé depuis ce message : à 25 m/s, 100 ms de retard font 2,5 m.
     const run = rushing(sim) ? walking / 1000 : 0;
@@ -1136,7 +1174,7 @@ async function start(): Promise<void> {
       downLeft = m.players.find(([id]) => id === me)?.[2] ?? 0;
       allies.receive(m);
     } else if (m.t === 'hit') {
-      if (!document.hidden) impact(new THREE.Vector3(m.x, m.h, m.y), m.damage, m.part === 'tête' ? 'weak' : '', m.burst || boss.sim.wounds.open?.zone === m.part, ARMS[members.find((x) => x.id === m.by)?.weapon ?? 'epee'].kind, false);
+      if (!document.hidden) impact(new THREE.Vector3(m.x, m.h, m.y), m.damage, m.part === 'tête' ? 'weak' : '', m.burst || boss.sim.wounds.open?.zone === m.part, members.find((x) => x.id === m.by)?.weapon ?? 'epee', false);
       glow = 90;
       if (m.burst && !document.hidden) erupt(new THREE.Vector3(m.x, m.h, m.y));
     } else if (m.t === 'parry') {
@@ -1266,9 +1304,11 @@ async function start(): Promise<void> {
       else {
         if (!paused) tickShots(sim, ms);
         moveBoss(sim, prey(), ms, $('auto').checked && !over);
+        if (!sim.hp && !over) end('won'); // le poison l'a achevé
       }
       sync();
       if (dazed) boss.daze(sim.stagger.whole - sim.stagger.left, sim.stagger.whole, dt);
+      else if (sim.ailing.held) boss.hold(sim.ailing.held, dt);
       else if (sim.reel) boss.reel(sim.reel, dt);
       else if (attack) boss.show(attack, time, near);
       else if (boss.roam(dt)) sound.play('pas_monstre', { at: boss.pos });
@@ -1279,7 +1319,7 @@ async function start(): Promise<void> {
     strike();
     shoot(ms);
     shoveAllies();
-    if (currentHit(hero.h) >= 0 && !moveOf(hero.h)!.arrows) { hero.place(); swing(volumes, hero.root, LEVEL_COLORS[Math.max(1, hero.heat)]); }
+    if (currentHit(hero.h) >= 0 && !moveOf(hero.h)!.arrows) { hero.place(); swing(volumes, hero.root, trailColor()); }
     trace();
     heard();
 
@@ -1314,6 +1354,7 @@ async function start(): Promise<void> {
     if (online() && ++poses % 2 === 0) link!.send({ t: 'pose', p: pack(hero.h, sent.mx, sent.my, sent.sprint, lifting) });
     shake = Math.max(0, shake - ms);
     flash = Math.max(0, flash - ms);
+    if (over !== 'won') wisps(volumes, sim.ailing, boss.pos, sim.size, ms);
     effects.step(ms);
     volumes.step(ms);
     for (const { piece, v, spin, floor } of debris) {
@@ -1483,6 +1524,7 @@ async function start(): Promise<void> {
     const gash = over === 'won' ? NO_WOUND : woundView(boss.sim.wounds);
     const gashSpots = gash.left > 0 ? soreSpots(gash.zone) : [];
     showWound(gash);
+    showAilments($('ailments'), over === 'won' ? null : ailingView(boss.sim.ailing, (kind: Ailment) => boss.sim.sheet.frail[kind], toughness(boss.sim)));
     const heat = attack?.heats?.find((t) => time < t + 60);
     const jaw = heat === undefined && ember < 0.05 ? null : boss.foe.model.scene.getObjectByName('jaw')!.localToWorld(new THREE.Vector3(0, 1.3, 0));
     fire.draw(boss.sim.shots.filter((s) => !burned.has(s.id) || s.kind === 'drop'), attack?.jet && window(time) >= 0 ? burning : [],
@@ -1613,7 +1655,7 @@ async function start(): Promise<void> {
     effects, volumes, targets, arrows, bowSight, get bag() { return vault.save.bag; }, vault,
     /** Essaie une armure sans la fabriquer, jusqu'au prochain choix. */
     equip(worn: Partial<Worn>) { hero.kit = kitOf({ ...LEATHER, ...worn }); hero.h.kit = hero.kit; }, get debris() { return debris; },
-    state: () => ({ halted, hp: boss.sim.hp, lives, over, active: attack && beats(attack), shoots: Boolean(attack?.shoots), shots: boss.sim.shots.map((s) => ({ ...s, now: shotAt(s) })), stun: boss.sim.stagger.left, stuns: boss.sim.stagger.stuns, gauge: gauge(boss.sim.stagger, boss.sim.rules), wear: { ...boss.sim.wear }, shown: [...boss.shown], burned: [...burned], total: attack?.total, pause: attack?.id === 'fury' || boss.sim.keep ? pauseOf(boss.sim) : 0, rage: boss.sim.rage, hero: hero.h.hp, action: hero.h.action, attack: attack?.id, time, touched: [...touched], hits, dodges, blocks, feats, cooldown: boss.sim.cooldown, phase: slayerPhase(hero.h), level }),
+    state: () => ({ halted, ailing: boss.sim.ailing, hp: boss.sim.hp, lives, over, active: attack && beats(attack), shoots: Boolean(attack?.shoots), shots: boss.sim.shots.map((s) => ({ ...s, now: shotAt(s) })), stun: boss.sim.stagger.left, stuns: boss.sim.stagger.stuns, gauge: gauge(boss.sim.stagger, boss.sim.rules), wear: { ...boss.sim.wear }, shown: [...boss.shown], burned: [...burned], total: attack?.total, pause: attack?.id === 'fury' || boss.sim.keep ? pauseOf(boss.sim) : 0, rage: boss.sim.rage, hero: hero.h.hp, action: hero.h.action, attack: attack?.id, time, touched: [...touched], hits, dodges, blocks, feats, cooldown: boss.sim.cooldown, phase: slayerPhase(hero.h), level }),
   } });
 }
 

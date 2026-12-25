@@ -5,6 +5,7 @@ import { MATERIALS } from '../../../shared/src/content/materials.ts';
 import { SLOTS, SPELLS } from '../../../shared/src/content/spells.ts';
 import { CHARMS, type Charms, FAMILIES, type Trinket } from '../../../shared/src/content/trinkets.ts';
 import { ARMS } from '../../../shared/src/content/arsenal.ts';
+import { auraOf } from '../../../shared/src/content/elements.ts';
 import { WEAPONS } from '../../../shared/src/content/weapons.ts';
 import { type Bag, type Place, addLoot, canMake, comingSoon, costOf, make, owns, placeOf, takeOff, wear } from '../../../shared/src/loot.ts';
 import type { Look } from './armes.ts';
@@ -165,7 +166,7 @@ export class Satchel {
     const arm = ARMS[id];
     if (!arm) return CHARMS[id] ? `${head(`${FAMILIES[CHARMS[id].family].name} ${stars(rank(id))}`)}<p>${CHARMS[id].help}</p>` : this.pieceCard(id, head, lone);
     const gap = attack(id) - attack(this.vault.save.weapon);
-    return `${head(`${WEAPONS[arm.kind].name} ${stars(arm.level)}`)}<p class="force">Attaque <b>${attack(id)}</b>${gap ? `<em class="${gap > 0 ? 'more' : 'less'}">${gap > 0 ? '+' : '−'}${Math.abs(gap)}</em>` : ''}</p><p>${arm.help}</p>`;
+    return `${head(`${WEAPONS[arm.kind].name} ${stars(arm.level)}`)}<p class="force">Attaque <b>${attack(id)}</b>${gap ? `<em class="${gap > 0 ? 'more' : 'less'}">${gap > 0 ? '+' : '−'}${Math.abs(gap)}</em>` : ''}</p>${arm.charge ? `<p class="force" style="color:${auraOf(arm.charge.kind).color}" title="${auraOf(arm.charge.kind).help}">${auraOf(arm.charge.kind).name} <b>${arm.charge.value}</b></p>` : ''}<p>${arm.help}</p>`;
   }
 
   /** Le panneau au survol (ou au clavier) d'un emplacement du chasseur, à côté de lui. */

@@ -11,7 +11,7 @@ import { createSlayer } from '../../shared/src/slayer.ts';
 import { createApp } from '../src/app.ts';
 import { SLAYER } from '../../shared/src/content/weapon.ts';
 import { WEAPONS } from '../../shared/src/content/weapons.ts';
-import { POWERS } from '../../shared/src/content/arsenal.ts';
+import { ARMS, POWERS } from '../../shared/src/content/arsenal.ts';
 import { LEATHER, kitOf } from '../../shared/src/content/armor.ts';
 import { MOST_DAMAGE, Rooms, type Seat } from '../src/rooms.ts';
 
@@ -96,7 +96,7 @@ test('étourdissement et projectiles : le serveur les tient, tout le monde les r
   assert.ok(Math.abs(b.last('world')!.boss[11] - 0.5) < 0.01);
   a.say({ t: 'hit', damage: full, part: 'corps', x: 0, y: 0, h: 1 });
   run(50);
-  assert.deepEqual(b.last('world')!.boss.slice(10), [0, 1, 0, [], 0, 0, 1, ['', 0, 0], 0]);
+  assert.deepEqual(b.last('world')!.boss.slice(10), [0, 1, 0, [], 0, 0, 1, ['', 0, 0], 0, { gauges: [], held: 0, poison: 0, flare: [0, '', 'corps'] }]);
   b.say({ t: 'hit', damage: 20, part: 'tête', back: false, x: 0, y: 0, h: 1 });
   run(50);
   assert.ok(a.last('world')!.boss[10] > 4500 && b.last('world')!.boss[10] > 4500);
@@ -112,6 +112,23 @@ test('étourdissement et projectiles : le serveur les tient, tout le monde les r
   assert.ok(wear[0] === 0 && wear[2] > 0.99 && wear[2] < 1, 'presque coupée : jamais arrondi à 1');
   assert.equal(other.bots[1].last('world')!.shots.length, 4); // une par joueur, deux au hasard
   assert.deepEqual(other.bots[0].last('world')!.shots, other.bots[1].last('world')!.shots);
+});
+
+test('altération : le serveur la tient d’après l’arme de chacun, tout le monde la voit, et le poison peut achever le monstre', () => {
+  const { bots: [a, b], room, run } = fight();
+  a.seat.player.weapon = 'arc';
+  const boss = room.boss!;
+  const strike = () => a.say({ t: 'hit', damage: 1, part: 'corps', x: 0, y: 0, h: 1 });
+  strike();
+  assert.deepEqual(boss.ailing.gauges, {}, 'arme ordinaire');
+  Object.assign(ARMS.arc, { charge: { kind: 'poison', value: 200 } });
+  try { for (let i = 0; i < 60 && !boss.ailing.poison; i++) strike(); } finally { Object.assign(ARMS.arc, { charge: null }); }
+  run(50);
+  const { poison, flare } = b.last('world')!.boss[19];
+  assert.ok(poison > 0 && flare[1] === 'poison');
+  boss.hp = 1;
+  run(2000, () => Boolean(room.boss));
+  assert.equal(b.last('end')?.won, true);
 });
 
 test('à terre : un allié le relève sur place, sans perdre de vie', () => {

@@ -1,7 +1,7 @@
 // Les salons : le serveur tient le monstre, les vies et les relèves ; chaque joueur tient son propre chasseur et dit s'il est touché.
 // (Ce que je vois est ce qui compte : une roulade réussie à l'écran l'est toujours. On joue entre amis, pas de triche à craindre.)
 // Aucune horloge ni réseau ici : on lui donne le temps et une fonction d'envoi, donc tout se teste.
-import { ARENA, type Boss, createBoss, hearRoar, hurtBoss, moveBoss, parry, type Prey, safeDistance, tickAttack, tickShots } from '../../shared/src/boss.ts';
+import { ARENA, type Boss, createBoss, hearRoar, hurtBoss, moveBoss, parry, type Prey, safeDistance, tickAttack, tickShots, toughness } from '../../shared/src/boss.ts';
 import { BOSSES, HP_SCALE } from '../../shared/src/content/bosses.ts';
 import { SLAYER } from '../../shared/src/content/weapon.ts';
 import type { Worn } from '../../shared/src/content/armor.ts';
@@ -9,6 +9,7 @@ import { armorOf } from '../../shared/src/loot.ts';
 import { ARMS } from '../../shared/src/content/arsenal.ts';
 import { gauge } from '../../shared/src/stagger.ts';
 import { COOP, roomCode } from '../../shared/src/coop.ts';
+import { ailingView } from '../../shared/src/ailments.ts';
 import { woundView } from '../../shared/src/wound.ts';
 import { PROTOCOL, type Pose, type ToClient, isDown, packShot, validPose } from '../../shared/src/protocol.ts';
 
@@ -109,7 +110,7 @@ export class Rooms {
       const burst = m.burst === true && wounds.open?.zone === part;
       const late = m.burst === true && !burst ? sheet.wound?.burst ?? 1 : 1; // un allié l'a fait éclater juste avant : ce n'est plus qu'un coup ordinaire
       const damage = Math.max(0, Math.min(MOST_DAMAGE, Math.round((m.damage as number) / late)));
-      hurtBoss(room.boss, damage, player.id, { part, back: m.back === true, burst });
+      hurtBoss(room.boss, damage, player.id, { part, back: m.back === true, burst, charge: ARMS[player.weapon].charge, sure: ARMS[player.weapon].kind === 'arc' });
       this.toAll(room, { t: 'hit', by: player.id, damage, part, x: m.x as number, y: m.y as number, h: m.h as number, burst }, player);
       if (room.boss.hp <= 0) this.end(room, true);
     } else if (m.t === 'parry' && room.boss && player.pose && !player.down) {
@@ -170,6 +171,7 @@ export class Rooms {
     const prey: Prey[] = here.map((p) => ({ id: p.id, x: p.pose![0], y: p.pose![1], alive: !p.down }));
     tickShots(boss, TICK);
     moveBoss(boss, prey, TICK);
+    if (!boss.hp) { this.end(room, true); return; } // le poison l'a achevé
     tickAttack(boss, TICK, prey);
 
     for (const p of here) {
@@ -202,7 +204,7 @@ export class Rooms {
     const r = (v: number) => Math.round(v * 1000) / 1000;
     const gash = woundView(b.wounds);
     const players = room.players.filter((p) => p.pose).map((p): [number, Pose, number, number] => [p.id, p.pose!, Math.round(p.down), r(p.lift)]);
-    this.toAll(room, { t: 'world', clock: Math.round(room.tick * TICK), boss: [r(b.x), r(b.y), r(b.facing), b.hp, b.attack?.id ?? '', b.serial, Math.round(b.time), r(b.near), r(b.walking), b.target, Math.round(b.stagger.left), r(gauge(b.stagger, b.rules)), b.stagger.whole, b.sheet.parts.map((p) => r(Math.floor(b.wear[p.id] * 1000) / 1000)), b.pivot ? [r(b.pivot.by), Math.round(b.pivot.t), b.pivot.ms] : 0, b.rage ? 1 : 0, b.keep, [gash.zone, Math.round(gash.left), r(gash.sore)], b.reel ? [Math.round(b.reel.t), b.reel.ms] : 0],
+    this.toAll(room, { t: 'world', clock: Math.round(room.tick * TICK), boss: [r(b.x), r(b.y), r(b.facing), b.hp, b.attack?.id ?? '', b.serial, Math.round(b.time), r(b.near), r(b.walking), b.target, Math.round(b.stagger.left), r(gauge(b.stagger, b.rules)), b.stagger.whole, b.sheet.parts.map((p) => r(Math.floor(b.wear[p.id] * 1000) / 1000)), b.pivot ? [r(b.pivot.by), Math.round(b.pivot.t), b.pivot.ms] : 0, b.rage ? 1 : 0, b.keep, [gash.zone, Math.round(gash.left), r(gash.sore)], b.reel ? [Math.round(b.reel.t), b.reel.ms] : 0, ailingView(b.ailing, (k) => b.sheet.frail[k], toughness(b))],
       shots: b.shots.map(packShot), players, lives: room.lives });
   }
 }

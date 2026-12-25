@@ -1,9 +1,11 @@
 // Les armes qu'on collectionne. Un modèle garde les coups et la portée de son type (weapons.ts) : seules changent sa force et son allure.
+import type { Charge } from '../ailments.ts';
 
 export interface Arm {
   kind: string; // type d'arme : une clé de WEAPONS
   level: number; // de 1 à 5
   power: number; // multiplie tous ses dégâts
+  charge: Charge | null; // élément ou altération, avec le chiffre de sa fiche
   name: string;
   help: string;
   cost: Record<string, number> | null; // matériaux ; null : on l'a dès le départ
@@ -12,10 +14,14 @@ export interface Arm {
 export const POWERS = [1, 1.12, 1.25, 1.4, 1.6];
 
 type Row = [name: string, help: string, cost: Record<string, number> | null];
+/** L'élément du monstre d'origine. Les armes rapides frappent plus souvent : leur chiffre est plus petit, comme dans Monster Hunter. */
+const GIFTS: (Charge['kind'] | null)[] = [null, null, 'feu', 'eau', 'dragon'];
+const TOUCH: Record<string, number> = { epee: 300, lames: 100, lance: 180, arc: 100 };
+const RISE = [0, 0, 1, 1.2, 1.5];
 /** Un modèle par niveau, du premier au dernier : la fin de son identifiant dit de quel monstre il vient. */
 const ORIGINS = ['', '_behemoth', '_vouivre', '_long', '_astre'];
 const line = (kind: string, rows: Row[]): [string, Arm][] =>
-  rows.map(([name, help, cost], i) => [kind + ORIGINS[i], { kind, level: i + 1, power: POWERS[i], name, help, cost }]);
+  rows.map(([name, help, cost], i) => [kind + ORIGINS[i], { kind, level: i + 1, power: POWERS[i], charge: GIFTS[i] && { kind: GIFTS[i]!, value: Math.round((TOUCH[kind] * RISE[i]) / 10) * 10 }, name, help, cost }]);
 
 export const ARMS: Record<string, Arm> = Object.fromEntries([
   ...line('epee', [

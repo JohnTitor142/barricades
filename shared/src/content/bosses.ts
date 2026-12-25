@@ -2,6 +2,7 @@
 // Ce qui dépend du modèle 3D (zones de touche, animations, sons) est dans client/src/maquette3d/foes.ts.
 
 import type { WoundRules } from '../wound.ts';
+import type { Ailment, Element, Stars } from './elements.ts';
 
 /** Agrandissement de base des modèles : à 1,39, le chasseur a la taille prévue dans Blender. */
 export const BOSS_SIZE = 1.39;
@@ -83,6 +84,8 @@ export interface BossSheet {
   walkSpeed: number; // m/s de l'animation de marche à vitesse normale, à l'échelle 1
   stopAt: number; // il avance jusqu'à cette distance (m)
   parry: { ms: number; push: number }; // une garde parfaite coupe son attaque : il chancelle au moins ce temps-là et recule d'autant (m)
+  weak: Record<Element, Stars>; // ce que valent les éléments contre lui
+  frail: Record<Ailment, Stars>; // sa sensibilité aux altérations
   parts: BossPart[];
   trophy: Record<string, number>; // matériaux gagnés en le terrassant
   attacks: BossAttack[];
@@ -102,6 +105,8 @@ export const VOUIVRE: BossSheet = {
   walkSpeed: 2.53,
   stopAt: 11,
   parry: { ms: 1500, push: 1 },
+  weak: { feu: 0, eau: 2, foudre: 2, glace: 1, dragon: 3 },
+  frail: { poison: 1, paralysie: 2, sommeil: 2, explosion: 2 },
   gait: { jerk: [0.52, 0.79], jerkMs: 520, pause: [60, 340], lookMs: 260, slack: 0.42, arc: 0.65, aim: 0.7 },
   rage: {
     below: 0.5, cry: 'fury', calm: 0.6, pauseMs: 600, haste: 0.75,
@@ -167,6 +172,8 @@ export const BEHEMOTH: BossSheet = {
   walkSpeed: 1.58,
   stopAt: 16.5,
   parry: { ms: 1300, push: 0.8 },
+  weak: { feu: 1, eau: 1, foudre: 2, glace: 3, dragon: 1 },
+  frail: { poison: 2, paralysie: 1, sommeil: 1, explosion: 3 },
   parts: [],
   trophy: { cuir: 3 },
   attacks: [ // chaque place autour de lui a sa réponse : devant, derrière, dessous, loin

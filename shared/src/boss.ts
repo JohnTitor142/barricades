@@ -6,6 +6,8 @@ import { ROAR } from './content/spells.ts';
 import { type Shot, shotOver } from './shots.ts';
 import { type Stagger, type StaggerRules, createStagger, hitStagger, needed, staggerRules, stunned, tickStagger, topple } from './stagger.ts';
 import { type Wounds, bruise, createWounds, tickWounds } from './wound.ts';
+import { type Ailing, type Charge, afflict, ailmentNeed, blastDamage, createAiling, flareUp, tickAiling, wakeFactor } from './ailments.ts';
+import { type Ailment, isElement } from './content/elements.ts';
 import { angleDiff, clamp, nextRandom, turnToward } from './math.ts';
 
 // Rayon de l'arène : la traverser en sprintant prend 20 secondes.
@@ -56,6 +58,7 @@ export interface Boss {
   still: number; // ms avant le prochain à-coup
   held: number; // orientation autour de laquelle il corrige sa visée
   wounds: Wounds;
+  ailing: Ailing;
   reel: Reel | null; // il chancelle : garde parfaite ou plaie éclatée
   rage: boolean;
   keep: number; // part gardée du repos de l'attaque en cours : 1 calme, moins en rage, 0 = il enchaîne
@@ -67,7 +70,7 @@ export function createBoss(sheet: BossSheet, seed: number, players = 1, hpScale 
   const hp = Math.round(sheet.hp * hpScale);
   return { sheet, x: 0, y: -4, facing: 0, hp, attack: null, serial: 0, time: 0, near: 0, cooldown: FIRST_MS + (players - 1) * 500,
     lastTwo: [], walking: 0, target: 0, threat: {}, size: sheet.size, seed, stagger: createStagger(), rules: staggerRules(hp),
-    full: hp, wear: Object.fromEntries(sheet.parts.map((p) => [p.id, 0])), shots: [], shotId: 0, dash: 0, repeats: 0, eager: null, pivot: null, still: sheet.gait?.lookMs ?? 0, held: 0, rage: false, keep: 1, wounds: createWounds(), reel: null };
+    full: hp, wear: Object.fromEntries(sheet.parts.map((p) => [p.id, 0])), shots: [], shotId: 0, dash: 0, repeats: 0, eager: null, pivot: null, still: sheet.gait?.lookMs ?? 0, held: 0, rage: false, keep: 1, wounds: createWounds(), ailing: createAiling(), reel: null };
 }
 
 /** Avancée (0 à 1) d'un geste de `ms`, doux au départ et à l'arrivée. */
@@ -126,10 +129,15 @@ export function endAttack(b: Boss): void { Object.assign(b, { attack: null, time
 export const isBroken = (b: Boss, part: string): boolean => b.wear[part] >= 1;
 
 /** Zone frappée, si c'est dans le dos, et si c'est une Rupture. */
-export interface Blow { part: string; back: boolean; burst?: boolean }
+export interface Blow { part: string; back: boolean; burst?: boolean; charge?: Charge | null; sure?: boolean } // charge : ce que porte l'arme ; sure : une flèche
+/** Il ne peut rien faire : à terre, figé ou endormi. */
+export const helpless = (b: Boss): boolean => stunned(b.stagger) || b.ailing.held !== null;
+/** Points de vie de départ, par rapport à un joueur seul : ses altérations tiennent d'autant plus longtemps. */
+export const toughness = (b: Boss): number => b.full / b.sheet.hp;
+export const ailmentShare = (b: Boss, kind: Ailment): number => Math.min(1, (b.ailing.gauges[kind] ?? 0) / ailmentNeed(b.ailing, kind, b.sheet.frail[kind], toughness(b)));
 /** Son attaque est coupée, il chancelle. Sans effet en vol ou à terre. */
 function recoil(b: Boss, ms: number, dx = 0, dy = 0): boolean {
-  if (!b.hp || flying(b) || stunned(b.stagger)) return false;
+  if (!b.hp || flying(b) || helpless(b)) return false;
   endAttack(b);
   Object.assign(b, { reel: { t: 0, ms, dx, dy }, walking: 0, eager: null, repeats: 0 });
   return true;
@@ -140,7 +148,7 @@ function fill(b: Boss, share: number): void {
   b.stagger.buildup = Math.max(b.stagger.buildup, Math.min(full, b.stagger.buildup + share * full));
 }
 /** Son attaque du moment se repousse-t-elle ? Ni un tir, ni un jet de flammes, ni un piqué. */
-export const repels = (b: Boss): boolean => Boolean(b.attack?.active.length && !b.attack.steady && b.hp && !flying(b) && !stunned(b.stagger));
+export const repels = (b: Boss): boolean => Boolean(b.attack?.active.length && !b.attack.steady && b.hp && !flying(b) && !helpless(b));
 /** Un chasseur en (x, y) vient de réussir une garde parfaite contre son corps : il est repoussé, toutes les fois. Vrai s'il chancelle. */
 export function parry(b: Boss, x: number, y: number): boolean {
   if (!repels(b)) return false;
@@ -151,21 +159,40 @@ export function parry(b: Boss, x: number, y: number): boolean {
   return recoil(b, Math.max(ms, lost + PARRY_EXTRA), ((b.x - x) / l) * push, ((b.y - y) / l) * push);
 }
 
+const WAKE_MS = 1100;
+/** Une altération se déclenche, s'il y a lieu. Figé ou endormi, il lâche ce qu'il faisait. */
+function flare(b: Boss, part: string): Ailment | null {
+  const kind = flareUp(b.ailing, (k) => b.sheet.frail[k], toughness(b), !flying(b) && !rushing(b) && !stunned(b.stagger), part);
+  if (b.ailing.held && (kind === 'paralysie' || kind === 'sommeil')) {
+    endAttack(b);
+    Object.assign(b, { walking: 0, eager: null, repeats: 0, reel: null });
+  }
+  return kind;
+}
 /** Vrai si ce coup coupe son attaque : étourdi, partie cassée ou plaie éclatée. */
 export function hurtBoss(b: Boss, damage: number, by: number, hit: Blow = { part: 'corps', back: false }): boolean {
+  damage *= wakeFactor(b.ailing);
+  const woke = b.ailing.held?.kind === 'sommeil';
+  if (woke) b.ailing.held = null;
+  const part = b.sheet.parts.find((p) => p.id === hit.part);
+  if (hit.charge && !isElement(hit.charge.kind) && b.hp > damage) {
+    const { kind, value } = hit.charge;
+    afflict(b.ailing, kind, value, b.sheet.frail[kind], hit.sure ? 0 : nextRandom(b), hit.sure);
+    if (flare(b, hit.part) === 'explosion') damage += blastDamage(b.full);
+  }
   b.hp = Math.max(0, b.hp - damage);
   b.threat[by] = (b.threat[by] ?? 0) + damage;
-  const part = b.sheet.parts.find((p) => p.id === hit.part);
   const { wound } = b.sheet;
   const burst = wound !== undefined && bruise(b.wounds, hit.part, damage, b.full, wound, hit.burst) === 'burst';
   const breaks = part && !isBroken(b, part.id) && (b.wear[part.id] = Math.min(1, b.wear[part.id] + damage / (part.share * b.full) + (burst ? wound!.tear : 0))) >= 1;
   if (!b.hp) return false;
   const air = flying(b); // en vol, il ne peut pas tomber
-  const down = stunned(b.stagger);
+  const down = helpless(b);
   if (!hitStagger(b.stagger, damage, { back: hit.back, head: hit.part === 'tête' && !air }, b.rules)) {
-    if (!breaks || air || down) return burst && recoil(b, wound!.reelMs);
+    if (!breaks || air || down) return (burst || woke) && recoil(b, burst ? wound!.reelMs : WAKE_MS); // réveillé en sursaut
     topple(b.stagger, BREAK_MS);
   }
+  b.ailing.held = null; // il s'écroule : plus rien ne le tient debout
   endAttack(b);
   Object.assign(b, { walking: 0, eager: null, repeats: 0, reel: null });
   return true;
@@ -173,7 +200,7 @@ export function hurtBoss(b: Boss, damage: number, by: number, hit: Blow = { part
 
 /** Un chasseur rugit depuis (x, y). Vrai si le monstre l'entend : sa jauge monte. Pleine, il faut toujours le frapper à la tête. */
 export function hearRoar(b: Boss, x: number, y: number): boolean {
-  if (!b.hp || stunned(b.stagger) || Math.hypot(x - b.x, y - b.y) > ROAR.range + bodyRadius(b)) return false;
+  if (!b.hp || helpless(b) || Math.hypot(x - b.x, y - b.y) > ROAR.range + bodyRadius(b)) return false;
   fill(b, ROAR.fill);
   return true;
 }
@@ -223,7 +250,11 @@ export function moveBoss(b: Boss, prey: Prey[], ms: number, auto = true): void {
   const dt = ms / 1000;
   for (const id in b.threat) b.threat[id] *= Math.exp(-dt / 12);
   if (b.sheet.wound) tickWounds(b.wounds, ms, b.sheet.wound);
+  if (b.hp > 0) b.hp = Math.max(0, b.hp - tickAiling(b.ailing, ms, b.full)); // le poison peut l'achever
+  if (!b.hp) return;
+  flare(b, b.ailing.flare.part); // ce qui attendait qu'il se pose
   if (stunned(b.stagger)) { tickStagger(b.stagger, ms); return; }
+  if (b.ailing.held) { b.walking = 0; return; }
   if (b.reel) {
     const { t, dx, dy } = b.reel;
     const gone = (x: number) => 1 - (1 - Math.min(1, x / REEL_SLIDE)) ** 2; // vite, puis de moins en moins
