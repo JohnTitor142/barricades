@@ -14,10 +14,12 @@ export function connect(join: { code: string; name: string; weapon: string }, re
   const delayed = <T>(act: (x: T) => void) => {
     if (!lag) return act;
     let due = 0;
+    const queue: T[] = []; // chaque minuteur livre le plus ancien : arrondis à la ms, deux minuteurs proches peuvent sonner dans le désordre
     return (x: T) => {
       const now = performance.now();
       due = Math.max(due, now + (lag / 2) * (0.8 + Math.random() * 0.4));
-      setTimeout(() => act(x), due - now);
+      queue.push(x);
+      setTimeout(() => act(queue.shift()!), due - now);
     };
   };
   const send = delayed((m: ToServer) => { if (socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify(m)); });

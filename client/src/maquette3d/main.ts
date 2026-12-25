@@ -30,6 +30,8 @@ import { type Link, connect } from './reseau.ts';
 import { hits as shapeHits } from '../../../shared/src/shapes.ts';
 import { FURY_MS, type Attack, type Disc, type Foe, type Part, behemoth, vouivre } from './foes.ts';
 import { Chasseur, LEVEL_COLORS } from './chasseur.ts';
+import { Gashes } from './plaie.ts';
+import { type WoundView, seenWounds, woundFactor, woundView } from '../../../shared/src/wound.ts';
 import { createSound, heroSounds } from './sons.ts';
 import { Effects } from './effets.ts';
 import { View } from './camera.ts';
@@ -49,6 +51,8 @@ const JERK = Math.PI / 4; // angle des clips turn_L et turn_R (PIVOT, tools/blen
 const UP = new THREE.Vector3(0, 1, 0);
 const EMBER = new THREE.Color(0xd8320c);
 const SCORCH = new THREE.Color(0.8, 0.4, 0.28); // filtre sur ses couleurs : sans lui, le rouge sur ses écailles bleues donne du rose
+
+const NO_WOUND = { zone: '', left: 0, sore: 0 };
 
 /** Un monstre, ses animations et sa place dans l'arène. */
 class Actor {
@@ -263,6 +267,8 @@ async function start(): Promise<void> {
   let over: 'won' | 'lost' | null = null;
 
   const fire = new Fire(scene);
+  const gashes = new Gashes(scene);
+  let gashed = ''; // zone de la plaie affichée
   const arrows = new Arrows(scene, LEVEL_COLORS);
   const vault = new Vault();
   const satchel = new Satchel(vault, () => !(link && fighting), (what) => {
@@ -363,9 +369,10 @@ async function start(): Promise<void> {
   }
 
   /** Chiffre, étincelles et bruit d'un coup reçu par le monstre, qu'il vienne de moi ou d'un allié. */
-  function impact(at: THREE.Vector3, damage: number, weak: boolean, weapon: string, mine = true): void {
+  function impact(at: THREE.Vector3, damage: number, head: string, gash: boolean, weapon: string, mine = true): void {
+    const weak = Boolean(head) || gash;
     const heavy = damage >= 80;
-    popup(String(damage), at, mine ? (weak ? 'weak' : heavy ? 'big' : '') : 'ally');
+    popup(String(damage), at, mine ? (gash ? 'gash' : weak ? 'weak' : heavy ? 'big' : '') : 'ally');
     effects.play(heavy ? 'critique' : weak ? 'eclat_tete' : 'eclat', at, { above: true, size: heavy ? Math.min(1, 0.5 + damage / 600) : mine ? 1 : 0.7, flip: at.x < hero.pos.x, rate: 1.4 });
     const k = mine ? 1 : 0.5;
     const spot = { x: at.x, z: at.z };
@@ -417,9 +424,9 @@ async function start(): Promise<void> {
     boss.place(size());
     boss.foe.model.scene.updateMatrixWorld(true);
     const reached = (d: Disc) => (d.y ?? 0) - d.r < BLADE_TOP && shapeHits(cut.shape, d.x, d.z, d.r);
-    // La tête d'abord, puis une partie encore à casser (la première sur le chemin de la lame), puis le corps : on casse ce qu'on vise.
+    // La plaie ouverte d'abord, puis la tête, puis une partie encore à casser (la première sur le chemin de la lame), puis le corps : on casse ce qu'on vise.
     const gap = (d: Disc) => Math.hypot(d.x - hero.pos.x, d.z - hero.pos.z) - d.r;
-    const rank = (p: Part) => (p.name === 'tête' ? -200 : boss.sim.wear[p.name] < 1 ? -100 : 0);
+    const rank = (p: Part) => (boss.sim.wounds.open?.zone === p.name ? -300 : p.name === 'tête' ? -200 : boss.sim.wear[p.name] < 1 ? -100 : 0);
     const near = (p: Part) => rank(p) + Math.min(...p.discs.filter(reached).map(gap));
     const part = boss.foe.parts(boss.foe.model.scene, size(), boss.broken).filter((p) => p.discs.some(reached)).sort((a, b) => near(a) - near(b))[0];
     if (!part) return;
@@ -468,13 +475,14 @@ async function start(): Promise<void> {
   /** Une partie du monstre prend un coup de lame ou une flèche. Rend les dégâts, point faible compris. */
   function wound(part: Part, raw: number, at: THREE.Vector3): number {
     const h = hero.h;
-    const damage = Math.round(raw * part.factor);
+    const gash = woundFactor(boss.sim.wounds, part.name, boss.sim.sheet.wound);
+    const damage = Math.round(raw * part.factor * gash);
     const head = part.name === 'tête';
     const back = !head && behind();
     if (!online()) hurtBoss(boss.sim, damage, 0, { part: part.name, back }); // à plusieurs, c'est le serveur qui compte
     struck.push({ ms: msOf(h.charge), attack: dazed ? 'étourdi' : attack?.id ?? null, time, damage, part: part.name });
     glow = 90;
-    impact(at, damage, part.factor > 1, hero.weapon.id);
+    impact(at, damage, part.factor > 1 ? 'weak' : '', gash > 1, hero.weapon.id);
     link?.send({ t: 'hit', damage, part: part.name, back, x: at.x, y: at.z, h: at.y });
     if (attack) {
       track.fillStyle = '#ffcf4a';
@@ -593,10 +601,26 @@ async function start(): Promise<void> {
         popup('ÉTOURDI !', boss.pos.clone().setY(Math.max(6, 3 * size())), 'pre');
       }
     }
+    const { open: gash } = sim.wounds;
+    if ((gash?.zone ?? '') !== gashed) {
+      gashed = gash?.zone ?? '';
+      if (gash) {
+        const at = soreSpots(gash.zone)[0];
+        sound.play('plaie', { at });
+        effects.play('critique', at, { above: true, size: 1.1 });
+        popup('PLAIE OUVERTE !', at.clone().setY(at.y + 2), 'gash');
+      }
+    }
     serial = sim.serial;
     time = sim.time;
     near = sim.near;
     boss.pos.set(sim.x, 0, sim.y);
+  }
+  /** Où se voit une plaie de cette zone, sur le modèle. */
+  function soreSpots(zone: string): THREE.Vector3[] {
+    boss.place(size());
+    boss.foe.model.scene.updateMatrixWorld(true);
+    return (boss.foe.sores[zone]?.bones ?? []).map((name) => boss.foe.model.scene.getObjectByName(name)!.getWorldPosition(new THREE.Vector3()));
   }
   /** Le butin tombe dans le sac dès qu'il est gagné : il reste même si le combat est perdu ensuite. */
   function collect(): void {
@@ -702,6 +726,7 @@ async function start(): Promise<void> {
     boss.sim = createBoss(boss.foe.sheet, Math.floor(Math.random() * 2 ** 31));
     serial = boss.sim.serial;
     dazed = false;
+    gashed = '';
     burned = new Set();
     landed.clear();
     effects.clear();
@@ -974,7 +999,7 @@ async function start(): Promise<void> {
   function follow(ms: number): void {
     if (!world) return;
     const { sim } = boss;
-    const [x, y, facing, hp, id, number, at, close, walking, target, stun, full, whole, wear, jerk, rage, keep] = world.boss;
+    const [x, y, facing, hp, id, number, at, close, walking, target, stun, full, whole, wear, jerk, rage, keep, [zone, left, sore]] = world.boss;
     // Le message le moins retardé donne l'heure juste ; les autres ont traîné en route.
     const late = performance.now() + Math.max(...offsets) + (link?.best ?? 0) / 2 - world.clock;
     const now = at + late;
@@ -1002,7 +1027,7 @@ async function start(): Promise<void> {
     const mine = sim.facing - (doing === gesture.name ? gesture.turned : turned);
     sim.facing = mine + angleDiff(base, mine) * k + turned;
     gesture = { name: doing, turned };
-    Object.assign(sim, { hp, near: close, walking, target, rage: Boolean(rage), keep });
+    Object.assign(sim, { hp, near: close, walking, target, rage: Boolean(rage), keep, wounds: seenWounds({ zone, left: left && Math.max(0, left - late), sore }) });
   }
 
   function receive(m: ToClient): void {
@@ -1049,7 +1074,7 @@ async function start(): Promise<void> {
       downLeft = m.players.find(([id]) => id === me)?.[2] ?? 0;
       allies.receive(m);
     } else if (m.t === 'hit') {
-      if (!document.hidden) impact(new THREE.Vector3(m.x, m.h, m.y), m.damage, m.part === 'tête', ARMS[members.find((x) => x.id === m.by)?.weapon ?? 'epee'].kind, false);
+      if (!document.hidden) impact(new THREE.Vector3(m.x, m.h, m.y), m.damage, m.part === 'tête' ? 'weak' : '', boss.sim.wounds.open?.zone === m.part, ARMS[members.find((x) => x.id === m.by)?.weapon ?? 'epee'].kind, false);
       glow = 90;
     } else if (m.t === 'roar') {
       const by = m.by === me ? hero : allies.list.get(m.by)?.hero;
@@ -1290,6 +1315,20 @@ async function start(): Promise<void> {
     });
   }
 
+  /** Sous sa barre de vie : la zone la plus entamée, puis la plaie et le temps qu'il lui reste. */
+  function showWound({ zone, left, sore }: WoundView): void {
+    const el = $('wound');
+    const { wound: rules } = boss.sim.sheet;
+    const open = left > 0;
+    el.className = open ? 'open' : '';
+    el.hidden = !rules || !(open || sore > 0.2);
+    if (el.hidden) return;
+    const name = boss.foe.sores[zone]?.name ?? zone;
+    const text = open ? `Plaie ouverte : ${name}, +${Math.round(100 * (rules!.factor - 1))} %` : `Entamé : ${name}`;
+    const [span, bar] = [el.querySelector('span')!, el.querySelector('i')!];
+    if (span.textContent !== text) span.textContent = text;
+    bar.style.width = `${100 * (open ? left / rules!.openMs : Math.min(1, sore))}%`;
+  }
   function showFlasks(): void {
     const { h } = hero;
     [...$('flasks').children].forEach((el, i) => {
@@ -1387,10 +1426,14 @@ async function start(): Promise<void> {
     long.scale.setScalar(BOSS_SIZE);
     for (const g of ghosts) g.visible = $('ghost').checked;
     const burning = attack ? discs() : [];
+    const gash = over === 'won' ? NO_WOUND : woundView(boss.sim.wounds);
+    const gashSpots = gash.left > 0 ? soreSpots(gash.zone) : [];
+    showWound(gash);
     const heat = attack?.heats?.find((t) => time < t + 60);
     const jaw = heat === undefined && ember < 0.05 ? null : boss.foe.model.scene.getObjectByName('jaw')!.localToWorld(new THREE.Vector3(0, 1.3, 0));
     fire.draw(boss.sim.shots.filter((s) => !burned.has(s.id) || s.kind === 'drop'), attack?.jet && window(time) >= 0 ? burning : [],
-      heat === undefined ? 0.45 * ember : Math.max(0.45 * ember, 1 - Math.max(0, heat - time) / 380), jaw, performance.now());
+      heat === undefined ? 0.45 * ember : Math.max(0.45 * ember, 1 - Math.max(0, heat - time) / 380), jaw, performance.now(), gashSpots);
+    gashes.draw(gashSpots, gash.left, boss.sim.sheet.wound?.openMs ?? 1, performance.now());
     arrows.draw();
     showReticle();
     const shown = $('zones').checked ? burning : [];
@@ -1510,7 +1553,7 @@ async function start(): Promise<void> {
       const depth = middle.applyMatrix4(camera.matrixWorldInverse).z;
       return { x: (p.x + 1) / 2, y: (1 - p.y) / 2, scale: canvas.height / (2 * -depth * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2))) };
     },
-    parts() { boss.place(size()); boss.foe.model.scene.updateMatrixWorld(true); return boss.foe.parts(boss.foe.model.scene, size(), boss.broken); },
+    parts() { boss.place(size()); boss.foe.model.scene.updateMatrixWorld(true); return boss.foe.parts(boss.foe.model.scene, size(), boss.broken).map((p) => ({ ...p, factor: p.factor * woundFactor(boss.sim.wounds, p.name, boss.sim.sheet.wound) })); },
     effects, targets, arrows, bowSight, get bag() { return vault.save.bag; }, vault,
     /** Essaie une armure sans la fabriquer, jusqu'au prochain choix. */
     equip(worn: Partial<Worn>) { hero.kit = kitOf({ ...LEATHER, ...worn }); hero.h.kit = hero.kit; }, get debris() { return debris; },

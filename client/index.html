@@ -106,10 +106,13 @@
     #parts span { position: relative; width: 74px; padding-bottom: 5px; border-bottom: 3px solid #0009; }
     #parts i { position: absolute; left: 0; bottom: -3px; height: 3px; background: #ff9a5a; }
     #parts .broken { color: #ffcf4a; text-decoration: line-through; } #parts .broken i { background: #ffcf4a; }
+    #wound { text-transform: none; font-size: 14px; margin-top: 4px; color: #d9b48f; } #wound[hidden] { display: none; }
+    #wound b { position: relative; display: block; width: 150px; height: 4px; margin: 2px auto 0; background: #0009; } #wound i { position: absolute; inset: 0 auto 0 0; background: #b5532a; }
+    #wound.open { color: #ffb04a; font-size: 16px; font-weight: 700; } #wound.open i { background: #ffcf4a; }
     #weak { text-transform: none; font-size: 15px; font-weight: 700; color: #ffe08a; }
     @keyframes ready { to { opacity: .45; } }
     .pop { position: absolute; transform: translate(-50%, -100%); font-weight: 700; font-size: 19px; animation: pop .9s ease-out forwards; }
-    .pop.big, .pop.weak { font-size: 27px; } .pop.weak { color: #ffcf4a; } .pop.hurt { color: #ff7a66; }
+    .pop.big, .pop.weak { font-size: 27px; } .pop.weak { color: #ffcf4a; } .pop.gash { font-size: 27px; color: #ff9a3c; } .pop.hurt { color: #ff7a66; }
     .pop.pre { font-size: 23px; color: #8fe6ff; letter-spacing: 2px; }
     @keyframes pop { to { transform: translate(-50%, -260%); opacity: 0; } }
 
@@ -149,7 +152,7 @@
   <div id="stage">
     <canvas id="view"></canvas>
     <div id="hud">
-      <div id="boss-bar"><span id="boss-name"></span><div class="bar"><i id="boss-lost"></i><i id="boss-hp"></i></div><div class="bar" id="stagger-bar"><i id="stagger"></i></div><div id="parts"></div><span id="weak"></span></div>
+      <div id="boss-bar"><span id="boss-name"></span><div class="bar"><i id="boss-lost"></i><i id="boss-hp"></i></div><div class="bar" id="stagger-bar"><i id="stagger"></i></div><div id="parts"></div><div id="wound" hidden><span></span><b><i></i></b></div><span id="weak"></span></div>
       <div id="hero-bar"><div id="flasks">
           <div class="spell" title="Petite potion"><span data-ico="petite"></span><b></b><kbd>1</kbd></div>
           <div class="spell" title="Grande potion"><span data-ico="grande"></span><b></b><kbd>2</kbd></div>

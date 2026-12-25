@@ -1,6 +1,8 @@
 // Fiches des monstres : temps des attaques (ms, les mêmes que dans tools/blender/*.py), dégâts, conditions.
 // Ce qui dépend du modèle 3D (zones de touche, animations, sons) est dans client/src/maquette3d/foes.ts.
 
+import type { WoundRules } from '../wound.ts';
+
 /** Agrandissement de base des modèles : à 1,39, le chasseur a la taille prévue dans Blender. */
 export const BOSS_SIZE = 1.39;
 
@@ -71,6 +73,7 @@ export interface Rage {
 export interface BossSheet {
   id: string;
   rage?: Rage;
+  wound?: WoundRules; // absent : on ne peut pas lui ouvrir de plaie
   gait?: Gait; // absent : il pivote d'un bloc, à la vitesse `turn`
   hp: number; // pour un joueur seul, voir HP_SCALE
   size: number; // agrandissement du modèle ; les distances de la fiche sont en mètres, pour cette taille
@@ -105,6 +108,7 @@ export const VOUIVRE: BossSheet = {
       gust: { to: 'breath', chance: 0.6 }, // le vent te pousse là où le feu arrive
     },
   },
+  wound: { share: 0.07, tough: { tête: 1.5, corps: 1.5 }, growth: 0.5, holdMs: 5000, fadeMs: 10_000, openMs: 10_000, factor: 1.3 },
   parts: [
     { id: 'tête', name: 'Cornes', share: 0.2, gives: { corne: 2 } },
     { id: 'ailes', name: 'Ailes', share: 0.1, gives: { membrane: 2 } },

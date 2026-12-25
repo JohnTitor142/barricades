@@ -284,6 +284,12 @@ def breaks():
                              (0.75, 0.8, quake(1.0, 42, 30))), -10, 0.3)
 
 
+def wounds():
+    """Une plaie s'ouvre : la chair cède, puis la braise grésille."""
+    save('plaie', mix(1.3, (0, 1, whoosh(0.14, 700, 3200, 1100, 2, 0.8)), (0.08, 1.1, thump(0.3, 240, 70, 0.07, 3)), (0.08, 0.9, crackle(0.22, 30, 500, 3800, 0.008, 1.2)),
+                             (0.14, 0.7, high(noise(1.0), 2600) * decay(1.0, 0.28, 0.02)), (0.14, 0.5, crackle(1.0, 55, 1800, 8000, 0.004, 1.6))), -12, 0.25)
+
+
 def spells():
     """Sorts des chasseurs (content/spells.ts)."""
     throat = [([(0, 480), (0.3, 900), (1, 520)], 4, 1), ([(0, 1300), (0.3, 2100), (1, 1500)], 6, 0.7), ([(0, 2900), (1, 3300)], 5, 0.3)]
@@ -315,7 +321,7 @@ def falls():
 if __name__ == '__main__':
     folder, only = Path(sys.argv[1]), sys.argv[2:]
     folder.mkdir(parents=True, exist_ok=True)
-    for group in (hunters, monsters, interface, breaks, spells, bow, loot, potion, falls): group()
+    for group in (hunters, monsters, interface, breaks, spells, bow, loot, potion, falls, wounds): group()
     for name, x in OUT.items():
         if only and name not in only: continue
         if not np.isfinite(x).all(): raise SystemExit(f'{name} : valeurs invalides')

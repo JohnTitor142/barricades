@@ -5,6 +5,7 @@ import { createRequire } from 'node:module';
 import { createServer } from 'vite';
 import { createApp } from '../server/src/app.ts';
 import { beginAttack } from '../shared/src/boss.ts';
+import { createWounds } from '../shared/src/wound.ts';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
 const lag = Number(process.argv[2] ?? 100);
@@ -76,7 +77,10 @@ try {
   if (part === 'feu') await flames(a, b, code);
   else await bodies(a, b);
   await b.close();
-  await a.waitForFunction(() => document.getElementById('members').children.length === 1 && window.maquette3d.allies.length === 0, null, { timeout: 4000 }).then(() => check('B parti : il disparaît chez A', true), () => check('B parti : il disparaît chez A', false));
+  const alone = (timeout) => a.waitForFunction(() => document.getElementById('members').children.length === 1 && window.maquette3d.allies.length === 0, null, { timeout }).then(() => true, () => false);
+  const quit = await alone(4000);
+  const seen = quit ? '' : await a.evaluate(() => `${document.getElementById('members').textContent}, ${window.maquette3d.allies.length} allié(s)`);
+  check('B parti : il disparaît chez A', quit, quit ? '' : `après 4 s : ${seen} ; ${(await alone(20_000)) ? 'parti ensuite' : 'toujours là après 24 s'}`);
 } catch (e) {
   check('déroulé complet', false, e.message.split('\n')[0]);
 } finally {
@@ -153,14 +157,17 @@ async function flames(a, b, code) {
   await sleep(2600);
   const red = await Promise.all([a, b].map((p) => p.evaluate(() => document.getElementById('boss-bar').classList.contains('rage'))));
   check('il enrage chez les deux', seen.every(([rage, id]) => rage && id === 'fury') && red.every(Boolean), JSON.stringify(seen));
-  for (const p of [a, b]) await p.evaluate(() => { window.log = []; let last = -1; window.after = () => { const { sim } = window.maquette3d; if (sim.attack && sim.serial !== last) { last = sim.serial; window.log.push([performance.timeOrigin + performance.now() - sim.time, sim.attack.id, sim.attack.total]); } }; });
   Object.assign(boss, { attack: null, cooldown: 1e9, eager: null });
   for (const p of [a, b]) await p.evaluate(() => { window.each = () => { Object.assign(window.maquette3d.hero.h, { hp: 100, grace: 30 }); }; }); // touchés, ils seraient projetés hors de portée du second coup
   for (const [p, d] of [[a, 9], [b, 10]]) await put(p, boss.x + Math.sin(boss.facing) * d, boss.y + Math.cos(boss.facing) * d, 0);
   await sleep(lag + 200);
+  for (const p of [a, b]) await p.evaluate(() => { window.log = []; let last = -1; window.after = () => { const { sim } = window.maquette3d; if (sim.attack && sim.serial !== last) { last = sim.serial; window.log.push([performance.timeOrigin + performance.now() - sim.time, sim.attack.id, sim.attack.total]); } }; });
+  for (const p of [a, b]) await p.evaluate(() => { window.blind = true; }); // une image prend 200 ms ici : elle fausserait l'heure relevée
+  await sleep(300);
   do beginAttack(boss, 'cleave'); while (boss.keep); // jusqu'à tirer un enchaînement
   await sleep(4200);
   const [ca, cb] = [await a.evaluate(() => window.log), await b.evaluate(() => window.log)];
+  for (const p of [a, b]) await p.evaluate(() => { window.blind = false; });
   const pair = (log) => log.length === 2 && log.every((x) => x[1] === 'cleave') && log[0][2] === 2900 && Math.abs(log[1][0] - log[0][0] - 2900) < 80;
   check('le double coup de queue arrive au même moment chez les deux', pair(ca) && pair(cb) && ca.every((x, i) => Math.abs(x[0] - cb[i][0]) < 60), JSON.stringify([ca, cb].map((l) => l.map((x) => [Math.round(x[0] - ca[0][0]), x[1], x[2]]))));
   for (const p of [a, b]) await p.evaluate(() => { window.each = () => { window.maquette3d.hero.h.hp = 100; }; });
@@ -220,10 +227,13 @@ async function flames(a, b, code) {
   await a.waitForFunction(() => { const [ally] = window.maquette3d.allies; return ally.action === 'vault' && ally.shell > 0; }, null, { timeout: 3000, polling: 30 }).then(() => check('A voit B bondir sous ses écailles', true), () => check('A voit B bondir sous ses écailles', false));
 
   await a.waitForFunction(() => window.maquette3d.state().attack !== 'dive', null, { timeout: 8000 });
+  boss.wounds = createWounds(); // les coups d'avant ont pu ouvrir une plaie ailleurs
   await b.evaluate(() => { for (let i = 0; i < 2; i++) window.maquette3d.link.send({ t: 'hit', damage: 500, part: 'queue', back: true, x: 0, y: 0, h: 1 }); });
   await sleep(2 * lag + 1200);
   const cut = await Promise.all([a, b].map((p) => p.evaluate(() => ({ ...window.maquette3d.state(), pieces: window.maquette3d.debris.length }))));
   check('queue tranchée par B : elle tombe chez les deux, et il chancelle', cut.every((s) => s.shown.join() === 'queue' && s.pieces === 1 && s.stun > 0 && s.stun < 2600), `encore ${cut.map((s) => Math.round(s.stun)).join(' et ')} ms`);
+  const sores = await Promise.all([a, b].map((p) => p.evaluate(() => { const m = window.maquette3d; return { ...m.sim.wounds.open, k: m.parts().map((x) => x.name === 'queue' && x.factor).find(Boolean), text: document.getElementById('wound').textContent }; })));
+  check('plaie ouverte par B : même zone et même durée chez les deux, les coups y font plus mal', sores.every((s) => s.zone === 'queue' && s.left > 5000 && s.k === 1.3 && s.text.includes('queue')) && Math.abs(sores[0].left - sores[1].left) < 150, sores.map((s) => `${s.text}, encore ${Math.round(s.left)} ms`).join(' ; '));
   if (shots) await a.screenshot({ path: `${shots}-queue.png` });
 
   // Butin : la queue paie les deux. C arrive après : elle ne lui rapporte rien, mais la victoire paie les trois.

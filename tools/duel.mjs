@@ -1,5 +1,5 @@
 // Un robot combat dans la maquette 3D : il esquive ou garde, puis place le meilleur enchaînement qui tient avant le danger
-// suivant.   node tools/duel.mjs [vouivre|behemoth] [epee|lames|lance|arc] [secondes simulées] [tête|ailes|queue : partie à casser d'abord, ou -] [sorts] [potions] [calme : sans la rage, pour comparer]
+// suivant.   node tools/duel.mjs [vouivre|behemoth] [epee|lames|lance|arc] [secondes simulées] [tête|ailes|queue : partie à casser d'abord, ou -] [sorts] [potions] [calme : sans la rage] [sans-plaie]
 // Deux joueurs types : « anticipe » frappe dès que le coup du monstre est passé, « réaction » attend l'ouverture puis 250 ms.
 // À l'arc, « réaction » tire dès que l'attaque est reconnue (250 ms) : il est loin.
 // Sans « sorts » il porte l'armure de cuir du départ, avec, les trois pièces de Vouivre.
@@ -19,6 +19,7 @@ const target = (process.argv[5] ?? '-').replace('-', '');
 const spells = process.argv[6] === 'sorts'; // il rugit dès qu'il en a le temps, et met ses Écailles quand il n'évitera pas
 const potions = process.argv.includes('potions'); // blessé (moins de 65 PV) et tranquille, il boit la petite
 const calm = process.argv.includes('calme');
+const whole = process.argv.includes('sans-plaie');
 const server = await createServer({ root: 'client', configFile: 'client/vite.config.ts', logLevel: 'warn', server: { port: 0, strictPort: false } });
 await server.listen();
 const browser = await chromium.launch();
@@ -28,7 +29,7 @@ try {
     page.on('pageerror', (e) => console.log('ERREUR', e.message));
     await page.goto(`${server.resolvedUrls.local[0]}`);
     await page.waitForFunction(() => window.maquette3d, null, { timeout: 40_000 });
-    return page.evaluate(({ foe, seconds, style, w, target, spells, potions, calm }) => {
+    return page.evaluate(({ foe, seconds, style, w, target, spells, potions, calm, whole }) => {
       const m = window.maquette3d;
       const T = 1000 / 60;
       const FIRST = foe === 'vouivre' ? 800 : 900; // premier impact le plus rapide de ce monstre
@@ -63,6 +64,7 @@ try {
       m.pick(w.id);
       m.choose(foe);
       if (calm) delete m.sim.sheet.rage;
+      if (whole) delete m.sim.sheet.wound;
       if (spells) m.equip({ casque: 'vouivre_casque', plastron: 'vouivre_plastron', bottes: 'vouivre_bottes' });
       const full = m.state().hp;
       let t = 0;
@@ -75,6 +77,7 @@ try {
       let prev;
       const broke = {};
       const casts = {};
+      const sores = []; // plaies ouvertes : où, quand, dégâts reçus dedans
       for (; t < seconds * 1000 && !m.state().over; t += T) {
         const s = m.state();
         const h = m.hero.h;
@@ -161,8 +164,11 @@ try {
         if (h.thirst && danger > 200) Object.assign(input, { left: false, right: false, rightHeld: false });
         if (input.cast) casts[input.cast] = (casts[input.cast] ?? 0) + 1;
         const n = m.struck.length;
+        const gash = m.sim.wounds.open;
         m.play(input);
         m.step(T);
+        if (gash) for (const x of m.struck.slice(n)) if (x.part === gash.zone) sores.at(-1).damage += x.damage;
+        if (m.sim.wounds.open && m.sim.wounds.open !== gash) sores.push({ zone: m.sim.wounds.open.zone, at: Math.round(t / 1000), damage: 0 });
         if (m.struck.length > n) { levels[s.level]++; moves[h.move] = (moves[h.move] ?? 0) + m.struck.at(-1).damage; }
       }
       const by = {};
@@ -174,8 +180,8 @@ try {
         if (x.part === 'tête') by[id].head++;
         zones[x.part] = (zones[x.part] ?? 0) + x.damage;
       }
-      return { style, seconds: t / 1000, full, taken, seen, by, zones, broke, casts, levels, moves, end: m.state(), top: Math.max(0, ...m.struck.map((x) => x.damage)), drunk: 10 - m.hero.h.flasks.petite };
-    }, { foe, seconds, style, w: weapon, target, spells, potions, calm });
+      return { style, seconds: t / 1000, full, taken, seen, by, zones, broke, casts, sores, levels, moves, end: m.state(), top: Math.max(0, ...m.struck.map((x) => x.damage)), drunk: 10 - m.hero.h.flasks.petite };
+    }, { foe, seconds, style, w: weapon, target, spells, potions, calm, whole });
   }));
   console.log(`${weapon.name} contre ${foe}${target && `, vise : ${target}`}`);
   for (const r of runs) {
@@ -183,6 +189,7 @@ try {
     console.log(`${r.style} · ${Math.round(r.seconds)} s : ${dealt}/${r.full} PV, ${(dealt / r.seconds).toFixed(1)} dégâts/s, reçu ${r.taken}, vies ${r.end.lives}, ${r.end.over ?? 'pas fini'} · touché ${r.end.hits}, étourdi ${r.end.stuns} fois, bloqué ${r.end.blocks}, parfaits ${r.end.feats}, plus gros coup ${r.top}${weapon.charge ? ` · touches par charge ${r.levels.join('/')}` : ''}`);
     console.log(`   dégâts par coup : ${Object.entries(r.moves).map(([id, x]) => `${id} ${x}`).join(', ')}`);
     console.log(`   dégâts par zone : ${Object.entries(r.zones).map(([id, x]) => `${id} ${x}`).join(', ')} · cassé : ${Object.entries(r.broke).map(([id, s]) => `${id} à ${s} s`).join(', ') || 'rien'}${potions ? ` · potions bues : ${r.drunk}` : ''}${spells ? ` · sorts : ${JSON.stringify(r.casts)}` : ''}`);
+    console.log(`   plaies : ${r.sores.map((x) => `${x.zone} à ${x.at} s (${x.damage} dégâts dedans)`).join(', ') || 'aucune'}`);
     for (const [id, x] of Object.entries(r.by)) {
       const n = r.seen[id];
       console.log(`   ${id.padEnd(11)} ${n ? `vue ${n} fois : ${(x.hits / n).toFixed(1)} coups et ${Math.round(x.damage / n)} dégâts par attaque` : `${x.hits} coups, ${x.damage} dégâts`} (tête : ${x.head})`);
