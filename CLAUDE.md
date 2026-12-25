@@ -13,7 +13,8 @@ avance par petites étapes testables, mesure avant de conclure. On parle frança
 
 ## Architecture (TypeScript partout)
 - `shared/` : simulation PURE (aucune entrée-sortie, ni horloge, ni affichage), 60 ticks/s ; valeurs de jeu dans
-  `src/content/`. `client/` : PixiJS + Vite. `server/` : Node, exécute le TypeScript directement (`/health` seul).
+  `src/content/`. `client/` : Three.js + Vite (`index.html` = le jeu,
+  `src/maquette3d/` ; `p0.html` = ancien prototype PixiJS). `server/` : Node, exécute le TypeScript directement (`/health` seul).
 - Les règles vont dans `shared/` avec un test. Chaque attaque de boss doit rester évitable avec 250 ms de réaction.
 
 ## Commandes (racine, Node >= 22.18)

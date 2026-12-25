@@ -335,7 +335,7 @@ async function start(): Promise<void> {
     attack = null;
     boss.end();
     cooldown = 1200;
-    $('name').textContent = `Face à ${boss.foe.name}`;
+    $('name').textContent = `Face à ${boss.foe.name}`.replace('à le ', 'au ');
   }
   /** Choix fait dans le menu : la carte enfoncée. */
   const chosen = (group: string) => document.querySelector<HTMLButtonElement>(`#${group} [aria-pressed=true]`)!.value;
@@ -385,7 +385,7 @@ async function start(): Promise<void> {
       return button;
     }));
     $('tell').textContent = boss.foe.attacks[0].tell;
-    $('name').textContent = `Face à ${boss.foe.name}`;
+    $('name').textContent = `Face à ${boss.foe.name}`.replace('à le ', 'au ');
   }
 
   let halted = true; // menu ouvert : le temps est arrêté
