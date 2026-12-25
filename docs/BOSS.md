@@ -287,8 +287,10 @@ Demande de l'utilisateur : qu'elle tourne moins sur elle-même, reste en place a
 - Animations `turn_L` et `turn_R` (`vouivre.py`) : un à-coup de 45°, les pattes compensent la rotation faite par le jeu avec la MÊME courbe
   (`ease` et `pivoted`) : changer l'une oblige à changer l'autre. Regard et traîne de la queue : `Actor.gaze`, sur la page.
 - Coop : l'à-coup en cours voyage avec le monstre (dernier champ de `World.boss`, `PROTOCOL` 9) et chaque page le rejoue à l'heure.
-- Mesuré : demi-tour en 3,5 s en médiane (2,7 à 3,9 ; 2 s avant), quart de tour en 1,5 s (1 s avant). Esquive à l'épée et à la lance : 72 cas sur 72.
-  Lames, arc, Béhémoth, duels du robot et coop : mesures en cours.
+- Mesuré : demi-tour en 3,5 s en médiane (2,7 à 3,9 ; 2 s avant), quart de tour en 1,5 s (1 s avant). Esquive : 72 cas sur 72 avec
+  chacune des 4 armes, Béhémoth 38 sur 38 (épée, lance). Coop, 100 ms de latence : 10° d'écart entre deux pages pendant un à-coup (95 % du temps).
+- Robot, 120 s, 4 combats par arme, dégâts/s avant puis après : épée 39 et 46, lames 37 et 41, lance 40 et 41, arc 42 et 44, soit +9 % en moyenne ; 3 vies
+  perdues au lieu de 8 sur 16 combats. Un peu plus facile, comme attendu avec de vraies ouvertures. PV non touchés : à juger en jouant.
 - Tests : `shared/test/gait.test.ts`.
 
 ## Sorts (25/12/2026, un par pièce de monstre)

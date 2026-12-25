@@ -311,7 +311,16 @@ async function bodies(a, b) {
       else m.play({ aim, ...(s.attack && s.time > s.active.at(-1)[1] + 130 && s.time < s.active.at(-1)[1] + 930 ? { left: true } : {}) });
     };
   });
-  await sleep(14_000);
+  // Le serveur lui impose les poings, un seul coup : ce robot roule à chaque impact, même de travers, et l'esquive s'use.
+  const boss = [...game.rooms.all.values()][0].boss;
+  boss.target = await a.evaluate(() => window.maquette3d.allies[0].id);
+  Object.assign(boss, { attack: null, cooldown: 1e9, eager: null });
+  for (let i = 0; i < 4; i++) {
+    await sleep(500); // il se tourne vers B
+    beginAttack(boss, 'slam');
+    await sleep(3050);
+    boss.cooldown = 1e9;
+  }
   const [la, lb] = [await a.evaluate(() => window.log), await b.evaluate(() => window.log)];
   const gaps = [];
   let place = 0;
@@ -325,9 +334,10 @@ async function bodies(a, b) {
   const [half, most] = [0.5, 0.95].map((k) => Math.round(gaps[Math.floor(gaps.length * k)]));
   check('les attaques tombent au même moment chez les deux', gaps.length > 100 && most < 60, `${gaps.length} comparaisons, écart ${half} ms (médiane), ${most} ms (95 %), ${Math.round(gaps.at(-1))} ms au pire, ${place.toFixed(2)} m`);
   const [sa, sb] = [await a.evaluate(() => window.maquette3d.state()), await b.evaluate(() => window.maquette3d.state())];
-  check('B roule à travers les coups malgré la latence', sb.hits === 0 && sb.feats > 0, `${sb.feats} esquives parfaites, touché ${sb.hits} fois`);
+  check('B roule à travers les coups malgré la latence', sb.hits === 0 && sb.feats > 1, `${sb.feats} esquives parfaites, touché ${sb.hits} fois`);
   check('les dégâts de B comptent chez A', sa.hp < 6290 && Math.abs(sa.hp - sb.hp) < 200, `${sa.hp} et ${sb.hp} PV`);
   if (shots) await a.screenshot({ path: `${shots}-combat.png` });
+  boss.cooldown = 1500;
 
   // B tombe, A le relève.
   far = await away();
