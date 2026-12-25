@@ -180,3 +180,28 @@ Parties cassables : voir le plan Monster Hunter.
 Barricade a été effacé le 24/12/2026 (accord de l'utilisateur) : P0 est en ligne à sa place.
 
 Critère de sortie de P0 : « ça pèse et les coups reçus sont justes » (à juger en jouant).
+
+## Reprise : lisibilité du chasseur, armes, hitbox (25/12/2026)
+À lire d'abord. Aucun code écrit à cette date : seulement cette note. Référence du jeu discuté : Burn Nor Blaze (Kuro Games,
+annoncé le 3/12/2026), pas Burner Blaze / CroGames (vidéo non lue : youtube.com hors liste autorisée).
+
+Problème, tel que l'utilisateur l'a précisé : ce n'est PAS la taille du chasseur dans l'arène. On ne distingue pas quelles
+armes ni quelles pièces d'équipement il porte. Le style pixelisé est voulu ; il doit rester.
+
+Confirmé par l'utilisateur :
+1. Étape 1, d'abord : LISIBILITÉ du personnage (rendu, sans toucher aux règles). Cause probable, à vérifier : l'image est
+   calculée petite puis agrandie (voir plus haut, « Maquette 3D »). Juger par une capture à l'échelle réelle.
+2. Liberté cosmétique et distinction entre les équipements portés (suite de l'étape 1).
+3. Armes plus grosses (étape 2 : modèles Blender et fixation à la main).
+4. Hitbox un peu plus grande (étape 3). TEST D'ABORD SUR L'ÉPÉE, puis extension aux autres armes (lames, lance) une fois validé.
+5. PLUS TARD (pas maintenant) : monstres beaucoup plus gros ; le Vouivre devient l'un des PLUS PETITS mobs ; arène agrandie au besoin.
+
+NON confirmé : la valeur de hitbox proposée (+10 à 15 %). À décider avec l'utilisateur avant l'étape 3.
+
+Mesures faites (fichiers `.glb`, boîtes englobantes, en supposant 1 unité = 1 m, cohérent avec 12 m et 27 m ci-dessus) :
+- Chasseur : 2,44 m de haut, 1,55 m de large. Pas de mise à l'échelle du chasseur dans `main.ts`.
+- Béhémoth : 5,59 × 8,74 unités, soit environ 7,8 × 12 m avec le facteur 1,39 de `size()`.
+- Vouivre : 19,51 unités, soit environ 27 m avec le même facteur.
+- Donc la taille du chasseur n'est pas le problème ; l'écart vient du rapport avec les monstres et de la lisibilité.
+
+Modèle suivant : l'utilisateur passe à un modèle plus puissant pour la suite.
