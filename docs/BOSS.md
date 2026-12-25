@@ -106,7 +106,7 @@ Comment travailler :
 
 ## Maquette 3D et premier monstre (24/12/2026, en attente d'avis)
 - LE JEU EN LIGNE depuis le 25/12/2026 : `client/index.html` + `client/src/maquette3d/` (menu, combat, entraînement, Échap = pause,
-  F2 = outils d'essai). L'ancien prototype 2D P0 reste sur `/p0.html`. Encore un seul joueur : pas de réseau.
+  F2 = outils d'essai). L'ancien prototype 2D P0 reste sur `/p0.html`.
 - Piège : `preventDefault` sur `mousedown` empêche une page affichée dans un cadre de recevoir le clavier (la maquette partagée
   était injouable) ; perdre le clavier met le jeu en pause.
 - `client/index.html` + `client/src/maquette3d/` : Three.js, image calculée petite puis agrandie, contours,
@@ -126,6 +126,24 @@ Comment travailler :
 - Musique : « Rising Sun March », de l'utilisateur (Suno). Déposer un fichier dans `client/src/maquette3d/musique/` suffit (le premier est
   joué) ; retirer d'abord ses métadonnées, le dépôt et le site sont publics.
 
+## Coop, 1 à 4 joueurs (25/12/2026)
+- Un salon = un code de 4 lettres ou un lien `?salon=CODE`. N'importe qui choisit le monstre et lance. Rejoindre en plein combat marche.
+- Le serveur (`server/src/rooms.ts`) tient le monstre, ses PV, les vies et les relèves. Chaque page tient SON chasseur et juge si elle est
+  touchée : la latence ne vole jamais une roulade (choix du handover). Triche possible, assumée. Messages : `shared/src/protocol.ts`, JSON,
+  30/s ; changer `PROTOCOL` à chaque changement incompatible.
+- Le monstre suit les mêmes règles seul (dans la page) et en ligne : `shared/src/boss.ts`, fiches `content/bosses.ts`. Cible : proche ou
+  qui frappe fort, avec un peu de hasard. PV x 1 / 1,7 / 2,4 / 3 selon le nombre de joueurs AU DÉPART.
+- Pas de dégâts entre alliés, mais on se pousse (demande de l'utilisateur) : corps contre corps, roulade (2 m), coups d'arme (0,25 à 4 m selon les
+  dégâts, 3 m pour la charge d'épaule), trois fois moins derrière l'écu ; une roulade esquive la poussée. Règles : `shared/src/coop.ts`.
+- À terre : 15 s pour être relevé (allié à 2,2 m, F tenu 2,5 s, 40 PV), sinon une des 3 vies d'équipe et retour à distance. Tous à terre :
+  une vie. Menu ouvert en ligne : le combat continue. L'arrêt à l'impact ne fige que soi.
+- `node tools/coop.mjs [latence ajoutée] [captures]` : deux vraies pages et un vrai serveur. `?retard=100` simule la latence dans la page.
+  Mesuré à 100 et 200 ms : attaques au même instant chez les deux (2 à 7 ms en médiane, 24 ms au pire), roulades réussies à l'écran jamais touchées.
+- Pièges : une page sans carte graphique dessine en 200 ms et fausse toute mesure de réseau (l'outil limite le dessin) ; deux corps qui se
+  voient en retard se traversent sans un « cœur dur » (`softDepth`) ; un message en retard décale l'horloge (on garde le plus rapide).
+- En développement : `npm run server` dans un terminal, `npm run dev` dans un autre.
+- Pas encore vérifié : à 3 ou 4 vrais joueurs, à travers Internet, l'équilibrage des PV à plusieurs.
+
 ## P0 (hors ligne, 2D, formes simples)
 `npm install` puis `npm run dev` -> http://localhost:5180 (Node >= 22.18). `npm test`, `npm run typecheck`,
 `npm run windows` (à quels instants la roulade évite chaque attaque).
@@ -138,9 +156,7 @@ Comment travailler :
   marche après réaction pour sortir d'une zone qui en demande 126.
 
 ## Pas encore fait
-Relever un allié (il faut 2 joueurs : P1), jauge de déséquilibre, parties cassables, phases, projectiles.
-Barricade a été effacé le 24/12/2026 (accord de l'utilisateur) : P0 est en ligne à sa place. `server/` (Node) ne répond
-qu'à `/health` ; le Caddyfile relaie déjà `/ws` pour P1. À reprendre en P1 : la version de protocole qui fait recharger
-un client périmé.
+Jauge de déséquilibre, parties cassables, phases, projectiles.
+Barricade a été effacé le 24/12/2026 (accord de l'utilisateur) : P0 est en ligne à sa place.
 
 Critère de sortie de P0 : « ça pèse et les coups reçus sont justes » (à juger en jouant).

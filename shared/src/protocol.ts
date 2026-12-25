@@ -1,0 +1,54 @@
+// Messages entre la page et le serveur, en JSON. Changer PROTOCOL à chaque changement incompatible : la page périmée est invitée à se recharger.
+import type { Slayer } from './slayer.ts';
+
+export const PROTOCOL = 1;
+
+/** Ce que les autres voient de mon chasseur, en tableau pour rester court (30 fois par seconde). */
+export type Pose = [x: number, y: number, facing: number, hp: number, stamina: number, drawn: number, action: number, t: number, move: string,
+  charge: number, flow: number, riposte: number, slide: number, dirX: number, dirY: number, mx: number, my: number, sprint: number, lifting: number];
+const ACTIONS: Slayer['action'][] = ['idle', 'roll', 'attack', 'guard', 'sheathe', 'hurt', 'dead'];
+const round = (v: number) => Math.round(v * 100) / 100;
+
+/** lifting : identifiant de l'allié que je relève, 0 sinon. */
+export function pack(s: Slayer, mx: number, my: number, sprint: boolean, lifting: number): Pose {
+  return [round(s.x), round(s.y), round(s.facing), s.hp, Math.round(s.stamina), Number(s.drawn), ACTIONS.indexOf(s.action), s.t, s.move ?? '',
+    s.charge, s.flow, s.riposte, s.slide, round(s.dirX), round(s.dirY), round(mx), round(my), Number(sprint), lifting];
+}
+export function unpack(s: Slayer, p: Pose): { mx: number; my: number; sprint: boolean } {
+  const [x, y, facing, hp, stamina, drawn, action, t, move, charge, flow, riposte, slide, dirX, dirY, mx, my, sprint] = p;
+  const known = move in s.weapon.moves; // un coup d'une autre arme (changement en cours de route) est ignoré
+  Object.assign(s, { x, y, facing, hp, stamina, drawn: Boolean(drawn), action: ACTIONS[action] === 'attack' && !known ? 'idle' : ACTIONS[action], t, move: known ? move : null, charge, flow, riposte, slide, dirX, dirY });
+  return { mx, my, sprint: Boolean(sprint) };
+}
+export const isDown = (p: Pose): boolean => ACTIONS[p[6]] === 'dead';
+export function validPose(p: unknown): p is Pose {
+  return Array.isArray(p) && p.length === 19 && p.every((v, i) => (i === 8 ? typeof v === 'string' && v.length < 16 : Number.isFinite(v))) && p[6] in ACTIONS
+    && Math.abs(p[0] as number) < 500 && Math.abs(p[1] as number) < 500;
+}
+
+export interface Member { id: number; name: string; weapon: string }
+export type ToServer =
+  | { t: 'join'; v: number; code: string; name: string; weapon: string } // code vide : créer un salon
+  | { t: 'choose'; weapon?: string; foe?: string }
+  | { t: 'start' }
+  | { t: 'pose'; p: Pose }
+  | { t: 'hit'; damage: number; part: string; x: number; y: number; h: number }
+  | { t: 'shove'; to: number; x: number; y: number } // déplacement en mètres
+  | { t: 'ping'; at: number };
+export interface World {
+  t: 'world';
+  clock: number; // heure du combat (ms), pour caler les pages dessus
+  boss: [x: number, y: number, facing: number, hp: number, attack: string, serial: number, time: number, near: number, walking: number, target: number];
+  players: [id: number, pose: Pose, down: number, lift: number][]; // down : ms restantes à terre ; lift : relevé de 0 à 1
+  lives: number;
+}
+export type ToClient =
+  | { t: 'room'; code: string; you: number; members: Member[]; foe: string; fighting: boolean }
+  | { t: 'go'; foe: string; hp: number; x: number; y: number }
+  | World
+  | { t: 'hit'; by: number; damage: number; part: string; x: number; y: number; h: number }
+  | { t: 'shove'; by: number; x: number; y: number }
+  | { t: 'up'; hp: number; x: number; y: number; lifted: boolean } // debout : relevé sur place, ou revenu à distance
+  | { t: 'end'; won: boolean }
+  | { t: 'pong'; at: number }
+  | { t: 'refused'; why: string };

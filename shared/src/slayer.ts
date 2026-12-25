@@ -89,10 +89,16 @@ export function currentHit(s: Slayer): number {
 }
 
 /** Zone de la lame et dégâts, tant que la frappe en cours n'a pas déjà touché. */
-export function blade(s: Slayer): { hit: number; shape: Shape; damage: number } | null {
+export function blade(s: Slayer): Blade | null {
+  const cut = sweep(s);
+  return cut && !s.struck.includes(cut.hit) ? cut : null;
+}
+export interface Blade { hit: number; shape: Shape; damage: number }
+/** La même, qu'elle ait déjà touché ou non : pour bousculer un allié qui se trouve aussi dans l'arc. */
+export function sweep(s: Slayer): Blade | null {
   const hit = currentHit(s);
   const m = moveOf(s);
-  if (!m || hit < 0 || s.struck.includes(hit)) return null;
+  if (!m || hit < 0) return null;
   const power = m.hits[hit].power * (s.weapon.charge?.power[chargeLevel(s)] ?? 1) * (s.flow > 0 ? s.weapon.flow!.power : 1);
   return { hit, shape: { kind: 'sector', x: s.x, y: s.y, r: m.reach, angle: s.facing, half: m.half }, damage: Math.round(m.damage * power) };
 }

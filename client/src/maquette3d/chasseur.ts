@@ -80,19 +80,25 @@ export class Chasseur {
 
   /** Un tick de 1/60 s. */
   step(input: SlayerInput): void {
-    this.tick++;
     const h = this.h;
     h.x = this.pos.x;
     h.y = this.pos.z;
-    this.moving = input.mx !== 0 || input.my !== 0;
     stepSlayer(h, input);
     this.pos.set(h.x, 0, h.y);
+    this.mimic(input.mx, input.my, input.sprint);
+  }
+
+  /** Orientation et animation, d'après l'état déjà à jour : le mien, ou celui d'un allié reçu du serveur. */
+  mimic(mx: number, my: number, sprint: boolean): void {
+    const h = this.h;
+    this.tick++;
+    this.moving = mx !== 0 || my !== 0;
     // En marchant il regarde où il va ; sinon, là où vise la souris (ou le coup).
     const walking = (h.action === 'idle' || h.action === 'sheathe') && this.moving;
-    const angle = walking ? Math.atan2(input.my, input.mx) : h.action === 'hurt' || h.action === 'dead' ? Math.atan2(-h.dirY, -h.dirX) : h.facing;
+    const angle = walking ? Math.atan2(my, mx) : h.action === 'hurt' || h.action === 'dead' ? Math.atan2(-h.dirY, -h.dirX) : h.facing;
     const gap = Math.PI / 2 - angle - this.facing;
     this.facing += Math.max(-0.35, Math.min(0.35, Math.atan2(Math.sin(gap), Math.cos(gap))));
-    this.animate(input.sprint);
+    this.animate(sprint);
   }
 
   private animate(sprint: boolean): void {

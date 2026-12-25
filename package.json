@@ -19,11 +19,13 @@
   "devDependencies": {
     "@types/node": "^22.20.8",
     "@types/three": "^0.188.0",
+    "@types/ws": "^8.18.2",
+    "pixi.js": "^8.24.0",
     "three": "^0.188.0",
     "typescript": "~5.9",
     "vite": "^8.4.6"
   },
   "dependencies": {
-    "pixi.js": "^8.24.0"
+    "ws": "^8.23.4"
   }
 }

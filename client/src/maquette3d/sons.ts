@@ -1,5 +1,6 @@
 // Bruitages et musique. Fichiers : sons/ (tools/sons/bruitages.py) et musique/ (déposer un fichier suffit).
 import type { Chasseur } from './chasseur.ts';
+import { SLAYER } from '../../../shared/src/content/weapon.ts';
 import { chargeLevel, currentHit, moveOf } from '../../../shared/src/slayer.ts';
 
 const files = import.meta.glob<string>('./sons/*.ogg', { eager: true, query: '?inline', import: 'default' });
@@ -124,6 +125,7 @@ export function heroSounds(sound: Sound, hero: Chasseur, volume = 1): () => void
     if (level > before.level && moveOf(h)?.charges) say(`charge_${level}`);
     if (h.flow > before.flow) say('elan');
     if (h.riposte > before.riposte) say('parfaite');
+    if (before.action === 'dead' && began && h.hp < SLAYER.hp) say('releve');
     if (h.action === 'dead' && began) say('a_terre');
     else if (h.action === 'hurt' && (began || h.t < before.t)) say(hero.weapon.guard && h.stamina <= 0 ? 'brisee' : 'blesse');
     else if (h.slide > before.slide) say('bloque');

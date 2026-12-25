@@ -22,5 +22,5 @@ export default defineConfig({
   assetsInclude: ['**/*.glb'],
   // Le jeu en accueil, l'ancien prototype 2D sur /p0.html. Seuil : les modèles sont dans le code.
   build: { chunkSizeWarningLimit: 8000, rollupOptions: { input: { index: page('index.html'), p0: page('p0.html') } } },
-  server: { port: 5180, strictPort: true, fs: { allow: ['..'] } }, // shared/ est hors de proto/
+  server: { port: 5180, strictPort: true, fs: { allow: ['..'] }, proxy: { '/ws': { target: 'ws://localhost:8000', ws: true } } }, // shared/ est hors de proto/
 });

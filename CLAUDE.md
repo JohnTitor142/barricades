@@ -14,12 +14,13 @@ avance par petites étapes testables, mesure avant de conclure. On parle frança
 ## Architecture (TypeScript partout)
 - `shared/` : simulation PURE (aucune entrée-sortie, ni horloge, ni affichage), 60 ticks/s ; valeurs de jeu dans
   `src/content/`. `client/` : Three.js + Vite (`index.html` = le jeu,
-  `src/maquette3d/` ; `p0.html` = ancien prototype PixiJS). `server/` : Node, exécute le TypeScript directement (`/health` seul).
+  `src/maquette3d/` ; `p0.html` = ancien prototype PixiJS). `server/` : Node, exécute le TypeScript directement (`/health`,
+  et `/ws` : salons de coop).
 - Les règles vont dans `shared/` avec un test. Chaque attaque de boss doit rester évitable avec 250 ms de réaction.
 
 ## Commandes (racine, Node >= 22.18)
 `npm install`, `npm run dev` (http://localhost:5180), `npm run server`, `npm test`, `npm run typecheck`, `npm run build`,
-`npm run windows` (tolérance de la roulade).
+`npm run windows` (tolérance de la roulade), `node tools/coop.mjs` (coop de bout en bout, Playwright). La coop demande `server` ET `dev`.
 
 ## Déploiement
 En ligne : https://barricade.212.227.181.202.sslip.io (Coolify, `docker-compose.coolify.yml`). Un push sur `main`

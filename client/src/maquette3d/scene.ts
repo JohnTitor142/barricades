@@ -2,7 +2,8 @@
 // Tous les modèles sont les nôtres (tools/blender/).
 import * as THREE from 'three';
 import { GLTFLoader, type GLTF } from 'three/addons/loaders/GLTFLoader.js';
-import { SLAYER } from '../../../shared/src/content/weapon.ts';
+import { clone } from 'three/addons/utils/SkeletonUtils.js';
+import { ARENA } from '../../../shared/src/boss.ts';
 import epeeData from './assets/chasseur.glb?gz';
 import lamesData from './assets/lames.glb?gz';
 import lanceData from './assets/lance.glb?gz';
@@ -10,8 +11,6 @@ import behemothData from './assets/behemoth.glb?gz';
 import vouivreData from './assets/vouivre.glb?gz';
 import longData from './assets/long.glb?gz';
 
-// Rayon de l'arène : la traverser en sprintant prend 20 secondes.
-export const ARENA = (SLAYER.sprint * 20) / 2 + 1;
 const SUN = new THREE.Vector3(-24, 48, 20);
 
 // Aplats : 4 niveaux de lumière au lieu d'un dégradé.
@@ -47,6 +46,19 @@ export async function loadActors() {
   for (const model of all) dress(model.scene);
   const [epee, lames, lance, behemoth, vouivre, long] = all;
   return { hunters: { epee, lames, lance }, behemoth, vouivre, long: long.scene }; // le Long est encore immobile : il donne l'échelle
+}
+
+/** Copie indépendante d'un modèle animé : deux joueurs peuvent porter la même arme, et chacune chauffe à part. */
+export function cloneActor(root: THREE.Object3D): THREE.Object3D {
+  const copy = clone(root);
+  const materials = new Map<THREE.Material, THREE.Material>();
+  copy.traverse((o) => {
+    if (!(o instanceof THREE.Mesh)) return;
+    const old = o.material as THREE.Material;
+    if (!materials.has(old)) materials.set(old, old.clone());
+    o.material = materials.get(old)!;
+  });
+  return copy;
 }
 
 /** Copie violette du chasseur, dessinée seulement là où quelque chose le cache. */

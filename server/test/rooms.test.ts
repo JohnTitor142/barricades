@@ -1,0 +1,148 @@
+import assert from 'node:assert/strict';
+import type { AddressInfo } from 'node:net';
+import { test } from 'node:test';
+import { WebSocket } from 'ws';
+import { COOP } from '../../shared/src/coop.ts';
+import { GREATSWORD } from '../../shared/src/content/greatsword.ts';
+import { PROTOCOL, type ToClient, type World, pack } from '../../shared/src/protocol.ts';
+import { createSlayer } from '../../shared/src/slayer.ts';
+import { createApp } from '../src/app.ts';
+import { Rooms, type Seat } from '../src/rooms.ts';
+
+const hello = (code = '', name = 'Ana') => ({ t: 'join', v: PROTOCOL, code, name, weapon: 'lames' });
+
+class Bot {
+  readonly inbox: ToClient[] = [];
+  readonly h = createSlayer(GREATSWORD, 0, 15);
+  readonly seat: Seat;
+  lifting = 0;
+  private readonly rooms: Rooms;
+  constructor(rooms: Rooms, code = '') { this.rooms = rooms; this.seat = rooms.join(hello(code), (m) => this.inbox.push(JSON.parse(JSON.stringify(m))))!; }
+  get code(): string { return this.seat.room.code; }
+  say(m: unknown): void { this.rooms.receive(this.seat, m); }
+  pose(): void { this.say({ t: 'pose', p: pack(this.h, 0, 0, false, this.lifting) }); }
+  last<K extends ToClient['t']>(t: K): Extract<ToClient, { t: K }> | undefined { return this.inbox.findLast((m) => m.t === t) as never; }
+}
+/** Deux joueurs loin l'un de l'autre, combat lancé. */
+function fight(n = 2) {
+  const rooms = new Rooms(4);
+  const bots = [new Bot(rooms)];
+  while (bots.length < n) bots.push(new Bot(rooms, bots[0].code));
+  bots[0].say({ t: 'start' });
+  bots.forEach((b, i) => { b.h.x = i * 6; });
+  const run = (ms: number, still = () => true) => { for (let t = 0; t < ms && still(); t += 1000 / 60) { bots.forEach((b) => b.pose()); rooms.step(); } };
+  run(50);
+  return { rooms, bots, run, room: bots[0].seat.room };
+}
+
+test('salon : créer, rejoindre avec le code, plein à 4, refus clairs', () => {
+  const rooms = new Rooms(1);
+  const a = new Bot(rooms);
+  const others = [1, 2, 3].map(() => new Bot(rooms, a.code.toLowerCase()));
+  assert.equal(a.last('room')!.members.length, 4);
+  const refused = (m: unknown) => { let why = ''; assert.equal(rooms.join(m, (x) => { if (x.t === 'refused') why = x.why; }), null); return why; };
+  assert.match(refused(hello(a.code)), /complet/);
+  assert.match(refused(hello('ZZZZ')), /existe pas/);
+  assert.match(refused({ ...hello(), v: 0 }), /recharge/);
+  rooms.leave(others[0].seat);
+  assert.equal(a.last('room')!.members.length, 3);
+});
+
+test('salon : à plusieurs le monstre a plus de points de vie ; les coups de chacun comptent jusqu’à la victoire', () => {
+  const { bots: [a, b], room } = fight();
+  assert.equal(a.last('go')!.hp, Math.round(3700 * 1.7));
+  a.say({ t: 'hit', damage: 300, part: 'tête', x: 0, y: 0, h: 1 });
+  assert.equal(room.boss!.hp, 6290 - 300);
+  assert.equal(b.last('hit')!.damage, 300);
+  assert.equal(a.last('hit'), undefined); // il l'a déjà affiché lui-même
+  for (let i = 0; i < 30 && room.boss; i++) b.say({ t: 'hit', damage: 300, part: 'corps', x: 0, y: 0, h: 1 });
+  assert.deepEqual([a.last('end')!.won, room.boss, a.last('room')!.fighting], [true, null, false]);
+  a.say({ t: 'start' });
+  assert.ok(room.boss); // on peut recommencer
+});
+
+test('à terre : un allié le relève sur place, sans perdre de vie', () => {
+  const { bots: [a, b], run, room } = fight();
+  a.h.action = 'dead';
+  run(1000);
+  assert.ok((a.last('world')! as World).players[0][2] > 0);
+  assert.equal(a.last('up'), undefined);
+  b.lifting = a.seat.player.id;
+  run(COOP.liftMs + 200); // trop loin : rien
+  assert.equal(a.last('up'), undefined);
+  b.h.x = a.h.x + 1;
+  run(COOP.liftMs + 200, () => !a.last('up'));
+  assert.deepEqual([a.last('up')!.lifted, a.last('up')!.hp, room.lives], [true, COOP.liftHp, 3]);
+});
+
+test('à terre : sans aide, une vie de moins ; tous à terre trois fois, c’est perdu', () => {
+  const { bots, bots: [a, b], run, room } = fight();
+  a.h.action = 'dead';
+  run(COOP.downMs + 100, () => !a.last('up'));
+  assert.deepEqual([a.last('up')!.lifted, room.lives], [false, 2]);
+  a.h.action = 'idle';
+  run(600);
+  for (let i = 0; i < 2; i++) {
+    bots.forEach((x) => { x.h.action = 'dead'; });
+    run(COOP.respawnMs + 100, () => Boolean(room.boss));
+    bots.forEach((x) => { x.h.action = 'idle'; });
+    run(600, () => Boolean(room.boss));
+  }
+  assert.equal(b.last('end')!.won, false);
+});
+
+test('pousser un allié : transmis à lui seul, limité, jamais à soi', () => {
+  const { bots: [a, b, c] } = fight(3);
+  a.say({ t: 'shove', to: b.seat.player.id, x: 300, y: 0 });
+  a.say({ t: 'shove', to: a.seat.player.id, x: 3, y: 0 });
+  assert.deepEqual(b.last('shove'), { t: 'shove', by: a.seat.player.id, x: 5, y: 0 });
+  assert.equal(a.last('shove') ?? c.last('shove'), undefined);
+});
+
+test('onglet caché : le monstre ne vise plus ce joueur ; salon vide : effacé', () => {
+  const { rooms, bots: [a, b], room } = fight();
+  for (let t = 0; t < 8000; t += 1000 / 60) { b.pose(); rooms.step(); }
+  assert.equal(room.boss!.target, b.seat.player.id);
+  rooms.leave(a.seat);
+  rooms.leave(b.seat);
+  for (let t = 0; t < 125_000; t += 1000 / 60) rooms.step();
+  assert.equal(rooms.all.size, 0);
+});
+
+test('messages abîmés : ignorés', () => {
+  const { bots: [a], room, run } = fight();
+  const hp = room.boss!.hp;
+  for (const m of [null, 5, 'x', [], { t: 'hit', damage: 'NaN' }, { t: 'hit', damage: -50, x: 0, y: 0, h: 0 }, { t: 'pose', p: [1] }, { t: 'shove', to: 2 }, { t: 'choose', foe: '__proto__' }, { t: 'zut' }]) a.say(m);
+  run(100);
+  assert.equal(room.boss!.hp, hp);
+});
+
+test('vrai serveur : deux connexions, même salon, états 30 fois par seconde', async () => {
+  const server = createApp('').listen(0);
+  const url = `ws://localhost:${(server.address() as AddressInfo).port}/ws`;
+  const open = async (code: string) => {
+    const ws = new WebSocket(url);
+    const inbox: ToClient[] = [];
+    ws.on('message', (d) => inbox.push(JSON.parse(String(d))));
+    await new Promise((ok) => ws.once('open', ok));
+    ws.send(JSON.stringify(hello(code)));
+    const until = async (t: string) => { for (let i = 0; i < 200; i++) { const m = inbox.findLast((x) => x.t === t); if (m) return m; await new Promise((ok) => setTimeout(ok, 10)); } throw new Error(`pas de message ${t}`); };
+    return { ws, inbox, until };
+  };
+  const a = await open('');
+  const room = await a.until('room') as Extract<ToClient, { t: 'room' }>;
+  const b = await open(room.code);
+  await b.until('room');
+  b.ws.send('pas du JSON');
+  b.ws.send(JSON.stringify({ t: 'start' }));
+  await a.until('go');
+  const pose = () => a.ws.send(JSON.stringify({ t: 'pose', p: pack(createSlayer(GREATSWORD, 0, 12), 0, 0, false, 0) }));
+  pose();
+  a.inbox.length = 0;
+  await new Promise((ok) => setTimeout(ok, 1000));
+  const worlds = a.inbox.filter((m) => m.t === 'world').length;
+  assert.ok(worlds > 22 && worlds < 36, `${worlds} états en 1 s`);
+  a.ws.close();
+  b.ws.close();
+  server.close();
+});

@@ -1,0 +1,189 @@
+// Les salons : le serveur tient le monstre, les vies et les relèves ; chaque joueur tient son propre chasseur et dit s'il est touché.
+// (Ce que je vois est ce qui compte : une roulade réussie à l'écran l'est toujours. On joue entre amis, pas de triche à craindre.)
+// Aucune horloge ni réseau ici : on lui donne le temps et une fonction d'envoi, donc tout se teste.
+import { ARENA, type Boss, createBoss, hurtBoss, moveBoss, type Prey, tickAttack } from '../../shared/src/boss.ts';
+import { BOSSES, HP_SCALE } from '../../shared/src/content/bosses.ts';
+import { SLAYER } from '../../shared/src/content/weapon.ts';
+import { COOP, roomCode } from '../../shared/src/coop.ts';
+import { PROTOCOL, type Pose, type ToClient, isDown, validPose } from '../../shared/src/protocol.ts';
+
+const WEAPONS = ['epee', 'lames', 'lance'];
+const AWAY_MS = 2500; // sans nouvelles (onglet caché) : le monstre l'ignore
+const EMPTY_MS = 120_000; // un salon vide attend un peu : on peut recharger la page
+const MAX_ROOMS = 200;
+const TICK = 1000 / 60;
+
+interface Player {
+  id: number; name: string; weapon: string; send: (m: ToClient) => void;
+  pose: Pose | null; silent: number; down: number; lift: number; rising: number;
+}
+interface Room {
+  code: string; players: Player[]; foe: string; boss: Boss | null; lives: number; nextId: number; empty: number; wiped: number; tick: number;
+}
+export interface Seat { room: Room; player: Player }
+
+const finite = (...values: unknown[]): boolean => values.every((v) => typeof v === 'number' && Number.isFinite(v));
+
+export class Rooms {
+  readonly all = new Map<string, Room>();
+  private readonly random: { seed: number };
+  constructor(seed: number) { this.random = { seed }; }
+
+  join(message: unknown, send: (m: ToClient) => void): Seat | null {
+    const m = message as Record<string, unknown>;
+    const refuse = (why: string) => { send({ t: 'refused', why }); return null; };
+    if (m?.t !== 'join') return null;
+    if (m.v !== PROTOCOL) return refuse('Le jeu a été mis à jour : recharge la page.');
+    let room: Room | undefined;
+    if (m.code) {
+      room = this.all.get(String(m.code).toUpperCase());
+      if (!room) return refuse('Ce salon n’existe pas, ou plus.');
+      if (room.players.length >= COOP.maxPlayers) return refuse('Ce salon est complet (4 joueurs).');
+    } else {
+      if (this.all.size >= MAX_ROOMS) return refuse('Trop de salons ouverts, réessaie plus tard.');
+      let code = roomCode(this.random);
+      while (this.all.has(code)) code = roomCode(this.random);
+      room = { code, players: [], foe: 'behemoth', boss: null, lives: COOP.lives, nextId: 1, empty: 0, wiped: 0, tick: 0 };
+      this.all.set(code, room);
+    }
+    const id = room.nextId++;
+    const name = String(m.name ?? '').replace(/\p{C}/gu, '').trim().slice(0, 16) || `Joueur ${id}`;
+    const player: Player = { id, name, weapon: WEAPONS.includes(String(m.weapon)) ? String(m.weapon) : WEAPONS[0], send, pose: null, silent: 0, down: 0, lift: 0, rising: 0 };
+    room.players.push(player);
+    room.empty = 0;
+    this.tell(room);
+    if (room.boss) this.launch(room, player);
+    return { room, player };
+  }
+
+  leave({ room, player }: Seat): void {
+    room.players = room.players.filter((p) => p !== player);
+    this.tell(room);
+  }
+
+  private tell(room: Room): void {
+    const members = room.players.map(({ id, name, weapon }) => ({ id, name, weapon }));
+    for (const p of room.players) p.send({ t: 'room', code: room.code, you: p.id, members, foe: room.foe, fighting: Boolean(room.boss) });
+  }
+  private toAll(room: Room, m: ToClient, except?: Player): void { for (const p of room.players) if (p !== except) p.send(m); }
+
+  private launch(room: Room, player: Player): void {
+    const i = room.players.indexOf(player);
+    const angle = Math.PI / 2 + (i - (room.players.length - 1) / 2) * 0.16; // côte à côte, face au monstre
+    Object.assign(player, { pose: null, silent: 0, down: 0, lift: 0, rising: 0 });
+    player.send({ t: 'go', foe: room.foe, hp: room.boss!.hp, x: Math.cos(angle) * 15, y: Math.sin(angle) * 15 });
+  }
+
+  receive({ room, player }: Seat, message: unknown): void {
+    const m = message as Record<string, unknown>;
+    if (!m || typeof m !== 'object') return;
+    if (m.t === 'ping' && finite(m.at)) player.send({ t: 'pong', at: m.at as number });
+    else if (m.t === 'choose') {
+      if (room.boss) return; // pas en plein combat
+      if (WEAPONS.includes(String(m.weapon))) player.weapon = String(m.weapon);
+      if (Object.hasOwn(BOSSES, String(m.foe))) room.foe = String(m.foe);
+      this.tell(room);
+    } else if (m.t === 'start') {
+      if (room.boss) return;
+      const n = room.players.length;
+      room.boss = createBoss(BOSSES[room.foe], (this.random.seed = (this.random.seed * 31 + room.nextId + 1) | 0), n, HP_SCALE[n - 1]);
+      room.lives = COOP.lives;
+      room.wiped = room.tick = 0;
+      this.tell(room);
+      for (const p of room.players) this.launch(room, p);
+    } else if (m.t === 'pose' && validPose(m.p)) {
+      player.silent = 0;
+      if (player.rising > 0) return; // message parti avant qu'il sache qu'il est debout
+      if (isDown(m.p) && !player.down && player.pose && room.boss) Object.assign(player, { down: COOP.downMs, lift: 0 });
+      player.pose = m.p;
+    } else if (m.t === 'hit' && room.boss && player.pose && finite(m.damage, m.x, m.y, m.h)) {
+      const damage = Math.max(0, Math.min(800, Math.round(m.damage as number)));
+      hurtBoss(room.boss, damage, player.id);
+      this.toAll(room, { t: 'hit', by: player.id, damage, part: m.part === 'tête' ? 'tête' : 'corps', x: m.x as number, y: m.y as number, h: m.h as number }, player);
+      if (room.boss.hp <= 0) this.end(room, true);
+    } else if (m.t === 'shove' && room.boss && finite(m.x, m.y)) {
+      const other = room.players.find((p) => p.id === m.to && p !== player);
+      const k = Math.min(1, 5 / (Math.hypot(m.x as number, m.y as number) || 1));
+      other?.send({ t: 'shove', by: player.id, x: (m.x as number) * k, y: (m.y as number) * k });
+    }
+  }
+
+  private end(room: Room, won: boolean): void {
+    this.snapshot(room); // les derniers points de vie
+    room.boss = null;
+    this.toAll(room, { t: 'end', won });
+    this.tell(room);
+  }
+
+  /** Il se relève : sur place si un allié l'a aidé, sinon loin du monstre et en pleine forme. */
+  private raise(room: Room, p: Player, lifted: boolean): void {
+    const b = room.boss!;
+    let [x, y] = [p.pose![0], p.pose![1]];
+    if (!lifted) {
+      const far = Math.hypot(b.x, b.y);
+      const angle = (far > 1 ? Math.atan2(-b.y, -b.x) : Math.PI / 2) + (p.id % 4) * 0.12;
+      [x, y] = [b.x + Math.cos(angle) * 16, b.y + Math.sin(angle) * 16];
+      const k = Math.min(1, (ARENA - 1) / Math.hypot(x, y));
+      [x, y] = [x * k, y * k];
+    }
+    Object.assign(p, { down: 0, lift: 0, rising: 400 });
+    p.pose![6] = 0; // debout tout de suite pour les autres
+    p.send({ t: 'up', hp: lifted ? COOP.liftHp : SLAYER.hp, x, y, lifted });
+  }
+
+  /** Un pas de 1/60 s pour tous les salons. */
+  step(): void {
+    for (const room of this.all.values()) {
+      if (!room.players.length) {
+        room.empty += TICK;
+        if (room.empty > EMPTY_MS) this.all.delete(room.code);
+        if (room.boss && room.empty > 5000) room.boss = null;
+        continue;
+      }
+      if (room.boss) this.fight(room, room.boss);
+    }
+  }
+
+  private fight(room: Room, boss: Boss): void {
+    const here: Player[] = [];
+    for (const p of room.players) {
+      p.silent += TICK;
+      p.rising = Math.max(0, p.rising - TICK);
+      if (p.pose && p.silent < AWAY_MS) here.push(p);
+    }
+    const prey: Prey[] = here.map((p) => ({ id: p.id, x: p.pose![0], y: p.pose![1], alive: !p.down }));
+    moveBoss(boss, prey, TICK);
+    tickAttack(boss, TICK, prey);
+
+    for (const p of here) {
+      if (!p.down) continue;
+      const helped = here.some((q) => q !== p && !q.down && q.pose![18] === p.id && Math.hypot(q.pose![0] - p.pose![0], q.pose![1] - p.pose![1]) < COOP.liftRange + 0.5);
+      p.lift = Math.max(0, p.lift + (helped ? TICK / COOP.liftMs : -TICK / 1000));
+      if (p.lift >= 1) { this.raise(room, p, true); continue; }
+      if (!helped) p.down = Math.max(1, p.down - TICK); // le compte à rebours s'arrête pendant qu'on le relève
+      if (p.down <= 1) { if (this.loseLife(room)) return; this.raise(room, p, false); }
+    }
+    const allDown = here.length > 0 && here.every((p) => p.down);
+    room.wiped = allDown ? room.wiped + TICK : 0;
+    if (room.wiped > COOP.respawnMs) { // tous à terre : une vie pour tout le monde
+      room.wiped = 0;
+      if (this.loseLife(room)) return;
+      for (const p of here) this.raise(room, p, false);
+    }
+    if (++room.tick % 2 === 0) this.snapshot(room);
+  }
+
+  /** Vrai si c'était la dernière. */
+  private loseLife(room: Room): boolean {
+    if (--room.lives > 0) return false;
+    this.end(room, false);
+    return true;
+  }
+
+  private snapshot(room: Room): void {
+    const b = room.boss!;
+    const r = (v: number) => Math.round(v * 1000) / 1000;
+    const players = room.players.filter((p) => p.pose).map((p): [number, Pose, number, number] => [p.id, p.pose!, Math.round(p.down), r(p.lift)]);
+    this.toAll(room, { t: 'world', clock: Math.round(room.tick * TICK), boss: [r(b.x), r(b.y), r(b.facing), b.hp, b.attack?.id ?? '', b.serial, Math.round(b.time), r(b.near), r(b.walking), b.target], players, lives: room.lives });
+  }
+}

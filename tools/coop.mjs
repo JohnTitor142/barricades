@@ -1,0 +1,171 @@
+// Deux vraies pages et un vrai serveur, avec de la latence simulée : se voir, se pousser, frapper, se relever, esquiver.
+// node tools/coop.mjs [aller-retour ajouté en ms, 100 par défaut] [prefixe_captures]     (Playwright requis)
+import { createRequire } from 'node:module';
+import { createServer } from 'vite';
+import { createApp } from '../server/src/app.ts';
+
+const { chromium } = createRequire(import.meta.url)('playwright');
+const lag = Number(process.argv[2] ?? 100);
+const shots = process.argv[3];
+const game = createApp('').listen(0);
+await new Promise((ok) => game.once('listening', ok));
+const web = await createServer({ root: 'client', configFile: 'client/vite.config.ts', logLevel: 'error', server: { port: 0, strictPort: false, proxy: { '/ws': { target: `ws://localhost:${game.address().port}`, ws: true } } } });
+await web.listen();
+const base = web.resolvedUrls.local[0];
+const browser = await chromium.launch();
+let failed = 0;
+const check = (what, ok, detail = '') => { if (!ok) failed++; console.log(`${ok ? 'ok ' : 'NON'} ${what}${detail === '' ? '' : ` : ${detail}`}`); };
+const sleep = (ms) => new Promise((ok) => setTimeout(ok, ms));
+
+const open = async (name, query) => {
+  const page = await browser.newPage({ viewport: { width: 900, height: 600 } });
+  page.on('pageerror', (e) => check(`${name} sans erreur`, false, e.message));
+  await page.addInitScript(() => { // sans carte graphique, une image prend 200 ms et bloque le réseau : on n'en dessine que deux par seconde
+    const draw = window.requestAnimationFrame.bind(window);
+    window.requestAnimationFrame = (f) => (window.sparing ? setTimeout(() => draw(f), 500) : draw(f));
+  });
+  await page.goto(`${base}?retard=${lag}${query}`);
+  await page.waitForFunction(() => window.maquette3d && !document.getElementById('create').disabled, null, { timeout: 45_000 });
+  return page;
+};
+/** Fait tourner les règles à la vraie vitesse même si l'affichage logiciel rame. */
+const drive = (page) => page.evaluate(() => {
+  const m = window.maquette3d;
+  m.stop();
+  window.sparing = true;
+  let last = performance.now();
+  let rest = 0;
+  setInterval(() => { const now = performance.now(); rest = Math.min(200, rest + now - last); last = now; for (; rest >= 1000 / 60; rest -= 1000 / 60) { window.each?.(); m.step(1000 / 60); } window.after?.(rest); }, 4);
+});
+const at = (page) => page.evaluate(() => { const { hero } = window.maquette3d; return { x: hero.pos.x, z: hero.pos.z, hp: hero.h.hp, action: hero.h.action }; });
+const put = (page, x, z, aim) => page.evaluate(([x, z, aim]) => { const m = window.maquette3d; m.hero.pos.set(x, 0, z); m.play({ aim }); }, [x, z, aim]);
+
+try {
+  const a = await open('A', '');
+  await a.fill('#pseudo', 'Ana');
+  await a.click('#create');
+  await a.waitForFunction(() => document.getElementById('room-code').textContent.length === 4);
+  const code = await a.textContent('#room-code');
+  const b = await open('B', `&salon=${code}`);
+  await b.keyboard.type('Bob'); // le lien d'invitation demande son nom
+  await b.keyboard.press('Enter');
+  await a.waitForFunction(() => document.getElementById('members').textContent.includes('Bob'));
+  await b.click('#hunter [value=lames]');
+  await a.waitForFunction(() => document.getElementById('members').textContent.includes('Lames'));
+  if (shots) await a.screenshot({ path: `${shots}-salon.png` });
+  await a.click('#fight');
+  for (const p of [a, b]) await p.waitForFunction(() => document.getElementById('menu').hidden && window.maquette3d.allies[0]?.seen, null, { timeout: 8000 });
+  check('le combat démarre chez les deux', true, `salon ${code}`);
+  await drive(a);
+  await drive(b);
+  await sleep(7000); // le ping médian retombe à sa vraie valeur
+  const ping = await a.evaluate(() => window.maquette3d.link.ping);
+  check('latence proche de celle demandée', Math.abs(ping - lag) < 60, `${Math.round(ping)} ms`);
+
+  // Loin du monstre pour les essais de bousculade.
+  await put(a, 0, 40, 0);
+  await sleep(lag + 300); // B doit d'abord voir A s'éloigner, sinon son écran le pousse
+  await put(b, 3, 40, Math.PI);
+  await sleep(lag + 400);
+  const seen = (await a.evaluate(() => window.maquette3d.allies))[0];
+  check('A voit B là où il est', Math.hypot(seen.x - 3, seen.z - 40) < 0.1, `${seen.x.toFixed(2)} ; ${seen.z.toFixed(2)}`);
+  if (shots) { await a.evaluate(() => window.maquette3d.play({ mx: 0 })); await a.screenshot({ path: `${shots}-deux.png` }); }
+
+  await a.evaluate(() => window.maquette3d.play({ mx: 1, aim: 0 }));
+  await sleep(1300);
+  await a.evaluate(() => window.maquette3d.play({ aim: 0 }));
+  await sleep(lag + 300);
+  let [pa, pb] = [await at(a), await at(b)];
+  check('A marche sur B : B est poussé, sans être traversé', pb.x > 4 && pb.x - pa.x > 0.6, `B de 3 à ${pb.x.toFixed(1)} m, écart ${(pb.x - pa.x).toFixed(2)} m`);
+
+  await put(a, 0, 40, 0);
+  await sleep(lag + 300); // B doit d'abord voir A s'éloigner, sinon son écran le pousse
+  await put(b, 3, 40, Math.PI);
+  await sleep(lag + 400);
+  await a.evaluate(() => window.maquette3d.play({ roll: true, mx: 1, aim: 0 }));
+  await sleep(500);
+  await a.evaluate(() => window.maquette3d.play({ aim: 0 }));
+  await sleep(lag + 700);
+  pb = await at(b);
+  check('A roule dans B : bourrade', pb.x > 4.5 && pb.hp === 100, `B de 3 à ${pb.x.toFixed(1)} m`);
+
+  await put(a, 0, 40, 0);
+  await sleep(lag + 300); // B doit d'abord voir A s'éloigner, sinon son écran le pousse
+  await put(b, 1.8, 40, Math.PI);
+  await sleep(lag + 400);
+  await a.evaluate(() => window.maquette3d.play({ left: true, leftHeld: true, aim: 0 }));
+  await sleep(1900);
+  await a.evaluate(() => window.maquette3d.play({ aim: 0 }));
+  await sleep(1000 + lag);
+  pb = await at(b);
+  check('un coup chargé de A envoie B plus loin, sans dégâts', pb.x > 4 && pb.hp === 100, `B de 1,8 à ${pb.x.toFixed(1)} m, ${pb.hp} PV`);
+
+  // Le monstre, au même instant et au même endroit chez les deux ?
+  for (const p of [a, b]) await p.evaluate(() => {
+    const m = window.maquette3d;
+    window.log = [];
+    // Une fois à jour seulement : pendant un rattrapage, plusieurs pas ont la même heure.
+    window.after = (rest) => { const s = m.sim; if (s.attack) window.log.push([performance.timeOrigin + performance.now(), s.serial, s.time + rest, s.x, s.y]); };
+  });
+  await put(a, 0, 10, -Math.PI / 2);
+  await put(b, 8, 10, -Math.PI / 2);
+  await b.evaluate(() => { // B esquive chaque écrasement au dernier moment, comme en solo
+    const m = window.maquette3d;
+    window.each = () => {
+      const s = m.state();
+      const { hero, sim } = m;
+      const [dx, dz] = [sim.x - hero.pos.x, sim.y - hero.pos.z];
+      const len = Math.hypot(dx, dz);
+      const aim = Math.atan2(dz, dx);
+      if (s.attack && s.time > 1230 && s.time < 1290) m.play({ roll: true, mx: dx / len, my: dz / len, aim });
+      else if (len > 6) m.play({ mx: dx / len, my: dz / len, aim });
+      else m.play({ aim, ...(s.attack && s.time > 1500 && s.time < 2300 ? { left: true } : {}) });
+    };
+  });
+  await sleep(14_000);
+  const [la, lb] = [await a.evaluate(() => window.log), await b.evaluate(() => window.log)];
+  const gaps = [];
+  let place = 0;
+  for (const [t, serial, time, x, y] of la) {
+    const near = lb.reduce((best, r) => (r[1] === serial && Math.abs(r[0] - t) < Math.abs((best?.[0] ?? 1e18) - t) ? r : best), null);
+    if (!near || Math.abs(near[0] - t) > 8 || time < 150) continue;
+    gaps.push(Math.abs(near[2] - time));
+    place = Math.max(place, Math.hypot(near[3] - x, near[4] - y));
+  }
+  gaps.sort((p, q) => p - q);
+  const [half, most] = [0.5, 0.95].map((k) => Math.round(gaps[Math.floor(gaps.length * k)]));
+  check('les attaques tombent au même moment chez les deux', gaps.length > 100 && most < 60, `${gaps.length} comparaisons, écart ${half} ms (médiane), ${most} ms (95 %), ${Math.round(gaps.at(-1))} ms au pire, ${place.toFixed(2)} m`);
+  const [sa, sb] = [await a.evaluate(() => window.maquette3d.state()), await b.evaluate(() => window.maquette3d.state())];
+  check('B roule à travers les coups malgré la latence', sb.hits === 0 && sb.feats > 0, `${sb.feats} esquives parfaites, touché ${sb.hits} fois`);
+  check('les dégâts de B comptent chez A', sa.hp < 6290 && Math.abs(sa.hp - sb.hp) < 200, `${sa.hp} et ${sb.hp} PV`);
+  if (shots) await a.screenshot({ path: `${shots}-combat.png` });
+
+  // B tombe, A le relève.
+  await b.evaluate(() => { const m = window.maquette3d; window.each = null; m.play({}); m.hero.pos.set(0, 0, 38); Object.assign(m.hero.h, { action: 'dead', hp: 0, t: 0, move: null }); });
+  await sleep(lag + 400);
+  await put(a, 1.2, 38, Math.PI);
+  await a.evaluate(() => { window.each = null; window.maquette3d.keys.add('KeyF'); });
+  await sleep(1200);
+  const down = (await a.evaluate(() => window.maquette3d.allies))[0];
+  check('A voit B à terre et le relève', down.down > 0 && down.lift > 0.1, `${Math.round(down.lift * 100)} %`);
+  if (shots) await a.screenshot({ path: `${shots}-releve.png` });
+  await b.waitForFunction(() => window.maquette3d.hero.h.action !== 'dead', null, { timeout: 6000 }).catch(() => {});
+  const up = await at(b);
+  const lives = await a.evaluate(() => window.maquette3d.state().lives);
+  check('B est debout, sans perdre de vie', up.action !== 'dead' && up.hp === 40 && lives === 3, `${up.hp} PV, ${lives} vies`);
+
+  await a.evaluate(() => { const m = window.maquette3d; m.keys.clear(); for (let i = 0; i < 12; i++) m.link.send({ t: 'hit', damage: 800, part: 'corps', x: 0, y: 0, h: 1 }); });
+  await b.waitForFunction(() => window.maquette3d.state().over === 'won', null, { timeout: 5000 }).catch(() => {});
+  check('victoire chez les deux', await a.evaluate(() => window.maquette3d.state().over) === 'won' && await b.evaluate(() => window.maquette3d.state().over) === 'won');
+  await b.close();
+  await a.waitForFunction(() => document.getElementById('members').children.length === 1 && window.maquette3d.allies.length === 0, null, { timeout: 4000 }).then(() => check('B parti : il disparaît chez A', true), () => check('B parti : il disparaît chez A', false));
+} catch (e) {
+  check('déroulé complet', false, e.message.split('\n')[0]);
+} finally {
+  await browser.close();
+  await web.close();
+  game.closeAllConnections();
+  game.close();
+}
+console.log(failed ? `${failed} échec(s)` : 'tout est bon');
+process.exit(failed ? 1 : 0);
