@@ -98,7 +98,8 @@ class Beast:
                 a = g('sway', 5.0)*(0.4 + i/len(names)); r.turn(b, c[0] + a*wave(ms, 1500, 0.11*i+0.29*k), c[1] + 0.8*a*wave(ms, 1500, 0.11*i+0.29*k+0.25), c[2])
 
     def clip(self, name, ms, pose, every=2):
-        """pose(ms) rend un dictionnaire de paramètres."""
+        """pose(ms) rend un dictionnaire de paramètres. Refaire un geste remplace l'ancien (sinon Blender l'appelle « nom.001 », que le jeu ignore)."""
+        if name in bpy.data.actions: bpy.data.actions.remove(bpy.data.actions[name])
         self.rig.action(name, ms, lambda t: self.pose(ms=t, **pose(t)), every); self.made[name] = ms
     def both(self, name, x=0.0, y=0.0, z=0.0, pitch=0.0, yaw=0.0, roll=0.0):
         """Une paire de pattes ou de bras, en miroir : x > 0 = vers l'extérieur."""

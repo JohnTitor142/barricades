@@ -79,7 +79,7 @@ b = Beast('cocatrix', BODY, NECK, (HEAD@V((0,0,0)), HEAD@V((0,-1.6,-0.15))), (HE
     gait={'foot_L': 0.0, 'foot_R': 0.5})
 # Il picore en marchant, la tête en avant puis en arrière ; au repos elle tourne par à-coups.
 b.basics(idle=lambda ms: {'neck_yaw': track([(0,0),(350,22),(1000,22),(1150,-20),(1900,-20),(2100,0),(3000,0)], ms), 'head_roll': track([(0,0),(1100,0),(1200,18),(1800,18),(1950,0),(3000,0)], ms), 'tail': 6*wave(ms,1500)},
-    walk=lambda ms: {'curl': 14*wave(ms,500), 'neck': -8*wave(ms,500,0.25), 'head': 8*wave(ms,500,0.1), 'tail': 8*wave(ms,500)}, slump={'open': 0.9, 'neck': 6, 'head': -4, 'tail': 46}, dead={'neck': 6, 'head': -6})
+    walk=lambda ms: {'curl': 14*wave(ms,500), 'neck': -8*wave(ms,500,0.25), 'head': 8*wave(ms,500,0.1), 'tail': 8*wave(ms,500)}, slump={'open': 0.9, 'neck': 6, 'head': -4, 'tail': 14, 'tails': [15,4,-4,-14,-18,-14]}, dead={'neck': 6, 'head': -6})
 
 def peck(ms, a):  # trois coups de bec au sol, le cou armé très haut entre chaque
     keys, jaw, prev = [(0,0.0)], [(0,4)], 0
