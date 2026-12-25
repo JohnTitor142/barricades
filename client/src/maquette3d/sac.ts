@@ -25,7 +25,7 @@ const GOODS = [ARMS, PIECES, CHARMS].flatMap((x) => Object.keys(x));
 /** Comment se joue chaque type d'arme, quel que soit le modèle. */
 const STYLES: Record<string, string> = { epee: 'lente et brutale, charge tes coups', lames: 'rapides, roule à travers les attaques', lance: 'solide, tiens la garde puis riposte', arc: 'de loin, bande en marchant' };
 /** Rareté, de 1 à 5 : la couleur de la case. Un matériau prend celle des armes du même monstre. */
-const RANKS: Record<string, number> = { cuir: 2, corne: 3, membrane: 3, aiguillon: 3, ecaille: 3, jade: 4, perle: 4, eclat: 5, coeur: 5 };
+const RANKS: Record<string, number> = { cuir: 2, corne: 3, membrane: 3, aiguillon: 3, ecaille: 3, jade: 4, perle: 4, eclat: 5, coeur: 5, ...Object.fromEntries(Object.entries(MATERIALS).flatMap(([id, m]) => (m.look ? [[id, m.look.rank]] : []))) };
 const levelOf = (id: string): number | undefined => (PIECES[id] ? SETS[PIECES[id].set] : ARMS[id] ?? CHARMS[id])?.level;
 const rank = (id: string) => levelOf(id) ?? RANKS[id] ?? 1;
 const stars = (n: number) => `<i class="stars" aria-hidden="true">${'★'.repeat(n)}</i>`;
@@ -246,10 +246,11 @@ export class Satchel {
     const arms = Object.keys(ARMS);
     const pieces = Object.keys(PIECES);
     const charms = Object.keys(CHARMS);
-    find('hunter').innerHTML = Object.values(WEAPONS).map((w) => `<div class="shelf"><h3>${w.name}<small>${STYLES[w.id]}</small></h3>${arms.filter((id) => ARMS[id].kind === w.id).map((id) => this.cell(id)).join('')}</div>`).join('');
+    find('hunter').innerHTML = Object.values(WEAPONS).map((w) => `<div class="shelf"><h3>${w.name}<small>${STYLES[w.id]}</small></h3>${arms.filter((id) => ARMS[id].kind === w.id).sort((a, b) => ARMS[a].level - ARMS[b].level).map((id) => this.cell(id)).join('')}</div>`).join('');
     find('gear').innerHTML = SLOTS.map((slot) => `<div class="shelf"><h3>${slot}</h3>${pieces.filter((id) => PIECES[id].slot === slot).map((id) => this.cell(id)).join('')}</div>`).join('');
     find('trinkets').innerHTML = Object.entries(FAMILIES).map(([family, f]) => `<div class="shelf"><h3>${f.name}</h3>${charms.filter((id) => CHARMS[id].family === family).map((id) => this.cell(id)).join('')}</div>`).join('');
-    find('satchel').innerHTML = Object.keys(MATERIALS).map((id) => `<button class="cell r${rank(id)}${id === this.picked.materiaux ? ' picked' : ''}" value="${id}" data-state="${bag[id] ? 'à toi' : 'manque'}" aria-label="${nameOf(id)} : ${bag[id] ?? 0}" title="${nameOf(id)}">${icon(id)}<b>${bag[id] ?? 0}</b>${this.won[id] ? `<em>+${this.won[id]}</em>` : ''}</button>`).join('');
+    // Ce qu'on a d'abord : avec tous les monstres, il y en a plus de soixante-dix
+    find('satchel').innerHTML = Object.keys(MATERIALS).sort((a, b) => Number(Boolean(bag[b])) - Number(Boolean(bag[a])) || rank(a) - rank(b)).map((id) => `<button class="cell r${rank(id)}${id === this.picked.materiaux ? ' picked' : ''}" value="${id}" data-state="${bag[id] ? 'à toi' : 'manque'}" aria-label="${nameOf(id)} : ${bag[id] ?? 0}" title="${nameOf(id)}">${icon(id)}<b>${bag[id] ?? 0}</b>${this.won[id] ? `<em>+${this.won[id]}</em>` : ''}</button>`).join('');
     find('card').innerHTML = this.card();
 
     const badge = (tab: Tab, text: string) => { find('tabs').querySelector(`[data-tab=${tab}] i`)!.textContent = text; };

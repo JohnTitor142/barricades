@@ -4,14 +4,16 @@ import { FELLED, SLAYER } from '../../../shared/src/content/weapon.ts';
 import { ticks } from '../../../shared/src/math.ts';
 import { chargeLevel, currentHit, moveOf } from '../../../shared/src/slayer.ts';
 
-const files = import.meta.glob<string>('./sons/*.ogg', { eager: true, query: '?inline', import: 'default' });
+const files = import.meta.glob<string>(['./sons/*.ogg', '!./sons/{insecte,oiseau,serpent,fauve,geant,pierre,spectre}_*.ogg'], { eager: true, query: '?inline', import: 'default' });
+/** Les voix des monstres : téléchargées quand l'un d'eux arrive. */
+const voices = import.meta.glob<string>('./sons/{insecte,oiseau,serpent,fauve,geant,pierre,spectre}_*.ogg', { eager: true, query: '?url', import: 'default' });
 const tracks = Object.values(import.meta.glob<string>('./musique/*.{ogg,mp3,m4a}', { eager: true, query: '?url', import: 'default' }));
 
 export interface Spot { x: number; z: number }
 export interface Options { at?: Spot; gain?: number; skip?: number; rate?: number } // skip : secondes passées au début du son
 
 const NAMES: Record<string, string[]> = {}; // « touche » -> ses variantes touche_1, touche_2…
-for (const path of Object.keys(files)) {
+for (const path of [...Object.keys(files), ...Object.keys(voices)]) {
   const full = path.slice(path.lastIndexOf('/') + 1, -4);
   (NAMES[full] ??= []).push(full);
   const family = full.replace(/_\d$/, '');
@@ -37,6 +39,16 @@ export function createSound() {
     const bytes = Uint8Array.from(atob(url.slice(url.indexOf(',') + 1)), (c) => c.charCodeAt(0));
     buffers.set(path.slice(path.lastIndexOf('/') + 1, -4), await ctx.decodeAudioData(bytes.buffer));
   })).catch((e: unknown) => console.error('sons illisibles', e)); // le jeu reste jouable sans son
+
+  /** Va chercher la voix d'une famille, une seule fois. Tant qu'elle n'est pas là, le monstre se tait. */
+  const asked = new Set<string>();
+  async function learn(family: string): Promise<void> {
+    if (asked.has(family)) return;
+    asked.add(family);
+    await Promise.all(Object.entries(voices).filter(([path]) => path.includes(`/${family}_`)).map(async ([path, url]) => {
+      buffers.set(path.slice(path.lastIndexOf('/') + 1, -4), await ctx.decodeAudioData(await (await fetch(url)).arrayBuffer()));
+    })).catch((e: unknown) => { asked.delete(family); console.error('voix illisible', family, e); });
+  }
 
   // La musique passe par une balise audio : elle est lue au fil de l'eau, sans attendre les 3 Mo.
   const music = tracks.length ? new Audio(tracks[0]) : null;
@@ -85,7 +97,7 @@ export function createSound() {
   }
 
   return {
-    ready, play, played, volume, has: (name: string) => Boolean(NAMES[name]),
+    ready, play, played, volume, learn, has: (name: string) => Boolean(NAMES[name]),
     listen(at: Spot, yaw: number) { ear = at; right = { x: Math.cos(yaw), z: -Math.sin(yaw) }; },
     set(which: 'bruits' | 'musique', value: number) {
       volume[which] = value;

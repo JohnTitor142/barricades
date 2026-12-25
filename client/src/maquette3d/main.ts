@@ -282,6 +282,7 @@ async function start(): Promise<void> {
     if (actors[id]) return Promise.resolve();
     if (!coming.has(id)) coming.set(id, (async () => {
       const actor = new Actor(foeOf(id, await loadModel(await modelOf(id))));
+      if (actor.foe.voice) void sound.learn(actor.foe.voice.of); // sans l'attendre : il se bat aussi bien muet
       actor.foe.model.scene.visible = false;
       scene.add(actor.foe.model.scene);
       actors[id] = actor;

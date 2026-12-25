@@ -320,10 +320,91 @@ def falls():
     save('essouffle', mix(1.0, (0, 0.55, breath(0.2, 1300, 3400)), (0.22, 1, breath(0.26, 500, 1900)), (0.5, 0.5, breath(0.2, 1300, 3400)), (0.72, 0.9, breath(0.27, 480, 1800))), -21, 0.1)
 
 
+def voices():
+    """Voix de sept familles de monstres : mêmes cris et mêmes niveaux que la Vouivre, chaque famille sa matière."""
+    # (durée sèche, hauteur relative, enveloppe, niveau, écho)
+    hit = [(0, 0), (0.07, 1), (0.5, 0.7), (1, 0)]
+    growl = [(0, 0), (0.16, 1), (0.7, 0.8), (1, 0)]
+    shapes = {
+        'cri': (1.4, [(0, 0.75), (0.15, 1.2), (0.6, 1.1), (1, 0.65)], [(0, 0), (0.07, 0.9), (0.6, 1), (1, 0)], -11, 0.5),
+        'grogne_1': (0.55, [(0, 0.55), (0.4, 0.7), (1, 0.48)], growl, -18, 0.3),
+        'grogne_2': (0.55, [(0, 0.62), (0.4, 0.78), (1, 0.52)], growl, -18, 0.3),
+        'mal_1': (0.36, [(0, 1.2), (0.2, 1.45), (1, 0.75)], hit, -16, 0.22),
+        'mal_2': (0.36, [(0, 1.34), (0.2, 1.62), (1, 0.84)], hit, -16, 0.22),
+        'mort': (1.85, [(0, 1.15), (0.2, 1.25), (0.6, 0.75), (1, 0.32)], [(0, 0), (0.05, 1), (0.5, 0.75), (1, 0)], -10, 0.55),
+        'rage': (1.9, [(0, 0.6), (0.12, 1.0), (0.5, 1.4), (0.8, 1.1), (1, 0.55)], [(0, 0), (0.06, 1), (0.75, 1), (1, 0)], -9, 0.5),
+    }
+    sine = lambda f: np.sin(2 * np.pi * np.cumsum(f) / SR)
+    am = lambda sec, rate: 0.5 + 0.5 * np.sin(2 * np.pi * np.cumsum(np.broadcast_to(rate, int(sec * SR))) / SR)
+
+    def insecte(sec, pitch, env):
+        p, e = curve(sec, *pitch), curve(sec, *env)
+        clicks = np.zeros(len(p))
+        at = 0.0
+        while at < sec - 0.02:  # cliquetis des mandibules, jamais tout à fait régulier
+            i = int(at * SR)
+            n = noise(0.009) * decay(0.009, 0.0016, 0.0002)
+            clicks[i:i + len(n)] += n[:len(clicks) - i] * rng.uniform(0.5, 1)
+            at += rng.uniform(0.7, 1.3) / (34 * p[i])
+        clicks = drive(unit(band(clicks, 1800, 7000)), 4)  # écrêtées : sinon les pointes dépassent celles de la Vouivre
+        saw = 2 * ((np.cumsum(4300 * p ** 0.35) / SR) % 1) - 1
+        chirp = unit(band(saw, 3000, 9000)) * am(sec, 75 * p ** 0.5) ** 3 * (0.35 + 0.65 * am(sec, 9) ** 0.5)
+        return (0.8 * clicks + 0.75 * chirp) * e
+
+    def oiseau(sec, pitch, env):
+        f = 2100 * curve(sec, *pitch) ** 0.7 * (1 + 0.11 * np.sin(2 * np.pi * 17 * T(sec)) * curve(sec, (0, 0.2), (0.35, 1), (1, 1)))
+        tone = sine(f) + 0.45 * sine(2 * f) + 0.2 * sine(3 * f) + 0.3 * sine(f * 1.007)
+        return drive(unit(tone) + 0.07 * band(noise(sec), 2000, 7000), 1.8) * curve(sec, *env) * (0.7 + 0.3 * am(sec, 34))
+
+    def serpent(sec, pitch, env):
+        p, e = curve(sec, *pitch) ** 0.45, curve(sec, *env)
+        hiss = unit(sweep(noise(sec), 2500 * p, 1.6)) + 0.6 * unit(band(noise(sec), 3500, 7500))
+        throat = unit(sweep(noise(sec), 520 * p, 3)) * am(sec, 23)
+        return (hiss + 0.4 * throat) * e
+
+    def fauve(sec, pitch, env):
+        p = curve(sec, *pitch)
+        points = [(x, 150 * v) for x, v in pitch]
+        jaws = [([(0, 380), (0.3, 720), (1, 420)], 3.5, 1), ([(0, 950), (0.3, 1500), (1, 900)], 4.5, 0.6), ([(0, 2500), (1, 2100)], 4, 0.16)]
+        voice = roar(sec, points, env, jaws, 0.9, 0.55, 0.55)
+        return voice * (0.55 + 0.45 * am(sec, 26 * p ** 0.3))  # le ronflement du fauve
+
+    def geant(sec, pitch, env):
+        f = 98 * curve(sec, *pitch) ** 0.6 * (1 + 0.018 * np.sin(2 * np.pi * 5 * T(sec)) + 0.012 * unit(low(noise(sec), 9)))
+        phase = np.cumsum(f) / SR
+        source = low(2 * (phase % 1) - 1 + 0.4 * (2 * ((phase * 1.006 + 0.4) % 1) - 1), 2200, 1) + 0.04 * noise(sec)
+        vowel = [([(0, 330), (0.3, 640), (1, 380)], 6, 1), ([(0, 800), (0.3, 1080), (1, 760)], 9, 0.6), ([(0, 2500), (1, 2400)], 12, 0.12)]  # « ô-â-o »
+        out = sum(g * unit(sweep(source, curve(sec, *pts), q)) for pts, q, g in vowel)
+        return drive(unit(out + 0.3 * sine(f)), 1.4) * curve(sec, *env)
+
+    def pierre(sec, pitch, env):
+        p, e = curve(sec, *pitch), curve(sec, *env)
+        grain = np.abs(low(noise(sec), 38))
+        grain = (grain / (grain.mean() + 1e-9)).clip(0, 3.5)  # la roche accroche puis lâche
+        scrape = unit(sweep(noise(sec), 620 * p ** 0.6 * (1 + 0.25 * unit(low(noise(sec), 12))), 1.3) * grain)
+        grit = unit(band(noise(sec), 1500, 5000) * grain)
+        rumble = unit(band(noise(sec), 70, 260)) * (0.6 + 0.4 * am(sec, 13))
+        stones = crackle(sec, int(45 * sec) + 8, 500, 3800, 0.008, 1.0)
+        return (scrape + 0.45 * grit + 0.6 * rumble + 0.55 * stones) * e
+
+    def spectre(sec, pitch, env):
+        p = curve(sec, *pitch) ** 0.5
+        e = curve(sec, *env) ** 1.3
+        hollow = unit(sweep(noise(sec), 760 * p, 14)) + 0.6 * unit(sweep(noise(sec), 1140 * p, 18)) + 0.12 * unit(band(noise(sec), 1500, 5000))
+        f = 520 * p * (1 + 0.025 * np.sin(2 * np.pi * 5.5 * T(sec)))
+        wail = sine(f) + 0.4 * sine(f * 1.5 * 1.004) + 0.2 * sine(f * 2.01)
+        return (hollow + 0.55 * unit(wail) * curve(sec, (0, 0.3), (0.4, 1), (1, 0.6))) * e
+
+    for make, wet, dark in [(insecte, 0.16, 5500), (oiseau, 0.22, 5000), (serpent, 0.2, 4000), (fauve, 0.2, 2600),
+                            (geant, 0.22, 2200), (pierre, 0.18, 2200), (spectre, 0.42, 3000)]:
+        for kind, (sec, pitch, env, level, tail) in shapes.items():
+            save(f'{make.__name__}_{kind}', make(sec, pitch, env), level, wet, tail, dark)
+
+
 if __name__ == '__main__':
     folder, only = Path(sys.argv[1]), sys.argv[2:]
     folder.mkdir(parents=True, exist_ok=True)
-    for group in (hunters, monsters, interface, breaks, spells, bow, loot, potion, falls, wounds): group()
+    for group in (hunters, monsters, interface, breaks, spells, bow, loot, potion, falls, wounds, voices): group()
     for name, x in OUT.items():
         if only and name not in only: continue
         if not np.isfinite(x).all(): raise SystemExit(f'{name} : valeurs invalides')

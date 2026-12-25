@@ -11,7 +11,7 @@ import { createSlayer } from '../../shared/src/slayer.ts';
 import { createApp } from '../src/app.ts';
 import { SLAYER } from '../../shared/src/content/weapon.ts';
 import { WEAPONS } from '../../shared/src/content/weapons.ts';
-import { ARMS, POWERS } from '../../shared/src/content/arsenal.ts';
+import { ARMS } from '../../shared/src/content/arsenal.ts';
 import { LEATHER, kitOf } from '../../shared/src/content/armor.ts';
 import { MOST_DAMAGE, Rooms, type Seat } from '../src/rooms.ts';
 
@@ -45,8 +45,9 @@ test('le plafond de dégâts laisse passer le plus gros coup : arme de niveau 5,
   const wound = (bursts = false) => Math.max(...Object.values(BOSSES).map((b) => (bursts ? b.wound?.burst : b.wound?.factor) ?? 1));
   const most = Object.values(WEAPONS).flatMap((w) => Object.values(w.moves).flatMap((m) => m.hits.map((h) =>
     SLAYER.power * m.damage * h.power * (m.charges ? Math.max(...w.charge!.power) : 1) * (w.flow?.power ?? 1) * (m.arrows?.sweet ?? 1) * wound(m.bursts))));
+  const strongest = Math.max(...Object.values(ARMS).map((a) => a.power));
   const worn = kitOf({ casque: 'astre_casque', plastron: 'astre_plastron', bottes: 'astre_bottes', anneau: 'force_astre' }).power;
-  assert.ok(Math.max(...most) * Math.max(...POWERS) * 1.75 * worn < MOST_DAMAGE, `${Math.max(...most) * Math.max(...POWERS) * 1.75 * worn}`); // 1,75 : tête aux cornes cassées (client, foes.ts)
+  assert.ok(Math.max(...most) * strongest * 1.75 * worn < MOST_DAMAGE, `${Math.max(...most) * strongest * 1.75 * worn}`); // 1,75 : tête aux cornes cassées (client, foes.ts)
 });
 
 test('on annonce le modèle de son arme ; un inconnu devient l’épée de départ', () => {

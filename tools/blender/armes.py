@@ -168,6 +168,8 @@ with piece('arc_astre__bow', STOW_B):
         rod([(0,0.16,-0.04), (0,0.5,-0.02), (0,0.82,-0.12)], [0.03,0.036,0.02], A['lune'], sides=6); bar((0.3,0.05), (0.62,0.05), 0.04, 0.19, A['R'])
     limbs(limb); middle(A['nuit'], A['R'])
 
+exec(open(f'{HERE}/trophees.py').read())  # les armes des autres monstres
+
 # ---------------------------------------------------------------- objets des icônes : jamais dans le jeu, seulement photographiés (tools/icones.mjs)
 # Face vers l'appareil : x = droite, z = haut, -y = devant.
 IRON, HIDE, HIDE2, CORK, GLASS = mat('fer', (150,150,164)), mat('peau_', (146,94,58)), mat('peau2_', (196,144,92)), mat('liege', (190,140,90)), mat('verre', (206,226,232))

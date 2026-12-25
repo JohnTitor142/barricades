@@ -4,16 +4,20 @@ import { ARMS, POWERS } from '../src/content/arsenal.ts';
 import { LEATHER, kitOf } from '../src/content/armor.ts';
 import { BOSSES } from '../src/content/bosses.ts';
 import { MATERIALS } from '../src/content/materials.ts';
+import { MONSTRES } from '../src/content/monstres/index.ts';
 import { WEAPONS } from '../src/content/weapons.ts';
 import { type Save, canMake, comingSoon, make, owns, readSave, wear, writeSave } from '../src/loot.ts';
 import { blade, createSlayer, nock, noInput, stepSlayer } from '../src/slayer.ts';
 
 const NEW = readSave(null);
 const kinds = Object.keys(WEAPONS);
+const monsters = MONSTRES.map((m) => m.sheet);
+/** Les armes tirées d'un seul des nouveaux monstres : elles ne suivent pas la grille. */
+const PRIZES = Object.keys(ARMS).filter((id) => monsters.some((m) => id === `${ARMS[id].kind}_${m.id}`));
 
 test('chaque type a une arme par niveau, de plus en plus forte, et la première est offerte', () => {
   for (const kind of kinds) {
-    const line = Object.entries(ARMS).filter(([, a]) => a.kind === kind);
+    const line = Object.entries(ARMS).filter(([id, a]) => a.kind === kind && !PRIZES.includes(id));
     assert.deepEqual(line.map(([, a]) => a.level), [1, 2, 3, 4, 5]);
     assert.deepEqual(line.map(([, a]) => a.power), POWERS);
     assert.deepEqual(line.map(([id]) => owns(NEW, id)), [true, false, false, false, false]);
@@ -27,8 +31,23 @@ test('recettes : tout matériau existe ; ceux « à venir » ne tombent de perso
   for (const [id, m] of Object.entries(MATERIALS)) assert.equal(dropped.has(id), !m.soon, id);
   for (const [id, a] of Object.entries(ARMS)) {
     for (const [m, n] of Object.entries(a.cost ?? {})) assert.ok(MATERIALS[m] && n > 0, id);
-    assert.equal(comingSoon(id), a.level > 3, id);
+    assert.equal(comingSoon(id), Object.keys(a.cost ?? {}).some((m) => MATERIALS[m].soon), id);
   }
+});
+
+test('armes de monstre : chacune demande des parties cassées du sien, et aucune ne vaut mieux que toutes les autres', () => {
+  for (const id of PRIZES) {
+    const { kind, cost, power, charge, level } = ARMS[id];
+    const sheet = monsters.find((m) => id === `${kind}_${m.id}`)!;
+    const broken = sheet.parts.map((p) => Object.keys(p.gives)[0]);
+    assert.ok(broken.some((m) => cost![m]) && cost![Object.keys(sheet.trophy)[0]], `${id} : son trophée et une partie cassée`);
+    assert.ok(Object.keys(cost!).every((m) => m.startsWith(sheet.id)), id);
+    // La force seule va avec les armes sans élément ; à rareté égale, les autres en ont un peu moins et le rattrapent ailleurs.
+    assert.ok(charge ? power <= POWERS[level - 1] + 0.03 : power > POWERS[level - 1] + 0.08, `${id} : ${power}`);
+  }
+  for (const { id } of monsters) assert.ok(PRIZES.some((x) => x.endsWith(`_${id}`)), `${id} : aucune arme`);
+  const kindsOf = new Set(PRIZES.map((id) => ARMS[id].charge?.kind ?? 'brut'));
+  if (monsters.length > 20) assert.equal(kindsOf.size, 10, 'les cinq éléments, les quatre altérations, et le brut');
 });
 
 /** Un coup par type, avec la force de cette arme. */
