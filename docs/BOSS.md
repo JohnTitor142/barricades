@@ -349,9 +349,17 @@ haut, et le contour noircissait les pixels du modèle lui-même (pointe d'épée
 ÉTAPE 2 FAITE. DÉCIDÉ par l'utilisateur : un seul type de corps pour tous, celui du guerrier à la grande épée ; plus d'archétypes
 d'animaux (renard et sanglier retirés). Les chasseurs se distinguent par leur équipement.
 - `hero.py` : `body()` = le corps commun (plus `bracer()`, `scarf()`) ; `chasseur.py`, `lames.py`, `lance.py` = l'équipement et les coups.
-- Grande épée : heaume d'os, écharpe orange. Lames : capuche verte, visage humain, foulard rouge, brassards de cuivre. Lance : plaques, panache bleu, écu.
+- (Tenues de cette étape remplacées : voir ALLURE DES CHASSEURS ci-dessous.)
 - Aciers éclaircis. La silhouette « caché » ne se déclenche plus quand un pied s'enfonce dans le sol.
 - Pas fait : changer une pièce d'équipement en jeu (chaque arme a sa tenue fixe).
+
+ALLURE DES CHASSEURS, refaite d'après quatre images de l'utilisateur (inspiration, pas de copie), EN ATTENTE d'avis. Modèles seuls : même corps, même
+squelette, mêmes coups, mêmes portées. On n'a gardé que ce qui se lit à 34 pixels de haut : silhouette, masses de couleur, matières.
+- Grande épée : manteau clair à doublure bleue, yeux bandés de bleu, deux longues couettes brun-orange, épaules bouffantes, fourrure, cuivre.
+- Lames : carré court à mèche claire, tenue sombre et veste olive, énormes manchettes de cuir, foulard sarcelle, lames de bronze à anneau.
+- Arc : longs cheveux clairs, coiffe marine à croissant d'or, blouse blanche, gant marine au bras d'arc, corset, jupe bleu pâle.
+- Lance : le rempart, armure-forteresse à épaules et gantelets énormes, heaume-tour, cœur et yeux de braise, cape déchirée.
+- `hero.py` : pièces partagées `block()`, `ring()`, `fur()`, `face()`, `locks()`. Les os d'écharpe portent la chevelure (épée, arc) ou la cape (lance).
 
 ÉTAPE 3, armes plus grosses, EN ATTENTE d'avis (modèles seuls, aucune règle touchée) : de la poignée à la pointe, épée 2,0 -> 2,5 m, lames 1,2 -> 1,55,
 lance 2,3 -> 2,95 ; lames et fer environ 1,5 fois plus larges, écu 1,14 fois plus grand.

@@ -1,36 +1,52 @@
-# L'archer : corps commun (hero.py), manteau violet, tête nue, cheveux roux et bandeau doré, cape, grand arc recourbé, carquois dans le dos.
+# Arc : longs cheveux clairs, coiffe marine et croissant d'or, blouse blanche, long gant marine au bras d'arc, corset de cuir, jupe bleu pâle.
 # Usage : python tools/blender/arc.py client/src/maquette3d/assets/arc.glb     (temps des clips : voir hero.py)
 import sys, os; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from hero import *
 
-COAT, LINING, PALE, DARK = mat('manteau', (118,76,140)), mat('doublure', (78,50,98)), mat('empenne', (240,230,210)), mat('sombre', (50,42,62))
-LEATHER, GOLD, WOOD, SKIN, HAIR = mat('cuir', (112,72,50)), mat('or', (226,176,76)), mat('bois', (196,128,66)), mat('peau', (226,172,132)), mat('cheveux', (196,92,44))
-STEEL, EDGE, EYES, RUNE = mat('acier', (190,194,208)), mat('fil', (244,242,232)), mat('yeux', (40,34,40)), mat('rune', (255,206,120), 1)
+COAT, LINING, PALE, DARK = mat('blouse', (244,234,226)), mat('marine', (48,62,122)), mat('empenne', (240,230,210)), mat('bas', (206,176,164))
+SKIRT, ROSE = mat('jupe', (136,170,200)), mat('dentelle', (222,150,136))
+LEATHER, GOLD, WOOD, SKIN, HAIR = mat('cuir', (150,82,60)), mat('or', (238,184,72)), mat('bois', (206,138,72)), mat('peau', (242,200,168)), mat('cheveux', (238,206,150))
+FRINGE = mat('frange', (158,98,66))
+STEEL, EDGE, EYES, RUNE = mat('acier', (190,194,208)), mat('fil', (244,242,232)), mat('yeux', (190,72,36)), mat('rune', (255,206,120), 1)
 
 BONES, IK = skeleton()
+# les os d'écharpe portent la longue chevelure
+BONES |= {'scarf1': ((0,0.12,2.2), (0,0.27,1.94), 'head'), 'scarf2': ((0,0.27,1.94), (0,0.36,1.56), 'scarf1'), 'scarf3': ((0,0.36,1.56), (0,0.42,1.08), 'scarf2')}
 BRACE, TIP = 0.24, 0.98   # corde au repos : à 24 cm de la poignée ; bouts des branches, avant agrandissement
 STOW_B = blade((-0.02,0.5,1.42), 90, 52, 90)          # en travers du dos, ventre de l'arc vers l'arrière
 BIG = STOW_B @ Matrix.Diagonal((1.35, 1.2, 1.2, 1))       # l'arc est agrandi 1,2 fois : 1,18 m de la poignée au bout ; la poignée ne change pas
 STOW_S = STOW_B @ Matrix.Translation(V((0,0,-BRACE)))
 STOW_A = blade((-0.36,0.27,1.98), 90, -72, 0)          # pointe en bas dans le carquois
 
-body(COAT, LINING, LEATHER, DARK, GOLD)
-follow(['spine','chest']); tube('sangle', [(0.24,-0.1,1.66), (0,-0.215,1.42), (-0.21,-0.12,1.18)], [0.05]*3, LEATHER, LEATHER, 0.12, 0.05, 6)
-bracer('L', GOLD, LEATHER, 1.08); bracer('R', LEATHER, LEATHER)  # brassard d'archer au bras qui tient l'arc
-follow(['upperarm_L'])
-for x, z, r in ((0.36,1.71,0.19), (0.46,1.57,0.155)): F('epaule', [[((x,0,z),(r,r*1.05,r*0.6))]], LEATHER if r > 0.17 else GOLD, 0.03, 180)
-# col et courte cape
-follow(['chest']); tube('col', [(0,0.01,1.72), (0,0,1.86)], [0.21,0.18], LINING, LINING, 0.13, 0.05, 10); ball((0,-0.2,1.73), 0.055, GOLD)
-follow(['chest','scarf1','scarf2','scarf3'])
-ribbon([(0,0.18,1.76),(0,0.27,1.45),(0,0.35,1.12),(0,0.42,0.78)], 0.2, 0.3, COAT)
-# tête nue : visage, cheveux en mèches vers l'arrière, queue de cheval, bandeau
-follow(['head'])
-F('visage', [[((0,-0.05,2.07),(0.155,0.165,0.18))]], SKIN, 0.025, 320)
-F('cheveux', [[((0,0.05,2.17),(0.185,0.18,0.14)), ((0,0.1,2.02),(0.175,0.13,0.16))]], HAIR, 0.028, 320)
-for x, y, z in ((-0.13,-0.16,2.28), (0,-0.2,2.31), (0.12,-0.15,2.29)): spike((x,y+0.03,z-0.05), (x*1.3+0.03,y+0.24,z+0.12), 0.085, HAIR, 5, (0,-0.02,0.05), 5)
-tube('queue', [(0,0.2,2.18), (0,0.34,2.12), (0,0.38,1.94), (0,0.36,1.78)], [0.05,0.075,0.065,0.02], HAIR, HAIR, 0.1, 0.08, 6)
-tube('bandeau', [(0,-0.005,2.16), (0,0,2.205)], [0.2,0.196], GOLD, GOLD, 0.1, 0.02, 12)
-for s in (-1, 1): ball((s*0.06,-0.215,2.09), 0.026, EYES)
+body(COAT, SKIRT, LEATHER, DARK, GOLD, coat=False)
+for s, n in ((1,'L'), (-1,'R')):  # jupe asymétrique : longue derrière, volant rose dessous
+    flap(s*0.06, s*0.27, -0.17, -0.12, 0.78 if s > 0 else 0.66, SKIRT, ['hips', f'thigh_{n}'])
+    flap(s*0.0, s*0.28, 0.2, 0.2, 0.46, SKIRT, ['hips', f'thigh_{n}']); flap(s*0.0, s*0.25, 0.175, 0.16, 0.38, ROSE, ['hips', f'thigh_{n}'])
+    follow(['hips', f'thigh_{n}']); F('hanche', [[((s*0.2,0.01,1.0),(0.12,0.18,0.12)), ((s*0.25,0.01,0.8),(0.09,0.18,0.12))]], SKIRT, 0.035, 200)
+    follow([f'shin_{n}']); ring((s*0.19,-0.03,0.5), (0,0,1), 0.125, 0.025, GOLD, 9)
+follow(['spine','chest']); tube('corset', [(0,0.01,1.14), (0,0.005,1.4)], [0.232,0.255], LEATHER, LEATHER, 0.13, 0.04, 12)
+for z in (1.18, 1.26, 1.34): spike((-0.05,-0.225,z), (0.07,-0.235,z+0.03), 0.018, PALE, 4)  # laçage
+tube('sangle', [(0.24,-0.1,1.66), (0,-0.225,1.44), (-0.21,-0.13,1.2)], [0.04]*3, LINING, LINING, 0.12, 0.05, 6)
+follow(['hips']); F('gourde', [[((-0.29,-0.06,0.98),(0.085,0.085,0.1))]], LINING, 0.025, 160); ring((-0.29,-0.06,1.07), (0,0,1), 0.04, 0.016, GOLD, 8)
+# bras d'arc : long gant marine à sangles ; l'autre : manche blanche à volant
+bracer('L', LINING, LINING, 1.12); follow(['upperarm_L','forearm_L'])
+F('gant', [[((0.4,0.035,1.47),0.115), ((0.5,0.07,1.32),0.108), ((0.55,-0.02,1.14),0.1)]], LINING, tris=260)
+follow(['forearm_L']); ring((0.535,0.0,1.17), (0.065,-0.12,-0.25), 0.128, 0.022, GOLD, 9); follow(['hand_L']); F('main', [[((0.585,-0.09,0.96),0.092), ((0.595,-0.12,0.9),0.086)]], LINING, tris=130)
+bracer('R', COAT, LEATHER, 1.0)
+for s, n in ((1,'L'), (-1,'R')):
+    follow([f'upperarm_{n}']); F('volant', [[((s*0.33,0,1.67),(0.155,0.165,0.12))]], COAT, 0.03, 180); tube('volant', [(s*0.4,0.03,1.55), (s*0.47,0.055,1.42)], [0.105,0.165], COAT, COAT, 0.2, 0.0, 9); ring((s*0.4,0.03,1.55), (s*0.2,0.07,-0.3), 0.115, 0.022, LEATHER, 9)
+follow(['chest']); tube('col', [(0,0.01,1.68), (0,0.0,1.76)], [0.2,0.15], COAT, COAT, 0.13, 0.05, 10); ball((0,-0.19,1.68), 0.045, GOLD)
+# visage, frange, longue chevelure ; coiffe marine qui retombe, croissant d'or sur le front
+face(SKIN, EYES)
+F('cheveux', [[((0,0.02,2.18),(0.19,0.195,0.13)), ((0,0.09,2.03),(0.18,0.13,0.17))]], FRINGE, 0.028, 340)
+locks([((x,-0.14,2.24), (x*1.2-0.02,-0.225,z), 0.065, (0,-0.05,0.03)) for x, z in ((-0.13,2.04), (-0.05,2.1), (0.04,2.12), (0.12,2.05))]
+    + [((s*0.17,-0.06,2.14), (s*0.21,-0.12,1.74), 0.06, (s*0.04,0,0)) for s in (-1, 1)], FRINGE)
+F('coiffe', [[((0,0.05,2.26),(0.2,0.2,0.1)), ((0,0.17,2.12),(0.2,0.1,0.15)), ((0,0.22,1.95),(0.17,0.06,0.1))]], LINING, 0.028, 340)
+tube('galon', [(-0.2,0.02,2.1), (-0.17,-0.1,2.24), (0,-0.17,2.3), (0.17,-0.1,2.24), (0.2,0.02,2.1)], [0.034]*5, PALE, PALE, 0.12, 0.05, 6)
+for s in (-1, 1): spike((0,-0.2,2.27), (s*0.13,-0.17,2.44), 0.045, GOLD, 5, (s*0.06,0,-0.05)); spike((s*0.18,-0.05,1.98), (s*0.19,-0.07,1.86), 0.03, GOLD, 4)
+ball((0,-0.205,2.28), 0.04, RUNE)
+follow(['head','scarf1','scarf2','scarf3'])
+for x, end, r in ((-0.1,-0.2,0.1), (0,0.02,0.12), (0.1,0.22,0.1)): tube('chevelure', [(x,0.18,2.14), (x*1.4,0.3,1.86), (x*1.6,0.38,1.5), (end,0.44,1.16), (end*1.5,0.5,0.98)], [r*0.7,r,r*1.05,r*0.75,0.012], HAIR, HAIR, 0.17, 0.05, 7)
 # carquois, et trois flèches qui dépassent
 follow(['chest'])
 tube('carquois', [(-0.08,0.24,1.06), (-0.3,0.26,1.74)], [0.085,0.1], LEATHER, LEATHER, 0.3, 0.06, 8); tube('col', [(-0.285,0.258,1.69), (-0.305,0.26,1.76)], [0.115,0.115], GOLD, GOLD, 0.07, 0.03, 8)

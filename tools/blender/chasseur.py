@@ -1,47 +1,60 @@
-# Le chasseur à la grande épée : modèle, squelette et animations. En MÈTRES (les monstres sont agrandis 1,39 fois en jeu).
+# Grande épée : manteau clair, yeux bandés de bleu, deux longues couettes, fourrure et cuivre. Modèle, squelette et animations. En MÈTRES (les monstres sont agrandis 1,39 fois en jeu).
 # Usage : python tools/blender/chasseur.py client/src/maquette3d/assets/chasseur.glb
 # Un coup simple = 3 segments de clip : préparation 0-500, frappe 500-750, récupération 750-1500. La vraie entaille en a 5 :
 # 0-500, 500-750, 750-1250, 1250-1500, 1500-2250. Le jeu étire chaque segment sur les temps de shared/src/content/greatsword.ts.
 import sys, os; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from hero import *
 
-COAT, LINING, LEATHER, DARK = mat('manteau', (44,112,118)), mat('doublure', (26,66,76)), mat('cuir', (112,74,48)), mat('sombre', (46,44,54))
-BONE, FUR, BRASS, STEEL, EDGE = mat('os', (232,216,180)), mat('fourrure', (214,200,176)), mat('laiton', (210,158,70)), mat('acier', (156,168,190)), mat('fil', (236,242,248))
-SCARF, EYES, RUNE = mat('echarpe', (240,170,52)), mat('yeux', (120,235,255), 3), mat('rune', (90,220,255), 1)
+COAT, LINING, LEATHER, DARK = mat('manteau', (232,220,200)), mat('doublure', (52,72,176)), mat('cuir', (122,74,48)), mat('sombre', (50,42,52))
+QUILT, FUR, BRASS, STEEL, EDGE = mat('matelasse', (198,180,158)), mat('fourrure', (250,238,214)), mat('cuivre', (218,132,62)), mat('acier', (142,148,174)), mat('fil', (240,240,244))
+SKIN, HAIR, TIPS, RUNE = mat('peau', (240,196,164)), mat('cheveux', (118,54,44)), mat('pointes', (236,128,58)), mat('rune', (255,176,84), 1)
 
 BONES, IK = skeleton()
+# les os d'écharpe portent les deux longues couettes
+BONES |= {'scarf1': ((0,0.1,2.26), (0,0.32,2.02), 'head'), 'scarf2': ((0,0.32,2.02), (0,0.46,1.62), 'scarf1'), 'scarf3': ((0,0.46,1.62), (0,0.5,1.1), 'scarf2')}
 BACK = blade((-0.46,0.28,1.95), 90, -46, 0)  # rangée en travers du dos, poignée au-dessus de l'épaule droite
 
 # ---------------------------------------------------------------- pièces
-body(COAT, LINING, LEATHER, DARK, BRASS)
+body(COAT, LINING, LEATHER, DARK, BRASS, long=0.16)
+follow(['hips']); flap(-0.1, 0.1, -0.2, -0.1, 0.56, LINING, ['hips'])  # pan bleu entre les deux pans du manteau
+follow(['spine','chest'])
+tube('corselet', [(0,0.01,1.16), (0,0.005,1.36)], [0.225,0.235], LEATHER, LEATHER, 0.1, 0.05, 12)
+for z in (1.2, 1.3): ring((0,0.005,z), (0,0,1), 0.235, 0.014, BRASS, 14)
+follow(['hips'])  # cartouche de cuivre à la ceinture, sacoche de l'autre côté
+tube('cartouche', [(-0.27,-0.12,1.16), (-0.18,-0.34,0.98)], [0.075,0.075], BRASS, BRASS, 0.09, 0.14, 8)
+block((0.27,-0.09,1.02), (0.13,0.15,0.17), LEATHER)
 for s, n in ((1,'L'), (-1,'R')):
-    follow([f'shin_{n}']); spike((s*0.19,-0.13,0.5), (s*0.2,-0.2,0.72), 0.09, BONE, 5, thin=0.5, wide=(1,0,0))  # genouillère
-    bracer(n, BONE, BONE)
-# grande épaulière à gauche (écailles d'os et pointes), petite à droite : la silhouette dit où il regarde
-follow(['upperarm_L'])
-for i, (x, z, r) in enumerate(((0.36,1.74,0.23), (0.46,1.6,0.2), (0.53,1.47,0.16))): F('plaque', [[((x,0,z),(r,r*1.05,r*0.6))]], BONE if i % 2 == 0 else LEATHER, 0.03, 220)
-for y in (-0.12, 0.02, 0.15): spike((0.42,y,1.82), (0.6,y*1.6,2.06), 0.06, BONE, 5, (-0.03,0,0.03))
-follow(['upperarm_R']); F('plaque', [[((-0.35,0,1.69),(0.16,0.17,0.1))]], LEATHER, 0.03, 160)
-# col de fourrure, écharpe à deux queues
-follow(['chest'])
-for k in range(16):
-    a = 2*math.pi*k/16; d = V((math.sin(a), -math.cos(a), 0)); spike(V((0,0.02,1.7)) + d*0.12, V((0,0.02,1.74 + 0.05*(k % 2))) + d*0.31, 0.085, FUR, 5, (0,0,0.07))
-scarf(SCARF)
-# heaume d'os : visière sombre, regard bleu, deux cornes couchées vers l'arrière
-follow(['head'])
-F('heaume', [[((0,0.0,2.1),(0.2,0.225,0.23)), ((0,-0.07,1.98),(0.16,0.18,0.13))]], BONE, 0.03, 700)
-F('visiere', [[((0,-0.17,2.06),(0.15,0.09,0.045))]], DARK, 0.022, 160)
+    follow(['hips', f'thigh_{n}']); F('basque', [[((s*0.19,0.01,1.0),(0.12,0.18,0.1)), ((s*0.27,0.02,0.72),(0.075,0.2,0.16))]], COAT, 0.035, 240)  # le manteau s'évase sur les côtés
+    follow([f'shin_{n}']); ring((s*0.19,-0.03,0.5), (0,0,1), 0.125, 0.025, BRASS, 9)
+    follow([f'upperarm_{n}'])  # épaule bouffante matelassée, sangle de cuir
+    F('epaule', [[((s*0.34,0,1.68),(0.17,0.175,0.15)), ((s*0.42,0.03,1.54),(0.14,0.15,0.12))]], QUILT, 0.03, 260)
+    ring((s*0.455,0.05,1.43), (s*0.2,0.07,-0.3), 0.115, 0.03, LEATHER, 9)
+    bracer(n, LEATHER, BRASS)
+    follow([f'forearm_{n}']); fur((s*0.515,0.04,1.25), (s*0.08,-0.15,-0.32), 0.13, 0.1, FUR)
+follow(['chest']); tube('col', [(0,0.01,1.7), (0,0,1.85)], [0.16,0.135], COAT, QUILT, 0.13, 0.08, 10)
+# visage, yeux bandés de bleu ; frange sombre, deux couettes démesurées qui virent à l'orange
+face(SKIN)
+tube('bandeau', [(0,-0.045,2.04), (0,-0.04,2.13)], [0.185,0.182], LINING, LINING, 0.09, 0.03, 12)
+spike((0,-0.215,2.085), (0,-0.25,2.085), 0.032, RUNE, 4)
+F('cheveux', [[((0,0.01,2.19),(0.195,0.2,0.13)), ((0,0.09,2.05),(0.18,0.135,0.17))]], HAIR, 0.028, 360)
+locks([((x,-0.14,2.27), (x*1.15,-0.225,2.1 + 0.03*abs(i-2)), 0.062, (0,-0.05,0.03)) for i, x in enumerate((-0.14,-0.07,0,0.07,0.14))]
+    + [((s*0.17,-0.06,2.16), (s*0.19,-0.11,1.84), 0.055, (s*0.03,0,0)) for s in (-1, 1)], HAIR)
 for s in (-1, 1):
-    ball((s*0.07,-0.262,2.065), 0.03, EYES)
-    spike((s*0.15,-0.04,2.2), (s*0.36,0.36,2.42), 0.085, DARK, 6, (s*0.1,0.0,0.07), 7)
-    spike((s*0.1,-0.17,1.95), (s*0.05,-0.3,1.83), 0.05, BONE, 4)
-spike((0,-0.2,2.2), (0,0.22,2.44), 0.07, BRASS, 5, (0,-0.02,0.1), 6, 0.4, (0,1,0))
+    fur((s*0.2,0.08,2.27), (s*1,0.6,0.1), 0.05, 0.06, FUR, 7)
+    follow(['head','scarf1','scarf2','scarf3'])
+    root = [(s*0.2,0.1,2.27), (s*0.42,0.24,2.24), (s*0.54,0.36,1.98), (s*0.56,0.44,1.68)]; end = [(s*0.56,0.44,1.7), (s*0.56,0.47,1.42), (s*0.64,0.5,1.16), (s*0.78,0.54,1.02)]
+    tube('couette', root, [0.05,0.085,0.1,0.1], HAIR, HAIR, 0.16, 0.05, 7); tube('couette', end, [0.1,0.1,0.075,0.012], TIPS, TIPS, 0.14, 0.08, 7)
+    for (x, y, z), (u, v, w) in (((0.56,0.46,1.5),(0.76,0.6,1.28)), ((0.57,0.47,1.36),(0.48,0.56,0.98)), ((0.52,0.36,2.0),(0.7,0.44,1.78))): spike((s*x,y,z), (s*u,v,w), 0.06, TIPS, 5, (0,0,-0.06))
+    follow(['head'])
 # grande épée à un tranchant, dessinée dans le repère de son os (y = longueur, z = tranchant)
 follow(['sword']); BIG = BACK @ grow(0.24, 1.27, 1.45, 1.25)  # pointe à 2,5 m de la poignée
 plate('lame', [(0.3,0.24,1), (0.8,0.28,1), (1.4,0.32,1), (1.78,0.24,1), (2.02,-0.08,1), (1.72,-0.18,0), (1.1,-0.17,0), (1.02,-0.24,0), (0.9,-0.15,0), (0.3,-0.18,0)], 0.19, STEEL, EDGE, BIG)  # très épaisse : la caméra la voit souvent par la tranche
 with place(BIG):
     for y in (0.5, 0.78, 1.06, 1.34): spike((0,y,-0.05), (0,y+0.22,0.03), 0.07, RUNE, 4, thin=1.9, wide=(0,0,1))  # runes : le jeu les fait briller avec la charge
-    spike((0,0.27,0), (0,0.27,0.3), 0.07, BRASS, 6, (0,0.05,0)); spike((0,0.27,0), (0,0.27,-0.26), 0.07, BRASS, 6, (0,0.05,0)); ball((0,0.27,0), 0.085, BRASS)
+    ball((0,0.27,0), 0.085, BRASS)  # garde ajourée : deux boucles de cuivre et leurs pointes
+    for k in (-1, 1):
+        tube('garde', [(0,0.3,k*0.04), (0,0.4,k*0.2), (0,0.27,k*0.3), (0,0.12,k*0.2), (0,0.16,k*0.05)], [0.034,0.036,0.034,0.03,0.026], BRASS, BRASS, 0.09, 0.05, 6)
+        spike((0,0.32,k*0.27), (0,0.5,k*0.36), 0.045, BRASS, 5)
 with place(BACK):
     tube('poignee', [(0,-0.28,0), (0,0.24,0)], [0.038,0.042], LEATHER, LEATHER, 0.09, 0.1, 7); ball((0,-0.31,0), 0.065, BRASS)
 

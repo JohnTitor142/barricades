@@ -67,17 +67,18 @@ def plate(name, outline, thick, m, m2, where, rim=0.11):
 
 # ---------------------------------------------------------------- le corps, LE MÊME pour tous (celui du guerrier à la grande épée)
 # Un chasseur = body() + son équipement (casque, épaules, avant-bras, torse, arme), décrit dans le fichier de son arme.
-# On distingue les chasseurs à ce qu'ils portent, jamais à leur carrure. Que des humains, pas de têtes d'animaux.
-def body(cloth, lining, leather, trousers, buckle, coat=True):
+# On distingue les chasseurs à ce qu'ils portent, jamais à leur carrure (même squelette, mêmes coups). Pas de têtes d'animaux.
+def body(cloth, lining, leather, trousers, buckle, coat=True, long=0.0):
+    """long : de combien (m) le manteau descend plus bas."""
     follow(['hips','spine','chest'])
     F('torse', [[((0,0.02,1.02),(0.22,0.17,0.12)), ((0,0.01,1.25),(0.2,0.155,0.14)), ((0,0,1.5),(0.29,0.19,0.16)), ((0,0,1.64),(0.27,0.16,0.1))]], cloth, tris=700)
     follow(['hips']); tube('ceinture', [(0,0.02,1.07),(0,0.02,1.17)], [0.245,0.235], leather, leather, 0.11, 0.06, 10, 1.0)
     spike((0,-0.2,1.12), (0,-0.32,1.12), 0.075, buckle, 6)
     for s, n in ((1,'L'), (-1,'R')):
         if coat:  # manteau : quatre pans qui suivent les cuisses
-            flap(s*0.05, s*0.25, -0.17, -0.1, 0.62, cloth, ['hips', f'thigh_{n}'])
-            flap(s*0.01, s*0.27, 0.19, 0.16, 0.46, cloth, ['hips', f'thigh_{n}'])
-            flap(s*0.02, s*0.24, 0.165, 0.13, 0.5, lining, ['hips', f'thigh_{n}'])
+            flap(s*0.05, s*0.25, -0.17, -0.1-long*0.3, 0.62-long, cloth, ['hips', f'thigh_{n}'])
+            flap(s*0.01, s*0.27, 0.19, 0.16+long*0.5, 0.46-long, cloth, ['hips', f'thigh_{n}'])
+            flap(s*0.02, s*0.24, 0.165, 0.13+long*0.5, 0.5-long, lining, ['hips', f'thigh_{n}'])
         follow(['hips', f'thigh_{n}', f'shin_{n}'])
         F('jambe', [[((s*0.14,0.02,1.0),0.13), ((s*0.18,-0.05,0.56),0.095), ((s*0.2,0.04,0.2),0.075)]], trousers, tris=260)
         follow([f'shin_{n}']); tube('botte', [(s*0.19,-0.03,0.5), (s*0.2,0.03,0.28), (s*0.2,0.05,0.1)], [0.125,0.115,0.105], leather, leather, 0.14, 0.07, 9)
@@ -93,6 +94,40 @@ def scarf(m):
     follow(['chest']); tube('col', [(0,0.01,1.72), (0,0,1.84)], [0.2,0.17], m, m, 0.13, 0.05, 10)
     follow(['scarf1','scarf2','scarf3'])
     for s in (-1, 1): ribbon([(s*0.06,0.16,1.78), (s*0.09,0.34,1.53), (s*0.12,0.46,1.24), (s*0.16,0.54 if s > 0 else 0.5,0.92 if s > 0 else 1.06)], 0.075, 0.125, m)
+
+def block(center, size, m, where=None, bevel=0.03, top=1.0):
+    """Plaque d'armure : boîte aux arêtes cassées. top < 1 : plus étroite en haut."""
+    bm = bmesh.new(); bmesh.ops.create_cube(bm, size=1)
+    for v in bm.verts:
+        k = top if v.co.z > 0 else 1; v.co = V((v.co.x*size[0]*k, v.co.y*size[1]*k, v.co.z*size[2]))
+    bmesh.ops.bevel(bm, geom=bm.edges[:], offset=bevel, segments=1, affect='EDGES')
+    o = obj('bloc', bm, m); o.data.transform(Matrix.Translation(V(center)) @ (where or Matrix())); return o
+def tilt(pitch=0, yaw=0, roll=0): return at((0,0,0), pitch, yaw, roll)
+def ring(center, axis, r, thick, m, sides=12):
+    """Anneau autour de `axis`."""
+    d = V(axis).normalized(); x = d.orthogonal().normalized(); y = d.cross(x); bm = bmesh.new(); rows = []
+    for i in range(sides):
+        a = 2*math.pi*i/sides; out = x*math.cos(a) + y*math.sin(a)
+        rows.append([bm.verts.new(V(center) + out*(r + thick*math.cos(b)) + d*thick*math.sin(b)) for b in (0.8, 2.36, 3.93, 5.5)])
+    for i in range(sides):
+        p, q = rows[i], rows[(i+1) % sides]
+        for j in range(4): bm.faces.new((p[j], p[(j+1) % 4], q[(j+1) % 4], q[j]))
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces); return obj('anneau', bm, m)
+def fur(center, axis, r, long, m, n=12):
+    """Couronne de fourrure : deux rangs de mèches."""
+    d = V(axis).normalized(); x = d.orthogonal().normalized(); y = d.cross(x)
+    for row, lean in ((0, 0.5), (1, -0.5)):
+        for k in range(n):
+            a = 2*math.pi*(k + row*0.5)/n; out = x*math.cos(a) + y*math.sin(a); c = V(center) + d*0.045*lean
+            spike(c + out*r*0.6, c + out*(r + long) + d*long*lean, 0.075, m, 5)
+def face(skin, eyes=None):
+    follow(['head']); F('visage', [[((0,-0.05,2.08),(0.148,0.16,0.17)), ((0,-0.09,1.98),(0.105,0.115,0.09))]], skin, 0.024, 360)
+    follow(['neck']); tube('cou', [(0,0,1.7), (0,-0.01,1.95)], [0.085,0.08], skin, skin, 0.2, 0.0, 8); follow(['head'])
+    if eyes:
+        for s in (-1, 1): F('oeil', [[((s*0.06,-0.205,2.075),(0.024,0.016,0.034))]], eyes, 0.012, 40)
+def locks(rows, m):
+    """Mèches : (racine, pointe, largeur, courbure)."""
+    for a, b, r, bend in rows: spike(a, b, r, m, 5, bend, 5, 0.6, (1,0,0))
 
 # ---------------------------------------------------------------- poses
 def wave(ms, period, shift=0.0): return math.sin(2*math.pi*(ms/period - shift))
