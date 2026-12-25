@@ -4,7 +4,7 @@ import { createRequire } from 'node:module';
 import { createServer } from 'vite';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
-const LENGTHS = JSON.parse(process.argv[2] ?? '{"sword":2.5,"blade_R":1.55,"blade_L":1.55,"lance":2.95}');
+const LENGTHS = JSON.parse(process.argv[2] ?? '{"sword":2.5,"blade_R":1.55,"blade_L":1.55,"lance":3.35}');
 const server = await createServer({ root: 'client', configFile: 'client/vite.config.ts', logLevel: 'warn', server: { port: 0, strictPort: false } });
 await server.listen();
 const browser = await chromium.launch();

@@ -10,8 +10,8 @@ export const TWINBLADES: Weapon = {
   dodge: { ms: 400, iframeFrom: 40, iframeTo: 290, distance: 4.8, stamina: 18, chain: 290 },
   flow: { ms: 5000, power: 1.35 },
   moves: {
-    cut1: { name: 'Entaille gauche', windup: 130, hits: [{ from: 0, to: 70, power: 1 }], chain: 70, recovery: 380, damage: 13, reach: 2.2, half: 55 * DEG, lunge: 0.5, turn: 6, cancel: true },
-    cut2: { name: 'Entaille droite', windup: 130, hits: [{ from: 0, to: 70, power: 1 }], chain: 70, recovery: 380, damage: 13, reach: 2.2, half: 55 * DEG, lunge: 0.5, turn: 6, cancel: true },
+    cut1: { name: 'Entaille gauche', windup: 130, hits: [{ from: 0, to: 70, power: 1 }], chain: 70, recovery: 380, damage: 13, reach: 2.05, half: 55 * DEG, lunge: 0.5, turn: 6, cancel: true },
+    cut2: { name: 'Entaille droite', windup: 130, hits: [{ from: 0, to: 70, power: 1 }], chain: 70, recovery: 380, damage: 13, reach: 2.05, half: 55 * DEG, lunge: 0.5, turn: 6, cancel: true },
     cut3: { name: 'Ciseaux', windup: 180, hits: [{ from: 0, to: 70, power: 1 }, { from: 140, to: 210, power: 1 }], chain: 110, recovery: 460, damage: 15, reach: 2.3, half: 45 * DEG, lunge: 0.8, turn: 5, cancel: true },
     leap: { name: 'Bond tranchant', windup: 220, hits: [{ from: 0, to: 110, power: 1 }, { from: 160, to: 260, power: 1 }], chain: 120, recovery: 420, damage: 14, reach: 2.3, half: 50 * DEG, lunge: 3.8, turn: 5, stamina: 12 },
     dance: {

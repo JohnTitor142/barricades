@@ -343,7 +343,8 @@ FUSION de `main` (caméra en perspective, sorts, archer) et ARCHER REFAIT, EN AT
 - `lisibilite.mjs` photographie aussi l'archer. L'arc n'a pas de `reach` : l'étape hitbox ne le concerne pas.
 
 ÉTAPE 4, hitbox de l'épée (demandée par l'utilisateur, à juger en jouant) : `reach` suit la pointe visible. Entailles 3,1 -> 3,4 ; vraie entaille 3,4 -> 3,6 ;
-balayage 2,9 -> 3 ; remontée 3 -> 3,1 ; entaille puissante inchangée. Lames et lance : pas encore, après validation de l'épée.
+balayage 2,9 -> 3 ; remontée 3 -> 3,1 ; entaille puissante inchangée. Lance : modèle allongé de 2,95 à 3,35 m, les estocs arrivent où la règle le dit ;
+riposte 4,6 -> 4,4, ruée 3,6 -> 4,2. Lames : deux premières entailles 2,2 -> 2,05. Mesure : `tools/allonge.mjs`.
 
 ARC, DÉCIDÉ par l'utilisateur : tir tendu sans aucune chute (c'était déjà la règle), avec un temps de vol, et une portée maximale signalée.
 - Flèches deux fois plus rapides (55 -> 110 m/s, trait 75 -> 140, salve 48 -> 90). Portée 48 -> 36 m (salve 22) : valeur PROVISOIRE.

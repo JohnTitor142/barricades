@@ -35,9 +35,9 @@ spike((0,-0.16,2.26), (0,0.2,2.36), 0.05, BRASS, 5, (0,0,0.08), 6, 0.6, (0,1,0))
 follow(['scarf1','scarf2','scarf3'])
 F('panache', [[((0,0.02,2.36),0.06), ((0,0.14,2.47),0.1), ((0,0.3,2.45),0.125), ((0,0.45,2.32),0.115), ((0,0.55,2.12),0.06)]], CLOTH, 0.03, 420)
 # lance : hampe, garde en cône, long fer
-follow(['lance']); BIG = STOW @ grow(0.16, 1.3, 1.55, 1.55); WALL_S = STOW_S @ Matrix.Diagonal((1.14, 1, 1.14, 1))  # pointe à 2,95 m ; écu un peu plus grand
+follow(['lance']); BIG = STOW @ grow(0.16, 1.49, 1.6, 1.6); WALL_S = STOW_S @ Matrix.Diagonal((1.14, 1, 1.14, 1))  # pointe à 3,35 m ; écu un peu plus grand
 with place(BIG):
-    tube('hampe', [(0,-0.75,0), (0,0.35,0), (0,1.5,0)], [0.036,0.045,0.04], LEATHER, BRASS, 0.09, 0.32, 7); ball((0,-0.78,0), 0.06, BRASS)
+    tube('hampe', [(0,-0.6,0), (0,0.35,0), (0,1.5,0)], [0.036,0.045,0.04], LEATHER, BRASS, 0.09, 0.32, 7); ball((0,-0.63,0), 0.06, BRASS)
     tube('garde', [(0,0.16,0), (0,0.3,0), (0,0.52,0)], [0.17,0.13,0.05], BRASS, BRASS, 0.12, 0.08, 9)
     for k in range(3):
         a = 2*math.pi*k/3; d = V((math.cos(a),0,math.sin(a))); spike(V((0,1.42,0)) + d*0.04, V((0,1.24,0)) + d*0.2, 0.05, BRASS, 4)
@@ -61,7 +61,7 @@ with place(WALL_S):
 
 LEVEL = dict(grip=(-0.38,-0.06,-0.5), az=4, el=8, edge=0); SHIELD = dict(gripS=(0.34,-0.34,-0.4), azS=22, elS=0, edgeS=0)
 READY = LEVEL | SHIELD
-hero = Hero(BONES, IK, {'lance': ('', STOW, {'R': 0}), 'shield': ('S', STOW_S, {'L': -0.03})}, {'lance': (2.95, 0.08)}, **READY)
+hero = Hero(BONES, IK, {'lance': ('', STOW, {'R': 0}), 'shield': ('S', STOW_S, {'L': -0.03})}, {'lance': (3.35, 0.08)}, **READY)
 pose, clip, keyed = hero.pose, hero.clip, hero.keyed
 hero.travel(); hero.spells()
 FEET = dict(foot_L=(0.08,-0.26,0), foot_R=(-0.1,0.26,0), heel_L=0, heel_R=0); STANCE = FEET | dict(hips=(0,0.02,-0.12), chest=8, pitch=0, twist=-16, yaw=-8, head=0)
