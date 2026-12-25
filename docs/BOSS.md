@@ -246,7 +246,13 @@ Pièces et recettes dans `content/armor.ts`, fabrication et sauvegarde dans `loo
 - Invité par défaut. Un compte (pseudo + mot de passe, pas d'adresse, donc PAS de mot de passe oublié) garde matériaux, pièces et arme sur le serveur.
   Le créer reprend la progression de l'invité ; se connecter à un compte existant laisse celle de l'invité à part dans le navigateur.
 - Serveur : `server/src/accounts.ts` (SQLite, mot de passe en empreinte scrypt, sessions de 60 jours) et `api.ts` (`/api/*`, essais limités).
-  Base dans `DATA_DIR` : volume Docker `barricade_data`. Il n'y a PAS de sauvegarde de ce volume.
+  Base dans `DATA_DIR` : volume Docker `barricade_data`.
+- Copie de secours (`server/src/copies.ts`) : une par jour (heure universelle), relue avant d'être datée, les 7 dernières gardées dans `/data/copies/`.
+  `/health` donne la date de la dernière (`copie`) : si elle a plus d'un jour, la copie échoue, voir le journal du serveur.
+  Elle est sur le MÊME disque : elle ne protège pas de la perte du VPS (copie ailleurs : pas fait, endroit à choisir).
+- Revenir à une copie : dans le terminal du conteneur `server` (Coolify), `ls /data/copies`, puis
+  `cp /data/copies/comptes-AAAA-MM-JJ.db /data/a-restaurer.db`, puis redémarrer le service. La base remplacée reste dans `/data/boss.db.avant-…` ;
+  tout ce qui a été gagné depuis la copie est perdu, comptes créés entre-temps compris.
 - Page : `coffre.ts` écrit d'abord ici puis envoie ; deux appareils en même temps sont fusionnés (`merge`, `loot.ts`) ; une coupure ne perd rien.
 - Le serveur croit la page sur ses gains : triche possible, assumée comme en coop.
 
