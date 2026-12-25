@@ -25,7 +25,7 @@ const device = async (name, bag) => {
   await load(page);
   return page;
 };
-const load = async (page) => { await page.goto(web.resolvedUrls.local[0]); await page.waitForFunction(() => window.maquette3d && !document.getElementById('fight').disabled, null, { timeout: 45_000 }); };
+const load = async (page) => { await page.goto(web.resolvedUrls.local[0], { timeout: 45_000 }); await page.waitForFunction(() => window.maquette3d && !document.getElementById('fight').disabled, null, { timeout: 45_000 }); };
 const drag = async (page, from, shot) => {
   const [a, z] = [await page.locator(from).boundingBox(), await page.locator('#preview').boundingBox()];
   await page.mouse.move(a.x + 40, a.y + 20);
