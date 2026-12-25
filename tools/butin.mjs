@@ -93,7 +93,7 @@ try {
       await start(page, '#fight');
       await snap(page, 'tête');
       same(`sauvegarde ${what} : on joue et on gagne quand même`, await bag(page), { corne: 2 });
-      same(`sauvegarde ${what} : prévenu si rien ne sera gardé`, await page.evaluate(() => Boolean(document.querySelector('#satchel p'))), what === 'refusée');
+      same(`sauvegarde ${what} : prévenu si rien ne sera gardé`, await page.evaluate(() => !document.getElementById('unsaved').hidden), what === 'refusée');
     }
   })()]);
 } catch (e) {

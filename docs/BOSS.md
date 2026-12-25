@@ -219,7 +219,7 @@ Comment travailler :
 - Une partie cassée paie tout de suite et reste acquise si le combat est perdu. L'entraînement ne donne rien.
 - En coop, chacun reçoit tout ; qui arrive en cours de combat ne touche pas ce qui était déjà cassé, mais touche la victoire.
 - Règles : `shared/src/loot.ts`. Sac : `client/src/maquette3d/sac.ts`, dans le navigateur (`localStorage`, clé `sac`, format versionné). Il ne suit
-  donc pas d'un navigateur à l'autre, et un joueur peut le modifier : à revoir seulement si le jeu s'ouvre à des inconnus.
+  d'un navigateur à l'autre qu'avec un compte (voir « Comptes »), et un joueur peut le modifier : à revoir seulement si le jeu s'ouvre à des inconnus.
 - `node tools/butin.mjs` vérifie tout cela dans la page ; `tools/coop.mjs 80 - feu` vérifie le butin à trois.
 
 ## Armure et équilibrage (25/12/2026, en attente d'avis)
@@ -229,12 +229,30 @@ Pièces et recettes dans `content/armor.ts`, fabrication et sauvegarde dans `loo
 | Casque | +10 d'endurance | Heaume à cornes : Rugissement | 2 cornes, 2 écailles |
 | Plastron | −10 % de dégâts reçus | Cuirasse d'écailles : Écailles | 4 écailles, 1 aiguillon, 2 cuirs |
 | Bottes | +5 % de vitesse | Grèves ailées : Envol | 2 membranes, 2 cuirs |
-- On peut remettre le cuir à tout moment ; un changement vaut au combat suivant. L'entraînement prête les trois sorts.
+- On peut remettre le cuir à tout moment ; un changement vaut au combat suivant. Une pièce pas encore fabriquée se met « à l'essai » : entraînement seulement.
 - Endurance : 80 sans bonus, 90 en cuir (avant : 100) ; elle remonte de 40 par seconde (avant : 45).
 - Dégâts des chasseurs : `SLAYER.power` = 0,85, un seul réglage pour toutes les armes. L'arc paie sa charge 8 d'endurance par seconde (avant : 12),
   sinon la baisse d'endurance le pénalisait deux fois.
 - Mesure au robot, en cuir, contre la Vouivre, 60 s (dégâts/s ; entre parenthèses, avant) : épée 29 à 42 (40 à 53), lames 30 à 42 (36 à 51),
   lance 35 à 44 (39 à 51), arc 19 à 42, 30 en moyenne sur 12 essais (28 à 49).
+
+## Potions (25/12/2026, en attente d'avis)
+- 10 petites (20 % de la vie) et 10 grandes (35 %) par combat, touches 1 et 2. Boire dure 2 s, arme rangée, en marchant lentement ; la vie remonte
+  pendant la gorgée. Rouler coupe la gorgée, un coup reçu aussi : on garde ce qui est bu, la fiole est perdue. Rendues à chaque combat.
+- Valeurs dans `content/potions.ts`, règles dans `slayer.ts`, tests dans `potions.test.ts`. `PROTOCOL` 7 (le 6 est celui du Béhémoth géant).
+- Robot contre la Vouivre, 120 s : une vie perdue dans 3 essais sur 8 sans potion, 0 sur 8 avec ; 0 à 4 petites bues.
+
+## Comptes (25/12/2026)
+- Invité par défaut. Un compte (pseudo + mot de passe, pas d'adresse, donc PAS de mot de passe oublié) garde matériaux, pièces et arme sur le serveur.
+  Le créer reprend la progression de l'invité ; se connecter à un compte existant laisse celle de l'invité à part dans le navigateur.
+- Serveur : `server/src/accounts.ts` (SQLite, mot de passe en empreinte scrypt, sessions de 60 jours) et `api.ts` (`/api/*`, essais limités).
+  Base dans `DATA_DIR` : volume Docker `barricade_data`. Il n'y a PAS de sauvegarde de ce volume.
+- Page : `coffre.ts` écrit d'abord ici puis envoie ; deux appareils en même temps sont fusionnés (`merge`, `loot.ts`) ; une coupure ne perd rien.
+- Le serveur croit la page sur ses gains : triche possible, assumée comme en coop.
+
+## Menu d'équipement (25/12/2026, en attente d'avis)
+Aperçu 3D (`apercu.ts`), inventaire à onglets et glisser-déposer (`sac.ts`), dessins (`icones.ts`), bloc de compte (`compte.ts`).
+L'armure portée ne se voit pas encore sur le modèle : chaque arme a sa tenue fixe. `node tools/equipement.mjs` vérifie menu, potions et comptes.
 
 ## Sorts (25/12/2026, un par pièce de monstre)
 Valeurs dans `content/spells.ts`, règles dans `slayer.ts`, tests dans `spells.test.ts`.
