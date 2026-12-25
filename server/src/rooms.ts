@@ -1,7 +1,7 @@
 // Les salons : le serveur tient le monstre, les vies et les relèves ; chaque joueur tient son propre chasseur et dit s'il est touché.
 // (Ce que je vois est ce qui compte : une roulade réussie à l'écran l'est toujours. On joue entre amis, pas de triche à craindre.)
 // Aucune horloge ni réseau ici : on lui donne le temps et une fonction d'envoi, donc tout se teste.
-import { ARENA, type Boss, createBoss, hearRoar, hurtBoss, moveBoss, type Prey, tickAttack, tickShots } from '../../shared/src/boss.ts';
+import { ARENA, type Boss, createBoss, hearRoar, hurtBoss, moveBoss, type Prey, safeDistance, tickAttack, tickShots } from '../../shared/src/boss.ts';
 import { BOSSES, HP_SCALE } from '../../shared/src/content/bosses.ts';
 import { SLAYER } from '../../shared/src/content/weapon.ts';
 import { WEAPONS } from '../../shared/src/content/weapons.ts';
@@ -72,7 +72,7 @@ export class Rooms {
     const i = room.players.indexOf(player);
     const angle = Math.PI / 2 + (i - (room.players.length - 1) / 2) * 0.16; // côte à côte, face au monstre
     Object.assign(player, { pose: null, silent: 0, down: 0, lift: 0, rising: 0 });
-    player.send({ t: 'go', foe: room.foe, hp: room.boss!.hp, x: Math.cos(angle) * 15, y: Math.sin(angle) * 15 });
+    player.send({ t: 'go', foe: room.foe, hp: room.boss!.hp, x: Math.cos(angle) * (safeDistance(room.boss!) - 1), y: Math.sin(angle) * (safeDistance(room.boss!) - 1) });
   }
 
   receive({ room, player }: Seat, message: unknown): void {
@@ -126,7 +126,7 @@ export class Rooms {
     if (!lifted) {
       const far = Math.hypot(b.x, b.y);
       const angle = (far > 1 ? Math.atan2(-b.y, -b.x) : Math.PI / 2) + (p.id % 4) * 0.12;
-      [x, y] = [b.x + Math.cos(angle) * 16, b.y + Math.sin(angle) * 16];
+      [x, y] = [b.x + Math.cos(angle) * safeDistance(b), b.y + Math.sin(angle) * safeDistance(b)];
       const k = Math.min(1, (ARENA - 1) / Math.hypot(x, y));
       [x, y] = [x * k, y * k];
     }

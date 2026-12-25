@@ -9,7 +9,8 @@ import { SLAYER } from '../../../shared/src/content/weapon.ts';
 import { ROAR, SLOTS, SPELLS, type Slot } from '../../../shared/src/content/spells.ts';
 import { type SlayerInput, airborne, blade, canCast, chargeLevel, currentHit, grazeSlayer, hurtSlayer, moveOf, noInput, options, roars, canDrink, slayerInvincible, slayerPhase, sweep } from '../../../shared/src/slayer.ts';
 import { angleDiff, msOf, ticks } from '../../../shared/src/math.ts';
-import { ARENA, type Boss, beginAttack, bodyRadius, createBoss, flying as isFlying, hearRoar, hurtBoss, isBroken, moveBoss, rushing, tickAttack, tickShots } from '../../../shared/src/boss.ts';
+import { BOSS_SIZE } from '../../../shared/src/content/bosses.ts';
+import { ARENA, type Boss, beginAttack, bodyRadius, createBoss, flying as isFlying, hearRoar, hurtBoss, isBroken, moveBoss, rushing, safeDistance, tickAttack, tickShots } from '../../../shared/src/boss.ts';
 import { COOP, bodyPush, shoveOf, shoveTaken } from '../../../shared/src/coop.ts';
 import { type Member, type ToClient, type World, pack, unpackShot } from '../../../shared/src/protocol.ts';
 import { DROP, shotAt, shotOver } from '../../../shared/src/shots.ts';
@@ -231,8 +232,8 @@ async function start(): Promise<void> {
   const struck: { ms: number; attack: string | null; time: number; damage: number; part: string }[] = []; // pour les mesures
   const view = new View();
   const { camera, focus } = view;
-  // Le chasseur du modèle Blender mesure 0,72 fois celui affiché ici : 1,39 rend les mêmes proportions.
-  const size = () => (Number($('size').value) / 32) * 1.39;
+  /** Taille du monstre : celle de sa fiche, ajustable dans les réglages. */
+  const size = (actor = boss) => (Number($('size').value) / 32) * actor.foe.sheet.size;
 
   const flatDisc = (geometry: THREE.BufferGeometry, color: number, opacity: number) => {
     const mesh = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthWrite: false, side: THREE.DoubleSide }));
@@ -259,7 +260,7 @@ async function start(): Promise<void> {
     waveAge = 0;
     wave.position.copy(at).setY(0.14);
     shake = Math.max(shake, 220);
-    if (heard) popup('JAUGE +25 %', boss.pos.clone().setY(6), 'pre');
+    if (heard) popup('JAUGE +25 %', boss.pos.clone().setY(Math.max(6, 3 * size())), 'pre');
   }
   // Frise du chasseur, à la même échelle de temps que celle du monstre juste au-dessus.
   const track = $<HTMLCanvasElement>('track').getContext('2d')!;
@@ -517,7 +518,7 @@ async function start(): Promise<void> {
       if (dazed && !snapped.length) {
         sound.play('etourdi', { at: boss.pos });
         sound.play(`${foe.sheet.id}_mal`, { at: boss.pos });
-        popup('ÉTOURDI !', boss.pos.clone().setY(6), 'pre');
+        popup('ÉTOURDI !', boss.pos.clone().setY(Math.max(6, 3 * size())), 'pre');
       }
     }
     serial = sim.serial;
@@ -637,7 +638,7 @@ async function start(): Promise<void> {
     }));
     full = boss.sim.hp;
     sync();
-    hero.pos.set(0, 0, 15);
+    hero.pos.set(0, 0, safeDistance(boss.sim) - 1);
     hero.reset();
     faceFoe();
     $('boss-name').textContent = boss.foe.name.replace(/^l[ae] /, '');
@@ -1064,7 +1065,7 @@ async function start(): Promise<void> {
     }
     if (hero.h.action === 'dead' && !over && !online() && msOf(hero.h.t) >= SLAYER.respawnMs) { // il revient à distance, face au monstre
       const back = boss.pos.lengthSq() > 1 ? boss.pos.clone().multiplyScalar(-1) : new THREE.Vector3(0, 0, 1);
-      hero.pos.copy(boss.pos).add(back.setLength(16));
+      hero.pos.copy(boss.pos).add(back.setLength(safeDistance(boss.sim)));
       hero.reset(true);
       hero.h.grace = ticks(SLAYER.respawnGraceMs);
       effects.play('soin', hero.pos, { size: 0.6 });
@@ -1121,7 +1122,7 @@ async function start(): Promise<void> {
         const at = discs().at(-1)!;
         if (attack.rush) effects.play('gravats', { x: boss.pos.x, z: boss.pos.z }, { size: 1.1, rate: 1.3 }); // sous ses pattes
         else if (attack.push) effects.play('souffle', at, { size: at.r / 6.4, rate: 2 }); // l'anneau de poussière s'arrête au bord de ce qui touche
-        else effects.play('gravats', at, { size: at.r > 2 ? 1.2 : 0.45, rate: 1.2 });
+        else effects.play('gravats', at, { size: at.r > 2 ? Math.max(1.2, at.r / 2.7) : 0.45, rate: 1.2 });
       }
       if (!sim.attack) finish();
     }
@@ -1279,8 +1280,8 @@ async function start(): Promise<void> {
     allies.draw(project);
     $('keys').textContent = link ? `${Math.round(link.ping)} ms · Échap : menu` : 'Échap : menu et commandes';
     $('lives').textContent = '♥'.repeat(lives) + '♡'.repeat(LIVES - lives);
-    for (const actor of Object.values(actors)) actor.place(size());
-    long.scale.setScalar(size());
+    for (const actor of Object.values(actors)) actor.place(size(actor));
+    long.scale.setScalar(BOSS_SIZE);
     for (const g of ghosts) g.visible = $('ghost').checked;
     const burning = attack ? discs() : [];
     const heat = attack?.heats?.find((t) => time < t + 60);

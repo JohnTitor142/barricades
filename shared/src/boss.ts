@@ -1,6 +1,6 @@
 // Le cerveau d'un monstre : à qui il s'en prend, comment il s'approche, quelle attaque il lance. PUR.
 // Seul, il tourne dans la page ; à plusieurs, sur le serveur. Il ne sait pas qui est touché : voir coop.ts.
-import { BOSS_SIZE, type BossAttack, type BossSheet, type Volley } from './content/bosses.ts';
+import { type BossAttack, type BossSheet, type Volley } from './content/bosses.ts';
 import { SLAYER } from './content/weapon.ts';
 import { ROAR } from './content/spells.ts';
 import { type Shot, shotOver } from './shots.ts';
@@ -49,7 +49,7 @@ export interface Boss {
 export function createBoss(sheet: BossSheet, seed: number, players = 1, hpScale = 1): Boss {
   const hp = Math.round(sheet.hp * hpScale);
   return { sheet, x: 0, y: -4, facing: 0, hp, attack: null, serial: 0, time: 0, near: 0, cooldown: FIRST_MS + (players - 1) * 500,
-    lastTwo: [], walking: 0, target: 0, threat: {}, size: BOSS_SIZE, seed, stagger: createStagger(), rules: staggerRules(hp),
+    lastTwo: [], walking: 0, target: 0, threat: {}, size: sheet.size, seed, stagger: createStagger(), rules: staggerRules(hp),
     full: hp, wear: Object.fromEntries(sheet.parts.map((p) => [p.id, 0])), shots: [], shotId: 0, dash: 0, repeats: 0, eager: null };
 }
 
@@ -60,6 +60,8 @@ export const rushing = (b: Boss): boolean => Boolean(b.attack?.rush && b.time >=
 export const activePass = (b: Boss): number => b.attack?.active.findIndex(([from, to]) => b.time >= from && b.time < to) ?? -1;
 /** Distance en dessous de laquelle on est repoussé par son corps. */
 export const bodyRadius = (b: Boss): number => 1.7 * b.size;
+/** Où un chasseur arrive ou revient : hors de son museau, même devant un colosse. */
+export const safeDistance = (b: Boss): number => Math.max(16, 8 * b.size);
 
 export function beginAttack(b: Boss, id: string): void {
   const attack = b.sheet.attacks.find((a) => a.id === id);
@@ -177,7 +179,7 @@ export function moveBoss(b: Boss, prey: Prey[], ms: number, auto = true): void {
       b.x += gx * k;
       b.y += gy * k;
     }
-    b.near = clamp((11 * (b.size / BOSS_SIZE) - distance) / 2.3, 0, 1); // morsure : du museau à 11 m jusqu'à 8,7 m
+    b.near = clamp((11 * (b.size / b.sheet.size) - distance) / 2.3, 0, 1); // morsure : du museau à 11 m jusqu'à 8,7 m
     return;
   }
   if (b.eager && target && auto) { // il pivote sur place et repart
@@ -188,9 +190,9 @@ export function moveBoss(b: Boss, prey: Prey[], ms: number, auto = true): void {
     b.eager = null;
     return;
   }
-  b.facing = turnToward(b.facing, want, 1.6 * dt);
+  b.facing = turnToward(b.facing, want, b.sheet.turn * dt);
   if (distance > b.sheet.stopAt && target) { // loin de sa cible, il accélère : sinon il ne la rattrape jamais dans une si grande arène
-    b.walking = Math.min(6.5, Math.max(b.sheet.walkSpeed * b.size, (distance - 8) / 2));
+    b.walking = Math.min(6.5, Math.max(b.sheet.walkSpeed * b.size * b.sheet.pace, (distance - b.sheet.stopAt + 3) / 2));
     b.x += (dx / distance) * b.walking * dt;
     b.y += (dy / distance) * b.walking * dt;
   }

@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { ARENA, activePass, beginAttack, createBoss, hurtBoss, moveBoss, tickAttack } from '../src/boss.ts';
+import { ARENA, activePass, beginAttack, createBoss, hurtBoss, moveBoss, safeDistance, tickAttack } from '../src/boss.ts';
 import { BOSSES, VOUIVRE } from '../src/content/bosses.ts';
 import { GREATSWORD } from '../src/content/greatsword.ts';
 import { LANCE } from '../src/content/lance.ts';
 import { TWINBLADES } from '../src/content/twinblades.ts';
+import { SLAYER } from '../src/content/weapon.ts';
 import { bodyPush, roomCode, shoveOf, shoveTaken } from '../src/coop.ts';
 import { pack, unpack, validPose } from '../src/protocol.ts';
 import { type Slayer, blade, createSlayer, noInput, stepSlayer, sweep } from '../src/slayer.ts';
@@ -155,4 +156,22 @@ test('codes de salon : quatre lettres sans I, L ni O', () => {
   const state = { seed: 9 };
   const codes = Array.from({ length: 300 }, () => roomCode(state));
   assert.ok(codes.every((c) => /^[A-HJKMNP-Z]{4}$/.test(c)) && new Set(codes).size > 290);
+});
+
+test('un colosse : il frappe bien moins qui tourne autour de lui que qui reste devant', () => {
+  assert.ok(BOSSES.behemoth.size > 2 * BOSSES.vouivre.size, 'la Vouivre est l’un des plus petits');
+  const slams = (around: boolean) => {
+    const b = createBoss(BOSSES.behemoth, 4);
+    const p = { id: 1, x: 0, y: safeDistance(b), alive: true };
+    let count = 0;
+    for (let t = 0, a = Math.PI; t < 60_000; t += T) {
+      a += (SLAYER.sprint / 9) * (T / 1000); // en sprintant à 9 m de lui, au ras de ses pattes
+      if (around) Object.assign(p, { x: b.x + 9 * Math.sin(a), y: b.y + 9 * Math.cos(a) });
+      moveBoss(b, [p], T);
+      count += Number(tickAttack(b, T, [p]));
+    }
+    return count;
+  };
+  const [front, circling] = [slams(false), slams(true)];
+  assert.ok(front >= 10 && circling < front * 0.8, `${front} coups devant, ${circling} en tournant`);
 });

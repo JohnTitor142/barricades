@@ -27,7 +27,7 @@ const CASES = {
     { id: 'charge', label: 'ruée, fuite en course', x: 0, z: 18, pass: 0, signal: 650, until: 2450, run: 'course' },
     ...['course', 'sprint'].map((run) => ({ id: 'dive', label: `piqué, fuite en ${run}`, x: 0, z: 15, pass: 0, signal: 3000, until: 3700, run })),
   ],
-  behemoth: [4, 5.5].map((d) => ({ id: 'slam', label: `devant, ${d} m`, x: 0, z: d, pass: 0, signal: 900, until: 1370 })),
+  behemoth: [[0, 8], [0, 12], [0, 16.5], [0, 21], [7, 12], [-7, 12]].map(([x, z]) => ({ id: 'slam', label: `poings, place (${x}, ${z})`, x, z, pass: 0, signal: 900, until: 1370 })),
 };
 
 const foe = process.argv[2] ?? 'vouivre';
