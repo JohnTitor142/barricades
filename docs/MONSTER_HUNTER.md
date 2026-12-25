@@ -21,15 +21,24 @@ autre chose, dites-le-moi et je corrige la section 3.
   - Hache-épée : bascule hache / épée. Le phial (World/Rise) n'est pas confirmé par nos sources.
   - Glaive insecte : jeu vertical et aérien.
   - Marteau, lance, gunlance, arc, bowgun, cor de chasse (mélodies), charge blade : **non traités** dans cette passe.
-- **Déséquilibre et interruption** : le monstre a une jauge de « stun » (étourdissement). Elle monte sous les coups,
-  surtout à la tête. Quand elle atteint son seuil, le monstre tombe étourdi. Le seuil monte à chaque stun, donc les
-  stuns répétés deviennent plus durs. Le seuil de départ et le seuil maximal sont propres à chaque monstre.
+- **Étourdissement (Stun), Rise, vérifié sur le wiki Fextralife** : deux étapes. D'abord une jauge d'**Exhaust**
+  (dégâts « Exhaust », issus des armes contondantes : marteau, cor de chasse, et les mécaniques phial, munitions
+  d'exhaust, revêtement). Quand le seuil de la jauge est atteint, le stun **ne part qu'avec un coup de dégâts
+  Exhaust à la tête**. Un coup à la tête avant d'atteindre le seuil ne suffit pas. Stun et Exhaust sont deux statuts
+  distincts, avec des seuils distincts.
+- **Étourdissement, World, vérifié sur le wiki Fextralife** : le stun se déclenche sur plusieurs coups rapprochés
+  sur la tête ; **les coups dans le dos le déclenchent plus souvent**. Chaque stun suivant demande plus de
+  dégâts que le précédent, mais la durée reste la même. Un stun par arme fait tomber le monstre 7 à 8 s ; un stun
+  par source sans impact (flash) le laisse debout, attaquant à l'aveugle pendant environ 30 s.
+- **Knockback : ne touche PAS le monstre** (Rise, vérifié : « Knockback does not affect monsters »). Il ne
+  désoriente que le chasseur. De même pour le Tripping (chute du chasseur, « does not affect monsters »).
 - **Knockdown / KO** : Freedom Unite et World permettent un KO par frappes à la tête (étourdissement plus fort).
 - **Parties cassables** : chaque partie (queue, cornes, pattes, ailes) a ses propres PV. La casser provoque un stagger.
 - **Zones (hitzones)** : chaque zone a une valeur de dégâts multipliée par le coup, l'affûtage, l'élément. Le seuil
   « 45 » cité pour Rise ne vient que d'une source : **faible fiabilité**.
-- **Affûtage (sharpness, World)** : baisse à chaque coup, se répare à la pierre. Multiplicateurs cités : 0,50 / 0,75 /
-  1,00 / 1,05 / 1,20 / 1,32 (1,39 avec Iceborne). Source : snippet non vérifié.
+- **Affûtage (sharpness, World), vérifié sur le wiki Fextralife** : multiplicateur de dégâts bruts par niveau, du
+  rouge au violet : 0,50 / 0,75 / 1,00 / 1,05 / 1,20 / 1,32 / 1,39. Les niveaux baissent à chaque coup ; la pierre
+  à aiguiser les répare.
 - **Blessures (Wounds, Wilds)** : frapper la même zone crée une cicatrice, puis une blessure ouverte après un Focus
   Strike. Blessure ouverte ~90 s (une source dit 15 s après knockdown : contradiction). Son éclatement étourdit
   environ 1 à 2 s. Le nombre de coups nécessaires n'est donné par aucune source.
@@ -39,10 +48,14 @@ autre chose, dites-le-moi et je corrige la section 3.
   lance et Guard Thrust : non trouvé.
 - **Parades offensives** (Wilds) : Offset Attack (6 armes sur 14), contre-attaque qui déséquilibre. Power Clash : contre-
   attaque sur garde parfaite, avec un compteur de gardes qui augmente à chaque usage.
-- **Interruption du chasseur** (Rise) : knockback (action brièvement interrompue), tripping (chute), stun.
-- **Pièges** : Shock Trap (immobilise quelques secondes, immunités par monstre), Pitfall Trap (capture), Sonic Bomb et
-  Flash Bomb (étourdissent ou désorientent), Thunder Barrel (accumule du stun à chaque coup). Sommeil, paralysie,
-  tranquillisant, blast, bleed : non détaillés.
+- **Interruption du chasseur** (Rise) : knockback (action brièvement interrompue), tripping (chute), stun. Ce sont
+  des effets sur le chasseur ; le monstre n'a pas de knockback ni de tripping.
+- **Exhaust (Rise, vérifié)** : réduit l'endurance du monstre et provoque un stagger spécial, suivi d'une bave. Sur le
+  monstre seulement. Les résistances se règlent par monstre (faible à très élevée).
+- **Pièges et bombes (Rise, vérifié partiellement)** : Sonic Bomb « étourdit brièvement et désoriente certains monstres »
+  (page Fextralife). Flash Bomb : page lue, mais sans texte d'effet exploitable. Shock Trap (immobilise quelques
+  secondes, immunités par monstre), Pitfall Trap (capture) : sources secondaires seulement. Thunder Barrel (accumule
+  du stun à chaque coup) : source secondaire. Sommeil, paralysie, tranquillisant, blast, bleed : non détaillés.
 - **Mouvement du chasseur** : esquive avec i-frames (valeurs non trouvées), Clutch Claw (World Iceborne, accrocher une
   pièce), Wirebug (Rise/Wilds, aucune source exploitable), Focus (Wilds, détail non trouvé).
 
@@ -82,10 +95,10 @@ Coût estimé pour notre base (`shared/` pur, 60 ticks/s, un test par règle).
 
 | # | Idée (MH) | Ce qu'elle ferait chez nous | Coût |
 |---|---|---|---|
-| 1 | Jauge de stun par boss, seuil qui monte à chaque stun | `Boss.stun` + seuil + constante par boss | faible |
+| 1 | Stun en deux étapes (jauge de dégâts n'importe où, déclenchement par la tête), seuil qui monte à chaque stun, coups dans le dos comptés plus | `Boss.stun` + seuil + `headHit` + multiplicateur dos, constantes par boss | faible |
 | 2 | Super armure pendant une attaque | Flag `armor` sur l'attaque du chasseur : pas de recul ni d'interruption | faible (déjà en partie) |
 | 3 | Stun par partie cassable | PV par zone (tête, queue) ; zone détruite = stagger | moyen |
-| 4 | Knockback léger, distinct du stun | Interruption courte de la prochaine action du boss | faible |
+| 4 | ~~Knockback sur le monstre~~ : **MH ne le fait pas**. Le boss ne perd que par le stun (1) | — | — |
 | 5 | Blessure ouverte après frappes répétées sur une zone | Compteur par zone, fenêtre de punition | moyen |
 | 6 | Contre-attaque sur garde parfaite avec compteur de gardes | Déjà présent en version maquette (`perfect` : riposte) ; ajouter le compteur | moyen |
 | 7 | Offset attack réservée à certaines armes | Tag par attaque (`offset: true`) | moyen |
@@ -99,11 +112,19 @@ Coût estimé pour notre base (`shared/` pur, 60 ticks/s, un test par règle).
 règles qui rendent la charge d'épaule et le repos du monstre utiles autrement qu'en dégâts. Chacune se mesure avec
 `node tools/dodge.mjs` ou `tools/duel.mjs` avant d'être gardée.
 
-## 5. À faire pour compléter cette recherche
+## 5. État de la recherche et suite
 
-1. Autoriser `monsterhunterwiki.org`, `monsterhunterrise.wiki.fextralife.com`, `monsterhunterworld.wiki.fextralife.com`
-   dans l'environnement, puis relancer la recherche : les pages Wounds, Knockback, Sharpness, Armor et les fiches
-   d'armes sont là.
-2. Vérifier les valeurs chiffrées (seuils de stun, durées de blessure, multiplicateurs d'affûtage) avant de les
-   reprendre dans `shared/src/content/`.
-3. Compléter les armes non traitées (marteau, lance, cor de chasse, charge blade).
+**Hôtes** : les deux wikis Fextralife (Rise, World) sont ouverts depuis l'environnement « barricades (recherche Monster
+Hunter) ». `monsterhunterwiki.org` répond bien au proxy, mais **Cloudflare bloque le client automatisé** (défi anti-bot,
+`cf-mitigated: challenge`). Il n'a pas été contourné. Les pages Wilds (Wounds, Power Clash, Offset) restent donc non
+lues, avec les extraits de la première passe. Un autre accès est nécessaire pour les lire.
+
+**Vérifié sur pages lues** (Fextralife) : Knockback et Tripping (chasseur seulement), Stun Rise (Exhaust puis tête),
+Stun World (dos, seuil croissant, durées), Exhaust Rise, Sharpness World (multiplicateurs).
+
+**Suite** :
+1. Lire les pages Wilds : soit un autre site autorisé qui les reprend, soit un accès au wiki Wilds sur Fextralife
+   (`monsterhunterwilds.wiki.fextralife.com`) si l'hôte est ajouté à l'environnement.
+2. Chiffres de seuil de stun et de durée d'Exhaust : ils sont dans les tables de monstres, non extraites.
+3. Vérifier les valeurs avant de les reprendre dans `shared/src/content/`.
+4. Compléter les armes non traitées (marteau, lance, cor de chasse, charge blade).
