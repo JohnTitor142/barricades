@@ -5,11 +5,13 @@ import { type Foe, dress } from '../foes.ts';
 import type { Bete } from './gestes.ts';
 import { griffon } from './griffon.ts';
 import { meduse } from './meduse.ts';
+import { minotaure } from './minotaure.ts';
 import { scorpion } from './scorpion.ts';
 
 export const BETES: Record<string, Bete> = {
   griffon,
   meduse,
+  minotaure,
   scorpion,
 };
 
