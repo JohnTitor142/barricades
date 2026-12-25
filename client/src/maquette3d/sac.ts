@@ -1,30 +1,36 @@
 // L'écran d'équipement du menu : le chasseur et ses emplacements à gauche, l'inventaire à onglets à droite, glisser-déposer
 // de l'un à l'autre. Un clic montre la fiche de l'objet, un double clic l'équipe. Annonce aussi le butin pendant le combat.
-import { type Kit, PIECES, type Worn, kitOf } from '../../../shared/src/content/armor.ts';
+import { type Kit, PIECES, SETS, type Worn, fullSet, kitOf } from '../../../shared/src/content/armor.ts';
 import { MATERIALS } from '../../../shared/src/content/materials.ts';
-import { SLOTS, SPELLS, type Slot } from '../../../shared/src/content/spells.ts';
+import { SLOTS, SPELLS } from '../../../shared/src/content/spells.ts';
+import { CHARMS, type Charms, FAMILIES, type Trinket } from '../../../shared/src/content/trinkets.ts';
 import { ARMS } from '../../../shared/src/content/arsenal.ts';
 import { WEAPONS } from '../../../shared/src/content/weapons.ts';
-import { type Bag, addLoot, canMake, comingSoon, costOf, make, owns, wear } from '../../../shared/src/loot.ts';
+import { type Bag, type Place, addLoot, canMake, comingSoon, costOf, make, owns, placeOf, takeOff, wear } from '../../../shared/src/loot.ts';
+import type { Look } from './armes.ts';
 import type { Vault } from './coffre.ts';
 import { icon } from './icones.ts';
 
 const find = (id: string) => document.getElementById(id)!;
 const DRAG_PX = 6; // en deçà, c'est un clic
-type Change = 'forge' | 'porte' | 'arme';
-type Tab = 'armes' | 'armure' | 'materiaux';
-/** Un emplacement du chasseur : une pièce d'armure, ou son arme. */
-type Place = Slot | 'arme';
+type Change = 'forge' | 'porte' | 'essai';
+type Tab = 'armes' | 'armure' | 'accessoires' | 'materiaux';
 const isArm = (id: string) => Object.hasOwn(ARMS, id);
-const placeOf = (id: string): Place => (isArm(id) ? 'arme' : PIECES[id].slot);
-const nameOf = (id: string) => (ARMS[id] ?? PIECES[id] ?? MATERIALS[id]).name;
+const tabOf = (place: Place): Tab => (place === 'arme' ? 'armes' : place === 'anneau' || place === 'amulette' ? 'accessoires' : 'armure');
+const nameOf = (id: string) => (ARMS[id] ?? PIECES[id] ?? CHARMS[id] ?? MATERIALS[id]).name;
+const EMPTY: Partial<Record<Place, string>> = { anneau: 'Pas d’anneau', amulette: 'Pas d’amulette' };
+/** Tout ce qui se fabrique. */
+const GOODS = [ARMS, PIECES, CHARMS].flatMap((x) => Object.keys(x));
 /** Comment se joue chaque type d'arme, quel que soit le modèle. */
 const STYLES: Record<string, string> = { epee: 'lente et brutale, charge tes coups', lames: 'rapides, roule à travers les attaques', lance: 'solide, tiens la garde puis riposte', arc: 'de loin, bande en marchant' };
-/** Rareté, de 1 à 5 : la couleur de la case. Une pièce ou un matériau prend celle des armes du même monstre. */
+/** Rareté, de 1 à 5 : la couleur de la case. Un matériau prend celle des armes du même monstre. */
 const RANKS: Record<string, number> = { cuir: 2, corne: 3, membrane: 3, aiguillon: 3, ecaille: 3, jade: 4, perle: 4, eclat: 5, coeur: 5 };
-const rank = (id: string) => ARMS[id]?.level ?? RANKS[id] ?? (id.startsWith('vouivre_') ? 3 : 1);
+const levelOf = (id: string): number | undefined => (PIECES[id] ? SETS[PIECES[id].set] : ARMS[id] ?? CHARMS[id])?.level;
+const rank = (id: string) => levelOf(id) ?? RANKS[id] ?? 1;
 const stars = (n: number) => `<i class="stars" aria-hidden="true">${'★'.repeat(n)}</i>`;
 const attack = (id: string) => Math.round(100 * ARMS[id].power);
+/** « +5 % », « −10 % », ou « = » : ce que l'équipement change, en pour cent. */
+const change = (times: number) => { const n = Math.round(100 * times - 100); return n ? `${n > 0 ? '+' : '−'}${Math.abs(n)} %` : '='; };
 
 export class Satchel {
   private won: Bag = {}; // gagné dans ce combat
@@ -40,14 +46,15 @@ export class Satchel {
     this.vault = vault;
     this.mayArm = mayArm;
     this.changed = changed;
-    this.picked = { armes: vault.save.weapon, armure: 'vouivre_casque', materiaux: 'corne' };
+    this.picked = { armes: vault.save.weapon, armure: 'behemoth_casque', accessoires: 'force', materiaux: 'corne' };
     for (const el of document.querySelectorAll<HTMLElement>('[data-ico]')) el.innerHTML = icon(el.dataset.ico!);
     find('tabs').onclick = (e) => { const tab = (e.target as HTMLElement).closest('button')?.dataset.tab; if (tab) this.open(tab as Tab); };
     find('doll').addEventListener('click', (e) => {
       const place = (e.target as HTMLElement).closest<HTMLElement>('.slot')?.dataset.slot as Place | undefined;
       if (!place) return;
-      const tab = place === 'arme' ? 'armes' : 'armure';
-      this.picked[tab] = this.look[place];
+      const tab = tabOf(place);
+      const id = this.on[place];
+      if (id) this.picked[tab] = id;
       this.open(tab);
     });
     const cell = (e: Event) => (e.target as HTMLElement).closest<HTMLButtonElement>('.cell')?.value;
@@ -60,21 +67,26 @@ export class Satchel {
       }
       const act = (e.target as HTMLElement).closest<HTMLButtonElement>('#card [data-act]');
       if (act?.dataset.act === 'forge') this.forge(act.value);
+      else if (act?.dataset.act === 'set') this.trySet(act.value);
+      else if (act?.dataset.act === 'off') this.remove(act.value);
       else if (act) this.equip(act.value);
     });
     find('stash').addEventListener('dblclick', (e) => { const id = cell(e); if (id && !Object.hasOwn(MATERIALS, id)) this.equip(id); });
-    find('try-all').onclick = () => { for (const slot of SLOTS) if (!owns(vault.save, `vouivre_${slot}`)) this.trial[slot] = `vouivre_${slot}`; this.show(); this.changed('porte'); };
     this.dragging();
+    this.hovering();
     this.open(this.tab);
   }
 
   /** Ce qu'il a sur lui à l'écran : ce qu'il porte, et par-dessus ce qu'il essaie. */
-  private get look(): Record<Place, string> { const { worn, weapon } = this.vault.save; return { ...worn, arme: weapon, ...this.trial }; }
+  private get on(): Record<'arme' | keyof Worn, string> & Charms { const { worn, weapon } = this.vault.save; return { ...worn, arme: weapon, ...this.trial }; }
   /** Ce que donne son équipement. Les essais ne comptent qu'à l'entraînement. */
-  kit(training = false): Kit { const { arme, ...worn } = this.look; return training ? kitOf(worn as Worn, ARMS[arme].power) : kitOf(this.vault.save.worn, ARMS[this.weapon].power); }
+  kit(training = false): Kit { const { arme, ...worn } = this.on; return training ? kitOf(worn, ARMS[arme].power) : kitOf(this.vault.save.worn, ARMS[this.weapon].power); }
   /** L'arme en main ; `shown`, celle qu'on voit au menu et à l'entraînement, essais compris. */
   get weapon(): string { return this.vault.save.weapon; }
-  get shown(): string { return this.look.arme; }
+  get shown(): string { return this.on.arme; }
+  /** Ce qu'on voit sur lui ; `shown`, essais compris. */
+  look(shown = false): Look { return { weapon: shown ? this.shown : this.weapon, worn: this.armor(shown) }; }
+  armor(shown = false): Worn { const { casque, plastron, bottes } = shown ? this.on : this.vault.save.worn; return { casque, plastron, bottes }; }
 
   /** Équipe ce qu'il possède ; met le reste à l'essai, ou l'enlève s'il y était. */
   private equip(id: string): void {
@@ -85,9 +97,25 @@ export class Satchel {
     delete this.trial[place];
     if (mine) this.vault.save = wear(this.vault.save, id);
     else if (!tried) this.trial[place] = id;
-    this.picked[place === 'arme' ? 'armes' : 'armure'] = id;
+    this.picked[tabOf(place)] = id;
     this.show();
-    this.changed(mine && place === 'arme' ? 'arme' : 'porte');
+    this.changed(mine ? 'porte' : 'essai');
+  }
+  /** Les trois pièces d'un monstre d'un coup : portées si elles sont à lui, à l'essai sinon. */
+  private trySet(set: string): void {
+    for (const slot of SLOTS) {
+      const id = `${set}_${slot}`;
+      delete this.trial[slot];
+      if (owns(this.vault.save, id)) this.vault.save = wear(this.vault.save, id);
+      else this.trial[slot] = id;
+    }
+    this.show();
+    this.changed('porte');
+  }
+  private remove(id: string): void {
+    this.vault.save = takeOff(this.vault.save, placeOf(id) as Trinket);
+    this.show();
+    this.changed('porte');
   }
   private forge(id: string): void {
     const { save } = this.vault;
@@ -126,60 +154,102 @@ export class Satchel {
   private cell(id: string): string {
     const { save } = this.vault;
     const place = placeOf(id);
-    const on = this.look[place] === id;
+    const on = this.on[place] === id;
     const [state, badge] = on ? (owns(save, id) ? ['porté', '✓'] : ['à l’essai', '']) : owns(save, id) ? ['à toi', ''] : canMake(save, id) ? ['à fabriquer', '+'] : comingSoon(id) ? ['à venir', '?'] : ['manque', ''];
-    return `<button class="cell r${rank(id)}${id === this.picked[this.tab] ? ' picked' : ''}" value="${id}" data-state="${state}" aria-pressed="${on}" aria-label="${nameOf(id)}, ${state}" title="${nameOf(id)}">${icon(id)}${isArm(id) ? stars(ARMS[id].level) : ''}${badge ? `<b>${badge}</b>` : ''}</button>`;
+    return `<button class="cell r${rank(id)}${id === this.picked[this.tab] ? ' picked' : ''}" value="${id}" data-state="${state}" aria-pressed="${on}" aria-label="${nameOf(id)}, ${state}" title="${nameOf(id)}">${icon(id)}${stars(rank(id))}${badge ? `<b>${badge}</b>` : ''}</button>`;
+  }
+
+  /** Ce qu'est un objet : image, titre, stats. `lone` : sans bouton, pour le panneau au survol. */
+  private about(id: string, lone = false): string {
+    const head = (kind: string) => `<div class="name"><div class="photo r${rank(id)}">${icon(id)}</div><div><h3>${nameOf(id)}</h3><p class="kind">${kind}</p></div></div>`;
+    const arm = ARMS[id];
+    if (!arm) return CHARMS[id] ? `${head(`${FAMILIES[CHARMS[id].family].name} ${stars(rank(id))}`)}<p>${CHARMS[id].help}</p>` : this.pieceCard(id, head, lone);
+    const gap = attack(id) - attack(this.vault.save.weapon);
+    return `${head(`${WEAPONS[arm.kind].name} ${stars(arm.level)}`)}<p class="force">Attaque <b>${attack(id)}</b>${gap ? `<em class="${gap > 0 ? 'more' : 'less'}">${gap > 0 ? '+' : '−'}${Math.abs(gap)}</em>` : ''}</p><p>${arm.help}</p>`;
+  }
+
+  /** Le panneau au survol (ou au clavier) d'un emplacement du chasseur, à côté de lui. */
+  private hovering(): void {
+    const [doll, tip] = [find('doll'), find('tip')];
+    const open = (e: Event) => {
+      const slot = (e.target as HTMLElement).closest<HTMLElement>('.slot');
+      if (!slot || doll.classList.contains('aimed')) { tip.hidden = true; return; }
+      const place = slot.dataset.slot as Place;
+      const id = this.on[place];
+      tip.innerHTML = id ? `${Object.hasOwn(this.trial, place) ? '<p class="tried">À l’essai</p>' : ''}${this.about(id, true)}` : `<p>${EMPTY[place]}</p>`;
+      tip.hidden = false;
+      const [s, t] = [slot.getBoundingClientRect(), tip.getBoundingClientRect()];
+      const x = s.right + 10 + t.width < innerWidth ? s.right + 10 : Math.max(8, s.left - 10 - t.width);
+      tip.style.transform = `translate(${Math.round(x)}px, ${Math.round(Math.max(8, Math.min(s.top, innerHeight - t.height - 8)))}px)`;
+    };
+    const close = () => { tip.hidden = true; };
+    doll.addEventListener('pointerover', (e) => { if (e.pointerType !== 'touch') open(e); });
+    doll.addEventListener('pointerleave', close);
+    doll.addEventListener('focusin', (e) => { if ((e.target as HTMLElement).matches(':focus-visible')) open(e); });
+    doll.addEventListener('focusout', close);
+    doll.addEventListener('click', close); // la fiche complète s'ouvre à droite
+    addEventListener('scroll', close, { capture: true, passive: true });
+    addEventListener('blur', close);
   }
 
   /** La fiche de l'objet choisi. */
   private card(): string {
     const { save } = this.vault;
     const id = this.picked[this.tab];
-    const head = (kind: string, name = nameOf(id)) => `<div class="photo r${rank(id)}">${icon(id)}</div><h3>${name}</h3><p class="kind">${kind}</p>`;
     if (this.tab === 'materiaux') {
-      const uses = [...Object.keys(ARMS), ...Object.keys(PIECES)].filter((x) => costOf(x)?.[id]);
-      return `${head(`Matériau · tu en as ${save.bag[id] ?? 0}`)}<p>${MATERIALS[id].from}.</p><p class="kind">Sert à fabriquer</p><div class="uses">${uses.map((x) => `<span title="${nameOf(x)}">${icon(x)}</span>`).join('')}</div>`;
+      const uses = GOODS.filter((x) => costOf(x)?.[id]);
+      return `<div class="name"><div class="photo r${rank(id)}">${icon(id)}</div><div><h3>${nameOf(id)}</h3><p class="kind">Matériau · tu en as ${save.bag[id] ?? 0}</p></div></div><p>${MATERIALS[id].from}.</p><p class="kind">Sert à fabriquer</p><div class="uses">${uses.map((x) => `<span title="${nameOf(x)}">${icon(x)}</span>`).join('')}</div>`;
     }
     const mine = owns(save, id);
     const place = placeOf(id);
-    const on = this.look[place] === id;
+    const on = this.on[place] === id;
     const arm = ARMS[id];
-    const gap = arm ? attack(id) - attack(save.weapon) : 0;
-    const what = arm
-      ? `${head(`${WEAPONS[arm.kind].name} ${stars(arm.level)}`)}<p class="force">Attaque <b>${attack(id)}</b>${gap ? `<em class="${gap > 0 ? 'more' : 'less'}">${gap > 0 ? '+' : '−'}${Math.abs(gap)}</em>` : ''}</p><p>${arm.help}</p>`
-      : `${head(`Armure · ${place}`)}<p>${PIECES[id].help}</p>`;
-    if (mine) return `${what}<div class="acts"><button data-act="equip" value="${id}"${on || (arm && !this.mayArm()) ? ' disabled' : ''}>${on ? (arm ? 'En main' : 'Porté') : 'Équiper'}</button></div>`;
+    const what = this.about(id);
+    if (mine) return `${what}<div class="acts"><button data-act="equip" value="${id}"${on || (arm && !this.mayArm()) ? ' disabled' : ''}>${on ? (arm ? 'En main' : 'Porté') : 'Équiper'}</button>${on && CHARMS[id] ? `<button data-act="off" value="${id}">Retirer</button>` : ''}</div>`;
     const cost = Object.entries(costOf(id)!).map(([m, n]) => `<li class="${(save.bag[m] ?? 0) >= n ? '' : 'short'}">${icon(m)}<span>${nameOf(m)}<small>${MATERIALS[m].from}</small></span><b>${save.bag[m] ?? 0}/${n}</b></li>`).join('');
     return `${what}<ul class="cost">${cost}</ul><div class="acts">${comingSoon(id) ? '' : `<button data-act="forge" value="${id}"${canMake(save, id) ? '' : ' disabled'}>Fabriquer</button>`}<button data-act="try" value="${id}">${on ? 'Finir l’essai' : 'Essayer'}</button></div>`;
+  }
+
+  /** Une pièce d'armure : sa protection, ce qu'elle donne, et le bonus des trois ensemble. */
+  private pieceCard(id: string, head: (kind: string) => string, lone: boolean): string {
+    const p = PIECES[id];
+    const { help, name } = SETS[p.set];
+    const worn = SLOTS.filter((s) => PIECES[this.on[s]].set === p.set).length;
+    const gap = p.defense - PIECES[this.vault.save.worn[p.slot]].defense;
+    const bonus = help ? `<p class="set${worn === 3 ? ' full' : ''}">${name}, ${worn}/3 : ${help}.${worn < 3 && !lone ? ` <button data-act="set" value="${p.set}">Mettre les trois</button>` : ''}</p>` : '';
+    return `${head(`${p.slot} ${stars(rank(id))}`)}<p class="force">Défense <b>${p.defense}</b>${gap ? `<em class="${gap > 0 ? 'more' : 'less'}">${gap > 0 ? '+' : '−'}${Math.abs(gap)}</em>` : ''}</p><p>${p.help}</p>${bonus}`;
   }
 
   show(): void {
     const { save } = this.vault;
     const { bag } = save;
-    const { look, trial } = this;
+    const { on, trial } = this;
 
     // Les emplacements autour du chasseur
     for (const el of find('doll').querySelectorAll<HTMLElement>('[data-slot]')) {
       const place = el.dataset.slot as Place;
-      const id = look[place];
+      const id = on[place];
       const tried = Object.hasOwn(trial, place);
-      el.className = `slot r${rank(id)}${tried ? ' trial' : ''}`;
-      el.innerHTML = `${icon(id)}<span>${nameOf(id)}${tried ? '<em>à l’essai</em>' : ''}</span>`;
+      el.className = `slot ${id ? `r${rank(id)}` : 'empty'}${tried ? ' trial' : ''}`;
+      el.innerHTML = id ? icon(id) : '<i class="hole"></i>'; // l'image seule : le reste se lit au survol
+      el.setAttribute('aria-label', `${id ? nameOf(id) : EMPTY[place]}${tried ? ', à l’essai' : ''}`);
     }
     const kit = this.kit(true);
-    const facts = [['Attaque', attack(look.arme)], ['Endurance', kit.stamina], ['Dégâts reçus', kit.taken < 1 ? `−${Math.round(100 - 100 * kit.taken)} %` : 'normaux'], ['Vitesse', kit.speed > 1 ? `+${Math.round(100 * kit.speed - 100)} %` : 'normale'],
-      ['Sorts', kit.spells.map((s) => SPELLS[s].name).join(', ') || 'aucun']];
+    const whole = fullSet(on);
+    const facts = [['Attaque', Math.round(100 * kit.power)], ['Dégâts reçus', change(kit.taken)], ['Endurance', kit.stamina], ['Vitesse', change(kit.speed)], ['Potions', change(kit.heal)], ['Attente des sorts', change(kit.rest)],
+      ['Sorts', kit.spells.map((s) => SPELLS[s].name).join(', ') || 'aucun'], ['Trois pièces', whole?.help || 'pas de bonus']];
     find('stats').innerHTML = facts.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('');
     find('trial-note').hidden = !Object.keys(trial).length;
 
     // L'inventaire et la fiche
     const arms = Object.keys(ARMS);
     const pieces = Object.keys(PIECES);
+    const charms = Object.keys(CHARMS);
     find('hunter').innerHTML = Object.values(WEAPONS).map((w) => `<div class="shelf"><h3>${w.name}<small>${STYLES[w.id]}</small></h3>${arms.filter((id) => ARMS[id].kind === w.id).map((id) => this.cell(id)).join('')}</div>`).join('');
     find('gear').innerHTML = SLOTS.map((slot) => `<div class="shelf"><h3>${slot}</h3>${pieces.filter((id) => PIECES[id].slot === slot).map((id) => this.cell(id)).join('')}</div>`).join('');
+    find('trinkets').innerHTML = Object.entries(FAMILIES).map(([family, f]) => `<div class="shelf"><h3>${f.name}</h3>${charms.filter((id) => CHARMS[id].family === family).map((id) => this.cell(id)).join('')}</div>`).join('');
     find('satchel').innerHTML = Object.keys(MATERIALS).map((id) => `<button class="cell r${rank(id)}${id === this.picked.materiaux ? ' picked' : ''}" value="${id}" data-state="${bag[id] ? 'à toi' : 'manque'}" aria-label="${nameOf(id)} : ${bag[id] ?? 0}" title="${nameOf(id)}">${icon(id)}<b>${bag[id] ?? 0}</b>${this.won[id] ? `<em>+${this.won[id]}</em>` : ''}</button>`).join('');
     find('card').innerHTML = this.card();
-    find('try').hidden = pieces.every((id) => owns(save, id));
 
     const badge = (tab: Tab, text: string) => { find('tabs').querySelector(`[data-tab=${tab}] i`)!.textContent = text; };
     const gained = Object.values(this.won).reduce((a, b) => a + b, 0);
@@ -187,6 +257,7 @@ export class Satchel {
     badge('materiaux', gained ? `+${gained}` : '');
     badge('armes', ready(arms));
     badge('armure', ready(pieces));
+    badge('accessoires', ready(charms));
     find('unsaved').hidden = !this.vault.refused;
   }
 
@@ -202,7 +273,7 @@ export class Satchel {
       for (const s of doll.querySelectorAll('.slot')) s.classList.remove('goal');
     };
     find('stash').addEventListener('pointerdown', (e) => {
-      const card = (e.target as HTMLElement).closest<HTMLButtonElement>('#gear .cell, #hunter .cell');
+      const card = (e.target as HTMLElement).closest<HTMLButtonElement>('#gear .cell, #hunter .cell, #trinkets .cell');
       if (card && e.button === 0) held = { id: card.value, x: e.clientX, y: e.clientY, ghost: null, pointer: e.pointerId };
     });
     addEventListener('pointermove', (e) => {

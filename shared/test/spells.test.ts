@@ -14,7 +14,7 @@ import { type Slayer, type SlayerInput, airborne, canCast, createSlayer, heightO
 import { gauge, stunned } from '../src/stagger.ts';
 
 /** Il porte les trois pièces à sorts. */
-const ready = (weapon: Weapon, x = 0, y = 0) => createSlayer(weapon, x, y, 0, kitOf({ casque: 'vouivre_casque', plastron: 'vouivre_plastron', bottes: 'vouivre_bottes' }));
+const ready = (weapon: Weapon, x = 0, y = 0) => createSlayer(weapon, x, y, 0, { ...kitOf({ casque: 'vouivre_casque', plastron: 'vouivre_plastron', bottes: 'vouivre_bottes' }), taken: 1 });
 const go = (s: Slayer, input: Partial<SlayerInput> = {}, ms = 1000 / 60) => { for (let i = 0; i < ticks(ms); i++) stepSlayer(s, { ...noInput(), ...input }); };
 
 test('rugissement : un seul instant porte, on ne bouge pas, puis il faut attendre', () => {

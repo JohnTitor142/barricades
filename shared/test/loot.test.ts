@@ -1,11 +1,13 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createBoss, hurtBoss, isBroken } from '../src/boss.ts';
-import { BARE, LEATHER, PIECES, kitOf } from '../src/content/armor.ts';
+import { BARE, LEATHER, PIECES, SETS, fullSet, kitOf } from '../src/content/armor.ts';
 import { BOSSES, VOUIVRE } from '../src/content/bosses.ts';
-import { SLOTS } from '../src/content/spells.ts';
+import { GREATSWORD } from '../src/content/greatsword.ts';
+import { CHARMS, FAMILIES } from '../src/content/trinkets.ts';
+import { type SlayerInput, createSlayer, noInput, stepSlayer } from '../src/slayer.ts';
 import { MATERIALS } from '../src/content/materials.ts';
-import { type Save, addLoot, canMake, claim, make, merge, owns, readSave, wear, writeSave } from '../src/loot.ts';
+import { type Save, addLoot, canMake, claim, comingSoon, make, merge, owns, readSave, same, takeOff, wear, writeSave } from '../src/loot.ts';
 
 test('butin : chaque matériau existe, et peut s’obtenir si son monstre est là', () => {
   const given = Object.values(BOSSES).flatMap((s) => [s.trophy, ...s.parts.map((p) => p.gives)]);
@@ -32,15 +34,57 @@ test('butin : une partie cassée paie une seule fois, la victoire aussi', () => 
 
 const NEW: Save = { bag: {}, made: [], worn: LEATHER, weapon: 'epee' };
 
-test('armure : au départ du cuir, des bonus et aucun sort ; chaque pièce de monstre échange le bonus contre son sort', () => {
-  assert.deepEqual(kitOf(LEATHER).spells, []);
-  for (const slot of SLOTS) {
-    const id = `vouivre_${slot}`;
-    const full = kitOf({ casque: 'vouivre_casque', plastron: 'vouivre_plastron', bottes: 'vouivre_bottes' });
-    assert.deepEqual(kitOf({ ...LEATHER, [slot]: id }).spells, [slot]);
-    assert.deepEqual({ ...full, spells: [] }, BARE);
-    assert.ok(Object.keys(PIECES[id].cost!).every((m) => Object.hasOwn(MATERIALS, m)));
+const whole = (set: string) => ({ casque: `${set}_casque`, plastron: `${set}_plastron`, bottes: `${set}_bottes` });
+test('armure : au départ du cuir et aucun sort ; dès la Vouivre, chaque pièce donne le sort de son emplacement', () => {
+  assert.deepEqual(kitOf(LEATHER), { ...BARE, stamina: 90, taken: 0.9, speed: 1.05 }); // l'équilibre des combats part de là
+  for (const [id, p] of Object.entries(PIECES)) {
+    assert.deepEqual(kitOf({ ...LEATHER, [p.slot]: id }).spells, SETS[p.set].level >= 3 ? [p.slot] : [], id);
+    assert.ok(Object.keys(p.cost ?? {}).every((m) => Object.hasOwn(MATERIALS, m)), id);
+    assert.equal(comingSoon(id), SETS[p.set].level > 3, id);
   }
+});
+
+test('armure : toute panoplie protège mieux que le cuir ; celle du colosse échange les sorts contre du solide', () => {
+  const taken = (set: string) => kitOf(whole(set)).taken;
+  for (const set of Object.keys(SETS)) if (set !== 'cuir') assert.ok(taken(set) < taken('cuir'), set);
+  assert.ok(taken('behemoth') < taken('vouivre') && kitOf(whole('behemoth')).stamina > kitOf(whole('vouivre')).stamina);
+  assert.ok(taken('astre') < taken('long') && taken('long') < taken('vouivre') && taken('astre') > 0.6, 'un coup doit toujours faire mal');
+});
+
+test('panoplie : le bonus vient avec la troisième pièce', () => {
+  assert.equal(kitOf(whole('behemoth')).recover, 1.15);
+  assert.equal(kitOf({ ...whole('behemoth'), bottes: 'cuir_bottes' }).recover, 1);
+  assert.equal(fullSet({ ...whole('long'), casque: 'vouivre_casque' }), null);
+});
+
+test('accessoires : chaque niveau fait mieux que le précédent ; on les met, on les retire, la sauvegarde suit', () => {
+  const gain = (id: string) => { const k = kitOf({ ...LEATHER, [CHARMS[id].place]: id }); return k.power * k.stamina * k.heal / k.rest; };
+  for (const family of Object.keys(FAMILIES)) {
+    const line = Object.keys(CHARMS).filter((id) => CHARMS[id].family === family);
+    assert.equal(line.length, 5);
+    line.reduce((before, id) => { assert.ok(gain(id) > before, id); assert.equal(comingSoon(id), CHARMS[id].level > 3); return gain(id); }, kitOf(LEATHER).stamina);
+  }
+  const s = make({ ...NEW, bag: { cuir: 2 } }, 'force');
+  assert.deepEqual([s.bag, s.worn], [{ cuir: 1 }, { ...LEATHER, anneau: 'force' }]);
+  assert.deepEqual(readSave(writeSave(s)), s);
+  assert.deepEqual(takeOff(s, 'anneau').worn, LEATHER);
+  assert.deepEqual(readSave('{"worn":{"anneau":"force"}}'), NEW, 'pas à lui');
+  assert.deepEqual(readSave('{"made":["vie"],"worn":{"anneau":"vie"}}').worn, LEATHER, 'une amulette ne va pas au doigt');
+  assert.deepEqual(merge(s, takeOff(s, 'anneau'), s).worn, LEATHER, 'retiré ici : retiré partout');
+  assert.ok(!same(s, takeOff(s, 'anneau')));
+});
+
+test('ce que donne l’équipement change vraiment le combat : potion, endurance, attente des sorts', () => {
+  const run = (worn: Parameters<typeof kitOf>[0], hp: number, stamina: number, input: Partial<SlayerInput>, n: number) => {
+    const s = createSlayer(GREATSWORD, 0, 0, 0, kitOf(worn));
+    Object.assign(s, { hp, stamina });
+    for (let i = 0; i < n; i++) stepSlayer(s, { ...noInput(), ...(i ? {} : input) });
+    return s;
+  };
+  assert.deepEqual([run(LEATHER, 40, 90, { drink: 'petite' }, 200).hp, run({ ...LEATHER, amulette: 'vie_astre' }, 40, 90, { drink: 'petite' }, 200).hp], [60, 72]);
+  assert.ok(run(whole('behemoth'), 100, 10, {}, 60).stamina > run(LEATHER, 100, 10, {}, 60).stamina + 1);
+  const wait = (worn: Parameters<typeof kitOf>[0]) => run(worn, 100, 80, { cast: 'plastron' }, 1).rest.plastron;
+  assert.ok(Math.abs(wait({ ...whole('vouivre'), amulette: 'esprit_astre' }) / wait(whole('vouivre')) - 0.7) < 0.01);
 });
 
 test('fabriquer : il faut tout, ça se paie une fois, et on peut remettre le cuir', () => {

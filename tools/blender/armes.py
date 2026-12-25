@@ -3,65 +3,11 @@
 # Un maillage par arme et par os, « epee_vouivre__sword », posé là où le chasseur range son arme : le jeu l'attache à cet os.
 # Mêmes longueurs pour toutes les armes d'un type : la portée des règles est la pointe qu'on voit. Matières imposées : acier, fil, rune.
 import sys, os, re; HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
-from hero import *
+from forge import *
 
 for script, names in (('chasseur', 'BACK'), ('lames', 'STOW_R'), ('lance', 'STOW'), ('arc', 'STOW_B')):  # repères écrits une seule fois, chez le chasseur
     exec(re.search(rf'^{names}\b.*=.*', open(f'{HERE}/{script}.py').read(), re.M)[0])
 SHIELD = blade((0,0.24,1.36), 180, 0, 0) @ Matrix.Diagonal((1.14, 1, 1.14, 1))
-MADE = []
-
-class piece:
-    """Tout ce qui est créé dans le bloc devient un seul maillage, déplacé dans le repère `where`."""
-    def __init__(self, name, where=None): self.name, self.where = name, where or Matrix()
-    def __enter__(self): self.before = set(sc.objects)
-    def __exit__(self, *_):
-        new = [o for o in sc.objects if o not in self.before]
-        for o in new: o.data.transform(self.where)
-        bpy.ops.object.select_all(action='DESELECT')
-        for o in new: o.select_set(True)
-        bpy.context.view_layer.objects.active = new[0]
-        if len(new) > 1: bpy.ops.object.join()
-        new[0].name = new[0].data.name = self.name; MADE.append(new[0])
-
-def edge(rows, thick, m, m2, front=0.4, back=0.4, m3=None):
-    """Lame le long de y : rows = [(y, milieu z, demi-largeur)]. front, back : part de la largeur affûtée de chaque côté (0 = dos épais)."""
-    bm = bmesh.new(); rings = []
-    for y, z, h in rows:
-        t = thick/2 * min(1, h/0.08 + 0.15); f, b = h*(1-2*front), -h*(1-2*back)
-        ring_ = [(0,h), (t,f), (t,b), (0,-h) if back else (t*0.2,-h), (-t,b), (-t,f)]
-        rings.append([bm.verts.new((x, y, z+k)) for x, k in ring_])
-    for p, q in zip(rings, rings[1:]):
-        for j in range(6): bm.faces.new((p[j], p[(j+1) % 6], q[(j+1) % 6], q[j])).material_index = {0: 1, 5: 1, 2: 2, 3: 2}.get(j, 0)
-    bm.faces.new(rings[0]); bm.faces.new(rings[-1]); bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
-    return obj('lame', bm, m, m2, m3 or (m2 if back else m))
-def bar(a, b, w, depth, m):
-    """Losange plat de a à b (y, z), épais de `depth` : une rune qui dépasse des deux faces de la lame."""
-    a, b = V((0, *a)), V((0, *b)); d = b-a; n = V((0, -d.z, d.y)).normalized()*w; mid = a + d*0.4; bm = bmesh.new()
-    A, B = ([bm.verts.new(p + V((x,0,0))) for p in (a, mid+n, b, mid-n)] for x in (-depth/2, depth/2))
-    bm.faces.new(A); bm.faces.new(B)
-    for i in range(4): bm.faces.new((A[i], A[(i+1) % 4], B[(i+1) % 4], B[i]))
-    bmesh.ops.recalc_face_normals(bm, faces=bm.faces); return obj('rune', bm, m)
-def flat(points, depth, m, x=0.0):
-    """Plaque découpée dans le plan (y, z)."""
-    bm = bmesh.new(); A, B = ([bm.verts.new((x+s*depth/2, y, z)) for y, z in points] for s in (-1, 1)); n = len(points)
-    bm.faces.new(A); bm.faces.new(B)
-    for i in range(n): bm.faces.new((A[i], A[(i+1) % n], B[(i+1) % n], B[i]))
-    bmesh.ops.recalc_face_normals(bm, faces=bm.faces); return obj('plaque', bm, m)
-def rod(pts, r, m, m2=None, sides=7, step=0.09, lip=0.08):
-    return tube('tige', pts, r if hasattr(r, '__len__') else [r]*len(pts), m, m2 or m, step, lip, sides)
-def grip(a, b, r, m, end=None, big=0.065):
-    rod([(0,a,0), (0,b,0)], r, m, lip=0.1)
-    if end: ball((0,a-0.03,0), big, end)
-def tassel(at_, m, long=0.42, n=5):
-    for i in range(n):
-        k = (i - (n-1)/2)/n; spike(at_, V(at_) + V((k*0.1, -long*(1-abs(k)*0.5), k*0.28)), 0.05, m, 4)
-
-# ---------------------------------------------------------------- matières : un monstre, une palette
-def look(steel, fil, rune, glow, **rest): return {'S': mat('acier', steel), 'E': mat('fil', fil), 'R': mat('rune', rune, glow)} | {k: mat(k, *v) for k, v in rest.items()}
-B = look((176,142,104), (238,220,184), (255,96,60), 1.2, os_=((240,224,190),), cuir_=((110,66,44),), roche=((122,98,84),))
-W = look((74,68,86), (255,158,84), (255,120,40), 2, corne_=((236,220,182),), aile=((188,60,44),), noir=((48,42,54),), cuir_=((116,44,38),))
-L = look((62,178,158), (222,255,236), (150,240,255), 2, or_=((244,192,84),), crin=((246,240,224),), fonce=((28,98,112),))
-A = look((62,52,92), (206,178,255), (196,92,255), 2.6, lune=((216,206,236),), nuit=((38,30,62),))
 
 # ---------------------------------------------------------------- grandes épées : poignée de -0,28 à 0,24, pointe à 2,5 m
 with piece('epee_behemoth__sword', BACK):
@@ -264,10 +210,6 @@ DARK_ = mat('creux', (34,28,32))
 with piece('cuir_casque'):
     F('capuche', [[((0,0.05,0.1),(0.42,0.4,0.48)), ((0,0.1,-0.35),(0.5,0.36,0.2))]], HIDE, 0.05, 420); F('ombre', [[((0,-0.22,0.02),(0.27,0.2,0.33))]], DARK_, 0.05, 200)
     ring((0,-0.34,0.03), (0,1,0.05), 0.31, 0.06, HIDE2, 12); ball((0,-0.36,-0.36), 0.07, IRON); spike((0,0.05,0.5), (0,0.25,0.72), 0.14, HIDE, 6)
-with piece('vouivre_casque'):
-    block((0,0,0.0), (0.6,0.6,0.62), W['S'], None, 0.12, 0.85); block((0,-0.3,0.04), (0.46,0.06,0.1), W['R'], None, 0.02); block((0,-0.31,-0.2), (0.12,0.1,0.34), W['noir'], None, 0.03)
-    for s in (-1, 1): spike((s*0.24,0,0.2), (s*0.52,-0.05,0.78), 0.14, W['corne_'], 7, (s*0.26,0,-0.02), 7); block((s*0.22,-0.24,-0.2), (0.16,0.16,0.26), W['noir'], tilt(roll=-s*12), 0.05)
-    for k in range(3): spike((0,-0.1+k*0.14,0.28), (0,0.02+k*0.16,0.56-k*0.06), 0.08, W['aile'], 5)
 def torso(m, m2, m3):
     F('torse', [[((0,0,-0.42),(0.34,0.24,0.14)), ((0,0,0.0),(0.4,0.27,0.2)), ((0,0,0.3),(0.46,0.27,0.14))]], m, 0.05, 420)
     for s in (-1, 1): F('epaule', [[((s*0.46,0,0.34),(0.22,0.24,0.17))]], m2, 0.05, 160)
@@ -275,28 +217,44 @@ def torso(m, m2, m3):
 with piece('cuir_plastron'):
     torso(HIDE, HIDE2, HIDE2); block((0,-0.27,-0.05), (0.05,0.06,0.7), HIDE2)
     for z in (-0.25,-0.05,0.15): block((0,-0.3,z), (0.2,0.05,0.05), IRON)
-with piece('vouivre_plastron'):
-    torso(W['S'], W['aile'], W['noir'])
-    for z, n in ((0.2,4), (-0.02,3), (-0.24,2)):
-        for i in range(n): x = (i-(n-1)/2)*0.2; spike((x,-0.22,z+0.14), (x,-0.36,z-0.12), 0.115, W['aile'] if (i+n) % 2 else W['S'], 5, thin=0.5, wide=(1,0,0))
-    for s in (-1, 1): spike((s*0.5,0,0.44), (s*0.74,0,0.74), 0.1, W['corne_'], 6, (s*0.08,0,0))
-    spike((0,-0.34,0.34), (0,-0.34,0.1), 0.07, W['R'], 4)
-def boots(m, m2, wings):
+def boots(m, m2):
     for x, y in ((-0.24,0.12), (0.26,-0.12)):
         with place(Matrix.Translation(V((x,y,0)))):
             rod([(0,0,-0.35), (0,0,0.5)], [0.17,0.21], m, sides=9, step=0.3); F('pied', [[((0,0.02,-0.45),(0.17,0.19,0.14)), ((-0.24,-0.02,-0.5),(0.17,0.15,0.1))]], m, 0.045, 260); ring((0,0,0.46), (0,0,1), 0.21, 0.06, m2, 10); ring((0,0,-0.2), (0,0,1), 0.18, 0.035, m2, 10)
             block((-0.12,0,-0.6), (0.52,0.32,0.07), m2, None, 0.02)
-            if wings:
-                with place(at((0.14,-0.1,0.0), 0, 90)): flat([(0,0), (-0.18,0.34), (-0.5,0.62), (-0.44,0.28), (-0.56,0.14), (-0.36,0.04), (-0.34,-0.14), (-0.1,-0.12)], 0.07, W['aile'])
-                spike((-0.18,-0.05,-0.42), (-0.42,-0.1,-0.24), 0.07, W['corne_'], 5)
-with piece('cuir_bottes'): boots(HIDE, HIDE2, False)
-with piece('vouivre_bottes'): boots(W['S'], W['noir'], True)
+with piece('cuir_bottes'): boots(HIDE, HIDE2)
 
-def save(path, keep):
-    bpy.ops.object.select_all(action='DESELECT'); chosen = [o for o in MADE if ('__' in o.name) == keep]
-    for o in chosen: o.select_set(True)
-    bpy.ops.export_scene.gltf(filepath=path, use_selection=True, export_format='GLB', export_texcoords=False)
-    print(path, len(chosen), 'maillages', sum(len(p.vertices)-2 for o in chosen if o.data for p in o.data.polygons), 'triangles')
+# accessoires : cinq fois le même dessin, de plus en plus chargé, dans la palette de chaque monstre
+C = {'S': mat('cuivre_', (206,122,66)), 'R': mat('verre_', (120,200,232), 0.4), 'X': mat('cuivre2_', (240,186,120))}
+for level, (origin, p) in enumerate((('', C), ('_behemoth', B | {'S': B['os_'], 'X': B['cuir_']}), ('_vouivre', W | {'X': W['corne_']}), ('_long', L | {'S': L['or_'], 'X': L['S']}), ('_astre', A | {'X': A['lune']}))):
+    band, gem, deco = p['S'], p['R'], p['X']
+    def hoop():
+        ring((0,0,-0.16), (0,1,0.25), 0.36, 0.09, band, 18)
+        if level > 1: ring((0,-0.03,-0.16), (0,1,0.25), 0.36, 0.045, deco, 18)
+    with piece('force' + origin):  # chaton à griffes
+        hoop(); spike((0,-0.05,0.16), (0,-0.05,0.62), 0.2, gem, 6); block((0,-0.02,0.2), (0.34,0.24,0.12), band)
+        for s in (-1, 1):
+            if level: spike((s*0.16,-0.03,0.18), (s*0.2,-0.08,0.5+level*0.03), 0.075, deco, 5, (s*0.1,0,0))
+            if level > 2: spike((s*0.3,0,0.02), (s*(0.5+level*0.03),0,0.3), 0.08, band, 5, (s*0.06,0,-0.03))
+            if level > 3: ball((s*0.35,-0.08,-0.12), 0.07, gem)
+    with piece('souffle' + origin):  # une aile, une volute de vent
+        hoop(); ball((0,-0.08,0.24), 0.13, gem)
+        for k in range(2 + level):
+            for s in ((1,) if level < 2 else (-1, 1)): spike((s*0.06,-0.04,0.2), (s*(0.22+k*0.09),-0.04,0.62-k*0.12), 0.075, deco if k % 2 == 0 else band, 4, (s*0.09,0,0.05), 5, 0.5, (1,0,0.4))
+    def chain():
+        for s in (-1, 1):
+            for i in range(6): t = i/5; ball((s*(0.05+0.36*math.sin(t*2.3)),0,0.02+0.62*t), 0.045, band)
+        ball((0,0,0.68), 0.05, band)
+    with piece('vie' + origin):  # une goutte
+        chain(); F('goutte', [[((0,0,-0.34),(0.22,0.17,0.22)), ((0,0,-0.12),(0.12,0.1,0.14)), ((0,0,0.0),(0.05,0.05,0.06))]], gem, 0.04, 260); ring((0,0,0.02), (0,0,1), 0.07, 0.04, band, 9)
+        for s in (-1, 1):
+            if level: spike((s*0.05,-0.05,0.02), (s*0.3,-0.08,-0.3), 0.06, deco, 5, (s*0.12,0,0.06))
+            if level > 2: spike((s*0.12,-0.05,-0.02), (s*0.52,-0.06,-0.06-0.05*level), 0.07, band, 5, (0,0,0.1))
+        if level > 3: spike((0,0,-0.5), (0,0,-0.76), 0.08, deco, 5)
+    with piece('esprit' + origin):  # un œil dans un disque
+        chain(); ring((0,0,-0.28), (0,1,0), 0.27, 0.07, band, 16); F('oeil', [[((0,0.02,-0.28),(0.24,0.08,0.24))]], deco, 0.04, 200); spike((0,-0.1,-0.08), (0,-0.1,-0.48), 0.1, gem, 6)
+        for k in range(level*2 if level else 0): a = 2*math.pi*(k+0.5)/(level*2); d = V((math.sin(a),0,math.cos(a))); spike(V((0,0,-0.28)) + d*0.3, V((0,0,-0.28)) + d*0.48, 0.07, deco, 4)
+
 for o in MADE:  # la pointe doit rester où les règles la mettent
     if '__' in o.name:
         kind, bone = o.name.split('_')[0], o.name.split('__')[1]; stow = {'sword': BACK, 'blade_R': STOW_R, 'blade_L': STOW_L, 'lance': STOW}.get(bone)

@@ -5,7 +5,7 @@ import { type Arrow, type Ball, firstBall, loose as looseArrows, outOfRange, swe
 import { DRINK, FLASKS, type Flask, POTIONS } from '../../../shared/src/content/potions.ts';
 import { ARMS } from '../../../shared/src/content/arsenal.ts';
 import { WEAPONS } from '../../../shared/src/content/weapons.ts';
-import { arm } from './armes.ts';
+import { type Look, wear } from './armes.ts';
 import { BOW } from '../../../shared/src/content/bow.ts';
 import { SLAYER } from '../../../shared/src/content/weapon.ts';
 import { ROAR, SLOTS, SPELLS, type Slot } from '../../../shared/src/content/spells.ts';
@@ -235,18 +235,17 @@ async function start(): Promise<void> {
   const sun = buildArena(scene);
 
   const models = await loadActors();
-  const { hunters, long, arsenal } = models;
+  const { hunters, long, wardrobe } = models;
   const actors: Record<string, Actor> = { vouivre: new Actor(vouivre(models.vouivre)), behemoth: new Actor(behemoth(models.behemoth)) };
   const pristine = Object.fromEntries(Object.entries(hunters).map(([id, x]) => [id, cloneActor(x.scene)])); // modèles des alliés
   scene.add(...Object.values(hunters).map((x) => x.scene), long, ...Object.values(actors).map((a) => a.foe.model.scene));
   long.visible = false; // le Long n'a pas encore de combat
   const ghosts = Object.values(hunters).flatMap((x) => addGhost(x.scene));
-  const inHand: Record<string, string> = Object.fromEntries(Object.keys(hunters).map((kind) => [kind, kind])); // le modèle d'arme de chaque chasseur
-  /** Copie d'un chasseur, avec ce modèle d'arme. */
-  const dressed = (id: string) => {
-    const { kind } = ARMS[id];
+  /** Copie d'un chasseur, avec cette arme et cette armure. */
+  const dressed = (look: Look) => {
+    const { kind } = ARMS[look.weapon];
     const root = cloneActor(pristine[kind]);
-    arm(root, arsenal, id);
+    wear(root, wardrobe, look);
     return { root, animations: hunters[kind as keyof typeof hunters].animations };
   };
 
@@ -273,10 +272,10 @@ async function start(): Promise<void> {
   const vault = new Vault();
   const satchel = new Satchel(vault, () => !(link && fighting), (what) => {
     sound.play(what === 'forge' ? 'forge' : 'clic');
-    if (what !== 'porte') link?.send({ t: 'choose', weapon: satchel.weapon });
+    if (what !== 'essai') link?.send({ t: 'choose', ...satchel.look() });
     showControls();
   });
-  const preview = new Preview($<HTMLCanvasElement>('preview'), dressed);
+  const preview = new Preview($<HTMLCanvasElement>('preview'), dressed, (root, look) => wear(root, wardrobe, look).length > 0);
   let paid = new Set<string>(); // butin de ce combat déjà reçu
   let earns = false; // un vrai combat, pas l'entraînement
   let arrived = false; // en salon : a-t-on déjà vu l'état du monstre ? Ce qui était cassé avant ne rapporte rien
@@ -693,12 +692,13 @@ async function start(): Promise<void> {
       return li;
     }));
   }
-  function pick(id: string): void {
+  function pick(id: string, worn: Worn = satchel.armor($('training').checked)): void {
     const { kind } = ARMS[id];
     hero = heroes[kind];
-    if (inHand[kind] !== id) {
-      inHand[kind] = id;
-      ghosts.push(...addGhost(arm(hunters[kind as keyof typeof hunters].scene, arsenal, id)));
+    hero.veil(false);
+    const fresh = wear(hunters[kind as keyof typeof hunters].scene, wardrobe, { weapon: id, worn });
+    if (fresh.length) {
+      ghosts.push(...fresh.flatMap(addGhost));
       hero.rearm();
     }
     heard = heroSounds(sound, hero);
@@ -988,8 +988,8 @@ async function start(): Promise<void> {
     scene, hud: $('hud'), sound,
     weapon: (id) => WEAPONS[ARMS[id].kind],
     loosed: (shot: Arrow[]) => arrows.add(shot, false),
-    copy: (id) => {
-      const copy = dressed(id);
+    copy: (look) => {
+      const copy = dressed(look);
       addGhost(copy.root);
       return copy;
     },
@@ -1053,7 +1053,7 @@ async function start(): Promise<void> {
       offsets = [];
       downLeft = 0;
       allies.hide();
-      pick(mine?.weapon ?? 'epee');
+      pick(mine?.weapon ?? 'epee', mine?.worn);
       choose(m.foe);
       boss.sim.hp = full = m.hp;
       hero.pos.set(m.x, 0, m.y);
@@ -1115,7 +1115,7 @@ async function start(): Promise<void> {
     const name = $('pseudo').value.trim();
     try { localStorage.setItem('pseudo', name); } catch { /* tant pis */ }
     link?.close();
-    link = connect({ code, name, weapon: satchel.weapon }, receive, () => leaveRoom('Connexion au salon perdue. Tu peux le rejoindre avec son code.'));
+    link = connect({ code, name, ...satchel.look() }, receive, () => leaveRoom('Connexion au salon perdue. Tu peux le rejoindre avec son code.'));
     playing = false;
     members = [];
   }
@@ -1484,7 +1484,7 @@ async function start(): Promise<void> {
   pick(satchel.weapon);
   const account = mountAccount($('account'), vault, () => {
     if (vault.name) $('pseudo').value = vault.name;
-    link?.send({ t: 'choose', weapon: satchel.weapon });
+    link?.send({ t: 'choose', ...satchel.look() });
     satchel.show();
   });
   vault.onchange = () => { satchel.show(); account(); };
@@ -1511,7 +1511,7 @@ async function start(): Promise<void> {
       shown = 0;
       since = now;
     }
-    if (!$('menu').hidden) preview.draw(satchel.shown, ms);
+    if (!$('menu').hidden) preview.draw(satchel.look(true), ms);
     if (!stopped && (!halted || online())) advance(ms);
     else draw(ms);
     requestAnimationFrame(frame);
@@ -1536,7 +1536,7 @@ async function start(): Promise<void> {
     step, keys, choose, pick, struck, sound,
     get hero() { return hero; },
     kill() { boss.sim.hp = 1; },
-    get allies() { return [...allies.list.values()].map((a) => ({ id: a.id, weaponId: a.weaponId, x: a.hero.pos.x, z: a.hero.pos.z, action: a.hero.h.action, shell: a.hero.h.shell, move: a.hero.h.move, hp: a.hero.h.hp, down: a.down, lift: a.lift, seen: a.seen })); },
+    get allies() { return [...allies.list.values()].map((a) => ({ id: a.id, weaponId: a.weaponId, look: a.look, x: a.hero.pos.x, z: a.hero.pos.z, action: a.hero.h.action, shell: a.hero.h.shell, move: a.hero.h.move, hp: a.hero.h.hp, down: a.down, lift: a.lift, seen: a.seen })); },
     get sim() { return boss.sim; },
     get link() { return link; },
     play(input: Partial<SlayerInput> | null) { script = input; },

@@ -12,7 +12,9 @@ import behemothData from './assets/behemoth.glb?gz';
 import vouivreData from './assets/vouivre.glb?gz';
 import longData from './assets/long.glb?gz';
 import armesData from './assets/armes.glb?gz';
-import { arm, readArsenal } from './armes.ts';
+import armuresData from './assets/armures.glb?gz';
+import { readWardrobe, wear } from './armes.ts';
+import { LEATHER } from '../../../shared/src/content/armor.ts';
 
 const SUN = new THREE.Vector3(-24, 48, 20);
 
@@ -79,13 +81,13 @@ export function breakOff(meshes: THREE.Mesh[]): THREE.Group {
 export async function loadActors() {
   // Une page publiée n'a pas le droit de « télécharger » les textures internes : on passe par des <img>.
   (window as { createImageBitmap?: unknown }).createImageBitmap = undefined;
-  const all = await Promise.all([epeeData, lamesData, lanceData, arcData, behemothData, vouivreData, longData, armesData].map(load));
+  const all = await Promise.all([epeeData, lamesData, lanceData, arcData, behemothData, vouivreData, longData, armesData, armuresData].map(load));
   for (const model of all) dress(model.scene);
-  const [epee, lames, lance, arc, behemoth, vouivre, long, armes] = all;
+  const [epee, lames, lance, arc, behemoth, vouivre, long, armes, armures] = all;
   const hunters = { epee, lames, lance, arc };
-  const arsenal = readArsenal(Object.fromEntries(Object.entries(hunters).map(([id, x]) => [id, x.scene])), armes.scene);
-  for (const [id, x] of Object.entries(hunters)) arm(x.scene, arsenal, id);
-  return { hunters, arsenal, behemoth, vouivre, long: long.scene }; // le Long est encore immobile : il donne l'échelle
+  const wardrobe = readWardrobe(Object.fromEntries(Object.entries(hunters).map(([id, x]) => [id, x.scene])), [armes.scene, armures.scene]);
+  for (const [id, x] of Object.entries(hunters)) wear(x.scene, wardrobe, { weapon: id, worn: LEATHER });
+  return { hunters, wardrobe, behemoth, vouivre, long: long.scene }; // le Long est encore immobile : il donne l'échelle
 }
 
 /** Copie indépendante d'un modèle animé : deux joueurs peuvent porter la même arme, et chacune chauffe à part. */

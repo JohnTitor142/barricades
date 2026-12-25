@@ -12,6 +12,7 @@ import { createApp } from '../src/app.ts';
 import { SLAYER } from '../../shared/src/content/weapon.ts';
 import { WEAPONS } from '../../shared/src/content/weapons.ts';
 import { POWERS } from '../../shared/src/content/arsenal.ts';
+import { LEATHER, kitOf } from '../../shared/src/content/armor.ts';
 import { MOST_DAMAGE, Rooms, type Seat } from '../src/rooms.ts';
 
 const hello = (code = '', name = 'Ana') => ({ t: 'join', v: PROTOCOL, code, name, weapon: 'lames' });
@@ -40,11 +41,11 @@ function fight(n = 2) {
   return { rooms, bots, run, room: bots[0].seat.room };
 }
 
-test('le plafond de dégâts laisse passer le plus gros coup : arme de niveau 5, charge pleine, corne cassée, plaie ouverte', () => {
+test('le plafond de dégâts laisse passer le plus gros coup : arme de niveau 5, charge pleine, armure et anneau célestes, corne cassée, plaie ouverte', () => {
   const most = Object.values(WEAPONS).flatMap((w) => Object.values(w.moves).flatMap((m) => m.hits.map((h) =>
     SLAYER.power * m.damage * h.power * (m.charges ? Math.max(...w.charge!.power) : 1) * (w.flow?.power ?? 1))));
   const wound = Math.max(...Object.values(BOSSES).map((b) => b.wound?.factor ?? 1));
-  assert.ok(Math.max(...most) * Math.max(...POWERS) * 1.75 * wound < MOST_DAMAGE); // 1,75 : tête aux cornes cassées (client, foes.ts)
+  assert.ok(Math.max(...most) * Math.max(...POWERS) * 1.75 * wound * kitOf({ casque: 'astre_casque', plastron: 'astre_plastron', bottes: 'astre_bottes', anneau: 'force_astre' }).power < MOST_DAMAGE); // 1,75 : tête aux cornes cassées (client, foes.ts)
 });
 
 test('on annonce le modèle de son arme ; un inconnu devient l’épée de départ', () => {
@@ -55,6 +56,9 @@ test('on annonce le modèle de son arme ; un inconnu devient l’épée de dépa
   rooms.receive(seat, { t: 'choose', weapon: 'lance_astre' });
   rooms.receive(seat, { t: 'choose', weapon: 'zut' });
   assert.equal(seat.player.weapon, 'lance_astre');
+  assert.deepEqual(seat.player.worn, LEATHER);
+  rooms.receive(seat, { t: 'choose', worn: { casque: 'long_casque', plastron: 'long_casque', bottes: '__proto__' } });
+  assert.deepEqual(seat.player.worn, { ...LEATHER, casque: 'long_casque' });
 });
 
 test('salon : créer, rejoindre avec le code, plein à 4, refus clairs', () => {

@@ -1,4 +1,5 @@
 // Les autres chasseurs, tels que le serveur nous les raconte : 30 poses par seconde, lissées ici à 60.
+import { type Look, keyOf } from './armes.ts';
 import * as THREE from 'three';
 import type { Weapon } from '../../../shared/src/content/weapon.ts';
 import { COOP } from '../../../shared/src/coop.ts';
@@ -11,7 +12,7 @@ import { type Sound, heroSounds } from './sons.ts';
 export const TEAM_COLORS = ['#ffd27a', '#7fd0ff', '#a8e07a', '#e59bff'];
 
 export interface Ally {
-  id: number; name: string; color: string; weaponId: string; hero: Chasseur;
+  id: number; name: string; color: string; weaponId: string; look: string; hero: Chasseur;
   down: number; lift: number; seen: boolean; // seen : on a reçu au moins une pose
   goal: { x: number; y: number }; move: { mx: number; my: number; sprint: boolean };
   shot: boolean; // les flèches de ce coup sont parties
@@ -21,7 +22,7 @@ interface Stage {
   scene: THREE.Scene; hud: HTMLElement; sound: Sound;
   weapon: (id: string) => Weapon;
   loosed: (arrows: Arrow[]) => void; // il vient de tirer
-  copy: (weaponId: string) => { root: THREE.Object3D; animations: THREE.AnimationClip[] };
+  copy: (look: Look) => { root: THREE.Object3D; animations: THREE.AnimationClip[] };
 }
 
 export class Allies {
@@ -33,13 +34,13 @@ export class Allies {
   sync(members: Member[], me: number): void {
     for (const ally of [...this.list.values()]) {
       const m = members.find((x) => x.id === ally.id);
-      if (!m || m.weapon !== ally.weaponId) this.remove(ally);
+      if (!m || keyOf(m) !== ally.look) this.remove(ally);
       else ally.name = m.name;
     }
     members.forEach((m, i) => {
       if (m.id === me || this.list.has(m.id)) return;
       const { scene, hud, sound, copy, weapon } = this.stage;
-      const { root, animations } = copy(m.weapon);
+      const { root, animations } = copy(m);
       const hero = new Chasseur(weapon(m.weapon), root, animations);
       hero.show(false);
       scene.add(root);
@@ -53,7 +54,7 @@ export class Allies {
       tag.hidden = true;
       tag.innerHTML = '<span></span><div class="bar"><i></i></div>';
       hud.append(tag);
-      this.list.set(m.id, { id: m.id, name: m.name, color, weaponId: m.weapon, hero, down: 0, lift: 0, seen: false, shot: false, goal: { x: 0, y: 0 }, move: { mx: 0, my: 0, sprint: false }, listen: heroSounds(sound, hero, 0.55), tag, ring, root });
+      this.list.set(m.id, { id: m.id, name: m.name, color, weaponId: m.weapon, look: keyOf(m), hero, down: 0, lift: 0, seen: false, shot: false, goal: { x: 0, y: 0 }, move: { mx: 0, my: 0, sprint: false }, listen: heroSounds(sound, hero, 0.55), tag, ring, root });
     });
   }
   private remove(ally: Ally): void {

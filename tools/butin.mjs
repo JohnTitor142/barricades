@@ -60,7 +60,7 @@ try {
     const kit = () => page.evaluate(() => { const { h } = window.maquette3d.hero; return [...h.kit.spells, h.kit.stamina, [...document.querySelectorAll('#spells .spell')].filter((x) => !x.hidden).length]; });
     const reopen = async () => { await page.evaluate(() => { document.getElementById('menu').hidden = false; }); };
     await page.waitForFunction(() => !document.getElementById('menu').hidden, null, { timeout: 5000 });
-    same('ce qu’on peut fabriquer', await gear(), { cuir_casque: 'porté', vouivre_casque: 'à fabriquer', cuir_plastron: 'porté', vouivre_plastron: 'manque', cuir_bottes: 'porté', vouivre_bottes: 'manque' });
+    same('ce qu’on peut fabriquer', await gear(), Object.fromEntries(['casque', 'plastron', 'bottes'].flatMap((s) => [[`cuir_${s}`, 'porté'], [`behemoth_${s}`, 'manque'], [`vouivre_${s}`, s === 'casque' ? 'à fabriquer' : 'manque'], [`long_${s}`, 'à venir'], [`astre_${s}`, 'à venir']])));
     await page.click('[data-tab=armure]');
     if (shots) { await page.locator('#gear').scrollIntoViewIfNeeded(); await page.screenshot({ path: `${shots}-armure.png` }); }
     await start(page, '#fight');
@@ -74,7 +74,7 @@ try {
     await page.evaluate(() => window.maquette3d.advance(16));
     same('au combat suivant : son sort, sans le bonus', await kit(), ['casque', 80, 1]);
     await reopen();
-    await page.click('#try-all');
+    await page.click('#card [data-act=set]');
     await start(page, '#train');
     await page.evaluate(() => window.maquette3d.advance(16));
     same('entraînement : tous les sorts à l’essai', await kit(), ['casque', 'plastron', 'bottes', 80, 3]);

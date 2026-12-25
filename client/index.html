@@ -50,18 +50,20 @@
     #doll { display: grid; grid-template: 1fr auto / 92px 1fr 92px; gap: 8px 4px; }
     #doll.aimed { border-color: #c9a568; } #doll.over { border-color: #f1cf7a; background: #2a2218; }
     .side { display: flex; flex-direction: column; justify-content: center; gap: 10px; }
-    .slot { position: relative; display: flex; flex-direction: column; align-items: center; gap: 3px; width: 92px; padding: 5px 4px; box-sizing: border-box; background: radial-gradient(circle at 50% 38%, var(--lit, #3b342b), var(--deep, #1d1813) 75%); border: 1px solid var(--hue, #6b5a45); border-radius: 5px; font-size: 12.5px; line-height: 1.2; text-align: center; text-shadow: 0 1px 2px #000; }
-    button.slot { --s: 80px; } .slot em { display: block; font-style: normal; color: #8fe6ff; } .slot.trial { border: 1px dashed #8fe6ff; }
+    .slot { --s: 80px; display: grid; place-items: center; width: 92px; height: 92px; padding: 0; box-sizing: border-box; background: radial-gradient(circle at 50% 42%, var(--lit, #3b342b), var(--deep, #1d1813) 75%); border: 2px solid var(--hue, #6b5a45); border-radius: 5px; }
+    .slot:hover { border-color: #f1e3c4; } .slot.trial { border: 2px dashed #8fe6ff; }
+    #tip { position: fixed; left: 0; top: 0; z-index: 6; width: 226px; padding: 11px; box-sizing: border-box; background: #14100c; border: 1px solid #c9a568; border-radius: 5px; font-size: 14px; line-height: 1.35; pointer-events: none; box-shadow: 0 8px 22px #000c; } #tip:not([hidden]) { display: flex; flex-direction: column; gap: 6px; } #tip .tried { color: #8fe6ff; font-weight: 600; }
+    .hole { display: block; width: 44px; height: 44px; box-sizing: border-box; border: 2px dashed #6b5a45; border-radius: 50%; }
     .slot.goal { border-color: #f1cf7a; box-shadow: 0 0 0 2px #f1cf7a88; }
-    div.slot b { position: absolute; right: 7px; top: 5px; font-size: 14px; }
     #preview { width: 100%; height: 350px; min-width: 0; align-self: center; border-radius: 4px; image-rendering: pixelated; cursor: grab; touch-action: none; } #preview:active { cursor: grabbing; }
-    #stats { grid-column: 1 / -1; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; margin: 0; font-size: 14px; } #stats div { display: flex; gap: 6px; white-space: nowrap; } #stats div:last-child { flex-basis: 100%; } #stats dt { color: #cbbda4; } #stats dd { margin: 0; font-weight: 600; }
+    #stats { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 1.3fr; gap: 3px 16px; margin: 0; font-size: 14px; } #stats div { display: flex; justify-content: space-between; gap: 6px; white-space: nowrap; } #stats div:nth-child(n+7) { grid-column: 1 / -1; justify-content: flex-start; } #stats dt { color: #cbbda4; } #stats dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; }
+    .set { padding: 6px 8px; border-left: 2px solid #6b5a45; } .set.full { border-color: #f1cf7a; color: #f1cf7a; } .set button { display: block; margin-top: 6px; }
     #trial-note { grid-column: 1 / -1; margin: 0; color: #8fe6ff; font-size: 13px; } #trial-note[hidden] { display: block !important; visibility: hidden; }
     body:has(#menu:not([hidden])) #hud { visibility: hidden; }
     #tabs { display: flex; gap: 4px; margin: -12px -12px 12px; padding: 8px 12px 0; border-bottom: 1px solid #4a3f30; }
     #tabs button { background: none; border: 0; border-bottom: 3px solid #0000; border-radius: 0; padding: 7px 12px 8px; color: #cbbda4; font-size: 16px; } #tabs button[aria-selected=true] { color: #f1e3c4; border-color: #f1cf7a; font-weight: 600; }
     #tabs i { font-style: normal; font-weight: 600; font-size: 13px; color: #9dffc0; margin-left: 6px; } #tabs i:empty { display: none; }
-    #shelves { display: grid; grid-template-columns: 1fr 226px; gap: 16px; min-height: 460px; }
+    #shelves { display: grid; grid-template-columns: 1fr 240px; gap: 12px; height: 462px; }
     .shelf { display: flex; flex-wrap: wrap; gap: 7px; margin-bottom: 9px; } .shelf h3 { flex-basis: 100%; margin: 0 0 -3px; font-size: 13px; font-weight: 600; color: #cbbda4; } .shelf h3::first-letter { text-transform: uppercase; } .shelf small { font-weight: 400; color: #a89a84; margin-left: 7px; }
     .cell { --s: 80px; position: relative; padding: 1px; background: radial-gradient(circle at 50% 42%, var(--lit), var(--deep) 78%); border: 2px solid var(--hue); border-radius: 5px; touch-action: pan-y; cursor: grab; text-shadow: 0 1px 2px #000, 0 0 3px #000; }
     #satchel { display: flex; flex-wrap: wrap; gap: 9px; align-content: start; } #satchel .cell { cursor: pointer; }
@@ -71,19 +73,20 @@
     .cell b { position: absolute; right: 5px; top: 2px; font-size: 17px; } .cell[data-state=porté] b { color: #9dffc0; } .cell[data-state='à fabriquer'] b { color: #ffd54a; font-size: 22px; line-height: 1; } .cell[data-state='à venir'] b { color: #b9ab93; }
     #satchel b { top: auto; bottom: 1px; font-size: 19px; } #satchel em { position: absolute; left: 5px; top: 2px; font-style: normal; font-weight: 700; color: #9dffc0; }
     .stars { font-style: normal; color: #ffd54a; font-size: 11px; letter-spacing: -1px; } .cell .stars { position: absolute; left: 4px; bottom: 1px; }
-    #card { background: #14100c; border: 1px solid #4a3f30; border-radius: 5px; padding: 11px; font-size: 14px; line-height: 1.35; display: flex; flex-direction: column; gap: 6px; box-sizing: border-box; min-height: 100%; }
-    #card h3 { margin: 2px 0 0; font: 700 19px Georgia, serif; color: #f1e3c4; } #card p { margin: 0; } #card .kind { color: #cbbda4; font-size: 13px; } #card .kind::first-letter { text-transform: uppercase; } #card .stars { font-size: 13px; }
+    #card { background: #14100c; border: 1px solid #4a3f30; border-radius: 5px; padding: 11px; font-size: 14px; line-height: 1.35; display: flex; flex-direction: column; gap: 4px; box-sizing: border-box; height: 462px; overflow-y: auto; } /* hauteur fixe : changer d'objet ne déplace rien */
+    #card .name { display: grid; grid-template-columns: 76px 1fr; gap: 0 10px; align-items: center; } #card .name .photo { --s: 72px; height: 76px; } #card .name h3 { font-size: 18px; line-height: 1.15; } #card .cost { --s: 32px; } #card .cost li { grid-template-columns: 32px 1fr auto; } #card .cost small { font-size: 11.5px; } #card .acts button { padding: 6px 4px; }
+    #card .set { font-size: 13px; } #card .set button { padding: 3px 9px; margin-top: 4px; font-size: 13px; }
+    #card h3, #tip h3 { margin: 2px 0 0; font: 700 19px Georgia, serif; color: #f1e3c4; } #card p, #tip p { margin: 0; } #card .kind, #tip .kind { color: #cbbda4; font-size: 13px; } #card .kind::first-letter, #tip .kind::first-letter { text-transform: uppercase; } #card .stars, #tip .stars { font-size: 13px; }
     .photo { --s: 120px; display: grid; place-items: center; height: 128px; background: radial-gradient(circle, var(--lit), var(--deep) 72%); border: 1px solid var(--hue); border-radius: 4px; }
     .force b { font-size: 20px; margin: 0 7px 0 4px; } .force em { font-style: normal; font-weight: 700; } .more { color: #9dffc0; } .less { color: #ff8f7a; }
     .cost { list-style: none; margin: 4px 0 0; padding: 0; } .cost li { display: grid; grid-template-columns: 40px 1fr auto; gap: 8px; align-items: center; } .cost small { display: block; color: #a89a84; font-size: 12px; line-height: 1.2; } .cost .short b { color: #ff8f7a; }
     .uses { display: flex; flex-wrap: wrap; gap: 4px; } .acts { display: flex; gap: 7px; margin-top: auto; padding-top: 6px; } .acts button { flex: 1; } .acts [data-act=forge]:enabled, .acts [data-act=equip]:enabled { background: #7c2a20; border-color: #d0694f; }
-    #try { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 11px 0 0; color: #cbbda4; font-size: 13.5px; } #try button { flex: none; }
     #carried { position: fixed; left: 0; top: 0; z-index: 5; display: flex; align-items: center; gap: 8px; padding: 5px 12px 5px 7px; background: #3b3022; border: 1px solid #f1cf7a; border-radius: 5px; font-weight: 600; pointer-events: none; box-shadow: 0 6px 16px #000a; }
     #unsaved { margin: 10px 0 0; color: #ff8f7a; }
     #top { display: flex; align-items: center; justify-content: space-between; gap: 8px 20px; margin-bottom: 12px; }
     #account { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px 10px; font-size: 14px; } #account form { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; } #account input { width: 130px; } #account small { flex-basis: 100%; text-align: right; color: #ffcf8a; }
     #quest { display: flex; align-items: stretch; gap: 14px; margin-top: 14px; } #quest .cards { flex: 1; grid-template-columns: 1fr 1fr; } #quest .go { flex-direction: column; margin: 0; gap: 8px; } #quest .go button { flex: 1; padding: 8px 22px; }
-    @media (max-width: 1080px) { #shelves { grid-template-columns: 1fr; } }
+    @media (max-width: 1080px) { #shelves { grid-template-columns: 1fr; height: auto; } }
     @media (max-width: 860px) { #outfit { grid-template: none / 1fr; } #quest, #top { flex-direction: column; } #account { justify-content: flex-start; } }
     #hint { display: block; font-size: 17px; color: #ffe08a; }
     #hero-hp { background: #c2453a; } #stamina { background: #6fa052; } #hero-lost { background: #f0d9a8; transition: width .6s .3s ease-out; }
@@ -210,19 +213,21 @@
     <div id="sheet">
       <div id="top"><h1 id="title">Boss coop</h1><div id="account"></div></div>
       <div id="outfit">
+        <div id="tip" role="tooltip" hidden></div>
         <section id="doll" aria-label="Ton chasseur">
           <div class="side"><button class="slot" data-slot="casque"></button><button class="slot" data-slot="plastron"></button><button class="slot" data-slot="bottes"></button></div>
           <canvas id="preview" aria-label="Aperçu de ton chasseur, à faire tourner à la souris"></canvas>
-          <div class="side"><button class="slot" data-slot="arme"></button><div class="slot"><span data-ico="petite"></span><b>10</b><span>Petite potion</span></div><div class="slot"><span data-ico="grande"></span><b>10</b><span>Grande potion</span></div></div>
+          <div class="side"><button class="slot" data-slot="arme"></button><button class="slot" data-slot="anneau"></button><button class="slot" data-slot="amulette"></button></div>
           <dl id="stats"></dl>
           <p id="trial-note" hidden>À l’essai : pour l’entraînement, pas pour un vrai combat.</p>
         </section>
         <section id="stash" aria-label="Ton inventaire">
-          <div id="tabs" role="tablist"><button role="tab" data-tab="armes">Armes<i></i></button><button role="tab" data-tab="armure">Armure<i></i></button><button role="tab" data-tab="materiaux">Matériaux<i></i></button></div>
+          <div id="tabs" role="tablist"><button role="tab" data-tab="armes">Armes<i></i></button><button role="tab" data-tab="armure">Armure<i></i></button><button role="tab" data-tab="accessoires">Accessoires<i></i></button><button role="tab" data-tab="materiaux">Matériaux<i></i></button></div>
           <div id="shelves">
             <div>
               <div role="tabpanel" id="tab-armes"><div id="hunter"></div></div>
-              <div role="tabpanel" id="tab-armure"><div id="gear"></div><p id="try"><span>Ce qui n’est pas encore à toi peut être essayé à l’entraînement.</span><button id="try-all">Essayer les trois sorts</button></p></div>
+              <div role="tabpanel" id="tab-armure"><div id="gear"></div></div>
+              <div role="tabpanel" id="tab-accessoires"><div id="trinkets"></div></div>
               <div role="tabpanel" id="tab-materiaux"><div id="satchel"></div></div>
             </div>
             <aside id="card" aria-live="polite"></aside>

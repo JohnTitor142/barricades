@@ -4,6 +4,8 @@
 import { ARENA, type Boss, createBoss, hearRoar, hurtBoss, moveBoss, type Prey, safeDistance, tickAttack, tickShots } from '../../shared/src/boss.ts';
 import { BOSSES, HP_SCALE } from '../../shared/src/content/bosses.ts';
 import { SLAYER } from '../../shared/src/content/weapon.ts';
+import type { Worn } from '../../shared/src/content/armor.ts';
+import { armorOf } from '../../shared/src/loot.ts';
 import { ARMS } from '../../shared/src/content/arsenal.ts';
 import { gauge } from '../../shared/src/stagger.ts';
 import { COOP, roomCode } from '../../shared/src/coop.ts';
@@ -15,10 +17,10 @@ const EMPTY_MS = 120_000; // un salon vide attend un peu : on peut recharger la 
 const MAX_ROOMS = 200;
 const TICK = 1000 / 60;
 /** Plus que le plus gros coup possible (vérifié dans rooms.test.ts) : au-delà, le message est faux. */
-export const MOST_DAMAGE = 1000;
+export const MOST_DAMAGE = 1300;
 
 interface Player {
-  id: number; name: string; weapon: string; send: (m: ToClient) => void;
+  id: number; name: string; weapon: string; worn: Worn; send: (m: ToClient) => void;
   pose: Pose | null; silent: number; down: number; lift: number; rising: number;
 }
 interface Room {
@@ -52,7 +54,7 @@ export class Rooms {
     }
     const id = room.nextId++;
     const name = String(m.name ?? '').replace(/\p{C}/gu, '').trim().slice(0, 16) || `Joueur ${id}`;
-    const player: Player = { id, name, weapon: Object.hasOwn(ARMS, String(m.weapon)) ? String(m.weapon) : 'epee', send, pose: null, silent: 0, down: 0, lift: 0, rising: 0 };
+    const player: Player = { id, name, weapon: Object.hasOwn(ARMS, String(m.weapon)) ? String(m.weapon) : 'epee', worn: armorOf(m.worn), send, pose: null, silent: 0, down: 0, lift: 0, rising: 0 };
     room.players.push(player);
     room.empty = 0;
     this.tell(room);
@@ -66,7 +68,7 @@ export class Rooms {
   }
 
   private tell(room: Room): void {
-    const members = room.players.map(({ id, name, weapon }) => ({ id, name, weapon }));
+    const members = room.players.map(({ id, name, weapon, worn }) => ({ id, name, weapon, worn }));
     for (const p of room.players) p.send({ t: 'room', code: room.code, you: p.id, members, foe: room.foe, fighting: Boolean(room.boss) });
   }
   private toAll(room: Room, m: ToClient, except?: Player): void { for (const p of room.players) if (p !== except) p.send(m); }
@@ -85,6 +87,7 @@ export class Rooms {
     else if (m.t === 'choose') {
       if (room.boss) return; // pas en plein combat
       if (Object.hasOwn(ARMS, String(m.weapon))) player.weapon = String(m.weapon);
+      if (m.worn) player.worn = armorOf(m.worn);
       if (Object.hasOwn(BOSSES, String(m.foe))) room.foe = String(m.foe);
       this.tell(room);
     } else if (m.t === 'start') {

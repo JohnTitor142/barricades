@@ -4,6 +4,7 @@ import { BOW } from '../src/content/bow.ts';
 import { GREATSWORD } from '../src/content/greatsword.ts';
 import { LANCE } from '../src/content/lance.ts';
 import { TWINBLADES } from '../src/content/twinblades.ts';
+import { BARE } from '../src/content/armor.ts';
 import { SLOTS } from '../src/content/spells.ts';
 import { SLAYER, type Weapon } from '../src/content/weapon.ts';
 import { msOf, ticks } from '../src/math.ts';
@@ -12,7 +13,7 @@ import { type Slayer, type SlayerInput, blade, chargeLevel, grazeSlayer, createS
 const { moves: MOVES, dodge: DODGE, charge } = GREATSWORD;
 const CHARGE = charge!;
 /** Une armure neutre : ni bonus, ni malus, tous les sorts. */
-const PLAIN = { stamina: 100, taken: 1, speed: 1, spells: SLOTS, power: 1 };
+const PLAIN = { ...BARE, stamina: 100, spells: SLOTS };
 const createSlayer = (w: Weapon, x: number, y: number) => create(w, x, y, 0, PLAIN);
 const dealt = (x: number) => Math.round(SLAYER.power * x);
 const WEAPONS = [GREATSWORD, TWINBLADES, LANCE, BOW];

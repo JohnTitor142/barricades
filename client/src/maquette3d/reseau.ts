@@ -1,10 +1,11 @@
 // Connexion au serveur de salons. `?retard=100` dans l'adresse simule un aller-retour de 100 ms de plus, avec gigue.
+import type { Look } from './armes.ts';
 import { PROTOCOL, type ToClient, type ToServer } from '../../../shared/src/protocol.ts';
 
 const SILENCE_MS = 6000;
 export interface Link { send: (m: ToServer) => void; close: () => void; readonly ping: number; readonly best: number } // best : le trajet le plus rapide des dernières secondes
 
-export function connect(join: { code: string; name: string; weapon: string }, receive: (m: ToClient) => void, lost: () => void): Link {
+export function connect(join: { code: string; name: string } & Look, receive: (m: ToClient) => void, lost: () => void): Link {
   const lag = Number(new URLSearchParams(location.search).get('retard')) || 0;
   const socket = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`);
   let ping = 0;
