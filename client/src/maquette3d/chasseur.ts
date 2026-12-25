@@ -45,7 +45,7 @@ export class Chasseur {
   facing = Math.PI; // orientation affichée (Three.js : 0 = vers +Z)
   private moving = false;
   private tick = 0;
-  private readonly root: THREE.Object3D;
+  readonly root: THREE.Object3D;
   private readonly mixer: THREE.AnimationMixer;
   private readonly actions = new Map<string, THREE.AnimationAction>();
   private readonly runes: THREE.MeshToonMaterial[] = [];

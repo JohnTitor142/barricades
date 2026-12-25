@@ -191,7 +191,27 @@ Comment travailler :
 - Planches libres reprises du projet Commandants (CC0 et MIT) : `client/src/maquette3d/effets/`, licences dans `client/public/credits.txt` (lien
   dans le menu ; la licence MIT oblige à la garder). Affichage : `effets.ts`, un pixel de planche = un pixel du jeu.
 - Restent faits en code : boules, braises, jet de feu et trace de la lame, car ce qu'on voit doit être exactement ce qui touche.
+- Une planche est une image tournée vers la caméra : si elle contient un bout de sol (anneau, gravats, sceau), elle décolle du sol dès que la
+  vue s'abaisse. Les planches ne servent donc plus que pour ce qui n'a pas de sol : éclats, coup critique, écu, soin.
 - D'autres planches triées attendent dans Commandants (`client/public/vfx/`) : foudre, glace, poison, tourbillon de feu, sceaux… pour de futurs monstres.
+
+## Une signature par attaque (25/12/2026, en attente d'avis)
+Demande de l'utilisateur : reconnaître l'attaque à son effet, et plus rien en l'air avec la caméra basse. Avant, morsure, piqué, ruée et rage jouaient
+la même planche (`gravats`), et le coup de queue rien.
+| Vouivre | Ce qu'on voit | Béhémoth | Ce qu'on voit |
+|---|---|---|---|
+| Coup de queue | arc ivoire, sol rayé | Poings | deux cratères, gros cailloux |
+| Morsure | empreinte de crocs rouge | Queue | arc brun, cailloux |
+| Battement d'ailes | anneaux et traits de vent blancs | Piétinement | anneaux au sol, le dernier orange |
+| Piqué | cratère, fentes, cailloux | Charge | mur de poussière, sillons |
+| Ruée | longue traînée de poussière, sillons | | |
+| Braises, souffle, pluie | éclair de gueule ; sol noirci ; gerbe vers le ciel et explosions | | |
+| Cri de rage | ondes rouges qui sortent de la gueule | | |
+- `signatures.ts` : la table (instants pris dans les fiches ; une attaque sans signature arrête la page au chargement). `volumes.ts` : le moteur
+  (cailloux, poussière, flammes, traits, anneaux, marques, traînées), en vrais objets de la scène, justes sous tous les angles.
+- L'anneau du battement et ceux du Béhémoth s'arrêtent au bord de ce qui touche. Les marques au sol, elles, sont un souvenir : elles ne blessent pas.
+- La trace de l'arme suit la vraie lame (`swing`), au lieu d'un disque plat à 1,30 m du sol.
+- `node tools/effets.mjs [dossier] [monstre] [attaques] [inclinaison] [largeur] [rotation]` : captures et contrôles, 15 s.
 
 ## Caméra libre à la souris (25/12/2026)
 - La souris fait tourner la vue autour du chasseur, de presque à la verticale (78°) jusqu'à regarder vers le ciel (-62° ; à moins de 3 m de la caméra, le chasseur n'est plus dessiné), en perspective.
