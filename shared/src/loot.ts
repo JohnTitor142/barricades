@@ -3,6 +3,7 @@ import { LEATHER, PIECES, type Worn } from './content/armor.ts';
 import type { BossSheet } from './content/bosses.ts';
 import { MATERIALS } from './content/materials.ts';
 import { SLOTS } from './content/spells.ts';
+import { WEAPONS } from './content/weapons.ts';
 
 /** Combien de chaque matériau. */
 export type Bag = Record<string, number>;
@@ -23,8 +24,8 @@ export function claim(sheet: BossSheet, broken: (part: string) => boolean, dead:
   return loot;
 }
 
-/** Tout ce qu'un joueur possède. made : les pièces fabriquées. */
-export interface Save { bag: Bag; made: string[]; worn: Worn }
+/** Tout ce qu'un joueur possède. made : les pièces fabriquées ; weapon : l'arme en main (on les a toutes). */
+export interface Save { bag: Bag; made: string[]; worn: Worn; weapon: string }
 export const owns = (s: Save, id: string): boolean => PIECES[id]?.cost === null || s.made.includes(id);
 export const canMake = (s: Save, id: string): boolean => !owns(s, id) && Object.entries(PIECES[id].cost!).every(([m, n]) => (s.bag[m] ?? 0) >= n);
 /** Fabrique et enfile. Rend la même sauvegarde si ce n'est pas possible. */
@@ -44,10 +45,23 @@ export function readSave(text: string | null): Save {
   try { saved = Object(JSON.parse(text ?? '')); } catch { /* rien de lisible */ }
   const bag = Object.fromEntries(Object.entries(Object(saved.bag)).filter((x): x is [string, number] => Object.hasOwn(MATERIALS, x[0]) && Number.isInteger(x[1]) && (x[1] as number) > 0).map(([id, n]) => [id, Math.min(MOST, n)]));
   const made = [...new Set(Array.isArray(saved.made) ? saved.made : [])].filter((id): id is string => typeof id === 'string' && Object.hasOwn(PIECES, id) && PIECES[id].cost !== null);
-  const s: Save = { bag, made, worn: { ...LEATHER } };
+  const weapon = typeof saved.weapon === 'string' && Object.hasOwn(WEAPONS, saved.weapon) ? saved.weapon : 'epee';
+  const s: Save = { bag, made, worn: { ...LEATHER }, weapon };
   for (const slot of SLOTS) {
     const id = Object(saved.worn)[slot];
     if (typeof id === 'string' && Object.hasOwn(PIECES, id) && PIECES[id].slot === slot && owns(s, id)) s.worn[slot] = id;
   }
   return s;
+}
+
+/** Deux appareils ont avancé depuis `base` : on garde les gains des deux. Ce que j'ai changé moi (armure, arme) l'emporte. */
+export function merge(base: Save, mine: Save, theirs: Save): Save {
+  const bag: Bag = {};
+  for (const id of Object.keys({ ...mine.bag, ...theirs.bag })) {
+    const n = Math.min(MOST, (theirs.bag[id] ?? 0) + (mine.bag[id] ?? 0) - (base.bag[id] ?? 0));
+    if (n > 0) bag[id] = n;
+  }
+  const worn = { ...theirs.worn };
+  for (const slot of SLOTS) if (mine.worn[slot] !== base.worn[slot]) worn[slot] = mine.worn[slot];
+  return { bag, made: [...new Set([...theirs.made, ...mine.made])], worn, weapon: mine.weapon !== base.weapon ? mine.weapon : theirs.weapon };
 }

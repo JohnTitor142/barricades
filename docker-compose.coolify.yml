@@ -11,6 +11,8 @@ services:
     restart: unless-stopped
     expose:
       - "8000"
+    volumes:
+      - barricade_data:/data     # comptes et sauvegardes (SQLite) : survit aux redéploiements
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8000/health"]
       interval: 15s
@@ -33,3 +35,6 @@ services:
       interval: 15s
       timeout: 5s
       retries: 3
+
+volumes:
+  barricade_data:

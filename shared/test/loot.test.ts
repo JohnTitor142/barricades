@@ -5,7 +5,7 @@ import { BARE, LEATHER, PIECES, kitOf } from '../src/content/armor.ts';
 import { BOSSES, VOUIVRE } from '../src/content/bosses.ts';
 import { SLOTS } from '../src/content/spells.ts';
 import { MATERIALS } from '../src/content/materials.ts';
-import { type Save, addLoot, canMake, claim, make, owns, readSave, wear, writeSave } from '../src/loot.ts';
+import { type Save, addLoot, canMake, claim, make, merge, owns, readSave, wear, writeSave } from '../src/loot.ts';
 
 test('butin : chaque matériau existe et peut s’obtenir', () => {
   const given = Object.values(BOSSES).flatMap((s) => [s.trophy, ...s.parts.map((p) => p.gives)]);
@@ -30,7 +30,7 @@ test('butin : une partie cassée paie une seule fois, la victoire aussi', () => 
   assert.deepEqual(now(), {});
 });
 
-const NEW: Save = { bag: {}, made: [], worn: LEATHER };
+const NEW: Save = { bag: {}, made: [], worn: LEATHER, weapon: 'epee' };
 
 test('armure : au départ du cuir, des bonus et aucun sort ; chaque pièce de monstre échange le bonus contre son sort', () => {
   assert.deepEqual(kitOf(LEATHER).spells, []);
@@ -58,7 +58,18 @@ test('fabriquer : il faut tout, ça se paie une fois, et on peut remettre le cui
 test('sauvegarde : gardée telle quelle ; abîmée ou inconnue, elle n’empêche rien', () => {
   const s = make({ ...NEW, bag: { corne: 3, ecaille: 3 } }, 'vouivre_casque');
   assert.deepEqual(readSave(writeSave(s)), s);
-  for (const bad of [null, '', '{', '12', 'null', '[]', '{"v":1}', '{"bag":7,"made":3,"worn":"x"}', '{"made":[null,{},"toString","cuir_casque"],"worn":{"casque":"vouivre_casque","bottes":"cuir_casque","plastron":4}}']) assert.deepEqual(readSave(bad), NEW, String(bad));
+  for (const bad of [null, '', '{', '12', 'null', '[]', '{"v":1}', '{"bag":7,"made":3,"worn":"x"}', '{"made":[null,{},"toString","cuir_casque"],"worn":{"casque":"vouivre_casque","bottes":"cuir_casque","plastron":4}}', '{"weapon":"toString"}']) assert.deepEqual(readSave(bad), NEW, String(bad));
   assert.deepEqual(readSave('{"v":1,"bag":{"corne":2,"dague":4,"ecaille":-3,"cuir":"9","membrane":1.5,"toString":3}}').bag, { corne: 2 });
   assert.equal(addLoot({ corne: 998 }, { corne: 5 }).corne, 999);
+});
+
+test('deux appareils : les gains des deux sont gardés, rien n’est compté deux fois', () => {
+  const base: Save = { ...NEW, bag: { corne: 2, ecaille: 3 } };
+  const mine = make(base, 'vouivre_casque'); // ici : heaume fabriqué
+  const theirs: Save = { ...base, bag: { corne: 2, ecaille: 6, cuir: 3 }, weapon: 'arc' }; // ailleurs : deux victoires, à l'arc
+  assert.deepEqual(merge(base, mine, theirs), { bag: { ecaille: 4, cuir: 3 }, made: ['vouivre_casque'], worn: { ...LEATHER, casque: 'vouivre_casque' }, weapon: 'arc' });
+  assert.deepEqual(merge(base, base, theirs), theirs, 'rien de neuf ici');
+  assert.deepEqual(merge(base, mine, base), mine, 'rien de neuf là-bas');
+  const both = merge(base, mine, make(base, 'vouivre_casque'));
+  assert.deepEqual([both.bag, both.made], [{}, ['vouivre_casque']], 'fabriqué des deux côtés : une seule pièce, jamais de quantité négative');
 });
