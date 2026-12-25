@@ -1,7 +1,7 @@
 // Fiches des monstres : temps des attaques (ms, les mêmes que dans tools/blender/*.py), dégâts, conditions.
 // Ce qui dépend du modèle 3D (zones de touche, animations, sons) est dans client/src/maquette3d/foes.ts.
 
-/** Les modèles sont agrandis d'autant : proportions voulues entre monstres et chasseurs. */
+/** Agrandissement de base des modèles : à 1,39, le chasseur a la taille prévue dans Blender. */
 export const BOSS_SIZE = 1.39;
 
 export interface BossAttack {
@@ -46,6 +46,9 @@ export interface BossPart {
 export interface BossSheet {
   id: string;
   hp: number; // pour un joueur seul, voir HP_SCALE
+  size: number; // agrandissement du modèle ; les distances de la fiche sont en mètres, pour cette taille
+  pace: number; // cadence de ses pas (1 = celle de l'animation) : un colosse marche lentement
+  turn: number; // rad/s : à quelle vitesse il se retourne
   walkSpeed: number; // m/s de l'animation de marche à vitesse normale, à l'échelle 1
   stopAt: number; // il avance jusqu'à cette distance (m)
   parts: BossPart[];
@@ -61,6 +64,9 @@ export const BITES = [800, 1600, 2850];
 export const VOUIVRE: BossSheet = {
   id: 'vouivre',
   hp: 5500,
+  size: BOSS_SIZE, // 27 m : l'un des plus petits
+  pace: 1,
+  turn: 1.6,
   walkSpeed: 2.53,
   stopAt: 11,
   parts: [
@@ -108,11 +114,14 @@ export const VOUIVRE: BossSheet = {
 export const BEHEMOTH: BossSheet = {
   id: 'behemoth',
   hp: 3700,
+  size: 3 * BOSS_SIZE, // 39 m de long, 18 m de haut
+  pace: 0.7,
+  turn: 0.8,
   walkSpeed: 1.58,
-  stopAt: 5.5,
+  stopAt: 16.5,
   parts: [],
   trophy: { cuir: 3 },
-  attacks: [{ id: 'slam', low: true, total: 3000, damage: 35, active: [[1350, 1370]], aims: (ms) => ms < 900, range: (d) => d < 8.3 }],
+  attacks: [{ id: 'slam', low: true, total: 3000, damage: 35, active: [[1350, 1370]], aims: (ms) => ms < 900, range: (d, a) => d < 21 && a < 0.5 }],
 };
 
 export const BOSSES: Record<string, BossSheet> = { vouivre: VOUIVRE, behemoth: BEHEMOTH };

@@ -355,6 +355,14 @@ ARC, DÉCIDÉ par l'utilisateur : tir tendu sans aucune chute (c'était déjà l
 - Et trois défauts de l'outil `visee.mjs` : attaque au hasard en début de combat (poses différentes à chaque passage), souris tournée à l'envers quand la cible passait
   derrière la caméra, cas hérités du précédent. Il teste 25 cas en 11 s, dont chaque attaque de la Vouivre à 9 et 14 m.
 
+ÉTAPE 5, monstres plus gros, EN ATTENTE d'avis : la taille est maintenant dans la fiche de chaque monstre (`size`, `pace`, `turn` dans `bosses.ts`).
+- La Vouivre ne change pas (27 m) et devient la plus petite. Béhémoth x 3 : 39 m de long, 18 m de haut, 31 m cabré. Il marche au ralenti et se retourne deux fois
+  moins vite (0,8 rad/s) : on peut passer dans son dos. Il ne frappe que devant lui, jusqu'à 21 m.
+- Où frapper : tête hors d'atteinte (plus de 8 m), sauf environ 1 s au sol après son coup de poings, et étourdi. Sinon les pattes. Arc : tout le corps.
+- Mesuré : roulade 167 ms de marge à toutes les places, garde parfaite 150 ms. Robot : lance 1 min 30, lames 2 min 06 à 2 min 43, arc 1 min, épée 4 min 28 (il ne va
+  pas chercher les pattes arrière : pessimiste). Avant : 34 à 40 s. Il n'a toujours qu'UNE attaque : c'est la prochaine lacune.
+- Arène inchangée (182 m) : elle fait encore 4,7 fois sa longueur. Le Long n'a toujours pas de combat.
+
 Mesures faites (fichiers `.glb`, boîtes englobantes, en supposant 1 unité = 1 m, cohérent avec 12 m et 27 m ci-dessus) :
 - Chasseur : 2,44 m de haut, 1,55 m de large. Pas de mise à l'échelle du chasseur dans `main.ts`.
 - Béhémoth : 5,59 × 8,74 unités, soit environ 7,8 × 12 m avec le facteur 1,39 de `size()`.

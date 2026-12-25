@@ -95,13 +95,16 @@ try {
         const next = s.shoots ? s.active.map(([a]) => a - s.time).filter((x) => x > 0).map((x) => x + (s.attack === 'rain' ? 1300 : away > 0 ? (away / 17) * 1000 : 1e5)) : [];
         const melee = s.stun > 0 ? s.stun + 1200 + FIRST : (s.shoots ? undefined : s.active?.map(([a]) => a - s.time).find((x) => x > -60)) ?? after;
         const danger = Math.min(melee, ...flights, ...next);
+        // Un colosse ne baisse la tête qu'après avoir frappé : le reste du temps, les pattes. Un coup trop chargé retomberait dans le vide.
+        const colossus = foe === 'behemoth';
+        const bowed = !colossus || s.stun > 700 || (s.attack === 'slam' && s.time > 1350 && s.time < 2100) ? (colossus && !s.stun ? 2500 - s.time : Infinity) : 0;
         let best = null;
         for (const part of m.parts()) for (const d of part.discs) {
-          if (d.y - d.r > 3.3) continue;
+          if (d.y - d.r > 3.3 || (part.name === 'tête' && !bowed)) continue;
           const gap = Math.hypot(d.x - pos.x, d.z - pos.z) - d.r;
           const wanted = part.name === target && !s.shown.includes(target) ? 12 : 0; // il fait le tour pour elle
           const score = gap - wanted - (!wanted && part.factor > 1 && (Math.max(0, gap - NEAR) / w.drawnSpeed) * 1000 + (s.gauge >= 1 ? 350 : 900) < danger ? 20 : 0); // la tête, s'il a le temps d'y aller
-          if (!best || score < best.score) best = { score, gap, x: d.x - pos.x, z: d.z - pos.z };
+          if (!best || score < best.score) best = { score, gap, head: part.name === 'tête', x: d.x - pos.x, z: d.z - pos.z };
         }
         const boss = m.boss();
         const to = best ?? { gap: 99, x: boss.x - pos.x, z: boss.z - pos.z };
@@ -143,7 +146,7 @@ try {
         else if (to.gap > NEAR) Object.assign(input, { mx: to.x / len, my: to.z / len, sprint: to.gap > 9 });
         else if (open) {
           const wait = busy ? Math.max(0, w.moves[h.move].windup + lastTo(h.move) + w.moves[h.move].chain - h.t * T) : 0;
-          const { seq } = plan(danger - 200 - wait, busy ? h.move : h.drawn ? 'sorti' : 'rangé');
+          const { seq } = plan(Math.min(danger - 200, best?.head ? bowed : Infinity) - wait, busy ? h.move : h.drawn ? 'sorti' : 'rangé');
           if (seq.length && wait < 100 && h.action !== 'hurt') { // il ne joue que le premier coup, puis recalcule
             goal = seq[0].level;
             Object.assign(input, seq[0].side === 'right' ? { right: true } : { left: true, leftHeld: goal > 0 });
