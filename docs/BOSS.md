@@ -204,12 +204,19 @@ haut, et le contour noircissait les pixels du modèle lui-même (pointe d'épée
 - Pixels « Fins » par défaut (`index.html`) : 34 pixels de haut. Réglage toujours dans F2. Caméra inchangée.
 - `node tools/lisibilite.mjs <dossier> ['{"res":"480"}']` : captures des trois chasseurs, arme rangée et sortie, et mesure en pixels.
 
-ÉTAPE 2, EN ATTENTE d'avis. DÉCIDÉ par l'utilisateur : un seul type de corps pour tous, celui du guerrier à la grande épée ; plus d'archétypes
+ÉTAPE 2 FAITE. DÉCIDÉ par l'utilisateur : un seul type de corps pour tous, celui du guerrier à la grande épée ; plus d'archétypes
 d'animaux (renard et sanglier retirés). Les chasseurs se distinguent par leur équipement.
 - `hero.py` : `body()` = le corps commun (plus `bracer()`, `scarf()`) ; `chasseur.py`, `lames.py`, `lance.py` = l'équipement et les coups.
 - Grande épée : heaume d'os, écharpe orange. Lames : capuche verte, visage humain, foulard rouge, brassards de cuivre. Lance : plaques, panache bleu, écu.
 - Aciers éclaircis. La silhouette « caché » ne se déclenche plus quand un pied s'enfonce dans le sol.
 - Pas fait : changer une pièce d'équipement en jeu (chaque arme a sa tenue fixe).
+
+ÉTAPE 3, armes plus grosses, EN ATTENTE d'avis (modèles seuls, aucune règle touchée) : de la poignée à la pointe, épée 2,0 -> 2,5 m, lames 1,2 -> 1,55,
+lance 2,3 -> 2,95 ; lames et fer environ 1,5 fois plus larges, écu 1,14 fois plus grand.
+- `grow()` agrandit à partir de la garde, la poignée ne bouge pas. `tips` (`Hero`) : l'arme se redresse plutôt que d'entrer dans le sol.
+- `node tools/allonge.mjs` : distance de la pointe pendant chaque frappe, contre `reach`. Avant, l'arme visible s'arrêtait 0,3 à 1,2 m avant la portée.
+- Maintenant l'épée DÉPASSE un peu sa portée : dégainée et entaille 0,3 m, vraie entaille 0,2 m, balayage et remontée moins de 0,1 m. Proposé pour la hitbox
+  (étape suivante) : `reach` = ce qu'on voit, soit 3,1 -> 3,4 ; 3,4 -> 3,6 ; 2,9 -> 3 ; 3 -> 3,1. La ruée à la lance dépasse de 0,4 m ; ses estocs restent 0,4 m trop courts.
 
 Mesures faites (fichiers `.glb`, boîtes englobantes, en supposant 1 unité = 1 m, cohérent avec 12 m et 27 m ci-dessus) :
 - Chasseur : 2,44 m de haut, 1,55 m de large. Pas de mise à l'échelle du chasseur dans `main.ts`.

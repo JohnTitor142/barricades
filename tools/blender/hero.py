@@ -26,6 +26,10 @@ def blade(grip, az, el, roll):
     z = down*math.cos(r) + side*math.sin(r); x = y.cross(z)
     return Matrix.Translation(V(grip)) @ Matrix((x, y, z)).transposed().to_4x4()
 
+def grow(start, long, wide, thick):
+    """Agrandit une arme à partir de `start` (la garde) sans toucher à la poignée : la main la tient toujours pareil."""
+    return Matrix.Translation(V((0,start,0))) @ Matrix.Diagonal((thick, long, wide, 1)) @ Matrix.Translation(V((0,-start,0)))
+
 # ---------------------------------------------------------------- pièces communes
 def F(name, limbs, m, voxel=0.035, tris=500, **k): return flesh(name, limbs, m, voxel, tris, rough=k.pop('rough', 0.004), **k)
 def flap(x0, x1, y, dy, z1, m, groups):
@@ -111,9 +115,10 @@ def mirror(d):
 class Hero:
     """weapons : os -> (suffixe des réglages, repère de l'arme rangée, {main: place de la main le long de l'arme}).
     grip<suffixe> = poignée mesurée depuis le milieu des épaules (axes du monde) : ainsi elle reste à portée de bras.
+    tips : os -> (longueur de la poignée à la pointe, hauteur minimale de la pointe) ; l'arme se redresse plutôt que d'entrer dans le sol.
     held<suffixe> 0 = l'arme est rangée ; grab_R / grab_L 1 = la main suit son arme, 0 = elle va en hand_R / hand_L."""
-    def __init__(self, bones, ik, weapons, **stand):
-        self.weapons = weapons
+    def __init__(self, bones, ik, weapons, tips, **stand):
+        self.weapons, self.tips = weapons, tips
         for n, (_, stow, _) in weapons.items(): bones[n] = (stow @ V((0,0,0)), stow @ V((0,0.5,0)), 'root')
         self.rig = Rig(bones, ik); self.rig.skin()
         self.stand = dict(hips=(0,0,0), pitch=0, yaw=0, roll=0, chest=0, twist=0, tip=0, head=0, look=0, grab_R=1, grab_L=1,
@@ -134,7 +139,11 @@ class Hero:
         up(); chest = rig.pb['chest'].matrix @ rig.arm.bones['chest'].matrix_local.inverted(); mid = chest @ V((0,0,1.62)); lead = rig.pb['root'].matrix @ rig.arm.bones['root'].matrix_local.inverted()
         spin = lead.to_3x3()
         for bone, (key, stow, hands) in self.weapons.items():
-            want = Matrix.Translation(mid + spin @ V(p['grip'+key])) @ spin.to_4x4() @ blade((0,0,0), p['az'+key], p['el'+key], p['edge'+key])
+            hold = mid + spin @ V(p['grip'+key]); el = p['el'+key]
+            if bone in self.tips and abs(p['tumble']) < 1:
+                size, floor = self.tips[bone]; least = max(-1, min(1, (floor - hold.z)/size))
+                if math.sin(math.radians(el)) < least: low = math.degrees(math.asin(least)); el = low if math.cos(math.radians(el)) > 0 else 180 - low
+            want = Matrix.Translation(hold) @ spin.to_4x4() @ blade((0,0,0), p['az'+key], el, p['edge'+key])
             rear = chest @ stow; k = p['held'+key]
             now = Matrix.Translation(rear.translation.lerp(want.translation, k)) @ rear.to_quaternion().slerp(want.to_quaternion(), k).to_matrix().to_4x4()
             rig.pb[bone].matrix = now @ stow.inverted() @ self.rests[bone]

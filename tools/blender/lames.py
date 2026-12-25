@@ -8,7 +8,7 @@ SKIN, SCARF, COPPER = mat('peau', (226,172,132)), mat('foulard', (206,58,48)), m
 STEEL, EDGE, EYES, RUNE = mat('acier', (190,202,202)), mat('fil', (242,248,240)), mat('yeux', (40,34,40)), mat('rune', (170,255,110), 1)
 
 BONES, IK = skeleton()
-STOW_R, STOW_L = blade((-0.3,0.25,1.2), 90, 38, 180), blade((0.3,0.32,1.2), -90, 38, 180)  # croisées dans le dos, poignées aux hanches
+STOW_R, STOW_L = blade((-0.3,0.25,1.2), 90, 46, 180), blade((0.3,0.32,1.2), -90, 46, 180)  # croisées dans le dos, poignées aux hanches
 
 body(COAT, LINING, LEATHER, DARK, COPPER)
 follow(['spine','chest']); tube('sangle', [(-0.24,-0.1,1.66), (0,-0.215,1.42), (0.21,-0.12,1.18)], [0.05]*3, LEATHER, LEATHER, 0.12, 0.05, 6)
@@ -29,15 +29,16 @@ F('masque', [[((-0.1,-0.13,1.98),(0.05,0.07,0.06)), ((0,-0.19,1.98),(0.07,0.06,0
 for s in (-1, 1): ball((s*0.06,-0.215,2.09), 0.026, EYES)
 # lames courbes en croissant, à un tranchant
 for n, stow in (('R', STOW_R), ('L', STOW_L)):
-    follow([f'blade_{n}'])
-    plate('lame', [(0.14,0.09,1), (0.4,0.14,1), (0.7,0.17,1), (0.95,0.12,1), (1.2,-0.05,1), (0.98,-0.05,0), (0.7,0.0,0), (0.4,-0.03,0), (0.14,-0.07,0)], 0.11, STEEL, EDGE, stow, 0.07)
-    with place(stow):
+    follow([f'blade_{n}']); big = stow @ grow(0.12, 1.32, 1.5, 1.25)  # pointe à 1,55 m
+    plate('lame', [(0.14,0.09,1), (0.4,0.14,1), (0.7,0.17,1), (0.95,0.12,1), (1.2,-0.05,1), (0.98,-0.05,0), (0.7,0.0,0), (0.4,-0.03,0), (0.14,-0.07,0)], 0.11, STEEL, EDGE, big, 0.07)
+    with place(big):
         for y in (0.3, 0.5, 0.7): spike((0,y,0.02), (0,y+0.15,0.05), 0.045, RUNE, 4, thin=1.7, wide=(0,0,1))
         spike((0,0.12,0), (0,0.1,0.2), 0.05, COPPER, 5); spike((0,0.12,0), (0,0.1,-0.17), 0.05, COPPER, 5)
+    with place(stow):
         tube('poignee', [(0,-0.13,0), (0,0.12,0)], [0.034,0.036], LEATHER, LEATHER, 0.09, 0.08, 6); ball((0,-0.15,0), 0.05, COPPER)
 
 READY = dict(gripR=(-0.34,-0.32,-0.46), azR=26, elR=16, edgeR=0, gripL=(0.36,-0.24,-0.42), azL=-34, elL=24, edgeL=0)
-hero = Hero(BONES, IK, {'blade_R': ('R', STOW_R, {'R': 0}), 'blade_L': ('L', STOW_L, {'L': 0})}, **READY)
+hero = Hero(BONES, IK, {'blade_R': ('R', STOW_R, {'R': 0}), 'blade_L': ('L', STOW_L, {'L': 0})}, {'blade_R': (1.55, 0.08), 'blade_L': (1.55, 0.08)}, **READY)
 pose, clip, keyed = hero.pose, hero.clip, hero.keyed
 hero.travel()
 LOW = dict(hips=(0,0.02,-0.16), chest=16, twist=-10, foot_L=(0.08,-0.24,0), foot_R=(-0.08,0.24,0), heel_R=16)

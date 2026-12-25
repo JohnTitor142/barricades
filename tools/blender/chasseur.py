@@ -10,7 +10,7 @@ BONE, FUR, BRASS, STEEL, EDGE = mat('os', (232,216,180)), mat('fourrure', (214,2
 SCARF, EYES, RUNE = mat('echarpe', (240,170,52)), mat('yeux', (120,235,255), 3), mat('rune', (90,220,255), 1)
 
 BONES, IK = skeleton()
-BACK = blade((-0.36,0.25,1.78), 90, -58, 0)  # rangée en travers du dos, poignée au-dessus de l'épaule droite
+BACK = blade((-0.46,0.28,1.95), 90, -46, 0)  # rangée en travers du dos, poignée au-dessus de l'épaule droite
 
 # ---------------------------------------------------------------- pièces
 body(COAT, LINING, LEATHER, DARK, BRASS)
@@ -37,14 +37,15 @@ for s in (-1, 1):
     spike((s*0.1,-0.17,1.95), (s*0.05,-0.3,1.83), 0.05, BONE, 4)
 spike((0,-0.2,2.2), (0,0.22,2.44), 0.07, BRASS, 5, (0,-0.02,0.1), 6, 0.4, (0,1,0))
 # grande épée à un tranchant, dessinée dans le repère de son os (y = longueur, z = tranchant)
-follow(['sword'])
-plate('lame', [(0.3,0.24,1), (0.8,0.28,1), (1.4,0.32,1), (1.78,0.24,1), (2.02,-0.08,1), (1.72,-0.18,0), (1.1,-0.17,0), (1.02,-0.24,0), (0.9,-0.15,0), (0.3,-0.18,0)], 0.19, STEEL, EDGE, BACK)  # très épaisse : la caméra la voit souvent par la tranche
-with place(BACK):
+follow(['sword']); BIG = BACK @ grow(0.24, 1.27, 1.45, 1.25)  # pointe à 2,5 m de la poignée
+plate('lame', [(0.3,0.24,1), (0.8,0.28,1), (1.4,0.32,1), (1.78,0.24,1), (2.02,-0.08,1), (1.72,-0.18,0), (1.1,-0.17,0), (1.02,-0.24,0), (0.9,-0.15,0), (0.3,-0.18,0)], 0.19, STEEL, EDGE, BIG)  # très épaisse : la caméra la voit souvent par la tranche
+with place(BIG):
     for y in (0.5, 0.78, 1.06, 1.34): spike((0,y,-0.05), (0,y+0.22,0.03), 0.07, RUNE, 4, thin=1.9, wide=(0,0,1))  # runes : le jeu les fait briller avec la charge
     spike((0,0.27,0), (0,0.27,0.3), 0.07, BRASS, 6, (0,0.05,0)); spike((0,0.27,0), (0,0.27,-0.26), 0.07, BRASS, 6, (0,0.05,0)); ball((0,0.27,0), 0.085, BRASS)
+with place(BACK):
     tube('poignee', [(0,-0.28,0), (0,0.24,0)], [0.038,0.042], LEATHER, LEATHER, 0.09, 0.1, 7); ball((0,-0.31,0), 0.065, BRASS)
 
-hero = Hero(BONES, IK, {'sword': ('', BACK, {'R': 0.14, 'L': -0.14})}, grip=(-0.06,-0.4,-0.52), az=12, el=32, edge=0)
+hero = Hero(BONES, IK, {'sword': ('', BACK, {'R': 0.14, 'L': -0.14})}, {'sword': (2.5, 0.12)}, grip=(-0.06,-0.4,-0.52), az=12, el=32, edge=0)
 pose, clip, keyed, SHEATHED = hero.pose, hero.clip, hero.keyed, hero.sheathed
 hero.travel()
 clip('guard', 2400, lambda t: pose(t, hips=(0,0.02,-0.1+0.015*wave(t,2400)), chest=9+2*wave(t,2400), twist=-14, el=34+2*wave(t,2400,0.1), wind=5), 4)
