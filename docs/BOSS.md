@@ -182,7 +182,7 @@ Barricade a été effacé le 24/12/2026 (accord de l'utilisateur) : P0 est en li
 Critère de sortie de P0 : « ça pèse et les coups reçus sont justes » (à juger en jouant).
 
 ## Reprise : lisibilité du chasseur, armes, hitbox (25/12/2026)
-À lire d'abord. Aucun code écrit à cette date : seulement cette note. Référence du jeu discuté : Burn Nor Blaze (Kuro Games,
+À lire d'abord. Référence du jeu discuté : Burn Nor Blaze (Kuro Games,
 annoncé le 3/12/2026), pas Burner Blaze / CroGames (vidéo non lue : youtube.com hors liste autorisée).
 
 Problème, tel que l'utilisateur l'a précisé : ce n'est PAS la taille du chasseur dans l'arène. On ne distingue pas quelles
@@ -197,6 +197,13 @@ Confirmé par l'utilisateur :
 5. PLUS TARD (pas maintenant) : monstres beaucoup plus gros ; le Vouivre devient l'un des PLUS PETITS mobs ; arène agrandie au besoin.
 
 NON confirmé : la valeur de hitbox proposée (+10 à 15 %). À décider avec l'utilisateur avant l'étape 3.
+
+ÉTAPE 1 FAITE, EN ATTENTE d'avis (rendu seul, aucune règle touchée). Cause vérifiée par capture en 1920 x 1080 : chasseur de 23 pixels de
+haut, et le contour noircissait les pixels du modèle lui-même (pointe d'épée et hampe de lance disparaissaient dans le sol).
+- Contour posé AUTOUR des objets, plus dessus (`createPixelRenderer`, `scene.ts`) ; vaut aussi pour les monstres.
+- Pixels « Fins » par défaut (`index.html`) : 34 pixels de haut. Réglage toujours dans F2. Caméra inchangée.
+- `node tools/lisibilite.mjs <dossier> ['{"res":"480"}']` : captures des trois chasseurs, arme rangée et sortie, et mesure en pixels.
+- Reste faible : acier de la grande épée proche de la teinte du sol ; lames jumelles peu visibles de face.
 
 Mesures faites (fichiers `.glb`, boîtes englobantes, en supposant 1 unité = 1 m, cohérent avec 12 m et 27 m ci-dessus) :
 - Chasseur : 2,44 m de haut, 1,55 m de large. Pas de mise à l'échelle du chasseur dans `main.ts`.

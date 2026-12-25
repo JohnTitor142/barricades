@@ -177,7 +177,8 @@ export function createPixelRenderer(canvas: HTMLCanvasElement) {
     threshold: { value: 0 },
     strength: { value: 1 },
   };
-  // Contour : un pixel est assombri si son voisin est nettement plus loin que lui.
+  // Contour : un pixel est assombri si son voisin est nettement plus PRÈS que lui. Le trait se pose donc autour de l'objet,
+  // jamais dessus : une lame large d'un ou deux pixels garde sa couleur au lieu de disparaître.
   const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
     uniforms,
     vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
@@ -185,10 +186,10 @@ export function createPixelRenderer(canvas: HTMLCanvasElement) {
       uniform sampler2D colorMap, depthMap; uniform vec2 texel; uniform float threshold, strength; varying vec2 vUv;
       void main() {
         float d = texture2D(depthMap, vUv).r;
-        float far = max(max(texture2D(depthMap, vUv + vec2(texel.x, 0.0)).r, texture2D(depthMap, vUv - vec2(texel.x, 0.0)).r),
-                        max(texture2D(depthMap, vUv + vec2(0.0, texel.y)).r, texture2D(depthMap, vUv - vec2(0.0, texel.y)).r));
+        float near = min(min(texture2D(depthMap, vUv + vec2(texel.x, 0.0)).r, texture2D(depthMap, vUv - vec2(texel.x, 0.0)).r),
+                         min(texture2D(depthMap, vUv + vec2(0.0, texel.y)).r, texture2D(depthMap, vUv - vec2(0.0, texel.y)).r));
         vec3 color = texture2D(colorMap, vUv).rgb;
-        if (far - d > threshold) color *= 1.0 - 0.85 * strength;
+        if (d - near > threshold) color *= 1.0 - 0.85 * strength;
         gl_FragColor = vec4(color, 1.0);
         #include <colorspace_fragment>
       }`,

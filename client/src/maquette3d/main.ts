@@ -1000,6 +1000,8 @@ async function start(): Promise<void> {
     show(id: string, ms: number) { begin(attackNamed(id)); boss.sim.time = time = ms; paused = true; },
     place(hx: number, hz: number, bx: number, bz: number, facing: number) { pushes = []; hero.pos.set(hx, 0, hz); hero.reset(); Object.assign(boss.sim, { x: bx, y: bz, facing }); boss.pos.set(bx, 0, bz); },
     boss: () => boss.pos,
+    /** Où est le chasseur dans l'image (0 à 1), et combien de pixels du jeu fait un mètre. */
+    onScreen() { const p = project(hero.pos.clone().setY(1.3)); return { x: (p.x + 1) / 2, y: (1 - p.y) / 2, scale: canvas.height / (camera.top - camera.bottom) }; },
     parts() { boss.place(size()); boss.foe.model.scene.updateMatrixWorld(true); return boss.foe.parts(boss.foe.model.scene, size()); },
     state: () => ({ halted, hp: boss.sim.hp, lives, over, active: attack?.active, total: attack?.total, hero: hero.h.hp, action: hero.h.action, attack: attack?.id, time, touched: [...touched], hits, dodges, blocks, feats, cooldown: boss.sim.cooldown, phase: slayerPhase(hero.h), level }),
   } });
