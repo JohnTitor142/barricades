@@ -4,6 +4,8 @@ import type { GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import { type Foe, dress } from '../foes.ts';
 import type { Bete } from './gestes.ts';
 import { astre } from './astre.ts';
+import { basilic } from './basilic.ts';
+import { cocatrix } from './cocatrix.ts';
 import { griffon } from './griffon.ts';
 import { long } from './long.ts';
 import { meduse } from './meduse.ts';
@@ -11,6 +13,8 @@ import { scorpion } from './scorpion.ts';
 
 export const BETES: Record<string, Bete> = {
   astre,
+  basilic,
+  cocatrix,
   griffon,
   long,
   meduse,
