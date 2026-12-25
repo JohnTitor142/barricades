@@ -64,6 +64,8 @@
     #tabs button { background: none; border: 0; border-bottom: 3px solid #0000; border-radius: 0; padding: 7px 12px 8px; color: #cbbda4; font-size: 16px; } #tabs button[aria-selected=true] { color: #f1e3c4; border-color: #f1cf7a; font-weight: 600; }
     #tabs i { font-style: normal; font-weight: 600; font-size: 13px; color: #9dffc0; margin-left: 6px; } #tabs i:empty { display: none; }
     #shelves { display: grid; grid-template-columns: 1fr 240px; gap: 12px; height: 462px; }
+    #shelves > div { height: 462px; overflow-y: auto; scrollbar-gutter: stable; scrollbar-width: thin; scrollbar-color: #6a5a44 transparent; padding: 4px; margin: -4px; box-sizing: content-box; }
+    #hunter .cell, #satchel .cell { --s: 58px; } #hunter .stars { font-size: 9px; } #satchel b { font-size: 16px !important; }
     .shelf { display: flex; flex-wrap: wrap; gap: 7px; margin-bottom: 9px; } .shelf h3 { flex-basis: 100%; margin: 0 0 -3px; font-size: 13px; font-weight: 600; color: #cbbda4; } .shelf h3::first-letter { text-transform: uppercase; } .shelf small { font-weight: 400; color: #a89a84; margin-left: 7px; }
     .cell { --s: 80px; position: relative; padding: 1px; background: radial-gradient(circle at 50% 42%, var(--lit), var(--deep) 78%); border: 2px solid var(--hue); border-radius: 5px; touch-action: pan-y; cursor: grab; text-shadow: 0 1px 2px #000, 0 0 3px #000; }
     #satchel { display: flex; flex-wrap: wrap; gap: 9px; align-content: start; } #satchel .cell { cursor: pointer; }
@@ -93,7 +95,7 @@
     #beast { background: #14100c; border: 1px solid #4a3f30; border-radius: 5px; padding: 9px 11px; font-size: 13px; line-height: 1.35; height: 236px; box-sizing: border-box; overflow-y: auto; } #beast h3 { margin: 0; font: 700 19px Georgia, serif; color: #f1e3c4; } #beast p { margin: 3px 0 6px; } #beast .kind { color: #cbbda4; }
     .chips { display: flex; flex-wrap: wrap; gap: 3px 10px; list-style: none; margin: 0 0 4px; padding: 0; } .chips li { color: var(--tint); font-weight: 600; } .chips em { font-style: normal; color: #ffd54a; letter-spacing: -1px; } .chips .none { opacity: .45; }
     #quest .go { flex-direction: column; margin: 0; gap: 8px; } #quest .go button { flex: 1; padding: 8px 22px; }
-    @media (max-width: 1080px) { #shelves { grid-template-columns: 1fr; height: auto; } }
+    @media (max-width: 1080px) { #shelves { grid-template-columns: 1fr; height: auto; } #shelves > div { height: auto; max-height: 60vh; } }
     @media (max-width: 860px) { #foe { grid-template-columns: 1fr; } #beast { height: auto; } #outfit { grid-template: none / 1fr; } #quest, #top { flex-direction: column; } #account { justify-content: flex-start; } }
     #hint { display: block; font-size: 17px; color: #ffe08a; }
     #hero-hp { background: #c2453a; } #stamina { background: #6fa052; } #hero-lost { background: #f0d9a8; transition: width .6s .3s ease-out; }

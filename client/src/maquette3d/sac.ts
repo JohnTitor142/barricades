@@ -149,6 +149,9 @@ export class Satchel {
     for (const b of find('tabs').querySelectorAll('button')) b.setAttribute('aria-selected', String(b.dataset.tab === tab));
     for (const p of find('stash').querySelectorAll<HTMLElement>('[role=tabpanel]')) p.hidden = p.id !== `tab-${tab}`;
     this.show();
+    const seen = find('shelves').firstElementChild!; // l'objet choisi doit être sous les yeux, sans faire défiler la page
+    const mine = seen.querySelector<HTMLElement>(`#tab-${tab} .picked`);
+    if (mine) seen.scrollTop += mine.getBoundingClientRect().top - seen.getBoundingClientRect().top - seen.clientHeight / 3;
   }
 
   /** La case d'une arme ou d'une pièce. */

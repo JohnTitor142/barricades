@@ -64,7 +64,8 @@ CASES[foe] ??= BOSSES[foe].attacks.flatMap((a) => {
     return (a.rush ? [12, 20, 30].map((d) => [0, d]) : a.flight ? [[0, 3], [0, 15], [0, 25]] : spots([3, 6, 9, 12, 16])).map(([x, z]) => ({ id: a.id, label: `coup ${pass + 1}, place (${x}, ${z})`, x, z, pass, signal, until: a.rush ? Math.min(to + 40, signal + 3500) : Math.min(to, from + 1500) + 40, auto: `${a.id} ${pass + 1}` }));
   });
 });
-const cases = CASES[foe].filter((c) => !only || c.label.includes(only));
+const cases = CASES[foe].filter((c) => !only || `${c.id} ${c.label}`.includes(only));
+if (!cases.length) { console.error(`NON aucun cas ne contient « ${only} »`); process.exit(1); } // sinon, un silence passerait pour un succès
 const WORKERS = 4;
 let bad = 0;
 try {
