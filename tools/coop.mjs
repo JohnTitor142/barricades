@@ -23,6 +23,7 @@ const sleep = (ms) => new Promise((ok) => setTimeout(ok, ms));
 const open = async (name, query) => {
   const page = await browser.newPage({ viewport: { width: 900, height: 600 } });
   page.on('pageerror', (e) => check(`${name} sans erreur`, false, e.message));
+  await page.addInitScript((made) => localStorage.setItem('sac', JSON.stringify({ v: 1, bag: {}, made: Object.values(made), worn: made })), { casque: 'vouivre_casque', plastron: 'vouivre_plastron', bottes: 'vouivre_bottes' }); // les trois sorts
   await page.addInitScript(() => { // sans carte graphique, une image prend 200 ms et bloque le réseau : on n'en dessine que deux par seconde
     const draw = window.requestAnimationFrame.bind(window);
     window.requestAnimationFrame = (f) => (window.sparing ? setTimeout(() => draw(f), 500) : draw(f));

@@ -5,12 +5,16 @@ import { GREATSWORD } from '../src/content/greatsword.ts';
 import { LANCE } from '../src/content/lance.ts';
 import { TWINBLADES } from '../src/content/twinblades.ts';
 import { SLOTS } from '../src/content/spells.ts';
-import { SLAYER } from '../src/content/weapon.ts';
+import { SLAYER, type Weapon } from '../src/content/weapon.ts';
 import { msOf, ticks } from '../src/math.ts';
-import { type Slayer, type SlayerInput, blade, chargeLevel, grazeSlayer, createSlayer, guarding, hurtSlayer, noInput, options, slayerInvincible, slayerPhase, stepSlayer } from '../src/slayer.ts';
+import { type Slayer, type SlayerInput, blade, chargeLevel, grazeSlayer, createSlayer as create, guarding, hurtSlayer, noInput, options, slayerInvincible, slayerPhase, stepSlayer } from '../src/slayer.ts';
 
 const { moves: MOVES, dodge: DODGE, charge } = GREATSWORD;
 const CHARGE = charge!;
+/** Une armure neutre : ni bonus, ni malus, tous les sorts. */
+const PLAIN = { stamina: 100, taken: 1, speed: 1, spells: SLOTS };
+const createSlayer = (w: Weapon, x: number, y: number) => create(w, x, y, 0, PLAIN);
+const dealt = (x: number) => Math.round(SLAYER.power * x);
 const WEAPONS = [GREATSWORD, TWINBLADES, LANCE, BOW];
 const go = (s: Slayer, input: Partial<SlayerInput> = {}, ms = 1000 / 60) => { for (let i = 0; i < ticks(ms); i++) stepSlayer(s, { ...noInput(), ...input }); };
 /** Appuie, tient `hold` ms au-delà de la préparation, relâche ; rend les dégâts de chaque frappe. */
@@ -45,7 +49,7 @@ test('enchaînement : dégainée, puissante, vraie entaille (deux frappes)', () 
 
 test('charge : trois niveaux, puis le coup part seul en retombant au niveau 2', () => {
   const damage = [0, 460, 1010, 1610].map((hold) => { const s = createSlayer(GREATSWORD, 0, 0); return swing(s, { left: true }, hold).damage[0]; });
-  assert.deepEqual(damage, CHARGE.power.map((p) => Math.round(MOVES.draw.damage * p)));
+  assert.deepEqual(damage, CHARGE.power.map((p) => dealt(MOVES.draw.damage * p)));
   const s = createSlayer(GREATSWORD, 0, 0);
   go(s, { left: true, leftHeld: true });
   go(s, { leftHeld: true }, MOVES.draw.windup + CHARGE.max + 50);
@@ -121,7 +125,7 @@ test('tant que la charge est tenue, la lame ne touche pas ; relâchée, elle tou
     const b = blade(s);
     if (b) { damage.push(b.damage); s.struck.push(b.hit); }
   }
-  assert.deepEqual(damage, [Math.round(MOVES.draw.damage * CHARGE.power[2])]);
+  assert.deepEqual(damage, [dealt(MOVES.draw.damage * CHARGE.power[2])]);
 });
 
 test('fiches d’armes cohérentes : enchaînements connus, frappes dans l’ordre, récupération plus longue que l’enchaînement', () => {
@@ -170,9 +174,9 @@ test('lames : rouler à travers une attaque donne l’Élan, une fois par roulad
   assert.equal(grazeSlayer(s), true);
   assert.equal(grazeSlayer(s), false);
   while (s.action === 'roll') go(s);
-  assert.deepEqual(swing(s, { left: true }).damage, [Math.round(TWINBLADES.moves.cut1.damage * TWINBLADES.flow!.power)]);
+  assert.deepEqual(swing(s, { left: true }).damage, [dealt(TWINBLADES.moves.cut1.damage * TWINBLADES.flow!.power)]);
   go(s, {}, TWINBLADES.flow!.ms);
-  assert.deepEqual(swing(s, { left: true }).damage, [TWINBLADES.moves.cut1.damage]);
+  assert.deepEqual(swing(s, { left: true }).damage, [dealt(TWINBLADES.moves.cut1.damage)]);
 });
 
 const held = (ms: number) => { const s = createSlayer(LANCE, 0, 0); go(s, { rightHeld: true }, ms); return s; };

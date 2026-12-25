@@ -4,6 +4,7 @@ import { between, blend, toon } from './scene.ts';
 import * as THREE from 'three';
 import { SLAYER, type Move, type Weapon } from '../../../shared/src/content/weapon.ts';
 import { TICK_RATE, msOf } from '../../../shared/src/math.ts';
+import { type Kit, LEATHER, kitOf } from '../../../shared/src/content/armor.ts';
 import { type Slayer, type SlayerInput, chargeLevel, createSlayer, heightOf, slayerPhase, stepSlayer } from '../../../shared/src/slayer.ts';
 
 /** Teinte de l'arme et des effets selon le niveau de charge. */
@@ -92,12 +93,13 @@ export class Chasseur {
 
   /** Sa place à l'image, entre deux pas des règles. */
   readonly was = new THREE.Vector3();
+  kit: Kit = kitOf(LEATHER); // ce que donne son armure ; vaut à la prochaine remise en place
   get seen(): THREE.Vector3 { return this.root.position; }
 
   /** tired : il se relève en plein combat, ses sorts continuent de se recharger. */
   reset(tired = false): void {
     const { rest } = this.h;
-    this.h = createSlayer(this.weapon, this.pos.x, this.pos.z, this.h.facing);
+    this.h = createSlayer(this.weapon, this.pos.x, this.pos.z, this.h.facing, this.kit);
     if (tired) this.h.rest = rest;
   }
   show(on: boolean): void { this.root.visible = on; }
@@ -201,7 +203,7 @@ export class Chasseur {
       w.visible = h.action === 'vault' && msOf(h.t) > 60 && msOf(h.t) < VAULT.toMs + 60;
       w.rotation.set(0.35, 0.25 * w.scale.x, (0.15 + 0.6 * beat) * w.scale.x);
     }
-    this.shell.visible = h.shell > 60 || Math.floor(h.shell / 5) % 2 === 1; // clignote la dernière seconde
+    this.shell.visible = h.shell > 40 || Math.floor(h.shell / 5) % 2 === 1; // clignote à la fin
     this.shell.rotation.y = this.tick / 50;
     const level = this.heat;
     const heat = new THREE.Color(LEVEL_COLORS[level]);

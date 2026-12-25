@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createBoss, hurtBoss, isBroken } from '../src/boss.ts';
+import { BARE, LEATHER, PIECES, kitOf } from '../src/content/armor.ts';
 import { BOSSES, VOUIVRE } from '../src/content/bosses.ts';
+import { SLOTS } from '../src/content/spells.ts';
 import { MATERIALS } from '../src/content/materials.ts';
-import { addLoot, claim, readBag, writeBag } from '../src/loot.ts';
+import { type Save, addLoot, canMake, claim, make, owns, readSave, wear, writeSave } from '../src/loot.ts';
 
 test('butin : chaque matériau existe et peut s’obtenir', () => {
   const given = Object.values(BOSSES).flatMap((s) => [s.trophy, ...s.parts.map((p) => p.gives)]);
@@ -28,11 +30,35 @@ test('butin : une partie cassée paie une seule fois, la victoire aussi', () => 
   assert.deepEqual(now(), {});
 });
 
-test('sac : gardé tel quel ; un texte abîmé ou inconnu n’empêche rien', () => {
-  const bag = addLoot({ corne: 2 }, { corne: 1, ecaille: 3 });
-  assert.deepEqual(bag, { corne: 3, ecaille: 3 });
-  assert.deepEqual(readBag(writeBag(bag)), bag);
-  for (const bad of [null, '', '{', '12', 'null', '[]', '{"v":1}', '{"bag":7}']) assert.deepEqual(readBag(bad), {}, String(bad));
-  assert.deepEqual(readBag('{"v":1,"bag":{"corne":2,"dague":4,"ecaille":-3,"cuir":"9","membrane":1.5,"toString":3}}'), { corne: 2 });
+const NEW: Save = { bag: {}, made: [], worn: LEATHER };
+
+test('armure : au départ du cuir, des bonus et aucun sort ; chaque pièce de monstre échange le bonus contre son sort', () => {
+  assert.deepEqual(kitOf(LEATHER).spells, []);
+  for (const slot of SLOTS) {
+    const id = `vouivre_${slot}`;
+    const full = kitOf({ casque: 'vouivre_casque', plastron: 'vouivre_plastron', bottes: 'vouivre_bottes' });
+    assert.deepEqual(kitOf({ ...LEATHER, [slot]: id }).spells, [slot]);
+    assert.deepEqual({ ...full, spells: [] }, BARE);
+    assert.ok(Object.keys(PIECES[id].cost!).every((m) => Object.hasOwn(MATERIALS, m)));
+  }
+});
+
+test('fabriquer : il faut tout, ça se paie une fois, et on peut remettre le cuir', () => {
+  const poor = { ...NEW, bag: { corne: 2, ecaille: 1 } };
+  assert.ok(!canMake(poor, 'vouivre_casque'));
+  assert.equal(make(poor, 'vouivre_casque'), poor);
+  assert.equal(wear(poor, 'vouivre_casque'), poor, 'pas à lui');
+  const s = make({ ...NEW, bag: { corne: 2, ecaille: 3 } }, 'vouivre_casque');
+  assert.deepEqual(s.bag, { ecaille: 1 });
+  assert.equal(s.worn.casque, 'vouivre_casque');
+  assert.ok(owns(s, 'vouivre_casque') && !canMake({ ...s, bag: { corne: 9, ecaille: 9 } }, 'vouivre_casque'));
+  assert.equal(wear(s, 'cuir_casque').worn.casque, 'cuir_casque');
+});
+
+test('sauvegarde : gardée telle quelle ; abîmée ou inconnue, elle n’empêche rien', () => {
+  const s = make({ ...NEW, bag: { corne: 3, ecaille: 3 } }, 'vouivre_casque');
+  assert.deepEqual(readSave(writeSave(s)), s);
+  for (const bad of [null, '', '{', '12', 'null', '[]', '{"v":1}', '{"bag":7,"made":3,"worn":"x"}', '{"made":[null,{},"toString","cuir_casque"],"worn":{"casque":"vouivre_casque","bottes":"cuir_casque","plastron":4}}']) assert.deepEqual(readSave(bad), NEW, String(bad));
+  assert.deepEqual(readSave('{"v":1,"bag":{"corne":2,"dague":4,"ecaille":-3,"cuir":"9","membrane":1.5,"toString":3}}').bag, { corne: 2 });
   assert.equal(addLoot({ corne: 998 }, { corne: 5 }).corne, 999);
 });

@@ -261,6 +261,8 @@ def interface():
 def loot():
     """Un matériau tombe dans le sac : trois petites notes claires sur un bruit de cuir."""
     save('butin', mix(1.1, (0, 0.5, thump(0.12, 210, 110, 0.03)), (0, 0.3, low(noise(0.12), 1600) * decay(0.12, 0.03)), (0.05, 0.5, ring(0.6, [784, 1568], 0.12)), (0.14, 0.5, ring(0.6, [988, 1976], 0.12)), (0.24, 0.6, ring(0.8, [1319, 2637], 0.2))), -20, 0.2)
+    blow = lambda at, k: [(at, k, ring(0.5, [1040, 1710, 2630, 3900], 0.09, 0.7)), (at, 0.7 * k, thump(0.12, 300, 120, 0.03, 2))]
+    save('forge', mix(1.8, *blow(0, 0.7), *blow(0.26, 0.8), *blow(0.52, 1), (0.6, 0.35, whoosh(0.8, 3000, 5200, 2400, 1.2, 0.1))), -18, 0.3)
 
 
 def breaks():

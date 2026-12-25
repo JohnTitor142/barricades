@@ -2,6 +2,7 @@
 // suivant.   node tools/duel.mjs [vouivre|behemoth] [epee|lames|lance|arc] [secondes simulées] [tête|ailes|queue : partie à casser d'abord, ou -] [sorts]
 // Deux joueurs types : « anticipe » frappe dès que le coup du monstre est passé, « réaction » attend l'ouverture puis 250 ms.
 // À l'arc, « réaction » tire dès que l'attaque est reconnue (250 ms) : il est loin.
+// Sans « sorts » il porte l'armure de cuir du départ, avec, les trois pièces de Vouivre.
 // Il connaît les temps des attaques : c'est un très bon joueur, donc une borne haute.
 import { createRequire } from 'node:module';
 import { createServer } from 'vite';
@@ -59,6 +60,7 @@ try {
       m.stop();
       m.pick(w.id);
       m.choose(foe);
+      if (spells) m.equip({ casque: 'vouivre_casque', plastron: 'vouivre_plastron', bottes: 'vouivre_bottes' });
       const full = m.state().hp;
       let t = 0;
       let taken = 0;

@@ -54,6 +54,31 @@ try {
     const lost = await page.evaluate(() => { const m = window.maquette3d; m.begin('bite'); for (let i = 0; i < 20_000 && !m.state().over; i++) { if (m.hero.h.action !== 'dead') m.hero.h.hp = Math.min(m.hero.h.hp, 1); if (!m.state().attack) { m.place(0, 9, 0, 0, 0); m.begin('bite'); } m.play({}); m.step(1000 / 60); } m.play(null); return m.state().over; });
     same('combat perdu', lost, 'lost');
     same('défaite : la partie cassée reste acquise', await bag(page), { aiguillon: 1, corne: 2, ecaille: 3, membrane: 2 });
+
+    // Fabriquer : rouge tant qu'il manque quelque chose, puis on la porte, elle donne son sort et perd le bonus du cuir.
+    const gear = () => page.evaluate(() => Object.fromEntries([...document.querySelectorAll('#gear button')].map((b) => [b.value, b.disabled ? 'manque' : b.getAttribute('aria-pressed') === 'true' ? 'porté' : 'possible'])));
+    const kit = () => page.evaluate(() => { const { h } = window.maquette3d.hero; return [...h.kit.spells, h.kit.stamina, [...document.querySelectorAll('.spell')].filter((x) => !x.hidden).length]; });
+    const reopen = async () => { await page.evaluate(() => { document.getElementById('menu').hidden = false; }); };
+    await page.waitForFunction(() => !document.getElementById('menu').hidden, null, { timeout: 5000 });
+    same('ce qu’on peut fabriquer', await gear(), { cuir_casque: 'porté', vouivre_casque: 'possible', cuir_plastron: 'porté', vouivre_plastron: 'manque', cuir_bottes: 'porté', vouivre_bottes: 'manque' });
+    if (shots) { await page.locator('#gear').scrollIntoViewIfNeeded(); await page.screenshot({ path: `${shots}-armure.png` }); }
+    await start(page, '#fight');
+    await page.evaluate(() => window.maquette3d.advance(16));
+    same('en cuir : aucun sort, 90 d’endurance, rien à l’écran', await kit(), [90, 0]);
+    await reopen();
+    await page.click('#gear [value=vouivre_casque]');
+    same('heaume fabriqué : payé et porté', [await bag(page), (await gear()).vouivre_casque], [{ aiguillon: 1, ecaille: 1, membrane: 2 }, 'porté']);
+    await start(page, '#fight');
+    await page.evaluate(() => window.maquette3d.advance(16));
+    same('au combat suivant : son sort, sans le bonus', await kit(), ['casque', 80, 1]);
+    await reopen();
+    await start(page, '#train');
+    await page.evaluate(() => window.maquette3d.advance(16));
+    same('entraînement : tous les sorts à l’essai', await kit(), ['casque', 'plastron', 'bottes', 80, 3]);
+    await ready(page);
+    same('page rechargée : il le porte toujours', (await gear()).vouivre_casque, 'porté');
+    await page.click('#gear [value=cuir_casque]');
+    same('on peut remettre le cuir', [(await gear()).cuir_casque, (await gear()).vouivre_casque], ['porté', 'possible']);
   })(), (async () => { // sauvegarde abîmée, puis refusée par le navigateur
     for (const [what, script] of [['abîmée', () => { if (!sessionStorage.once) { sessionStorage.once = 1; localStorage.setItem('sac', '{"v":1,"bag":{"corne"'); } }], ['refusée', () => { Object.defineProperty(window, 'localStorage', { get() { throw new Error('interdit'); } }); }]]) {
       const page = await (await browser.newContext({ viewport: { width: 1280, height: 720 } })).newPage();

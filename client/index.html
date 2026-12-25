@@ -26,6 +26,7 @@
     #lives { color: #e0584a; letter-spacing: 2px; font-size: 20px; }
     #spells { position: absolute; left: calc(100% + 14px); bottom: 0; display: flex; gap: 8px; }
     .spell { position: relative; width: 44px; height: 44px; background: #15120fcc; border: 1px solid #8a7452; border-radius: 5px; opacity: .6; overflow: hidden; }
+    .spell[hidden] { display: none; }
     .spell.ready { opacity: 1; border-color: #f1cf7a; } .spell.on { opacity: 1; border-color: #9dffc0; box-shadow: 0 0 8px #7fe3a8; }
     .spell svg { position: absolute; inset: 5px; width: 34px; height: 34px; fill: none; stroke: #f1e3c4; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
     .spell i { position: absolute; left: 0; right: 0; bottom: 0; background: #000b; } .spell b { position: absolute; inset: 0; line-height: 44px; font-size: 18px; }
@@ -40,6 +41,10 @@
     #satchel div { position: relative; display: flex; align-items: center; gap: 9px; padding: 7px 10px; background: #1e1913; border: 1px solid #4a3f30; border-radius: 5px; }
     #satchel div b { font-size: 20px; min-width: 1.2em; text-align: center; } #satchel small { display: block; color: #cbbda4; font-size: 12.5px; } #satchel .none svg, #satchel .none b { opacity: .4; }
     #satchel em { position: absolute; right: 9px; bottom: 6px; font-style: normal; font-weight: 700; color: #9dffc0; }
+    #gear { grid-template-columns: repeat(3, 1fr); grid-template-rows: repeat(2, auto); grid-auto-flow: column; } #gear button { padding: 9px 12px; } #gear b { font-size: 16px; } #gear small { font-size: 13px; }
+    #gear button:disabled { opacity: 1; color: #a89a84; background: #17130f; } #gear .cost { display: flex; align-items: center; gap: 10px; margin-top: auto; font-size: 14px; } #gear .cost span { display: flex; align-items: center; gap: 2px; }
+    #gear svg { width: 20px; height: 20px; fill: #f1cf7a22; stroke: #f1cf7a; stroke-width: 2; stroke-linejoin: round; } #gear .short { color: #ff8f7a; } #gear em { margin-left: auto; font-style: normal; font-weight: 700; color: #f1cf7a; }
+    @media (max-width: 700px) { #gear { grid-template-columns: 1fr; grid-template-rows: none; grid-auto-flow: row; } }
     #hint { display: block; font-size: 17px; color: #ffe08a; }
     #hero-hp { background: #c2453a; } #stamina { background: #6fa052; } #hero-lost { background: #f0d9a8; transition: width .6s .3s ease-out; }
     #combo { position: absolute; right: 14px; top: 14px; width: min(260px, 26vw); box-sizing: border-box; padding: 8px 10px; background: #15120fb8; border-radius: 6px; font-size: 14px; }
@@ -176,6 +181,8 @@
       </div>
       <h2>Ton sac de matériaux</h2>
       <div id="satchel"></div>
+      <h2>Ton armure (une pièce de monstre remplace le bonus du cuir par un sort ; vaut au prochain combat)</h2>
+      <div class="cards" id="gear"></div>
       <h2>À plusieurs (jusqu’à 4)</h2>
       <div class="room" id="lobby-out">
         <input type="text" id="pseudo" maxlength="16" placeholder="Ton nom" aria-label="Ton nom" autocomplete="off">

@@ -1,6 +1,8 @@
-// Le sac de matériaux : gardé dans le navigateur, montré dans le menu, et annoncé pendant le combat.
+// Ce qu'on possède : matériaux, pièces fabriquées et portées. Gardé dans le navigateur, montré dans le menu.
+import { type Kit, PIECES, kitOf } from '../../../shared/src/content/armor.ts';
 import { MATERIALS } from '../../../shared/src/content/materials.ts';
-import { type Bag, addLoot, readBag, writeBag } from '../../../shared/src/loot.ts';
+import { SLOTS } from '../../../shared/src/content/spells.ts';
+import { type Bag, type Save, addLoot, canMake, make, owns, readSave, wear, writeSave } from '../../../shared/src/loot.ts';
 
 const KEY = 'sac';
 const ICONS: Record<string, string> = { // dessins 34 x 34, comme ceux des sorts
@@ -13,30 +15,53 @@ const ICONS: Record<string, string> = { // dessins 34 x 34, comme ceux des sorts
 const icon = (id: string) => `<svg viewBox="0 0 34 34" aria-hidden="true">${ICONS[id]}</svg>`;
 
 export class Satchel {
-  private kept: Bag = {}; // si le navigateur refuse d'enregistrer
+  private kept: Save = readSave(null); // si le navigateur refuse d'enregistrer
   private refused = false;
   private won: Bag = {}; // gagné dans ce combat
   private readonly shelf: HTMLElement;
   private readonly news: HTMLElement;
+  private readonly rack: HTMLElement;
 
-  constructor(shelf: HTMLElement, news: HTMLElement) {
+  /** changed : il vient de fabriquer ou d'enfiler une pièce. */
+  constructor(shelf: HTMLElement, news: HTMLElement, rack: HTMLElement, changed: (made: boolean) => void) {
+    this.rack = rack;
+    rack.onclick = (e) => {
+      const id = (e.target as HTMLElement).closest('button')?.value;
+      if (!id) return;
+      const { save } = this;
+      const made = canMake(save, id);
+      const next = made ? make(save, id) : wear(save, id);
+      if (next === save) return;
+      this.keep(next);
+      this.show();
+      changed(made);
+    };
     this.shelf = shelf;
     this.news = news;
     globalThis.addEventListener('storage', (e) => { if (e.key === KEY) this.show(); }); // un autre onglet du jeu
     this.show();
   }
 
-  get bag(): Bag {
+  /** Relu à chaque fois : deux onglets du jeu ne s'effacent pas l'un l'autre. */
+  get save(): Save {
     if (this.refused) return this.kept;
-    try { return readBag(localStorage.getItem(KEY)); } catch { this.refused = true; return this.kept; }
+    try { return readSave(localStorage.getItem(KEY)); } catch { this.refused = true; return this.kept; }
+  }
+  private keep(save: Save): void {
+    this.kept = save;
+    if (!this.refused) try { localStorage.setItem(KEY, writeSave(save)); } catch { this.refused = true; }
+  }
+  /** Ce que donne ce qu'il porte. À l'entraînement, on peut essayer tous les sorts. */
+  kit(training = false): Kit {
+    const kit = kitOf(this.save.worn);
+    return training ? { ...kit, spells: SLOTS } : kit;
   }
   /** Nouveau combat. */
   open(): void { this.won = {}; this.news.replaceChildren(); this.show(); }
   earn(loot: Bag): void {
     if (!Object.keys(loot).length) return;
-    const bag = addLoot(this.bag, loot); // relu à chaque fois : deux onglets ne s'effacent pas l'un l'autre
-    this.kept = bag;
-    if (!this.refused) try { localStorage.setItem(KEY, writeBag(bag)); } catch { this.refused = true; }
+    const { save } = this;
+    this.keep({ ...save, bag: addLoot(save.bag, loot) });
     this.won = addLoot(this.won, loot);
     for (const [id, n] of Object.entries(loot)) {
       const line = document.createElement('div');
@@ -47,7 +72,19 @@ export class Satchel {
     this.show();
   }
   private show(): void {
-    const { bag } = this;
+    const { save } = this;
+    const { bag } = save;
+    this.rack.replaceChildren(...SLOTS.flatMap((slot) => Object.entries(PIECES).filter(([, p]) => p.slot === slot).map(([id, p]) => {
+      const button = document.createElement('button');
+      const mine = owns(save, id);
+      button.value = id;
+      button.disabled = !mine && !canMake(save, id);
+      button.setAttribute('aria-pressed', String(save.worn[slot] === id));
+      const cost = mine ? '' : Object.entries(p.cost!).map(([m, n]) => `<span class="${(bag[m] ?? 0) >= n ? '' : 'short'}" title="${MATERIALS[m].name}">${icon(m)}${bag[m] ?? 0}/${n}</span>`).join('');
+      const state = save.worn[slot] === id ? 'porté' : mine ? '' : canMake(save, id) ? 'Fabriquer' : '';
+      button.innerHTML = `<b>${p.name}</b><small>${p.help}</small>${cost || state ? `<span class="cost">${cost}<em>${state}</em></span>` : ''}`;
+      return button;
+    })));
     this.shelf.replaceChildren(...Object.entries(MATERIALS).map(([id, m]) => {
       const card = document.createElement('div');
       card.className = bag[id] ? '' : 'none';
