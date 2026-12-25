@@ -18,13 +18,21 @@
     .bar { position: relative; height: 14px; background: #1a1411cc; border: 1px solid #8a7452; }
     .bar.thin { height: 8px; margin-top: 3px; }
     .bar i { position: absolute; inset: 0 auto 0 0; }
-    #boss-bar { position: absolute; top: 14px; left: 50%; width: min(620px, 60vw); transform: translateX(-50%); text-align: center; font-weight: 600; font-size: 17px; text-transform: capitalize; }
+    #boss-bar { position: absolute; top: 14px; left: 50%; width: min(620px, 44vw); transform: translateX(-50%); text-align: center; font-weight: 600; font-size: 17px; text-transform: capitalize; }
     #boss-hp { background: #b5332a; }
     #boss-lost { background: #e8c069; transition: width .7s .35s ease-out; } /* ce que le dernier coup a pris */
-    #hero-bar { position: absolute; left: 20px; bottom: 20px; width: min(300px, 32vw); }
+    #hero-bar { position: absolute; left: 50%; bottom: 20px; width: min(420px, 34vw); transform: translateX(-50%); text-align: center; }
+    #hero-bar .bar i { left: 50%; transform: translateX(-50%); } /* elles se vident des deux bords vers le centre */
     #lives { color: #e0584a; letter-spacing: 2px; font-size: 20px; }
-    #hero-hp { background: #c2453a; } #stamina { background: #6fa052; }
-    #moves { position: absolute; left: calc(min(300px, 32vw) + 44px); bottom: 20px; display: flex; flex-direction: column; } #move { font-size: 19px; }
+    #hint { display: block; font-size: 17px; color: #ffe08a; }
+    #hero-hp { background: #c2453a; } #stamina { background: #6fa052; } #hero-lost { background: #f0d9a8; transition: width .6s .3s ease-out; }
+    #combo { position: absolute; right: 14px; top: 14px; width: min(260px, 26vw); box-sizing: border-box; padding: 8px 10px; background: #15120fb8; border-radius: 6px; font-size: 14px; }
+    #move { font-size: 17px; }
+    .way { display: grid; grid-template-columns: 24px 1fr; gap: 0 8px; align-items: center; margin-top: 6px; opacity: .5; }
+    .way.ready { opacity: 1; } .way.hot b { color: #ff7a4a; }
+    .way svg { width: 22px; height: 26px; grid-row: span 2; fill: #0000; stroke: #e8ddc8; stroke-width: 1.5; } .way svg .on { fill: #f1cf7a; }
+    .way b { font-weight: 600; } .way small { color: #cbbda4; font-size: 12.5px; line-height: 1.25; } .way small:empty { display: none; }
+    .way kbd { grid-row: span 2; justify-self: center; font: 600 10px system-ui, sans-serif; border: 1.5px solid #e8ddc8; border-radius: 3px; padding: 2px 0; width: 22px; text-align: center; }
     #keys { position: absolute; right: 20px; bottom: 20px; color: #cbbda4; font-size: 13px; }
     #banner { position: absolute; top: 34%; width: 100%; text-align: center; font: 700 clamp(34px, 6vw, 72px) Georgia, serif; letter-spacing: 6px; padding: 10px 0; }
     #banner:not(:empty) { background: linear-gradient(90deg, #0000, #000b 30%, #000b 70%, #0000); }
@@ -48,10 +56,10 @@
     #trainer { left: 20px; top: 20px; width: 210px; }
     #attacks { display: grid; gap: 5px; }
     #tell { margin: 0; color: #cbbda4; font-size: 13px; }
-    #timeline { right: 20px; bottom: 20px; width: min(520px, 36vw); gap: 4px; pointer-events: none; }
+    #timeline { right: 20px; bottom: 20px; width: min(520px, 29vw); box-sizing: border-box; gap: 4px; pointer-events: none; }
     #phases { display: flex; height: 9px; } #track { width: 100%; height: 9px; background: #221c17; display: block; }
     .legend { margin: 0; color: #cbbda4; font-size: 12px; } .legend i { display: inline-block; width: 12px; height: 8px; }
-    #lab { right: 20px; top: 20px; width: 230px; } #lab label { display: flex; justify-content: space-between; gap: 8px; } #lab input[type=range] { width: 110px; } #lab #time { width: 100%; }
+    #lab { right: calc(min(260px, 26vw) + 24px); top: 20px; width: 230px; } #lab label { display: flex; justify-content: space-between; gap: 8px; } #lab input[type=range] { width: 110px; } #lab #time { width: 100%; }
 
     #menu { background: #0d0b0ac9; display: grid; place-items: center; overflow: auto; }
     #sheet { width: min(980px, calc(100vw - 32px)); padding: 20px 0; box-sizing: border-box; }
@@ -81,8 +89,12 @@
     <canvas id="view"></canvas>
     <div id="hud">
       <div id="boss-bar"><span id="boss-name"></span><div class="bar"><i id="boss-lost"></i><i id="boss-hp"></i></div><div class="bar" id="stagger-bar"><i id="stagger"></i></div><div id="parts"></div><span id="weak"></span></div>
-      <div id="hero-bar"><span id="lives"></span><div class="bar"><i id="hero-hp"></i></div><div class="bar thin"><i id="stamina"></i></div></div>
-      <div id="moves"><b id="move"></b><small id="next"></small></div>
+      <div id="hero-bar"><b id="hint"></b><span id="lives"></span><div class="bar"><i id="hero-lost"></i><i id="hero-hp"></i></div><div class="bar thin"><i id="stamina"></i></div></div>
+      <div id="combo"><b id="move"></b>
+        <div class="way" id="way-left"><svg viewBox="0 0 22 26" aria-label="Clic gauche"><path class="on" d="M10 1.5A8 8 0 0 0 2 9.5V11h8z"/><rect x="2" y="1.5" width="18" height="23" rx="8.5"/><path d="M2 11h18M11 1.5V11"/></svg><b></b><small></small></div>
+        <div class="way" id="way-right"><svg viewBox="0 0 22 26" aria-label="Clic droit"><path class="on" d="M12 1.5A8 8 0 0 1 20 9.5V11h-8z"/><rect x="2" y="1.5" width="18" height="23" rx="8.5"/><path d="M2 11h18M11 1.5V11"/></svg><b></b><small></small></div>
+        <div class="way" id="way-roll"><kbd>Esp</kbd><b>Roulade</b><small></small></div>
+      </div>
       <div id="keys">Échap : menu et commandes</div>
       <div id="banner"></div>
     </div>

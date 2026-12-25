@@ -5,7 +5,7 @@ import { GREATSWORD } from '../../../shared/src/content/greatsword.ts';
 import { LANCE } from '../../../shared/src/content/lance.ts';
 import { TWINBLADES } from '../../../shared/src/content/twinblades.ts';
 import { SLAYER } from '../../../shared/src/content/weapon.ts';
-import { type SlayerInput, blade, chargeLevel, currentHit, grazeSlayer, hurtSlayer, moveOf, noInput, slayerInvincible, slayerPhase, sweep } from '../../../shared/src/slayer.ts';
+import { type SlayerInput, blade, chargeLevel, currentHit, grazeSlayer, hurtSlayer, moveOf, noInput, options, slayerInvincible, slayerPhase, sweep } from '../../../shared/src/slayer.ts';
 import { msOf, ticks } from '../../../shared/src/math.ts';
 import { ARENA, type Boss, beginAttack, bodyRadius, createBoss, flying as isFlying, hurtBoss, isBroken, moveBoss, tickAttack, tickShots } from '../../../shared/src/boss.ts';
 import { COOP, bodyPush, shoveOf, shoveTaken } from '../../../shared/src/coop.ts';
@@ -1005,23 +1005,46 @@ async function start(): Promise<void> {
     glow = Math.max(0, glow - ms);
   }
 
-  /** Coup en cours, et ce que donneraient les deux boutons. */
-  function describe(): [string, string] {
+  /** Aide aux combos : le coup en cours, puis ce que fera chaque bouton (allumé = possible tout de suite). */
+  function advise(): void {
     const { h, weapon: w } = hero;
     const m = moveOf(h);
-    const named = (id: string) => w.moves[id].name.toLowerCase();
-    const both = (left: string, right: string) => `G ${named(left)} · D ${w.guard ? 'garde' : named(right)}`;
-    const flow = h.flow > 0 ? ` · ÉLAN ${Math.ceil(msOf(h.flow) / 1000)} s` : '';
-    if (h.action === 'dead') return ['À terre', online() ? `Un allié peut te relever · ${Math.ceil(downLeft / 1000)} s` : ''];
+    const { left, right, roll } = options(h);
+    const charging = slayerPhase(h) === 'charge';
+    const name = (id: string) => w.moves[id].name;
+    /** La suite d'un coup qui n'est pas encore parti. */
+    const then = (id: string): string => {
+      const next = id === w.tackle?.move ? { left: w.tackle.after[h.move!], right: w.drawn.right } : w.next[id];
+      return `${w.moves[id].charges ? 'maintiens pour charger · ' : ''}puis G\u00a0${name(next.left).toLowerCase()}${w.guard ? '' : ` · D\u00a0${name(next.right).toLowerCase()}`}`;
+    };
+    const row = (id: string, on: boolean, what: string, more: string, hot = false) => {
+      const el = $(id);
+      el.className = `way${on ? ' ready' : ''}${hot ? ' hot' : ''}`;
+      const [b, small] = [el.querySelector('b')!, el.querySelector('small')!];
+      if (b.textContent !== what) b.textContent = what;
+      if (small.textContent !== more) small.textContent = more;
+    };
+    $('move').textContent = m ? m.name + (m.charges ? ` ${'◆'.repeat(level)}${'◇'.repeat(3 - level)}` : '')
+      : h.action === 'dead' ? 'À terre' : h.action === 'guard' ? 'Garde' : h.action === 'roll' ? 'Roulade' : h.drawn ? 'Arme sortie' : 'Arme rangée';
+    $('move').style.color = `#${LEVEL_COLORS[hero.heat].toString(16).padStart(6, '0')}`;
+    if (charging) row('way-left', true, 'Relâche pour frapper', level < 3 ? 'tiens encore : plus fort' : 'charge pleine !', level === 3);
+    else if (left?.move) row('way-left', left.ready, name(left.move), then(left.move), left.move === w.guard?.counter);
+    else row('way-left', false, '…', '');
+    if (right?.move) row('way-right', right.ready, name(right.move), then(right.move));
+    else if (h.action === 'guard') row('way-right', true, 'Relâche : baisser l’écu', '');
+    else if (w.guard) row('way-right', Boolean(right?.ready), 'Garde (maintenir)', 'au dernier moment : garde parfaite');
+    else row('way-right', false, '…', '');
+    row('way-roll', roll, 'Roulade', w.flow ? 'à travers une attaque : Élan' : '');
+  }
+
+  /** Message au-dessus des barres : ce qui presse, là, maintenant. */
+  function hint(): string {
+    const { h } = hero;
+    if (h.action === 'dead') return online() ? `Un allié peut te relever · ${Math.ceil(downLeft / 1000)} s` : '';
     const friend = online() ? allies.toLift(hero.pos) : null;
-    if (friend) return [lifting ? `Tu relèves ${friend.name}` : `${friend.name} est à terre`, lifting ? `${Math.round(friend.lift * 100)} %` : 'Tiens F pour relever'];
-    if (h.riposte > 0) return ['Garde parfaite', 'G RIPOSTE !'];
-    if (h.action === 'guard') return ['Garde', `G ${named(w.guard!.poke)} · relâche D pour baisser l’écu`];
-    if (!m) return [(h.drawn ? 'Arme sortie' : 'Arme rangée') + flow, both((h.drawn ? w.drawn : w.sheathed).left, (h.drawn ? w.drawn : w.sheathed).right)];
-    const title = m.name + (m.charges ? ` ${'◆'.repeat(level)}${'◇'.repeat(3 - level)}` : '') + flow;
-    if (slayerPhase(h) === 'charge') return [title, `relâche pour frapper · D ${named(w.tackle!.move)}`];
-    const next = h.move === w.tackle?.move ? { left: h.after, right: w.drawn.right } : w.next[h.move!];
-    return [title, both(next.left, next.right)];
+    if (friend) return lifting ? `Tu relèves ${friend.name} · ${Math.round(friend.lift * 100)} %` : `${friend.name} est à terre : tiens F pour relever`;
+    if (h.riposte > 0) return 'Garde parfaite : riposte !';
+    return h.flow > 0 ? `Élan · ${Math.ceil(msOf(h.flow) / 1000)} s` : '';
   }
 
   function draw(ms: number): void {
@@ -1057,12 +1080,10 @@ async function start(): Promise<void> {
       chip.className = worn >= 1 ? 'broken' : '';
       (chip.lastElementChild as HTMLElement).style.width = `${100 * worn}%`;
     });
-    $('hero-hp').style.width = `${(100 * hero.h.hp) / SLAYER.hp}%`;
+    $('hero-hp').style.width = $('hero-lost').style.width = `${(100 * hero.h.hp) / SLAYER.hp}%`;
     $('stamina').style.width = `${(100 * hero.h.stamina) / SLAYER.stamina}%`;
-    const [title, hint] = describe();
-    $('move').textContent = title;
-    $('next').textContent = hint;
-    $('move').style.color = `#${LEVEL_COLORS[hero.heat].toString(16).padStart(6, '0')}`;
+    advise();
+    $('hint').textContent = hint();
     allies.draw(project);
     $('keys').textContent = link ? `${Math.round(link.ping)} ms · Échap : menu` : 'Échap : menu et commandes';
     $('lives').textContent = '♥'.repeat(lives) + '♡'.repeat(LIVES - lives);

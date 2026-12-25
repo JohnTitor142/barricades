@@ -202,6 +202,11 @@ Comment travailler :
 - `node tools/camera.mjs` vérifie les commandes et mesure l'à-coup du défilement en sprint : avant, 6,3 pixels d'écran d'une image à l'autre
   à 60 Hz ; après, moins de 1.
 
+## Affichage du combat (25/12/2026)
+- Aide aux combos en haut à droite : coup en cours, puis ce que feront clic gauche, clic droit et roulade, et la suite après eux. Une ligne
+  allumée = possible tout de suite. Elle lit les règles (`options` dans `slayer.ts`) ; un test vérifie que ce qu'elle annonce est ce qui part.
+- Points de vie et endurance centrés en bas : les barres se vident des deux bords vers le centre. Messages pressants juste au-dessus.
+
 ## Mécaniques Monster Hunter : plan (25/12/2026)
 Recherche et sources : `docs/MONSTER_HUNTER.md` (wikis Fextralife lus ; monsterhunterwiki.org bloqué par Cloudflare, Wilds non lu).
 Ordre retenu, un pas testable à la fois :

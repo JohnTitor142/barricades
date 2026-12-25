@@ -130,19 +130,35 @@ function start(s: Slayer, id: string, aim: number): void {
   Object.assign(s, { action: 'attack', move: id, t: 0, charge: 0, struck: [], drawn: true });
 }
 
-/** Coup que donnerait cet appui maintenant, ou null s'il faut encore attendre. */
-function answer(s: Slayer, press: 'left' | 'right'): string | null {
+/** Coup que donnera cet appui, dès que l'action en cours le permettra. */
+function following(s: Slayer, press: 'left' | 'right'): string | null {
   const w = s.weapon;
   if (press === 'left' && s.riposte > 0 && (s.action === 'guard' || s.action === 'idle')) return w.guard!.counter;
   if (s.action === 'guard') return press === 'left' ? w.guard!.poke : null;
-  const first = (s.drawn ? w.drawn : w.sheathed)[press];
-  if (s.action === 'idle' || s.action === 'sheathe') return first;
-  if (s.action === 'roll') return msOf(s.t) >= w.dodge.chain ? first : null;
-  const m = moveOf(s);
-  if (!m) return null;
-  if (slayerPhase(s) === 'charge') return press === 'right' && s.charge > 0 ? w.tackle?.move ?? null : null;
-  if (s.t < chainTick(m)) return null;
+  if (s.action === 'idle' || s.action === 'sheathe' || s.action === 'roll') return (s.drawn ? w.drawn : w.sheathed)[press];
+  if (!moveOf(s)) return null;
+  if (slayerPhase(s) === 'charge') return press === 'right' ? w.tackle?.move ?? null : null;
   return s.move === w.tackle?.move ? (press === 'left' ? s.after : w.drawn.right) : w.next[s.move!][press];
+}
+
+/** Coup que donnerait cet appui maintenant, ou null s'il faut encore attendre. */
+function answer(s: Slayer, press: 'left' | 'right'): string | null {
+  if (s.action === 'roll' && msOf(s.t) < s.weapon.dodge.chain) return null;
+  const m = moveOf(s);
+  if (m && (slayerPhase(s) === 'charge' ? s.charge === 0 : s.t < chainTick(m))) return null;
+  const id = following(s, press);
+  return id && s.weapon.moves[id].stamina && s.stamina <= 0 ? null : id;
+}
+
+/** Pour l'aide aux combos : ce que fera un bouton, et si c'est possible tout de suite. move = null : la garde. */
+export interface Option { move: string | null; ready: boolean }
+export function options(s: Slayer): { left: Option | null; right: Option | null; roll: boolean } {
+  const of = (press: 'left' | 'right'): Option | null => {
+    const move = following(s, press);
+    return move ? { move, ready: answer(s, press) !== null } : null;
+  };
+  const guard = s.action === 'guard' || s.action === 'hurt' || s.action === 'dead' ? null : { move: null, ready: canGuard(s) };
+  return { left: of('left'), right: s.weapon.guard ? guard : of('right'), roll: canRoll(s) };
 }
 
 /** Libre d'enchaîner sur autre chose : roulade ou garde. */
@@ -151,6 +167,7 @@ function free(s: Slayer): boolean {
   const m = moveOf(s);
   return m !== null && s.t >= chainTick(m);
 }
+const canGuard = (s: Slayer): boolean => free(s) || (s.action === 'roll' && msOf(s.t) >= s.weapon.dodge.chain);
 const canRoll = (s: Slayer): boolean => s.stamina > 0 && (free(s) || Boolean(moveOf(s)?.cancel && slayerPhase(s) === 'windup'));
 
 function consume(s: Slayer, input: SlayerInput): void {
@@ -166,7 +183,7 @@ function consume(s: Slayer, input: SlayerInput): void {
     Object.assign(s, { action: 'roll', t: 0, move: null, charge: 0, grazed: false, facing: Math.atan2(s.dirY, s.dirX) });
   } else {
     const id = answer(s, press);
-    if (!id || (s.weapon.moves[id].stamina && s.stamina <= 0)) return;
+    if (!id) return;
     start(s, id, input.aim);
   }
   s.buffer = null;
@@ -195,7 +212,7 @@ export function stepSlayer(s: Slayer, input: SlayerInput): void {
 
   consume(s, input);
 
-  if (w.guard && input.rightHeld && s.action !== 'guard' && (free(s) || (s.action === 'roll' && msOf(s.t) >= w.dodge.chain))) {
+  if (w.guard && input.rightHeld && s.action !== 'guard' && canGuard(s)) {
     Object.assign(s, { action: 'guard', t: s.guardRest > 0 ? ticks(w.guard.perfectMs) : 0, move: null, charge: 0, drawn: true, slide: 0, facing: input.aim });
   }
   if (s.action === 'guard') {

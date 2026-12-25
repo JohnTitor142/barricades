@@ -5,7 +5,7 @@ import { LANCE } from '../src/content/lance.ts';
 import { TWINBLADES } from '../src/content/twinblades.ts';
 import { SLAYER } from '../src/content/weapon.ts';
 import { msOf, ticks } from '../src/math.ts';
-import { type Slayer, type SlayerInput, blade, chargeLevel, grazeSlayer, createSlayer, guarding, hurtSlayer, noInput, slayerInvincible, slayerPhase, stepSlayer } from '../src/slayer.ts';
+import { type Slayer, type SlayerInput, blade, chargeLevel, grazeSlayer, createSlayer, guarding, hurtSlayer, noInput, options, slayerInvincible, slayerPhase, stepSlayer } from '../src/slayer.ts';
 
 const { moves: MOVES, dodge: DODGE, charge } = GREATSWORD;
 const CHARGE = charge!;
@@ -227,4 +227,34 @@ test('lance : lever la garde tourne aussitôt vers la visée, même en sortant d
   go(s, { rightHeld: true, aim: 0 }, 150);
   assert.equal(s.action, 'guard');
   assert.equal(hurtSlayer(s, 25, FRONT).outcome, 'perfect');
+});
+
+test('aide aux combos : ce qu’elle annonce est exactement ce que le clic déclenche', () => {
+  for (const weapon of WEAPONS) {
+    // Des appuis au hasard (mais toujours les mêmes) font passer le chasseur par tous ses états.
+    let seed = 7;
+    const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    const s = createSlayer(weapon, 0, 0);
+    const seen = new Set<string>();
+    let held = false;
+    for (let i = 0; i < 20_000; i++) {
+      if (random() < 0.03) held = !held;
+      const turning = (s.stamina === 0 && s.staminaWait === 0) || s.riposte === 1; // change pendant ce tick, juste avant que l'appui soit lu
+      if (!turning) for (const press of ['left', 'right'] as const) {
+        const told = options(s)[press];
+        const copy = structuredClone({ ...s, weapon: null, buffer: null }) as unknown as Slayer;
+        copy.weapon = weapon;
+        const { action, move, struck } = copy;
+        const guard = press === 'right' && weapon.guard;
+        stepSlayer(copy, { ...noInput(), [press]: true, leftHeld: copy.charge > 0, rightHeld: guard ? true : copy.action === 'guard' });
+        const started = guard ? action !== 'guard' && copy.action === 'guard' : copy.struck !== struck; // chaque coup repart d'une liste neuve
+        assert.equal(started, told?.ready ?? false, `${weapon.id} ${action} ${move} ${press}`);
+        if (told?.ready) { if (told.move) assert.equal(copy.move, told.move); seen.add(told.move ?? 'garde'); }
+      }
+      const roll = random() < 0.01;
+      stepSlayer(s, { ...noInput(), roll, left: random() < 0.04, right: random() < 0.04, leftHeld: held, rightHeld: weapon.guard ? held && random() < 0.98 : false, mx: roll ? 1 : 0, sprint: random() < 0.3 });
+      if (random() < 0.002) s.riposte = weapon.guard ? 60 : 0;
+    }
+    for (const id of Object.keys(weapon.moves)) assert.ok(seen.has(id), `${weapon.id} : ${id} jamais annoncé`);
+  }
 });
