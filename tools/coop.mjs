@@ -152,11 +152,11 @@ async function flames(a, b, code) {
   await sleep(2600);
   const red = await Promise.all([a, b].map((p) => p.evaluate(() => document.getElementById('boss-bar').classList.contains('rage'))));
   check('il enrage chez les deux', seen.every(([rage, id]) => rage && id === 'fury') && red.every(Boolean), JSON.stringify(seen));
-  for (const p of [a, b]) await p.evaluate(() => { window.log = []; let last = -1; window.after = () => { const { sim } = window.maquette3d; if (sim.attack && sim.serial !== last) { last = sim.serial; window.log.push([performance.timeOrigin + performance.now() - sim.time, sim.attack.id, sim.attack.total]); } }; });
   Object.assign(boss, { attack: null, cooldown: 1e9, eager: null });
   for (const p of [a, b]) await p.evaluate(() => { window.each = () => { Object.assign(window.maquette3d.hero.h, { hp: 100, grace: 30 }); }; }); // touchés, ils seraient projetés hors de portée du second coup
   for (const [p, d] of [[a, 9], [b, 10]]) await put(p, boss.x + Math.sin(boss.facing) * d, boss.y + Math.cos(boss.facing) * d, 0);
   await sleep(lag + 200);
+  for (const p of [a, b]) await p.evaluate(() => { window.log = []; let last = -1; window.after = () => { const { sim } = window.maquette3d; if (sim.attack && sim.serial !== last) { last = sim.serial; window.log.push([performance.timeOrigin + performance.now() - sim.time, sim.attack.id, sim.attack.total]); } }; });
   do beginAttack(boss, 'cleave'); while (boss.keep); // jusqu'à tirer un enchaînement
   await sleep(4200);
   const [ca, cb] = [await a.evaluate(() => window.log), await b.evaluate(() => window.log)];
