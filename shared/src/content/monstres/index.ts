@@ -6,6 +6,7 @@ import { SCORPION } from './scorpion.ts';
 import { STRIGE } from './strige.ts';
 import { SPECTRE } from './spectre.ts';
 import { TORTUE } from './tortue.ts';
+import { PHENIX } from './phenix.ts';
 
 export const MONSTRES: Monstre[] = [
   GRIFFON,
@@ -14,4 +15,5 @@ export const MONSTRES: Monstre[] = [
   STRIGE,
   SPECTRE,
   TORTUE,
+  PHENIX,
 ];

@@ -9,6 +9,7 @@ import { scorpion } from './scorpion.ts';
 import { strige } from './strige.ts';
 import { spectre } from './spectre.ts';
 import { tortue } from './tortue.ts';
+import { phenix } from './phenix.ts';
 
 export const BETES: Record<string, Bete> = {
   griffon,
@@ -17,6 +18,7 @@ export const BETES: Record<string, Bete> = {
   strige,
   spectre,
   tortue,
+  phenix,
 };
 
 const files = import.meta.glob<string>('../assets/monstres/*.glb', { query: '?gz', import: 'default' });
