@@ -1,0 +1,77 @@
+// Le butin, dans la vraie page : gagné quand il faut, jamais deux fois, gardé après rechargement.   node tools/butin.mjs [prefixe_captures]
+import { createRequire } from 'node:module';
+import { createServer } from 'vite';
+
+const { chromium } = createRequire(import.meta.url)('playwright');
+const shots = process.argv[2];
+const web = await createServer({ root: 'client', configFile: 'client/vite.config.ts', logLevel: 'error', server: { port: 0, strictPort: false } });
+await web.listen();
+const browser = await chromium.launch();
+let failed = 0;
+const same = (what, got, want) => { const ok = JSON.stringify(got) === JSON.stringify(want); if (!ok) failed++; console.log(`${ok ? 'ok ' : 'NON'} ${what} : ${JSON.stringify(got)}${ok ? '' : `, attendu ${JSON.stringify(want)}`}`); };
+const ready = async (page) => { await page.goto(web.resolvedUrls.local[0]); await page.waitForFunction(() => window.maquette3d && !document.getElementById('fight').disabled, null, { timeout: 45_000 }); };
+const bag = (page) => page.evaluate(() => window.maquette3d.bag);
+const start = async (page, button) => { await page.click('#hunter [value=epee]'); await page.click('#foe [value=vouivre]'); await page.click(button); await page.evaluate(() => { document.getElementById('auto').checked = false; window.maquette3d.stop(); }); };
+const snap = (page, part) => page.evaluate((part) => { const m = window.maquette3d; m.sim.wear[part] = 1; for (let i = 0; i < 5; i++) m.step(1000 / 60); }, part);
+/** Il ne lui reste qu'un point de vie : un vrai coup d'épée le termine. */
+const kill = (page) => page.evaluate(() => {
+  const m = window.maquette3d;
+  m.place(0, 5, 0, 0, 0);
+  m.sim.hp = 1;
+  for (let i = 0; i < 300 && !m.state().over; i++) { m.play({ aim: -Math.PI / 2, left: i % 20 === 0 }); m.step(1000 / 60); }
+  m.play(null);
+  return m.state().over;
+});
+try {
+  const context = await browser.newContext({ viewport: { width: 1280, height: 720 }, deviceScaleFactor: shots ? 2 : 1 });
+  await Promise.all([(async () => {
+    const page = await context.newPage();
+    page.on('pageerror', (e) => same('page sans erreur', e.message, ''));
+    await ready(page);
+    same('au départ, le sac est vide', await bag(page), {});
+    await start(page, '#fight');
+    await snap(page, 'queue');
+    same('queue tranchée : payée tout de suite', await bag(page), { aiguillon: 1 });
+    await snap(page, 'tête');
+    if (shots) { await page.evaluate(() => window.maquette3d.advance(16)); await page.waitForTimeout(600); await page.screenshot({ path: `${shots}-combat.png` }); }
+    await snap(page, 'queue');
+    same('jamais deux fois', await bag(page), { aiguillon: 1, corne: 2 });
+    same('un vrai coup le termine', await kill(page), 'won');
+    same('victoire : les écailles en plus', await bag(page), { aiguillon: 1, corne: 2, ecaille: 3 });
+    await page.waitForFunction(() => !document.getElementById('menu').hidden, null, { timeout: 5000 });
+    same('le menu montre ce que ce combat a donné', await page.evaluate(() => Object.fromEntries([...document.querySelectorAll('#satchel div')].filter((d) => d.querySelector('em')).map((d) => [d.dataset.id, d.querySelector('em').textContent]))), { corne: '+2', aiguillon: '+1', ecaille: '+3' });
+    if (shots) await page.screenshot({ path: `${shots}-menu.png` });
+
+    await start(page, '#train');
+    await snap(page, 'ailes');
+    await kill(page);
+    same('entraînement : rien', await bag(page), { aiguillon: 1, corne: 2, ecaille: 3 });
+
+    await ready(page);
+    same('page rechargée : tout est là', await bag(page), { aiguillon: 1, corne: 2, ecaille: 3 });
+    await start(page, '#fight');
+    await snap(page, 'ailes');
+    const lost = await page.evaluate(() => { const m = window.maquette3d; m.begin('bite'); for (let i = 0; i < 20_000 && !m.state().over; i++) { if (m.hero.h.action !== 'dead') m.hero.h.hp = Math.min(m.hero.h.hp, 1); if (!m.state().attack) { m.place(0, 9, 0, 0, 0); m.begin('bite'); } m.play({}); m.step(1000 / 60); } m.play(null); return m.state().over; });
+    same('combat perdu', lost, 'lost');
+    same('défaite : la partie cassée reste acquise', await bag(page), { aiguillon: 1, corne: 2, ecaille: 3, membrane: 2 });
+  })(), (async () => { // sauvegarde abîmée, puis refusée par le navigateur
+    for (const [what, script] of [['abîmée', () => { if (!sessionStorage.once) { sessionStorage.once = 1; localStorage.setItem('sac', '{"v":1,"bag":{"corne"'); } }], ['refusée', () => { Object.defineProperty(window, 'localStorage', { get() { throw new Error('interdit'); } }); }]]) {
+      const page = await (await browser.newContext({ viewport: { width: 1280, height: 720 } })).newPage();
+      page.on('pageerror', (e) => same(`sauvegarde ${what} : page sans erreur`, e.message, ''));
+      await page.addInitScript(script);
+      await ready(page);
+      await start(page, '#fight');
+      await snap(page, 'tête');
+      same(`sauvegarde ${what} : on joue et on gagne quand même`, await bag(page), { corne: 2 });
+      same(`sauvegarde ${what} : prévenu si rien ne sera gardé`, await page.evaluate(() => Boolean(document.querySelector('#satchel p'))), what === 'refusée');
+    }
+  })()]);
+} catch (e) {
+  failed++;
+  console.log('NON déroulé complet :', e.message.split('\n')[0]);
+} finally {
+  await browser.close();
+  await web.close();
+}
+console.log(failed ? `${failed} échec(s)` : 'tout est bon');
+process.exitCode = failed ? 1 : 0;

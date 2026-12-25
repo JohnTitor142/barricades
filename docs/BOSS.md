@@ -211,7 +211,16 @@ Comment travailler :
 - Butin : les parties cassées du monstre donnent des matériaux, sans hasard ; 2 ou 3 matériaux par pièce à fabriquer.
 - Sauvegarde dans le navigateur pour commencer.
 - Quatrième classe : archer. La Vouivre devra l'inquiéter : attaques à distance et charges plus fréquentes. On finit la Vouivre avant les autres.
-- Ordre : trois sorts (fait), caméra libre (fait), archer (fait), matériaux, fabrication, écran d'équipement.
+- Ordre : trois sorts (fait), caméra libre (fait), archer (fait), matériaux (fait), fabrication, écran d'équipement.
+
+## Matériaux (25/12/2026, en attente d'avis)
+- Cornes cassées : 2 cornes. Ailes : 2 membranes. Queue : 1 aiguillon. Vouivre terrassée : 3 écailles. Béhémoth terrassé : 3 cuirs. Pas de hasard.
+  Quantités dans les fiches (`gives`, `trophy` de `bosses.ts`), noms dans `content/materials.ts` : à régler avec les recettes.
+- Une partie cassée paie tout de suite et reste acquise si le combat est perdu. L'entraînement ne donne rien.
+- En coop, chacun reçoit tout ; qui arrive en cours de combat ne touche pas ce qui était déjà cassé, mais touche la victoire.
+- Règles : `shared/src/loot.ts`. Sac : `client/src/maquette3d/sac.ts`, dans le navigateur (`localStorage`, clé `sac`, format versionné). Il ne suit
+  donc pas d'un navigateur à l'autre, et un joueur peut le modifier : à revoir seulement si le jeu s'ouvre à des inconnus.
+- `node tools/butin.mjs` vérifie tout cela dans la page ; `tools/coop.mjs 80 - feu` vérifie le butin à trois.
 
 ## Sorts (25/12/2026, chacun porte les trois pour l'instant)
 Valeurs dans `content/spells.ts`, règles dans `slayer.ts`, tests dans `spells.test.ts`.

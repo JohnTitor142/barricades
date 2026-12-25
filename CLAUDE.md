@@ -20,7 +20,7 @@ avance par petites étapes testables, mesure avant de conclure. On parle frança
 
 ## Commandes (racine, Node >= 22.18)
 `npm install`, `npm run dev` (http://localhost:5180), `npm run server`, `npm test`, `npm run typecheck`, `npm run build`,
-`npm run windows` (tolérance de la roulade), `node tools/coop.mjs` (coop de bout en bout, Playwright), `node tools/camera.mjs` (caméra), `node tools/visee.mjs` (arc). La coop demande `server` ET `dev`.
+`npm run windows` (tolérance de la roulade), `node tools/coop.mjs` (coop de bout en bout, Playwright), `node tools/camera.mjs` (caméra), `node tools/visee.mjs` (arc), `node tools/butin.mjs` (butin). La coop demande `server` ET `dev`.
 
 ## Déploiement
 En ligne : https://barricade.212.227.181.202.sslip.io (Coolify, `docker-compose.coolify.yml`). Un push sur `main`
