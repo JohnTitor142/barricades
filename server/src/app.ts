@@ -11,8 +11,8 @@ const TICK = 1000 / 60;
 const HOUR = 3_600_000;
 const MAX_PER_SECOND = 150; // une page en envoie environ 40
 
-/** data : fichier des comptes ; par défaut en mémoire, pour les essais. */
-export function createApp(commit: string, data = ':memory:'): Server & { rooms: Rooms } {
+/** version : l'empreinte du code (empreinte.ts), montrée par /health. data : fichier des comptes ; par défaut en mémoire, pour les essais. */
+export function createApp(version: string, data = ':memory:'): Server & { rooms: Rooms } {
   const onDisk = data !== ':memory:';
   if (onDisk) {
     try { if (restore(data, Date.now())) console.log('comptes : copie de secours remise en place'); }
@@ -32,7 +32,7 @@ export function createApp(commit: string, data = ':memory:'): Server & { rooms: 
     if (req.url?.startsWith('/api/')) { void api(req, res); return; }
     const found = req.url?.split('?')[0] === '/health';
     res.writeHead(found ? 200 : 404, { 'content-type': 'application/json', 'cache-control': 'no-store' });
-    res.end(JSON.stringify(found ? { ok: true, commit, ...(onDisk && { copie: copied }) } : { ok: false }));
+    res.end(JSON.stringify(found ? { ok: true, version, ...(onDisk && { copie: copied }) } : { ok: false }));
   });
 
   const rooms = new Rooms(Math.floor(Math.random() * 2 ** 31));

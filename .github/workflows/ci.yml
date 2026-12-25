@@ -1,5 +1,5 @@
 # CI/CD : tests à chaque push / pull request ; sur main, si TOUT est vert, redéploiement via l'API Coolify
-# puis attente que le site en ligne serve bien ce commit (/health renvoie le commit déployé).
+# puis attente que le site en ligne serve bien cette page et ce serveur (/health renvoie l'empreinte du code du serveur).
 #
 # Réglages dans GitHub → Settings → Secrets and variables → Actions :
 #   - secret   COOLIFY_TOKEN : jeton API Coolify (permission « deploy »)
@@ -37,9 +37,18 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
       - run: docker compose -f docker-compose.coolify.yml up -d --build --wait
       - name: /health à travers Caddy
-        run: docker compose -f docker-compose.coolify.yml exec -T caddy wget -qO- http://localhost/health | grep -E '"ok":true.*"copie":"20' # copie : le volume des comptes est bien accessible en écriture
+        run: |
+          health=$(docker compose -f docker-compose.coolify.yml exec -T caddy wget -qO- http://localhost/health)
+          echo "$health"
+          echo "$health" | grep -F '"ok":true'
+          echo "$health" | grep -F '"copie":"20'   # le volume des comptes est accessible en écriture
+          # l'image a la même empreinte qu'ici : sinon le déploiement attendrait pour rien
+          echo "$health" | grep -F "\"version\":\"$(node -p "require('./server/src/empreinte.ts').fingerprint()")\""
 
   deploy:
     name: Déploiement (Coolify)
@@ -73,27 +82,24 @@ jobs:
             -H "Authorization: Bearer $COOLIFY_TOKEN"
           echo
 
-      # /health en ligne ne donne pas de commit (24/12/2026) : on compare donc aussi la page servie à celle construite ici.
-      # Le nom des fichiers dépend de leur contenu : même page = même jeu. Limite : ne voit pas un changement du seul serveur.
+      # Deux preuves : la page servie est celle construite ici (le nom des fichiers dépend de leur contenu), et l'empreinte donnée
+      # par /health est celle du code du serveur. Limite : ne voit pas un changement des seuls Dockerfile, Caddyfile ou compose.
       - name: Attendre que le site serve cette version
         if: env.SKIP != '1'
         run: |
           sum() { sha256sum | cut -c1-12; }
-          wanted=$(sum < client/dist/index.html)
+          page=$(sum < client/dist/index.html)
+          server=$(node -p "require('./server/src/empreinte.ts').fingerprint()")
           for i in $(seq 1 60); do          # 60 x 15 s = 15 min max (le build prend quelques minutes)
-            commit=$(curl -fsS --max-time 10 "$APP_URL/health" | jq -r '.commit // empty' || true)
-            if [ "$commit" = "$GITHUB_SHA" ]; then
-              echo "En ligne : $APP_URL (commit $commit)"
-              exit 0
-            fi
-            page=$(curl -fsS --max-time 10 "$APP_URL/" | tee page.html | sum || true)
-            script=$(grep -o 'assets/index-[^"]*\.js' page.html | head -1 || true)
-            if [ -z "$commit" ] && [ "$page" = "$wanted" ]; then
+            page_now=$(curl -fsS --max-time 10 "$APP_URL/" | tee page.html | sum || true)
+            server_now=$(curl -fsS --max-time 10 "$APP_URL/health" | jq -r '.version // empty' || true)
+            if [ "$page_now" = "$page" ] && [ "$server_now" = "$server" ]; then
+              script=$(grep -o 'assets/index-[^"]*\.js' page.html | head -1 || true)
               size=$(curl -fsS --max-time 60 -o /dev/null -w '%{size_download}' "$APP_URL/$script")
-              echo "En ligne : $APP_URL (page $page identique, $script : $size octets ; commit absent de /health)"
+              echo "En ligne : $APP_URL (page $page, $script : $size octets ; serveur $server)"
               exit 0
             fi
-            echo "[$i] en ligne : commit ${commit:-?}, page $page ($script) — attendu : $GITHUB_SHA, page $wanted"
+            echo "[$i] en ligne : page ${page_now:-?}, serveur ${server_now:-?} — attendus : page $page, serveur $server"
             sleep 15
           done
           echo "::error::Le site ne sert toujours pas $GITHUB_SHA après 15 min (voir les logs de déploiement Coolify)."

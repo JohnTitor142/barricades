@@ -79,7 +79,7 @@ test('serveur : copie dès le démarrage, visible dans /health ; un a-restaurer.
     assert.match(said, /inutilisable/);
     await new Promise((ok) => app.once('listening', ok));
     const url = `http://localhost:${(app.address() as AddressInfo).port}`;
-    assert.deepEqual(await (await fetch(`${url}/health`)).json(), { ok: true, commit: 'abc', copie: lastCopy(base) });
+    assert.deepEqual(await (await fetch(`${url}/health`)).json(), { ok: true, version: 'abc', copie: lastCopy(base) });
     assert.match(lastCopy(base)!, /^\d{4}-\d\d-\d\d$/);
     const r = await fetch(`${url}/api/login`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: 'Élan', password: 'secret-1234' }) });
     assert.equal(r.status, 200);

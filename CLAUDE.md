@@ -26,5 +26,5 @@ avance par petites étapes testables, mesure avant de conclure. On parle frança
 En ligne : https://barricade.212.227.181.202.sslip.io (Coolify, `docker-compose.coolify.yml`). Un push sur `main`
 teste (`.github/workflows/ci.yml`) puis REMPLACE le jeu en ligne. Ne jamais toucher aux autres services du VPS.
 Le volume `barricade_data` porte les comptes des joueurs : ne jamais le supprimer ni le renommer.
-`/health` en ligne répond sans commit (cause probable, non vérifiée : variable `SOURCE_COMMIT` vide gardée par Coolify ; ne pas
-la redéclarer dans les compose). La CI vérifie donc le déploiement en comparant la page servie à celle qu'elle construit.
+`/health` donne l'empreinte du code du serveur (`server/src/empreinte.ts`) et la date de la dernière copie des comptes. La CI ne dit
+« en ligne » que si la page ET l'empreinte sont les bonnes ; elle ne voit pas un changement des seuls Dockerfile, Caddyfile ou compose.
