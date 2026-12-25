@@ -64,6 +64,13 @@ export function cloneActor(root: THREE.Object3D): THREE.Object3D {
 /** Copie violette du chasseur, dessinée seulement là où quelque chose le cache. */
 export function addGhost(root: THREE.Object3D): THREE.Mesh[] {
   const material = new THREE.MeshBasicMaterial({ color: 0x5fd4ff, depthFunc: THREE.GreaterDepth, depthWrite: false });
+  material.onBeforeCompile = (shader) => { // une pointe de pied qui s'enfonce dans le sol n'est pas « cachée » : on la remonte
+    shader.vertexShader = shader.vertexShader.replace('#include <project_vertex>', `
+      vec4 above = modelMatrix * vec4(transformed, 1.0);
+      above.y = max(above.y, 0.12);
+      vec4 mvPosition = viewMatrix * above;
+      gl_Position = projectionMatrix * mvPosition;`);
+  };
   const copies = copyMeshes(root, material);
   for (const copy of copies) {
     copy.renderOrder = 1; // après le décor et le monstre…

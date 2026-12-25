@@ -1,10 +1,10 @@
-# Le chasseur à la lance : large, en armure, heaume à panache bleu, écu plus grand que son torse.
+# Le chasseur à la lance : un chevalier. Corps commun (hero.py) sous une armure de plaques, heaume à panache bleu, écu plus grand que son torse.
 # Usage : python tools/blender/lance.py client/src/maquette3d/assets/lance.glb     (temps des clips : voir hero.py)
 import sys, os; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from hero import *
 
 PLATE, SHADE, CLOTH, WHITE = mat('armure', (190,196,210)), mat('armure2', (128,134,154)), mat('bleu', (46,92,200)), mat('blanc', (238,232,220))
-BRASS, DARK, LEATHER, TUSK = mat('laiton', (222,172,76)), mat('sombre', (44,44,56)), mat('cuir', (104,72,52)), mat('defense', (244,228,192))
+BRASS, DARK, LEATHER = mat('laiton', (222,172,76)), mat('sombre', (44,44,56)), mat('cuir', (104,72,52))
 STEEL, EDGE, EYES, RUNE = mat('acier', (206,212,222)), mat('fil', (246,248,252)), mat('yeux', (255,214,120), 3), mat('rune', (120,190,255), 1)
 
 BONES, IK = skeleton()
@@ -12,32 +12,25 @@ BONES, IK = skeleton()
 BONES |= {'scarf1': ((0,0.02,2.36), (0,0.24,2.46), 'head'), 'scarf2': ((0,0.24,2.46), (0,0.44,2.34), 'scarf1'), 'scarf3': ((0,0.44,2.34), (0,0.56,2.08), 'scarf2')}
 STOW = blade((0.24,0.42,1.0), -90, 62, 0); STOW_S = blade((0,0.24,1.36), 180, 0, 0)  # lance en travers, écu à plat dans le dos
 
-follow(['hips','spine','chest'])
-F('torse', [[((0,0.02,1.02),(0.25,0.19,0.13)), ((0,0.01,1.26),(0.25,0.19,0.15)), ((0,0,1.5),(0.34,0.24,0.18)), ((0,0,1.65),(0.3,0.19,0.1))]], PLATE, tris=700)
-follow(['hips']); tube('ceinture', [(0,0.02,1.05),(0,0.02,1.16)], [0.285,0.275], LEATHER, BRASS, 0.12, 0.06, 10, 1.0)
-follow(['hips','spine']); F('tabard', [[((0,-0.2,1.5),(0.16,0.06,0.1)), ((0,-0.19,1.2),(0.15,0.05,0.12))]], WHITE, 0.03, 200)
-flap(-0.15, 0.15, -0.21, -0.1, 0.5, WHITE, ['hips']); flap(-0.2, 0.2, 0.21, 0.12, 0.46, CLOTH, ['hips'])
-follow(['spine','chest']); spike((0,-0.24,1.36), (0,-0.3,1.54), 0.07, CLOTH, 4, thin=0.4); spike((0,-0.24,1.36), (0,-0.3,1.22), 0.07, CLOTH, 4, thin=0.4)
+body(DARK, DARK, LEATHER, DARK, BRASS, coat=False)
+follow(['spine','chest']); F('plastron', [[((0,0,1.3),(0.215,0.175,0.1)), ((0,-0.01,1.5),(0.305,0.21,0.15)), ((0,0,1.64),(0.28,0.175,0.09))]], PLATE, tris=500)
+spike((0,-0.2,1.62), (0,-0.17,1.26), 0.05, BRASS, 4, (0,-0.06,0), thin=0.5, wide=(1,0,0))  # arête du plastron
+flap(-0.14, 0.14, -0.21, -0.1, 0.5, CLOTH, ['hips']); flap(-0.2, 0.2, 0.21, 0.12, 0.46, CLOTH, ['hips'])
 for s, n in ((1,'L'), (-1,'R')):
     follow(['hips', f'thigh_{n}'])
-    F('tassette', [[((s*0.21,0,1.0),(0.13,0.17,0.09)), ((s*0.24,-0.02,0.84),(0.13,0.16,0.09))]], PLATE, 0.035, 240)
-    follow(['hips', f'thigh_{n}', f'shin_{n}']); F('jambe', [[((s*0.15,0.02,1.0),0.14), ((s*0.18,-0.05,0.56),0.11), ((s*0.2,0.04,0.2),0.09)]], DARK, tris=240)
-    follow([f'shin_{n}']); tube('jambiere', [(s*0.19,-0.04,0.54), (s*0.2,0.02,0.3), (s*0.2,0.05,0.08)], [0.14,0.135,0.125], PLATE, SHADE, 0.13, 0.08, 8)
-    ball((s*0.185,-0.12,0.56), 0.085, BRASS)
-    follow([f'foot_{n}']); F('pied', [[((s*0.2,0.07,0.08),(0.1,0.11,0.08)), ((s*0.215,-0.16,0.065),(0.105,0.14,0.065))]], SHADE, tris=150)
-    follow(['chest', f'upperarm_{n}', f'forearm_{n}']); F('manche', [[((s*0.28,0,1.62),0.13), ((s*0.5,0.07,1.32),0.105), ((s*0.55,-0.02,1.14),0.09)]], DARK, tris=260)
+    F('tassette', [[((s*0.19,0,1.0),(0.12,0.17,0.09)), ((s*0.22,-0.02,0.84),(0.12,0.16,0.09))]], PLATE, 0.035, 240)
+    follow([f'shin_{n}']); tube('jambiere', [(s*0.19,-0.04,0.54), (s*0.2,0.02,0.3), (s*0.2,0.05,0.1)], [0.135,0.128,0.118], PLATE, SHADE, 0.13, 0.08, 8)
+    ball((s*0.185,-0.12,0.56), 0.08, BRASS)
     follow([f'upperarm_{n}'])
-    for x, z, r in ((0.38,1.7,0.22), (0.47,1.56,0.185), (0.53,1.43,0.15)): F('spaliere', [[((s*x,0,z),(r,r*1.05,r*0.62))]], PLATE if r != 0.185 else CLOTH, 0.03, 200)
-    follow([f'forearm_{n}']); tube('gantelet', [(s*0.515,0.04,1.25), (s*0.55,-0.02,1.12), (s*0.58,-0.08,0.99)], [0.145,0.125,0.11], PLATE, SHADE, 0.11, 0.1, 8)
-    follow([f'hand_{n}']); F('main', [[((s*0.585,-0.09,0.97),0.09), ((s*0.595,-0.12,0.9),0.085)]], SHADE, tris=120)
-# heaume fermé : fente, crête et défenses
+    for x, z, r, m in ((0.36,1.72,0.2,PLATE), (0.45,1.58,0.17,CLOTH), (0.52,1.45,0.14,PLATE)): F('spaliere', [[((s*x,0,z),(r,r*1.05,r*0.62))]], m, 0.03, 200)
+    bracer(n, PLATE, SHADE, 1.06)
+# heaume fermé : fente et crête
 follow(['chest','neck']); tube('gorgerin', [(0,0,1.7), (0,0,1.86)], [0.21,0.17], PLATE, SHADE, 0.12, 0.05, 10)
 follow(['head'])
 F('heaume', [[((0,0.01,2.12),(0.195,0.21,0.21)), ((0,-0.04,1.97),(0.175,0.2,0.13))], [((0,-0.19,2.1),0.06), ((0,-0.24,1.96),0.045)]], PLATE, 0.028, 620)
 F('fente', [[((-0.13,-0.165,2.09),0.04), ((0,-0.225,2.09),0.04), ((0.13,-0.165,2.09),0.04)]], DARK, 0.02, 120)
 for s in (-1, 1):
     ball((s*0.075,-0.245,2.092), 0.028, EYES)
-    spike((s*0.13,-0.14,1.94), (s*0.23,-0.33,2.06), 0.05, TUSK, 6, (s*0.05,-0.04,-0.07), 6)
 spike((0,-0.16,2.26), (0,0.2,2.36), 0.05, BRASS, 5, (0,0,0.08), 6, 0.6, (0,1,0))
 follow(['scarf1','scarf2','scarf3'])
 F('panache', [[((0,0.02,2.36),0.06), ((0,0.14,2.47),0.1), ((0,0.3,2.45),0.125), ((0,0.45,2.32),0.115), ((0,0.55,2.12),0.06)]], CLOTH, 0.03, 420)
@@ -62,8 +55,7 @@ o = obj('ecu', bm, CLOTH, WHITE); o.data.transform(STOW_S); k = o.modifiers.new(
 with place(STOW_S):
     rim = [(x*w, 0.2 - 0.17 - 0.05*(z/0.66)**2, z) for x in (-1, 1) for z, w in ((-0.62,0.3), (-0.5,0.43), (-0.2,0.47), (0.12,0.42), (0.42,0.27), (0.66,0.05))]
     tube('bord', rim[:6], [0.045]*6, BRASS, BRASS, 0.1, 0.06, 6); tube('bord', rim[6:], [0.045]*6, BRASS, BRASS, 0.1, 0.06, 6); tube('bord', [rim[0], (0,0.17,-0.66), rim[6]], [0.045]*3, BRASS, BRASS, 0.1, 0.06, 6)
-    ball((0,0.23,-0.08), 0.11, BRASS); spike((0,0.26,-0.08), (0,0.46,-0.08), 0.07, TUSK, 6)
-    for s in (-1, 1): spike((s*0.12,0.2,-0.2), (s*0.34,0.36,-0.5), 0.07, TUSK, 6, (s*0.1,0.05,0), 6)
+    ball((0,0.23,-0.08), 0.11, BRASS)
     spike((0,0.215,0.08), (0,0.18,0.5), 0.06, RUNE, 4, thin=0.4, wide=(0,1,0))
     tube('poignee', [(-0.12,-0.02,0), (0.12,-0.02,0)], [0.03,0.03], LEATHER, LEATHER, 0.1, 0.1, 6)
 

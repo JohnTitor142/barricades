@@ -61,6 +61,35 @@ def plate(name, outline, thick, m, m2, where, rim=0.11):
     bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-4); bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
     o = obj(name, bm, m, m2 or m); o.data.transform(where); return o
 
+# ---------------------------------------------------------------- le corps, LE MÊME pour tous (celui du guerrier à la grande épée)
+# Un chasseur = body() + son équipement (casque, épaules, avant-bras, torse, arme), décrit dans le fichier de son arme.
+# On distingue les chasseurs à ce qu'ils portent, jamais à leur carrure. Que des humains, pas de têtes d'animaux.
+def body(cloth, lining, leather, trousers, buckle, coat=True):
+    follow(['hips','spine','chest'])
+    F('torse', [[((0,0.02,1.02),(0.22,0.17,0.12)), ((0,0.01,1.25),(0.2,0.155,0.14)), ((0,0,1.5),(0.29,0.19,0.16)), ((0,0,1.64),(0.27,0.16,0.1))]], cloth, tris=700)
+    follow(['hips']); tube('ceinture', [(0,0.02,1.07),(0,0.02,1.17)], [0.245,0.235], leather, leather, 0.11, 0.06, 10, 1.0)
+    spike((0,-0.2,1.12), (0,-0.32,1.12), 0.075, buckle, 6)
+    for s, n in ((1,'L'), (-1,'R')):
+        if coat:  # manteau : quatre pans qui suivent les cuisses
+            flap(s*0.05, s*0.25, -0.17, -0.1, 0.62, cloth, ['hips', f'thigh_{n}'])
+            flap(s*0.01, s*0.27, 0.19, 0.16, 0.46, cloth, ['hips', f'thigh_{n}'])
+            flap(s*0.02, s*0.24, 0.165, 0.13, 0.5, lining, ['hips', f'thigh_{n}'])
+        follow(['hips', f'thigh_{n}', f'shin_{n}'])
+        F('jambe', [[((s*0.14,0.02,1.0),0.13), ((s*0.18,-0.05,0.56),0.095), ((s*0.2,0.04,0.2),0.075)]], trousers, tris=260)
+        follow([f'shin_{n}']); tube('botte', [(s*0.19,-0.03,0.5), (s*0.2,0.03,0.28), (s*0.2,0.05,0.1)], [0.125,0.115,0.105], leather, leather, 0.14, 0.07, 9)
+        follow([f'foot_{n}']); F('pied', [[((s*0.2,0.07,0.08),(0.09,0.1,0.08)), ((s*0.215,-0.16,0.06),(0.095,0.13,0.06))]], leather, tris=160)
+        follow(['chest', f'upperarm_{n}', f'forearm_{n}'])
+        F('manche', [[((s*0.27,0,1.62),0.12), ((s*0.5,0.07,1.32),0.095), ((s*0.55,-0.02,1.14),0.085)]], cloth, tris=300)
+        follow([f'hand_{n}']); F('main', [[((s*0.585,-0.09,0.97),0.085), ((s*0.595,-0.12,0.9),0.08)]], leather, tris=140)
+def bracer(n, m, m2, wide=1.0):
+    s = 1 if n == 'L' else -1; follow([f'forearm_{n}'])
+    tube('gantelet', [(s*0.515,0.04,1.25), (s*0.55,-0.02,1.12), (s*0.58,-0.08,1.0)], [0.135*wide,0.115*wide,0.1*wide], m, m2, 0.11, 0.12, 8)
+def scarf(m):
+    """Col et écharpe à deux queues."""
+    follow(['chest']); tube('col', [(0,0.01,1.72), (0,0,1.84)], [0.2,0.17], m, m, 0.13, 0.05, 10)
+    follow(['scarf1','scarf2','scarf3'])
+    for s in (-1, 1): ribbon([(s*0.06,0.16,1.78), (s*0.09,0.34,1.53), (s*0.12,0.46,1.24), (s*0.16,0.54 if s > 0 else 0.5,0.92 if s > 0 else 1.06)], 0.075, 0.125, m)
+
 # ---------------------------------------------------------------- poses
 def wave(ms, period, shift=0.0): return math.sin(2*math.pi*(ms/period - shift))
 def stride(t, period, reach, lift):

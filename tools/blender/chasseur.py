@@ -6,32 +6,17 @@ import sys, os; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from hero import *
 
 COAT, LINING, LEATHER, DARK = mat('manteau', (44,112,118)), mat('doublure', (26,66,76)), mat('cuir', (112,74,48)), mat('sombre', (46,44,54))
-BONE, FUR, BRASS, STEEL, EDGE = mat('os', (232,216,180)), mat('fourrure', (214,200,176)), mat('laiton', (210,158,70)), mat('acier', (112,122,138)), mat('fil', (224,232,240))
+BONE, FUR, BRASS, STEEL, EDGE = mat('os', (232,216,180)), mat('fourrure', (214,200,176)), mat('laiton', (210,158,70)), mat('acier', (156,168,190)), mat('fil', (236,242,248))
 SCARF, EYES, RUNE = mat('echarpe', (240,170,52)), mat('yeux', (120,235,255), 3), mat('rune', (90,220,255), 1)
 
 BONES, IK = skeleton()
 BACK = blade((-0.36,0.25,1.78), 90, -58, 0)  # rangée en travers du dos, poignée au-dessus de l'épaule droite
 
 # ---------------------------------------------------------------- pièces
-follow(['hips','spine','chest'])
-F('torse', [[((0,0.02,1.02),(0.22,0.17,0.12)), ((0,0.01,1.25),(0.2,0.155,0.14)), ((0,0,1.5),(0.29,0.19,0.16)), ((0,0,1.64),(0.27,0.16,0.1))]], COAT, tris=700)
-follow(['hips']); tube('ceinture', [(0,0.02,1.07),(0,0.02,1.17)], [0.245,0.235], LEATHER, LEATHER, 0.11, 0.06, 10, 1.0)
-spike((0,-0.2,1.12), (0,-0.32,1.12), 0.075, BRASS, 6)
-# manteau : quatre pans qui suivent les cuisses
+body(COAT, LINING, LEATHER, DARK, BRASS)
 for s, n in ((1,'L'), (-1,'R')):
-    flap(s*0.05, s*0.25, -0.17, -0.1, 0.62, COAT, ['hips', f'thigh_{n}'])
-    flap(s*0.01, s*0.27, 0.19, 0.16, 0.46, COAT, ['hips', f'thigh_{n}'])
-    flap(s*0.02, s*0.24, 0.165, 0.13, 0.5, LINING, ['hips', f'thigh_{n}'])
-    follow(['hips', f'thigh_{n}', f'shin_{n}'])
-    F('jambe', [[((s*0.14,0.02,1.0),0.13), ((s*0.18,-0.05,0.56),0.095), ((s*0.2,0.04,0.2),0.075)]], DARK, tris=260)
-    follow([f'shin_{n}']); tube('botte', [(s*0.19,-0.03,0.5), (s*0.2,0.03,0.28), (s*0.2,0.05,0.1)], [0.125,0.115,0.105], LEATHER, LEATHER, 0.14, 0.07, 9)
-    spike((s*0.19,-0.13,0.5), (s*0.2,-0.2,0.72), 0.09, BONE, 5, thin=0.5, wide=(1,0,0))  # genouillère
-    follow([f'foot_{n}']); F('pied', [[((s*0.2,0.07,0.08),(0.09,0.1,0.08)), ((s*0.215,-0.16,0.06),(0.095,0.13,0.06))]], LEATHER, tris=160)
-    # bras : manche, puis gros gantelet d'os
-    follow(['chest', f'upperarm_{n}', f'forearm_{n}'])
-    F('manche', [[((s*0.27,0,1.62),0.12), ((s*0.5,0.07,1.32),0.095), ((s*0.55,-0.02,1.14),0.085)]], COAT, tris=300)
-    follow([f'forearm_{n}']); tube('gantelet', [(s*0.515,0.04,1.25), (s*0.55,-0.02,1.12), (s*0.58,-0.08,1.0)], [0.135,0.115,0.1], BONE, BONE, 0.11, 0.12, 8)
-    follow([f'hand_{n}']); F('main', [[((s*0.585,-0.09,0.97),0.085), ((s*0.595,-0.12,0.9),0.08)]], LEATHER, tris=140)
+    follow([f'shin_{n}']); spike((s*0.19,-0.13,0.5), (s*0.2,-0.2,0.72), 0.09, BONE, 5, thin=0.5, wide=(1,0,0))  # genouillère
+    bracer(n, BONE, BONE)
 # grande épaulière à gauche (écailles d'os et pointes), petite à droite : la silhouette dit où il regarde
 follow(['upperarm_L'])
 for i, (x, z, r) in enumerate(((0.36,1.74,0.23), (0.46,1.6,0.2), (0.53,1.47,0.16))): F('plaque', [[((x,0,z),(r,r*1.05,r*0.6))]], BONE if i % 2 == 0 else LEATHER, 0.03, 220)
@@ -41,9 +26,7 @@ follow(['upperarm_R']); F('plaque', [[((-0.35,0,1.69),(0.16,0.17,0.1))]], LEATHE
 follow(['chest'])
 for k in range(16):
     a = 2*math.pi*k/16; d = V((math.sin(a), -math.cos(a), 0)); spike(V((0,0.02,1.7)) + d*0.12, V((0,0.02,1.74 + 0.05*(k % 2))) + d*0.31, 0.085, FUR, 5, (0,0,0.07))
-tube('col', [(0,0.01,1.72), (0,0,1.84)], [0.2,0.17], SCARF, SCARF, 0.13, 0.05, 10)
-follow(['scarf1','scarf2','scarf3'])
-for s in (-1, 1): ribbon([(s*0.06,0.16,1.78), (s*0.09,0.34,1.53), (s*0.12,0.46,1.24), (s*0.16,0.54 if s > 0 else 0.5,0.92 if s > 0 else 1.06)], 0.075, 0.125, SCARF)
+scarf(SCARF)
 # heaume d'os : visière sombre, regard bleu, deux cornes couchées vers l'arrière
 follow(['head'])
 F('heaume', [[((0,0.0,2.1),(0.2,0.225,0.23)), ((0,-0.07,1.98),(0.16,0.18,0.13))]], BONE, 0.03, 700)

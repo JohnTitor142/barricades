@@ -32,11 +32,11 @@ aux mêmes attaques : la grande épée encaisse, les lames traversent, la lance 
   Branchement et étirement des clips : `client/src/maquette3d/chasseur.ts`.
 - Modèles compressés dans la page (`*.glb?gz`, voir `client/vite.config.ts`) : 5 Mo au lieu de 16, limite de la page partagée.
 
-Lames jumelles (renard) : clic gauche entaille, entaille, ciseaux ; clic droit bond tranchant, ou danse des lames (6 frappes, engagée,
+Lames jumelles (éclaireur à capuche) : clic gauche entaille, entaille, ciseaux ; clic droit bond tranchant, ou danse des lames (6 frappes, engagée,
 30 d'endurance) pendant un enchaînement. Une roulade peut couper la préparation d'une entaille. Rouler À TRAVERS une attaque =
 Élan : dégâts x 1,35 pendant 5 s. Arme sortie 5,8 m/s.
 
-Lance et bouclier (chevalier-sanglier) : clic gauche estocs (4,2 m de portée, étroits), clic droit tenu = garde de face (150°).
+Lance et bouclier (chevalier) : clic gauche estocs (4,2 m de portée, étroits), clic droit tenu = garde de face (150°).
 Bloquer coûte 0,9 d'endurance par point de dégât et laisse passer 12 % ; endurance vide = garde brisée, moitié des dégâts. Garde levée moins de
 260 ms avant l'impact = parfaite, gratuite, ouvre une riposte (clic gauche, 92 dégâts) ; pas en martelant (400 ms de repos). Estoc
 en garde protégé. Arme rangée : ruée de 6 m. Mesuré : la garde bloque toutes les attaques après 250 ms de réaction, fenêtre de garde parfaite
@@ -198,12 +198,18 @@ Confirmé par l'utilisateur :
 
 NON confirmé : la valeur de hitbox proposée (+10 à 15 %). À décider avec l'utilisateur avant l'étape 3.
 
-ÉTAPE 1 FAITE, EN ATTENTE d'avis (rendu seul, aucune règle touchée). Cause vérifiée par capture en 1920 x 1080 : chasseur de 23 pixels de
+ÉTAPE 1 FAITE, finesse VALIDÉE par l'utilisateur (rendu seul, aucune règle touchée). Cause vérifiée par capture en 1920 x 1080 : chasseur de 23 pixels de
 haut, et le contour noircissait les pixels du modèle lui-même (pointe d'épée et hampe de lance disparaissaient dans le sol).
 - Contour posé AUTOUR des objets, plus dessus (`createPixelRenderer`, `scene.ts`) ; vaut aussi pour les monstres.
 - Pixels « Fins » par défaut (`index.html`) : 34 pixels de haut. Réglage toujours dans F2. Caméra inchangée.
 - `node tools/lisibilite.mjs <dossier> ['{"res":"480"}']` : captures des trois chasseurs, arme rangée et sortie, et mesure en pixels.
-- Reste faible : acier de la grande épée proche de la teinte du sol ; lames jumelles peu visibles de face.
+
+ÉTAPE 2, EN ATTENTE d'avis. DÉCIDÉ par l'utilisateur : un seul type de corps pour tous, celui du guerrier à la grande épée ; plus d'archétypes
+d'animaux (renard et sanglier retirés). Les chasseurs se distinguent par leur équipement.
+- `hero.py` : `body()` = le corps commun (plus `bracer()`, `scarf()`) ; `chasseur.py`, `lames.py`, `lance.py` = l'équipement et les coups.
+- Grande épée : heaume d'os, écharpe orange. Lames : capuche verte, visage humain, foulard rouge, brassards de cuivre. Lance : plaques, panache bleu, écu.
+- Aciers éclaircis. La silhouette « caché » ne se déclenche plus quand un pied s'enfonce dans le sol.
+- Pas fait : changer une pièce d'équipement en jeu (chaque arme a sa tenue fixe).
 
 Mesures faites (fichiers `.glb`, boîtes englobantes, en supposant 1 unité = 1 m, cohérent avec 12 m et 27 m ci-dessus) :
 - Chasseur : 2,44 m de haut, 1,55 m de large. Pas de mise à l'échelle du chasseur dans `main.ts`.

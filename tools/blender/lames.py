@@ -1,48 +1,32 @@
-# Le chasseur aux lames jumelles : silhouette fine, capuche à longues oreilles, masque et queue de renard.
+# Le chasseur aux lames jumelles : un éclaireur. Corps commun (hero.py), capuche verte, visage à demi masqué, foulard rouge, cuir et cuivre.
 # Usage : python tools/blender/lames.py client/src/maquette3d/assets/lames.glb     (temps des clips : voir hero.py)
 import sys, os; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from hero import *
 
-COAT, LINING, LEATHER, DARK = mat('manteau', (132,178,66)), mat('doublure', (70,104,48)), mat('cuir', (92,62,52)), mat('sombre', (52,46,58))
-MASK, FUR, TIP, COPPER = mat('masque', (244,232,208)), mat('fourrure', (238,140,58)), mat('bout', (250,240,222)), mat('cuivre', (206,120,66))
-STEEL, EDGE, EYES, RUNE = mat('acier', (150,164,160)), mat('fil', (236,246,232)), mat('yeux', (30,150,60), 1), mat('rune', (170,255,110), 1)
+COAT, LINING, LEATHER, DARK = mat('manteau', (122,164,62)), mat('doublure', (64,94,46)), mat('cuir', (112,72,50)), mat('sombre', (52,46,58))
+SKIN, SCARF, COPPER = mat('peau', (226,172,132)), mat('foulard', (206,58,48)), mat('cuivre', (222,134,70))
+STEEL, EDGE, EYES, RUNE = mat('acier', (190,202,202)), mat('fil', (242,248,240)), mat('yeux', (40,34,40)), mat('rune', (170,255,110), 1)
 
 BONES, IK = skeleton()
-# les trois os d'écharpe deviennent une queue de renard, accrochée au bassin
-BONES |= {'scarf1': ((0,0.14,1.06), (0,0.38,0.92), 'hips'), 'scarf2': ((0,0.38,0.92), (0,0.64,0.94), 'scarf1'), 'scarf3': ((0,0.64,0.94), (0,0.88,1.1), 'scarf2')}
-STOW_R, STOW_L = blade((-0.3,0.2,1.2), 90, 38, 180), blade((0.3,0.27,1.2), -90, 38, 180)  # croisées dans le dos, poignées aux hanches
+STOW_R, STOW_L = blade((-0.3,0.25,1.2), 90, 38, 180), blade((0.3,0.32,1.2), -90, 38, 180)  # croisées dans le dos, poignées aux hanches
 
-follow(['hips','spine','chest'])
-F('torse', [[((0,0.02,1.02),(0.18,0.14,0.11)), ((0,0.01,1.24),(0.155,0.125,0.14)), ((0,0,1.5),(0.23,0.16,0.15)), ((0,0,1.63),(0.23,0.14,0.09))]], COAT, tris=600)
-follow(['hips']); tube('ceinture', [(0,0.02,1.07),(0,0.02,1.16)], [0.2,0.19], COPPER, LEATHER, 0.11, 0.05, 10, 1.0)
-follow(['spine','chest']); tube('sangle', [(-0.2,-0.08,1.62), (0,-0.19,1.4), (0.17,-0.1,1.18)], [0.045]*3, LEATHER, LEATHER, 0.12, 0.05, 6)
+body(COAT, LINING, LEATHER, DARK, COPPER)
+follow(['spine','chest']); tube('sangle', [(-0.24,-0.1,1.66), (0,-0.215,1.42), (0.21,-0.12,1.18)], [0.05]*3, LEATHER, LEATHER, 0.12, 0.05, 6)
 for s, n in ((1,'L'), (-1,'R')):
-    flap(s*0.1, s*0.24, -0.14, -0.05, 0.74, COAT, ['hips', f'thigh_{n}']); flap(s*0.02, s*0.23, 0.16, 0.14, 0.6, LINING, ['hips', f'thigh_{n}'])
-    follow(['hips', f'thigh_{n}', f'shin_{n}'])
-    F('jambe', [[((s*0.13,0.02,1.0),0.115), ((s*0.18,-0.05,0.56),0.078), ((s*0.2,0.04,0.2),0.06)]], DARK, tris=260)
-    follow([f'shin_{n}']); tube('bande', [(s*0.19,-0.03,0.46), (s*0.2,0.03,0.28), (s*0.2,0.05,0.1)], [0.095,0.09,0.08], MASK, LEATHER, 0.09, 0.08, 8)
-    follow([f'foot_{n}']); F('pied', [[((s*0.2,0.06,0.07),(0.075,0.09,0.07)), ((s*0.215,-0.17,0.05),(0.075,0.13,0.05))]], LEATHER, tris=140)
-    follow(['chest', f'upperarm_{n}', f'forearm_{n}'])
-    F('manche', [[((s*0.25,0,1.62),0.095), ((s*0.5,0.07,1.32),0.07), ((s*0.55,-0.02,1.14),0.06)]], DARK, tris=280)
-    follow([f'forearm_{n}']); tube('bracelet', [(s*0.52,0.03,1.24), (s*0.55,-0.02,1.12), (s*0.58,-0.08,1.0)], [0.1,0.088,0.075], COPPER, LEATHER, 0.1, 0.1, 8)
-    follow([f'hand_{n}']); F('main', [[((s*0.585,-0.09,0.97),0.075), ((s*0.595,-0.12,0.9),0.07)]], LEATHER, tris=120)
-# courte cape à pointes sur les épaules
+    bracer(n, COPPER, LEATHER)
+    follow([f'upperarm_{n}']); F('epaule', [[((s*0.35,0,1.69),(0.16,0.17,0.1))]], LEATHER, 0.03, 160)
+# courte cape à pointes sur les épaules, foulard
 follow(['chest'])
 for k in range(12):
-    a = 2*math.pi*k/12; d = V((math.sin(a), -math.cos(a)*0.8, 0)); spike(V((0,0.02,1.78)) + d*0.1, V((0,0.03,1.44 - 0.07*(k % 2))) + d*0.4, 0.13, COAT if k % 2 else LINING, 5, d*0.12, 5, 0.45, V((d.y,-d.x,0)))
-# tête : capuche, oreilles, masque de renard
+    a = 2*math.pi*k/12; d = V((math.sin(a), -math.cos(a)*0.8, 0)); spike(V((0,0.02,1.78)) + d*0.12, V((0,0.03,1.46 - 0.07*(k % 2))) + d*0.42, 0.13, COAT if k % 2 else LINING, 5, d*0.12, 5, 0.45, V((d.y,-d.x,0)))
+scarf(SCARF)
+# tête : visage humain dans une capuche ouverte, bas du visage pris dans le foulard
 follow(['head'])
-F('capuche', [[((0,0.03,2.08),(0.19,0.2,0.21)), ((0,0.09,1.93),(0.16,0.16,0.12))], [((0,0.12,2.18),0.12), ((0,0.3,2.12),0.05)]], COAT, 0.03, 520)
-F('masque', [[((0,-0.12,2.08),(0.145,0.1,0.13)), ((0,-0.22,2.0),(0.07,0.09,0.06)), ((0,-0.32,1.965),(0.035,0.05,0.035))]], MASK, 0.022, 420)
-ball((0,-0.375,1.97), 0.026, DARK)
-for s in (-1, 1):
-    spike((s*0.03,-0.222,2.085), (s*0.15,-0.185,2.165), 0.05, EYES, 4, thin=0.8, wide=(0,0,1))
-    spike((s*0.1,0.02,2.22), (s*0.27,0.14,2.68), 0.1, COAT, 6, (s*0.03,-0.03,0.05), 6, 0.55, (1,0,0)); spike((s*0.105,-0.015,2.26), (s*0.25,0.1,2.58), 0.06, FUR, 5, (s*0.03,-0.03,0.05), 5, 0.4, (1,0,0))
-    spike((s*0.1,-0.15,2.0), (s*0.17,-0.09,1.9), 0.035, FUR, 4)
-# queue touffue
-follow(['scarf1','scarf2','scarf3'])
-F('queue', [[((0,0.16,1.05),0.06), ((0,0.38,0.92),0.125), ((0,0.64,0.94),0.15), ((0,0.8,1.04),0.12)]], FUR, 0.035, 420)
-follow(['scarf3']); F('bout', [[((0,0.8,1.05),0.125), ((0,0.92,1.14),0.08), ((0,0.99,1.22),0.03)]], TIP, 0.03, 200)
+F('visage', [[((0,-0.07,2.07),(0.14,0.15,0.16))]], SKIN, 0.025, 300)
+F('capuche', [[((0,0.06,2.12),(0.2,0.2,0.21)), ((0,0.09,1.95),(0.19,0.17,0.13))], [((0,0.12,2.22),0.13), ((0,0.34,2.2),0.045)]], COAT, 0.03, 520)
+tube('ourlet', [(-0.15,-0.1,1.93), (-0.17,-0.13,2.12), (0,-0.17,2.29), (0.17,-0.13,2.12), (0.15,-0.1,1.93)], [0.045]*5, LINING, LINING, 0.12, 0.04, 6)
+F('masque', [[((-0.1,-0.13,1.98),(0.05,0.07,0.06)), ((0,-0.19,1.98),(0.07,0.06,0.07)), ((0.1,-0.13,1.98),(0.05,0.07,0.06))]], SCARF, 0.022, 200)
+for s in (-1, 1): ball((s*0.06,-0.215,2.09), 0.026, EYES)
 # lames courbes en croissant, à un tranchant
 for n, stow in (('R', STOW_R), ('L', STOW_L)):
     follow([f'blade_{n}'])
