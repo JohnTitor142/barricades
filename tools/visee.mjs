@@ -12,7 +12,10 @@ let failed = 0;
 const check = (what, ok, detail = '') => { if (!ok) failed++; console.log(`${ok ? 'ok ' : 'NON'} ${what}${detail === '' ? '' : ` : ${detail}`}`); };
 const CASES = [ // partie visée, disque, distance, attaque figée (nom, instant), réglages de vue
   { name: 'tête', d: 14 }, { name: 'tête', d: 9 }, { name: 'tête', d: 24 }, { name: 'ailes', d: 14 }, { name: 'queue', d: 16, side: true },
+  { name: 'tête', d: 11 }, { name: 'tête', d: 60, far: true }, // trop loin : le viseur le dit et rien n'est touché
   { name: 'tête', d: 14, attack: 'breath', at: 1400 }, { name: 'corps', d: 20, attack: 'dive', at: 1600, any: true },
+  // De près, tête dressée ou plongeante : la flèche touche ce qui est sous le viseur, quoi que ce soit.
+  ...['cleave', 'bite', 'gust', 'dive', 'charge', 'embers', 'breath', 'rain'].flatMap((attack) => [9, 14].map((d) => ({ name: 'tête', d, attack, at: 180, shown: true }))),
 ];
 try {
   await Promise.all([0, 1].map(async (k) => {
@@ -22,6 +25,7 @@ try {
     await page.waitForFunction(() => window.maquette3d && !document.getElementById('fight').disabled, null, { timeout: 45_000 });
     await page.click('#hunter [value=arc]');
     await page.click('#foe [value=vouivre]');
+    await page.evaluate(() => { document.getElementById('train').addEventListener('click', () => { document.getElementById('auto').checked = false; }); }); // dès le début du combat : sinon il lance une attaque au hasard, et chaque passage teste une autre pose
     await page.click('#train');
     await page.waitForFunction(() => document.pointerLockElement, null, { timeout: 5000 });
     for (const [i, c] of CASES.entries()) {
@@ -38,16 +42,37 @@ try {
         const target = () => { const { balls, owners } = m.targets(); const all = balls.filter((_, j) => owners[j].name === c.name); return all[Math.floor(all.length / 2)]; };
         const { camera } = m.view;
         const wait = () => new Promise((ok) => requestAnimationFrame(ok));
-        for (let j = 0; j < 90; j++) {
+        // Chaque cas repart d'une vue à l'horizontale, face au monstre : sinon il hérite de celle du cas précédent.
+        m.view.face(c.side ? 0 : -Math.PI / 2);
+        m.view.goal.tilt = 5;
+        for (let j = 0; j < 9; j++) m.view.follow(m.hero.pos, null, 400, camera.aspect);
+        let centred = false;
+        for (let j = 0; j < 160 && !centred; j++) {
           camera.updateMatrixWorld();
           const b = target();
-          const p = camera.position.clone().set(b.x, b.h, b.y).project(camera);
-          if (Math.abs(p.x) < 0.004 && Math.abs(p.y) < 0.004) break;
-          document.dispatchEvent(new MouseEvent('mousemove', { movementX: Math.max(-250, Math.min(250, p.x * 260)), movementY: Math.max(-250, Math.min(250, -p.y * 220)), bubbles: true }));
+          // Angles dans le repère de la caméra : la position à l'écran s'inverse quand la cible passe derrière elle.
+          const p = camera.worldToLocal(camera.position.clone().set(b.x, b.h, b.y));
+          const [right, up] = [Math.atan2(p.x, Math.hypot(p.y, p.z)), Math.atan2(p.y, -p.z)];
+          centred = Math.abs(right) < 0.005 && Math.abs(up) < 0.005;
+          if (centred) break;
+          document.dispatchEvent(new MouseEvent('mousemove', { movementX: Math.max(-250, Math.min(250, right * 220)), movementY: Math.max(-60, Math.min(60, -up * 220)), bubbles: true }));
           m.view.follow(m.hero.pos, null, 400, camera.aspect);
-          await wait();
         }
-        return { sight: m.bowSight(), text: document.querySelector('#reticle span').textContent };
+        await wait(); await wait(); // le texte du viseur se met à jour à l'image suivante
+        // Ce qui est sous le viseur, calculé ici sans passer par bowSight : première boule devant le chasseur, au milieu de l'écran.
+        const { balls, owners } = m.targets();
+        const way = camera.getWorldDirection(camera.position.clone());
+        let shown = null;
+        balls.forEach((b, j) => {
+          if ((b.x - m.hero.pos.x) * way.x + (b.y - m.hero.pos.z) * way.z < 0) return;
+          const v = camera.position.clone().set(b.x, b.h, b.y).sub(camera.position);
+          const along = v.dot(way);
+          const miss = v.lengthSq() - along * along;
+          if (miss > b.r * b.r || along < 0) return;
+          const at = along - Math.sqrt(b.r * b.r - miss);
+          if (!shown || at < shown.at) shown = { at, part: owners[j].name };
+        });
+        return { idle: !m.sim.attack, shown: shown?.part ?? null, centred, tilt: Math.round(m.view.now.tilt), sight: m.bowSight(), text: document.querySelector('#reticle span').textContent };
       }, c);
       const hit = await page.evaluate(async () => { // clic, relâché tout de suite ; la cible ne bouge plus
         const m = window.maquette3d;
@@ -61,7 +86,7 @@ try {
         return { parts: m.struck.slice(n).map((s) => s.part), move: m.hero.h.move };
       });
       if (shots) await page.screenshot({ path: `${shots}-visee${i}.png` });
-      check(`${c.name} à ${c.d} m${c.attack ? ` pendant « ${c.attack} »` : ''}`, (c.any ? hit.parts.length > 0 : hit.parts[0] === c.name) && seen.sight.metres !== null, `viseur à ${seen.sight.metres?.toFixed(1)} m, hauteur ${((seen.sight.pitch * 180) / Math.PI).toFixed(0)}°, touche ${hit.parts[0] ?? 'rien'} (${hit.move})`);
+      check(`${c.name} à ${c.d} m${c.attack ? ` pendant « ${c.attack} »` : ''}`, (c.far ? !hit.parts.length && seen.text.includes('hors de portée') : !seen.text.includes('hors de portée') && (c.any ? hit.parts.length > 0 : hit.parts[0] === (c.shown ? seen.shown ?? hit.parts[0] : c.name))) && (c.attack || seen.idle) && seen.sight.metres !== null, `${seen.centred ? '' : 'cible jamais au milieu de l’écran, '}vue ${seen.tilt}°, viseur à ${seen.sight.metres?.toFixed(1)} m, hauteur ${((seen.sight.pitch * 180) / Math.PI).toFixed(0)}°, montre ${seen.shown ?? 'rien'}, touche ${hit.parts[0] ?? 'rien'} (${hit.move})`);
     }
   }));
 } catch (e) {

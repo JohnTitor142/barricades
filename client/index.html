@@ -31,6 +31,7 @@
     .spell i { position: absolute; left: 0; right: 0; bottom: 0; background: #000b; } .spell b { position: absolute; inset: 0; line-height: 44px; font-size: 18px; }
     .spell kbd { position: absolute; left: 3px; top: 1px; font: 700 12px system-ui, sans-serif; color: #f1cf7a; }
     #reticle { position: absolute; width: 0; height: 0; } #reticle i { position: absolute; border: 2px solid #f1e3c4; border-radius: 50%; transform: translate(-50%, -50%); box-sizing: border-box; box-shadow: 0 0 0 1px #0008, inset 0 0 0 1px #0008; }
+    #reticle.lost i { border-style: dashed; } #reticle.lost::before { content: ''; position: absolute; width: 34px; height: 3px; margin: -1px -17px; background: currentColor; transform: rotate(-45deg); box-shadow: 0 0 0 1px #0008; }
     #reticle::after { content: ''; position: absolute; width: 4px; height: 4px; margin: -2px; background: currentColor; box-shadow: 0 0 0 1px #000a; } #reticle span { position: absolute; left: 26px; top: 10px; font-weight: 700; font-size: 14px; white-space: nowrap; }
     #hint { display: block; font-size: 17px; color: #ffe08a; }
     #hero-hp { background: #c2453a; } #stamina { background: #6fa052; } #hero-lost { background: #f0d9a8; transition: width .6s .3s ease-out; }
@@ -135,7 +136,7 @@
       <label>Sans dégâts <input type="checkbox" id="training"></label>
       <button id="pause">Figer l’attaque</button>
       <input id="time" type="range" min="0" max="1000" value="0" aria-label="Temps de l’attaque">
-      <label>Inclinaison <input type="range" id="tilt" min="-32" max="78" value="24"></label>
+      <label>Inclinaison <input type="range" id="tilt" min="-62" max="78" value="24"></label>
       <label>Recul <input type="range" id="view-width" min="14" max="84" value="42"></label>
       <label>Taille du monstre <input type="range" id="size" min="22" max="44" value="32"></label>
       <label>Pixels <select id="res"><option value="360">Gros</option><option value="480">Moyens</option><option value="720" selected>Fins</option></select></label>

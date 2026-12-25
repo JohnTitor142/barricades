@@ -32,7 +32,7 @@ try {
   const c = await look();
   for (let i = 0; i < 5; i++) await turn(0, -5000);
   const d = await look();
-  check('haut et bas : inclinaison bornée', c.tilt > b.tilt && c.tilt === 78 && d.tilt === -32, `${Math.round(c.tilt)}° puis ${Math.round(d.tilt)}°`);
+  check('haut et bas : inclinaison bornée', c.tilt > b.tilt && c.tilt === 78 && d.tilt === -62, `${Math.round(c.tilt)}° puis ${Math.round(d.tilt)}°`);
   await page.waitForTimeout(700);
   const low = await page.evaluate(() => { const { camera } = window.maquette3d.view; camera.updateMatrixWorld(); return { height: camera.position.y, up: -camera.matrixWorld.elements[9], away: camera.position.distanceTo(window.maquette3d.hero.pos) }; });
   check('elle regarde vers le ciel sans passer sous le sol', low.up > 0.5 && low.height >= 0.49, `${low.height.toFixed(2)} m de haut, à ${low.away.toFixed(1)} m du chasseur`);

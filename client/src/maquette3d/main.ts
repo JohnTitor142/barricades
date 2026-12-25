@@ -1,7 +1,7 @@
 // Le jeu en 3D : affichage, commandes, menu, et combat contre un monstre. F2 ouvre les outils d'essai.
 // Les règles viennent de shared/. Seul, le monstre vit ici ; à plusieurs, il vit sur le serveur et la page le suit.
 import * as THREE from 'three';
-import { type Arrow, type Ball, firstBall, loose as looseArrows, sweetSpot } from '../../../shared/src/arrows.ts';
+import { type Arrow, type Ball, firstBall, loose as looseArrows, outOfRange, sweetSpot } from '../../../shared/src/arrows.ts';
 import { BOW } from '../../../shared/src/content/bow.ts';
 import { GREATSWORD } from '../../../shared/src/content/greatsword.ts';
 import { LANCE } from '../../../shared/src/content/lance.ts';
@@ -785,8 +785,9 @@ async function start(): Promise<void> {
     caster.setFromCamera(spot, camera);
     const { origin, direction: way } = caster.ray;
     const from = hero.pos.clone().setY(1.5);
-    const past = from.clone().sub(origin).dot(way); // ce qui est entre la caméra et lui ne compte pas
-    const balls = over ? [] : targets().balls.filter((b) => (b.x - origin.x) * way.x + (b.h - origin.y) * way.y + (b.y - origin.z) * way.z > past);
+    // Ce qui est entre la caméra et lui ne compte pas. Mesuré À PLAT : une tête dressée au-dessus de lui est devant, pas derrière.
+    const front = new THREE.Vector2(way.x, way.z).normalize();
+    const balls = over ? [] : targets().balls.filter((b) => (b.x - from.x) * front.x + (b.y - from.z) * front.y > -b.r / 2);
     const toward = (p: THREE.Vector3) => { const [x, z] = [p.x - from.x, p.z - from.z]; return { aim: Math.atan2(z, x), pitch: Math.atan2(p.y - from.y, Math.hypot(x, z)) }; };
     const hit = firstBall({ x: origin.x, y: origin.z, h: origin.y }, { dx: way.x, dy: way.z, dh: way.y }, 300, balls);
     if (hit) {
@@ -1165,11 +1166,13 @@ async function start(): Promise<void> {
     const { metres } = bowSight();
     const { arrows: sheet } = moveOf(h)?.arrows ? moveOf(h)! : BOW.moves.shot;
     const good = metres !== null && sweetSpot(sheet!, metres);
-    el.style.color = metres === null ? '#f1e3c4' : good ? '#ffcf4a' : '#d9d2c4';
+    const lost = metres !== null && outOfRange(sheet!, metres);
+    el.classList.toggle('lost', lost);
+    el.style.color = metres === null ? '#f1e3c4' : lost ? '#ff6a55' : good ? '#ffcf4a' : '#d9d2c4';
     const ring = el.querySelector('i')!;
     const wide = slayerPhase(h) === 'charge' || h.charge ? 40 - 8 * level : 44;
-    Object.assign(ring.style, { width: `${wide}px`, height: `${wide}px`, borderColor: level ? `#${LEVEL_COLORS[level].toString(16).padStart(6, '0')}` : el.style.color });
-    const text = metres === null ? '' : `${Math.round(metres)} m${good ? '' : metres < sheet!.best[0] ? ' · trop près' : ' · trop loin'}`;
+    Object.assign(ring.style, { width: `${wide}px`, height: `${wide}px`, borderColor: level && !lost ? `#${LEVEL_COLORS[level].toString(16).padStart(6, '0')}` : el.style.color });
+    const text = metres === null ? '' : `${Math.round(metres)} m${good ? '' : lost ? ' · hors de portée' : metres < sheet!.best[0] ? ' · trop près' : ' · loin, moins fort'}`;
     const span = el.querySelector('span')!;
     if (span.textContent !== text) span.textContent = text;
   }
@@ -1260,6 +1263,7 @@ async function start(): Promise<void> {
     sight.visible = held() && hero.weapon !== BOW && hero.h.action !== 'dead';
     sight.rotation.y = -view.ahead;
     sight.position.set(Math.cos(view.ahead), 0, Math.sin(view.ahead)).multiplyScalar(2).add(hero.seen).setY(0.09);
+    hero.veil(camera.position.distanceTo(hero.seen.clone().setY(1.3)) < 3);
     moveSun(sun, focus);
     if (shake > 0 && !paused) camera.position.y += Math.sin(shake / 18) * shake / 1200; // secousse à l'impact
     scene.background = new THREE.Color(flash > 0 ? 0x5a1a14 : 0x1b1714);

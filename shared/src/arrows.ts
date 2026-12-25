@@ -5,6 +5,7 @@ import { clamp, ticks } from './math.ts';
 import { type Slayer, chargeLevel, nock } from './slayer.ts';
 
 const SHOULDER = 1.5; // hauteur de départ (m)
+const HAND = 0.6; // elle part à cette distance de l'épaule (m)
 const FADE = 14; // au-delà de la bonne distance, elle faiblit sur autant de mètres
 const DEPTH = 1.5; // un trait perforant blesse tous les 1,5 m de chair traversée
 
@@ -12,7 +13,7 @@ export interface Ball { x: number; y: number; h: number; r: number }
 export interface Arrow {
   x: number; y: number; h: number; // h : hauteur
   dx: number; dy: number; dh: number; // direction (longueur 1)
-  gone: number; // mètres parcourus
+  gone: number; // mètres depuis l'épaule
   damage: number;
   sheet: ArrowSheet;
   left: number; // touches restantes
@@ -29,8 +30,8 @@ export function loose(s: Slayer): Arrow[] {
     const a = s.facing + (i - (sheet.count - 1) / 2) * sheet.fan;
     const flat = Math.cos(s.pitch);
     const [dx, dy, dh] = [Math.cos(a) * flat, Math.sin(a) * flat, Math.sin(s.pitch)];
-    return { x: s.x + dx * 0.6, y: s.y + dy * 0.6, h: SHOULDER + dh * 0.6, dx, dy, dh, // dans l'axe : elle passe par ce qu'il vise, même à la verticale
-      gone: 0, damage, sheet, left: sheet.pierce, wait: 0, level: chargeLevel(s) };
+    return { x: s.x + dx * HAND, y: s.y + dy * HAND, h: SHOULDER + dh * HAND, dx, dy, dh, // dans l'axe : elle passe par ce qu'il vise, même à la verticale
+      gone: HAND, damage, sheet, left: sheet.pierce, wait: 0, level: chargeLevel(s) };
   });
 }
 
@@ -48,6 +49,8 @@ export function arrowPower(sheet: ArrowSheet, metres: number): number {
   if (metres < from) return sheet.near;
   return sheet.sweet + (sheet.far - sheet.sweet) * clamp((metres - to) / FADE, 0, 1);
 }
+/** Le bord visé est trop loin : la flèche s'évanouira avant. */
+export const outOfRange = (sheet: ArrowSheet, metres: number): boolean => metres > sheet.range;
 export const sweetSpot = (sheet: ArrowSheet, metres: number): boolean => metres >= sheet.best[0] && metres <= sheet.best[1];
 
 /** Première boule sur ce trajet : son rang et la distance d'entrée, ou null. */
@@ -68,7 +71,7 @@ export function firstBall(from: { x: number; y: number; h: number }, way: { dx: 
 
 /** Avance d'un pas. Rend les boules touchées, et si elle est finie (plantée, au sol ou trop loin). */
 export function flyArrow(a: Arrow, ms: number, balls: Ball[]): { struck: { i: number; damage: number; gone: number; x: number; y: number; h: number }[]; over: boolean } {
-  let reach = (a.sheet.speed * ms) / 1000;
+  let reach = Math.min((a.sheet.speed * ms) / 1000, a.sheet.range - a.gone); // jamais plus loin que sa portée
   const struck = [];
   const go = (d: number) => { a.x += a.dx * d; a.y += a.dy * d; a.h += a.dh * d; a.gone += d; reach -= d; };
   while (a.left > 0) {
@@ -81,5 +84,5 @@ export function flyArrow(a: Arrow, ms: number, balls: Ball[]): { struck: { i: nu
     struck.push({ i: hit.i, damage: Math.max(1, Math.round(a.damage * arrowPower(a.sheet, a.gone))), gone: a.gone, x: a.x, y: a.y, h: a.h });
   }
   if (a.left > 0) go(Math.max(0, reach));
-  return { struck, over: a.left <= 0 || a.h <= 0 || a.gone >= a.sheet.range };
+  return { struck, over: a.left <= 0 || a.h <= 0 || a.gone >= a.sheet.range - 1e-9 };
 }

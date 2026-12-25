@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { type Arrow, arrowPower, flyArrow, loose, relay } from '../src/arrows.ts';
+import { type Arrow, arrowPower, flyArrow, loose, outOfRange, relay } from '../src/arrows.ts';
 import { ARENA, beginAttack, createBoss, moveBoss, rushing, tickAttack } from '../src/boss.ts';
 import { VOUIVRE } from '../src/content/bosses.ts';
 import { BOW } from '../src/content/bow.ts';
@@ -148,4 +148,24 @@ test('ruée : face à qui reste loin, elle revient souvent, parfois plusieurs fo
   }
   assert.ok(charges / (charges + others) > 0.3, `${charges} ruées, ${others} autres`);
   assert.ok(chained > 3 && chained < charges, `${chained} enchaînées`);
+});
+
+test('arc : tir tendu, la flèche ne tombe pas, puis s’évanouit à sa portée', () => {
+  for (const press of [{ left: true }, { right: true }]) {
+    const [a] = shoot(createSlayer(BOW, 0, 0), press);
+    const height = a.h;
+    let ms = 0;
+    while (!flyArrow(a, TICK, []).over) { ms += TICK; assert.equal(a.h, height); }
+    assert.ok(Math.abs(a.gone - a.sheet.range) < 1e-6, `${a.gone} m`);
+    assert.ok(ms > 150, 'elle met quand même un temps à arriver');
+  }
+});
+
+test('arc : le viseur « hors de portée » dit vrai, au centimètre', () => {
+  const { range } = BOW.moves.shot.arrows!;
+  for (const [d, reached] of [[range - 0.01, true], [range + 0.01, false]] as const) {
+    const [a] = shoot(createSlayer(BOW, 0, 0), { left: true });
+    assert.equal(land(a, d) > 0, reached, `${d} m`);
+    assert.equal(outOfRange(a.sheet, d), !reached);
+  }
 });

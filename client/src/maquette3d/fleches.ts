@@ -4,6 +4,7 @@ import { type Arrow, type Ball, flyArrow } from '../../../shared/src/arrows.ts';
 import { between } from './scene.ts';
 
 const MAX = 80;
+const VANISH = 5; // elle s'amincit sur ses derniers mètres
 const UP = new THREE.Vector3(0, 1, 0);
 export interface Struck { i: number; damage: number; gone: number; at: THREE.Vector3; arrow: Arrow }
 
@@ -40,7 +41,7 @@ export class Arrows {
     this.live.forEach(({ a, was }, i) => {
       at.set(a.x, a.h, a.y).lerpVectors(was, at.clone(), between.k);
       turn.setFromUnitVectors(UP, way.set(a.dx, a.dh, a.dy));
-      const big = a.sheet.pierce > 1 ? 2.2 : 1 + a.level * 0.25;
+      const big = (a.sheet.pierce > 1 ? 2.2 : 1 + a.level * 0.25) * Math.max(0.05, Math.min(1, (a.sheet.range - a.gone) / VANISH));
       this.shafts.setMatrixAt(i, m.compose(at, turn, new THREE.Vector3(big, 1 + 0.2 * (big - 1), big)));
       this.trails.setMatrixAt(i, m.compose(at, turn, new THREE.Vector3(big, Math.min(a.gone, 1.6 + 1.6 * big), big)));
       this.trails.setColorAt(i, this.tints[a.sheet.pierce > 1 ? 3 : a.level]);

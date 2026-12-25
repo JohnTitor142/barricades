@@ -27,7 +27,7 @@ function marks(m: Move): { rule: number[]; clip: number[] } {
 /** Ailes de l'Envol : une membrane de chaque côté, visibles le temps du bond. */
 const WING = new THREE.ShapeGeometry(new THREE.Shape([[0, 0.1], [1.2, 0.75], [2.1, 0.95], [2.5, 0], [1.95, -0.15], [1.7, -0.8], [1.15, -0.45], [0.75, -1], [0.35, -0.5], [0, -0.7]].map(([x, y]) => new THREE.Vector2(x, y))));
 const MEMBRANE = toon(0xc23a2c);
-MEMBRANE.side = THREE.DoubleSide;
+MEMBRANE.clone().side = THREE.DoubleSide;
 const SCALE_SHELL = new THREE.IcosahedronGeometry(1.45, 1);
 
 export class Chasseur {
@@ -43,7 +43,7 @@ export class Chasseur {
   private readonly runes: THREE.MeshToonMaterial[] = [];
   private readonly steel: { material: THREE.MeshToonMaterial; base: THREE.Color }[] = []; // la lame entière chauffe avec la charge
   private action: THREE.AnimationAction | null = null;
-  private readonly wings = [1, -1].map((side) => { const w = new THREE.Mesh(WING, MEMBRANE); w.scale.x = side; w.position.set(0.1 * side, 1.55, -0.28); w.castShadow = true; w.renderOrder = 2; return w; });
+  private readonly wings = [1, -1].map((side) => { const w = new THREE.Mesh(WING, MEMBRANE.clone()); w.scale.x = side; w.position.set(0.1 * side, 1.55, -0.28); w.castShadow = true; w.renderOrder = 2; return w; });
   private readonly shell = new THREE.Group();
   private under: THREE.AnimationAction | null = null; // jambes jouées à part, sous un geste du haut du corps
   private readonly tilted: { bone: THREE.Object3D; at: THREE.Vector3; turn: THREE.Quaternion }[]; // le buste et l'arc, avec leur place avant de se pencher
@@ -101,6 +101,19 @@ export class Chasseur {
     if (tired) this.h.rest = rest;
   }
   show(on: boolean): void { this.root.visible = on; }
+  private veiled = false;
+  /** La caméra est collée à lui : on ne le dessine plus, pour voir ce qu'il vise. Son ombre reste. */
+  veil(on: boolean): void {
+    if (on === this.veiled) return;
+    this.veiled = on;
+    this.root.traverse((o) => {
+      if (!(o instanceof THREE.Mesh)) return;
+      const material = o.material as THREE.Material;
+      material.userData.deep ??= material.depthWrite;
+      material.colorWrite = !on;
+      material.depthWrite = !on && material.userData.deep;
+    });
+  }
 
   /** Force du prochain coup, de 0 à 3 : charge, Élan ou riposte prête. */
   get heat(): number {

@@ -194,7 +194,7 @@ Comment travailler :
 - D'autres planches triées attendent dans Commandants (`client/public/vfx/`) : foudre, glace, poison, tourbillon de feu, sceaux… pour de futurs monstres.
 
 ## Caméra libre à la souris (25/12/2026)
-- La souris fait tourner la vue autour du chasseur, de presque à la verticale (78°) jusqu'à regarder vers le ciel (-32°), en perspective.
+- La souris fait tourner la vue autour du chasseur, de presque à la verticale (78°) jusqu'à regarder vers le ciel (-62° ; à moins de 3 m de la caméra, le chasseur n'est plus dessiné), en perspective.
   Il avance et frappe par rapport à la vue. Molette : largeur vue de 14 à 84 m. Au départ : 24° et 42 m. Tab libère la souris, Échap ouvre
   le menu. Menu : sensibilité, ou « Vue fixe, la souris vise » (l'ancienne visée ; W et X y tournent la caméra).
 - Elle ne passe pas sous le sol : en vue très basse elle se rapproche du chasseur au lieu de descendre (0,5 m de haut au moins).
@@ -318,6 +318,18 @@ FUSION de `main` (caméra en perspective, sorts, archer) et ARCHER REFAIT, EN AT
 - Contour « autour » porté dans la vue en perspective : pente du sol retirée, trait dosé selon la distance de l'objet et non du fond.
 - Un modèle de chasseur vient toujours de son script : en cas de conflit sur un `.glb`, fusionner les `.py` puis régénérer.
 - `lisibilite.mjs` photographie aussi l'archer. L'arc n'a pas de `reach` : l'étape hitbox ne le concerne pas.
+
+ÉTAPE 4, hitbox de l'épée (demandée par l'utilisateur, à juger en jouant) : `reach` suit la pointe visible. Entailles 3,1 -> 3,4 ; vraie entaille 3,4 -> 3,6 ;
+balayage 2,9 -> 3 ; remontée 3 -> 3,1 ; entaille puissante inchangée. Lames et lance : pas encore, après validation de l'épée.
+
+ARC, DÉCIDÉ par l'utilisateur : tir tendu sans aucune chute (c'était déjà la règle), avec un temps de vol, et une portée maximale signalée.
+- Flèches deux fois plus rapides (55 -> 110 m/s, trait 75 -> 140, salve 48 -> 90). Portée 48 -> 36 m (salve 22) : valeur PROVISOIRE.
+- Au-delà : viseur rouge, barré, « hors de portée » ; la flèche s'amincit sur ses 5 derniers mètres et disparaît sans toucher.
+- Deux défauts du jeu, mesurés en rejouant `visee.mjs` sur l'ancienne version. (1) La caméra ne montait qu'à 32° : à 9 m la tête restait hors du viseur, la flèche
+  allait dans le corps. Limite portée à 62°. (2) Une tête dressée au-dessus du chasseur était écartée comme « derrière lui » (viseur sur la tête, corps touché, à 11 m) :
+  `bowSight` fait maintenant ce tri à plat.
+- Et trois défauts de l'outil `visee.mjs` : attaque au hasard en début de combat (poses différentes à chaque passage), souris tournée à l'envers quand la cible passait
+  derrière la caméra, cas hérités du précédent. Il teste 25 cas en 11 s, dont chaque attaque de la Vouivre à 9 et 14 m.
 
 Mesures faites (fichiers `.glb`, boîtes englobantes, en supposant 1 unité = 1 m, cohérent avec 12 m et 27 m ci-dessus) :
 - Chasseur : 2,44 m de haut, 1,55 m de large. Pas de mise à l'échelle du chasseur dans `main.ts`.

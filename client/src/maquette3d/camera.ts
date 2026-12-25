@@ -2,7 +2,7 @@
 // Tous ses mouvements sont amortis. Vue basse : elle glisserait sous le sol, alors elle se rapproche du chasseur.
 import * as THREE from 'three';
 
-const TILT = { min: -32, max: 78 }; // degrés : 78 presque à la verticale, 0 à l'horizontale, négatif vers le ciel
+const TILT = { min: -62, max: 78 }; // degrés : 78 presque à la verticale, 0 à l'horizontale, négatif vers le ciel
 const VIEW = { min: 14, max: 84 }; // largeur de sol visible à hauteur du chasseur (m)
 const TURN = 0.0028; // radians par pixel de souris
 const SOFT = { turn: 45, follow: 80, lean: 260, zoom: 120 }; // temps d'amorti (ms)
