@@ -14,8 +14,4 @@ export const MATERIALS: Record<string, Material> = {
   aiguillon: { name: 'Aiguillon de Vouivre', from: 'Tranche sa queue' },
   ecaille: { name: 'Écaille de Vouivre', from: 'Terrasse la Vouivre' },
   cuir: { name: 'Cuir de Béhémoth', from: 'Terrasse le Béhémoth' },
-  jade: { name: 'Écaille de jade', from: 'Le Long, monstre à venir', soon: true },
-  perle: { name: 'Perle du Long', from: 'Le Long, monstre à venir', soon: true },
-  eclat: { name: 'Éclat d’astre', from: 'La Bête céleste, monstre à venir', soon: true },
-  coeur: { name: 'Cœur d’astre', from: 'La Bête céleste, monstre à venir', soon: true },
 };

@@ -103,7 +103,7 @@ try {
   await smith.context().close();
   await one.click('[data-tab=armes]');
   await one.click('#hunter [value=arc_astre]');
-  same('monstre à venir : on ne propose que l’essai', await one.locator('#card [data-act]').allTextContents(), ['Essayer']);
+  same('matériaux absents : on peut essayer', await one.locator('#card [data-act]').allTextContents(), ['Fabriquer', 'Essayer']);
   await one.dblclick('#hunter [value=arc_astre]');
   same('double clic : à l’essai', (await slots(one)).arme, 'Croissant noir à l’essai');
   same('entraînement : l’arme à l’essai', (await go('#train', hand)).with(1, 0), ['arc', 0, 'lance']);

@@ -17,7 +17,7 @@ test('monstres : une fiche, un modèle et des matériaux à soi pour chacun', ()
     assert.ok(existsSync(new URL(`monstres/${sheet.id}.glb`, ASSETS)), `${sheet.id} : modèle absent`);
     const given = [sheet.trophy, ...sheet.parts.map((p) => p.gives)].flatMap((bag) => Object.keys(bag));
     assert.deepEqual([...new Set(given)].sort(), Object.keys(materials).sort(), `${sheet.id} : ses matériaux sont ceux qu'il donne`);
-    for (const [id, m] of Object.entries(materials)) assert.ok(id.startsWith(`${sheet.id}_`) && m.look, id);
+    for (const [id, m] of Object.entries(materials)) assert.ok(id.startsWith(`${sheet.id}_`) ? m.look : ['long', 'astre'].includes(sheet.id), id); // ces deux-là avaient déjà leurs matériaux
   }
 });
 

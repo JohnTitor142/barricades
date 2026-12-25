@@ -11,6 +11,8 @@ avance par petites étapes testables, mesure avant de conclure. On parle frança
 
 ## Décisions, étapes et état : [docs/BOSS.md](docs/BOSS.md)
 
+## Ajouter un monstre : [docs/MONSTRES.md](docs/MONSTRES.md)
+
 ## Architecture (TypeScript partout)
 - `shared/` : simulation PURE (aucune entrée-sortie, ni horloge, ni affichage), 60 ticks/s ; valeurs de jeu dans
   `src/content/`. `client/` : Three.js + Vite (`index.html` = le jeu,
@@ -20,7 +22,8 @@ avance par petites étapes testables, mesure avant de conclure. On parle frança
 
 ## Commandes (racine, Node >= 22.18)
 `npm install`, `npm run dev` (http://localhost:5180), `npm run server`, `npm test`, `npm run typecheck`, `npm run build`,
-`npm run windows` (tolérance de la roulade), `node tools/coop.mjs` (coop de bout en bout, Playwright), `node tools/camera.mjs` (caméra), `node tools/visee.mjs` (arc), `node tools/butin.mjs` (butin), `node tools/equipement.mjs` (menu, potions, comptes), `node tools/effets.mjs` (effets des attaques), `node tools/icones.mjs` (refait les icônes du menu). La coop demande `server` ET `dev`.
+`npm run windows` (tolérance de la roulade), `node tools/coop.mjs` (coop de bout en bout, Playwright), `node tools/camera.mjs` (caméra), `node tools/visee.mjs` (arc), `node tools/butin.mjs` (butin), `node tools/equipement.mjs` (menu, potions, comptes), `node tools/effets.mjs` (effets des attaques), `node tools/icones.mjs` (refait les icônes et portraits du menu, à relancer après un ajout),
+`node tools/voir.mjs <monstre> sortie.png` (planche contact de ses animations), `node tools/dodge.mjs <monstre>` (esquive). La coop demande `server` ET `dev`.
 
 ## Déploiement
 En ligne : https://barricade.212.227.181.202.sslip.io (Coolify, `docker-compose.coolify.yml`). Un push sur `main`

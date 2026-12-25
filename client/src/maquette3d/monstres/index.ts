@@ -3,12 +3,16 @@ import { MONSTRES } from '../../../../shared/src/content/monstres/index.ts';
 import type { GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import { type Foe, dress } from '../foes.ts';
 import type { Bete } from './gestes.ts';
+import { astre } from './astre.ts';
 import { griffon } from './griffon.ts';
+import { long } from './long.ts';
 import { meduse } from './meduse.ts';
 import { scorpion } from './scorpion.ts';
 
 export const BETES: Record<string, Bete> = {
+  astre,
   griffon,
+  long,
   meduse,
   scorpion,
 };

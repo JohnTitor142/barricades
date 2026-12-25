@@ -76,8 +76,7 @@ Deux dragons, silhouettes VALIDÉES par l'utilisateur (24/12/2026) :
   - `rain` (pluie de braises, partout) : 5 salves de 1000 à 2800, une braise sur chaque joueur et deux au hasard, qui tombent 1,3 s plus
     tard ; l'ombre se remplit. Tête hors d'atteinte, corps sans défense.
   - `idle`, `walk`, `stun`, `death`.
-- Long des marées (dragon chinois) : modèle fixe `long.py` (poses ondule, traverse). Prévu : traversées d'arène où seule la
-  tête blesse, le corps fait mur ; perle = point faible.
+- Long des marées (dragon chinois) : `long.py` et `long.glb` sont l'ancien modèle fixe, qui ne sert plus ; le vrai est dans `monstres/long.py`.
 - `tools/blender/kit.py` : outils communs, dont `follow()` (quels os suit une pièce), `Rig` (squelette, poids, clés) et `track()`.
 - `client/src/maquette3d/foes.ts` : attaques et temps par monstre ; les touches sont lues sur les os (ce qu'on voit touche).
 - `node tools/dodge.mjs [vouivre|behemoth] [epee|lames|lance]` (Playwright requis) : marge d'appui de la roulade après 250 ms de réaction, par
@@ -515,8 +514,7 @@ Modèle suivant : l'utilisateur passe à un modèle plus puissant pour la suite.
 Demandé : plus d'armes, même façon de jouer, allures différentes et de plus en plus fortes ; de vraies icônes ; un menu avec de vrais objets.
 - 20 armes : 4 types x 5 niveaux (`shared/src/content/arsenal.ts`). Un modèle garde coups, portée et durées de son type ; seule sa
   force change : 100, 112, 125, 140, 160 d'attaque (`Kit.power`). Niveau 1 offert, 2 Béhémoth, 3 Vouivre, 4 le Long, 5 la Bête céleste.
-- Niveaux 4 et 5 : leurs monstres n'existent pas (`soon` dans `materials.ts`), donc pas fabricables, seulement à l'essai à
-  l'entraînement. Le jour où le monstre arrive : retirer `soon` et mettre les matériaux dans sa fiche (un test vérifie les deux).
+- Niveaux 4 et 5 : fabricables depuis que le Long et la Bête céleste se combattent (voir la fin du document).
   « Bête céleste » est un nom provisoire.
 - Sauvegardes : `weapon` et `made` portent des identifiants d'armes ; ceux d'avant (`epee`, `lance`...) sont les armes de niveau 1.
   En salon, chacun annonce son modèle (PROTOCOL 12), les alliés le voient. Le serveur ne vérifie pas qu'il le possède.
@@ -537,8 +535,8 @@ Demandé : des armures dans les mêmes matériaux que les armes, comme Monster H
 | Cuir, au départ (inchangé) | 0, 10, 0 | +10 d'endurance, rien, +5 % de vitesse | rien |
 | Béhémoth | 6, 12, 6 | +10, +10, +5 d'endurance ; aucun sort | l'endurance revient 15 % plus vite |
 | Vouivre | 4, 9, 4 (avant : 0) | son sort | les potions rendent 20 % de plus |
-| Long (à venir) | 6, 13, 6 | son sort, sorts 8 % plus rapides | +6 % de vitesse |
-| Céleste (à venir) | 8, 16, 8 | son sort, +3 % d'attaque | +6 % d'attaque |
+| Long | 6, 13, 6 | son sort, sorts 8 % plus rapides | +6 % de vitesse |
+| Céleste | 8, 16, 8 | son sort, +3 % d'attaque | +6 % d'attaque |
 
 - 20 accessoires (`trinkets.ts`) : un anneau (force ou souffle) et une amulette (vie ou esprit), 5 niveaux chacun. Rien au départ ; on peut les retirer.
   Force +2 à +10 % d'attaque ; souffle +5 à +30 d'endurance ; vie : potions +10 à +60 % ; esprit : sorts 5 à 30 % plus rapides.
@@ -549,3 +547,17 @@ Demandé : des armures dans les mêmes matériaux que les armes, comme Monster H
 - Menu : autour du chasseur, l'image seule, sans texte ; au survol, un panneau (image, titre, stats). Potions retirées du menu : tout le monde
   les a. Emplacements et fiche ont une taille fixe ; `tools/equipement.mjs` parcourt toutes les fiches et vérifie que rien ne bouge.
 - Pas mesuré : l'effet sur la durée et la difficulté des combats. Équipement maximal céleste : 1,27 fois plus d'attaque, à arme égale.
+
+## ÉLÉMENTS, 25 ARMES, 25 MONSTRES (nuit du 25 au 26/12/2026, EN ATTENTE d'avis, PAS en ligne)
+Demandé : éléments et altérations sur les armes comme dans Monster Hunter, environ 25 armes hors de la grille des niveaux, jusqu'à 25 monstres
+distincts et animés, dont les parties cassées servent à fabriquer des armes précises.
+- **Éléments** (feu, eau, foudre, glace, dragon) et **altérations** (poison, paralysie, sommeil, explosion) : `shared/src/content/elements.ts` (chiffres) et
+  `shared/src/ailments.ts` (règles). Comme dans Monster Hunter : le dixième du chiffre de la fiche compte à chaque coup, la faiblesse va de 0 à 3 étoiles, une altération
+  s'accumule (un coup de lame sur trois, chaque flèche) et son seuil monte à chaque fois. Les sensibilités de chaque monstre, les plafonds et la décroissance sont NOS valeurs.
+  Pas fait : les fléaux élémentaires sur le chasseur (brûlure, givre).
+- **Monstres** : un fichier par monstre et par métier, mode d'emploi dans [MONSTRES.md](MONSTRES.md). Modèle téléchargé seulement quand on choisit le monstre.
+  Menu : une grille de portraits (du moins au plus résistant) et une fiche avec faiblesses et butin.
+- **Armes de monstre** (`PRIZES` dans `arsenal.ts`, modèles dans `tools/blender/trophees.py`) : 25, chacune tirée d'un monstre et payée avec son trophée et ses parties cassées.
+  La grille est inchangée. À rareté égale, une arme à élément a un peu moins de force ; une arme sans élément en a plus (tests).
+- **Voix** : sept familles de cris fabriquées par synthèse (`tools/sons/bruitages.py`), jouées plus ou moins grave selon le monstre. PERSONNE ne les a encore écoutées.
+- Pas mesuré : durée et difficulté des combats contre les nouveaux monstres ; seules l'esquive et la justesse des effets le sont, attaque par attaque.

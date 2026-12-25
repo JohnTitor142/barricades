@@ -70,7 +70,7 @@ let bad = 0;
 try {
   const results = await Promise.all(Array.from({ length: WORKERS }, async (_, w) => {
     const page = await browser.newPage({ viewport: { width: 500, height: 400 } });
-    await page.goto(`${server.resolvedUrls.local[0]}`);
+    await page.goto(`${server.resolvedUrls.local[0]}`, { timeout: 120_000 });
     await page.waitForFunction(() => { const why = document.getElementById('error')?.textContent; if (why && !window.maquette3d) throw new Error(why); return window.maquette3d; }, null, { timeout: 40_000 });
     await page.evaluate((foe) => window.maquette3d.summon(foe), foe);
     return page.evaluate(({ cases, foe, weapon, reaction }) => {

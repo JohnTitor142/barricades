@@ -60,7 +60,7 @@ try {
     const kit = () => page.evaluate(() => { const { h } = window.maquette3d.hero; return [...h.kit.spells, h.kit.stamina, [...document.querySelectorAll('#spells .spell')].filter((x) => !x.hidden).length]; });
     const reopen = async () => { await page.evaluate(() => { document.getElementById('menu').hidden = false; }); };
     await page.waitForFunction(() => !document.getElementById('menu').hidden, null, { timeout: 5000 });
-    same('ce qu’on peut fabriquer', await gear(), Object.fromEntries(['casque', 'plastron', 'bottes'].flatMap((s) => [[`cuir_${s}`, 'porté'], [`behemoth_${s}`, 'manque'], [`vouivre_${s}`, s === 'casque' ? 'à fabriquer' : 'manque'], [`long_${s}`, 'à venir'], [`astre_${s}`, 'à venir']])));
+    same('ce qu’on peut fabriquer', await gear(), Object.fromEntries(['casque', 'plastron', 'bottes'].flatMap((s) => [[`cuir_${s}`, 'porté'], [`behemoth_${s}`, 'manque'], [`vouivre_${s}`, s === 'casque' ? 'à fabriquer' : 'manque'], [`long_${s}`, 'manque'], [`astre_${s}`, 'manque']])));
     await page.click('[data-tab=armure]');
     if (shots) { await page.locator('#gear').scrollIntoViewIfNeeded(); await page.screenshot({ path: `${shots}-armure.png` }); }
     await start(page, '#fight');

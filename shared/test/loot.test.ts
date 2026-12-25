@@ -40,7 +40,7 @@ test('armure : au départ du cuir et aucun sort ; dès la Vouivre, chaque pièce
   for (const [id, p] of Object.entries(PIECES)) {
     assert.deepEqual(kitOf({ ...LEATHER, [p.slot]: id }).spells, SETS[p.set].level >= 3 ? [p.slot] : [], id);
     assert.ok(Object.keys(p.cost ?? {}).every((m) => Object.hasOwn(MATERIALS, m)), id);
-    assert.equal(comingSoon(id), SETS[p.set].level > 3, id);
+    assert.equal(comingSoon(id), false, id);
   }
 });
 
@@ -62,7 +62,7 @@ test('accessoires : chaque niveau fait mieux que le précédent ; on les met, on
   for (const family of Object.keys(FAMILIES)) {
     const line = Object.keys(CHARMS).filter((id) => CHARMS[id].family === family);
     assert.equal(line.length, 5);
-    line.reduce((before, id) => { assert.ok(gain(id) > before, id); assert.equal(comingSoon(id), CHARMS[id].level > 3); return gain(id); }, kitOf(LEATHER).stamina);
+    line.reduce((before, id) => { assert.ok(gain(id) > before, id); assert.equal(comingSoon(id), false, id); return gain(id); }, kitOf(LEATHER).stamina);
   }
   const s = make({ ...NEW, bag: { cuir: 2 } }, 'force');
   assert.deepEqual([s.bag, s.worn], [{ cuir: 1 }, { ...LEATHER, anneau: 'force' }]);

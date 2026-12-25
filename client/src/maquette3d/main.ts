@@ -11,7 +11,6 @@ import { SLAYER } from '../../../shared/src/content/weapon.ts';
 import { ROAR, SLOTS, SPELLS, type Slot } from '../../../shared/src/content/spells.ts';
 import { type SlayerInput, airborne, blade, canCast, chargeLevel, currentHit, grazeSlayer, hurtSlayer, moveOf, noInput, options, roars, canDrink, slayerInvincible, slayerPhase, sweep, weariness } from '../../../shared/src/slayer.ts';
 import { angleDiff, clamp, msOf, ticks } from '../../../shared/src/math.ts';
-import { BOSS_SIZE } from '../../../shared/src/content/bosses.ts';
 import { ARENA, type Boss, beginAttack, bodyRadius, clipTime, createBoss, flying as isFlying, hearRoar, helpless, hurtBoss, isBroken, moveBoss, paced, parry, pauseOf, repels, rushing, safeDistance, tickAttack, tickShots, toughness, twist } from '../../../shared/src/boss.ts';
 import { type Ailing, ailingView, ailmentNeed, elementDamage, wakeFactor } from '../../../shared/src/ailments.ts';
 import { type Ailment, auraOf, isElement } from '../../../shared/src/content/elements.ts';
@@ -261,12 +260,11 @@ async function start(): Promise<void> {
   const sun = buildArena(scene);
 
   const models = await loadActors();
-  const { hunters, long, wardrobe } = models;
+  const { hunters, wardrobe } = models;
   const showBeast = mountBestiary($('foe'));
   const actors: Record<string, Actor> = { vouivre: new Actor(vouivre(models.vouivre)), behemoth: new Actor(behemoth(models.behemoth)) };
   const pristine = Object.fromEntries(Object.entries(hunters).map(([id, x]) => [id, cloneActor(x.scene)])); // modèles des alliés
-  scene.add(...Object.values(hunters).map((x) => x.scene), long, ...Object.values(actors).map((a) => a.foe.model.scene));
-  long.visible = false; // le Long n'a pas encore de combat
+  scene.add(...Object.values(hunters).map((x) => x.scene), ...Object.values(actors).map((a) => a.foe.model.scene));
   const ghosts = Object.values(hunters).flatMap((x) => addGhost(x.scene));
   /** Copie d'un chasseur, avec cette arme et cette armure. */
   const dressed = (look: Look) => {
@@ -1568,7 +1566,6 @@ async function start(): Promise<void> {
     $('keys').textContent = link ? `${Math.round(link.ping)} ms · Échap : menu` : 'Échap : menu et commandes';
     $('lives').textContent = '♥'.repeat(lives) + '♡'.repeat(LIVES - lives);
     for (const actor of Object.values(actors)) actor.place(size(actor));
-    long.scale.setScalar(BOSS_SIZE);
     for (const g of ghosts) g.visible = $('ghost').checked;
     const burning = attack ? discs() : [];
     const gash = over === 'won' ? NO_WOUND : woundView(boss.sim.wounds);

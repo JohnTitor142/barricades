@@ -11,7 +11,7 @@ import { blade, createSlayer, nock, noInput, stepSlayer } from '../src/slayer.ts
 
 const NEW = readSave(null);
 const kinds = Object.keys(WEAPONS);
-const monsters = MONSTRES.map((m) => m.sheet);
+const monsters = MONSTRES.map((m) => m.sheet).filter((s) => !['long', 'astre'].includes(s.id)); // ces deux-là ont leur niveau dans la grille
 /** Les armes tirées d'un seul des nouveaux monstres : elles ne suivent pas la grille. */
 const PRIZES = Object.keys(ARMS).filter((id) => monsters.some((m) => id === `${ARMS[id].kind}_${m.id}`));
 
