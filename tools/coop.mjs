@@ -233,8 +233,30 @@ async function flames(a, b, code) {
   const cut = await Promise.all([a, b].map((p) => p.evaluate(() => ({ ...window.maquette3d.state(), pieces: window.maquette3d.debris.length }))));
   check('queue tranchée par B : elle tombe chez les deux, et il chancelle', cut.every((s) => s.shown.join() === 'queue' && s.pieces === 1 && s.stun > 0 && s.stun < 2600), `encore ${cut.map((s) => Math.round(s.stun)).join(' et ')} ms`);
   const sores = await Promise.all([a, b].map((p) => p.evaluate(() => { const m = window.maquette3d; return { ...m.sim.wounds.open, k: m.parts().map((x) => x.name === 'queue' && x.factor).find(Boolean), text: document.getElementById('wound').textContent }; })));
-  check('plaie ouverte par B : même zone et même durée chez les deux, les coups y font plus mal', sores.every((s) => s.zone === 'queue' && s.left > 5000 && s.k === 1.3 && s.text.includes('queue')) && Math.abs(sores[0].left - sores[1].left) < 150, sores.map((s) => `${s.text}, encore ${Math.round(s.left)} ms`).join(' ; '));
+  check('plaie ouverte par B : même zone et même durée chez les deux, les coups y font plus mal', sores.every((s) => s.zone === 'queue' && s.left > 20_000 && s.k === 1.3 && s.text.includes('queue')) && Math.abs(sores[0].left - sores[1].left) < 150, sores.map((s) => `${s.text}, encore ${Math.round(s.left)} ms`).join(' ; '));
   if (shots) await a.screenshot({ path: `${shots}-queue.png` });
+
+  // Rupture de B sur la plaie : elle éclate, le monstre chancelle chez les deux. Celle qui arrive juste après ne vaut plus qu'un coup ordinaire.
+  await a.waitForFunction(() => window.maquette3d.state().stun === 0 && !window.maquette3d.sim.reel, null, { timeout: 8000 });
+  await a.waitForFunction(() => window.maquette3d.state().attack !== 'dive', null, { timeout: 8000 });
+  await b.evaluate(() => { const m = window.maquette3d; m.sound.played.length = 0; m.link.send({ t: 'hit', damage: 120, part: 'queue', back: true, x: 0, y: 0, h: 1, burst: true }); });
+  await a.evaluate(() => { window.maquette3d.sound.played.length = 0; });
+  const reels = await Promise.all([a, b].map((p) => p.waitForFunction(() => { const m = window.maquette3d; const { reel, wounds } = m.sim; return reel && !wounds.open && !m.state().attack && { left: reel.ms - reel.t, now: performance.timeOrigin + performance.now() }; }, null, { timeout: 4000, polling: 16 }).then((h) => h.jsonValue(), () => null)));
+  const gap = reels.every(Boolean) ? Math.abs(reels[0].left + reels[0].now - reels[1].left - reels[1].now) : Infinity;
+  const heardBurst = await a.evaluate(() => window.maquette3d.sound.played.includes('rupture'));
+  check('Rupture de B : la plaie éclate, il chancelle chez les deux, et A la voit', gap < 150 && heardBurst, reels.map((x) => (x ? `encore ${Math.round(x.left)} ms` : 'rien')).join(' et '));
+  const hpWas = boss.hp;
+  await b.evaluate(() => { window.maquette3d.link.send({ t: 'hit', damage: 120, part: 'queue', back: true, x: 0, y: 0, h: 1, burst: true }); });
+  await sleep(lag + 400);
+  check('une Rupture de trop vaut un coup ordinaire', hpWas - boss.hp === 20, `${hpWas - boss.hp} dégâts pour 120 annoncés`);
+
+  // Garde parfaite de B : son attaque s'arrête chez les deux, il recule, et A voit l'éclat.
+  await a.waitForFunction(() => { const m = window.maquette3d; const s = m.state(); return !m.sim.reel && s.stun === 0 && s.active?.length && !s.shoots && !['dive', 'breath', 'fury'].includes(s.attack) && s.time < 700; }, null, { timeout: 40_000, polling: 16 });
+  const from = [boss.x, boss.y];
+  await b.evaluate(() => { const m = window.maquette3d; m.link.send({ t: 'parry', serial: m.sim.serial }); });
+  const parried = await Promise.all([a, b].map((p) => p.waitForFunction(() => { const m = window.maquette3d; return m.sim.reel && !m.state().attack && m.sim.reel.t > 400; }, null, { timeout: 3000, polling: 16 }).then(() => true, () => false)));
+  const slid = Math.hypot(boss.x - from[0], boss.y - from[1]);
+  check('garde parfaite de B : attaque coupée et monstre repoussé chez les deux', parried.every(Boolean) && slid > 0.4, `recul de ${slid.toFixed(2)} m`);
 
   // Butin : la queue paie les deux. C arrive après : elle ne lui rapporte rien, mais la victoire paie les trois.
   const bags = (...pages) => Promise.all(pages.map((p) => p.evaluate(() => JSON.stringify(window.maquette3d.bag))));

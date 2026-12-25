@@ -22,10 +22,12 @@ export interface SlayerInput {
   sprint: boolean;
   cast?: Slot | null; // sort demandé, vient d'être appuyé
   drink?: Flask | null; // potion demandée, vient d'être appuyée
+  burst?: boolean; // Rupture, vient d'être appuyée
 }
 export const noInput = (aim = 0): SlayerInput => ({ mx: 0, my: 0, aim, roll: false, left: false, right: false, leftHeld: false, rightHeld: false, sprint: false });
 
-type Press = 'roll' | 'left' | 'right' | Slot | Flask;
+type Strike = 'left' | 'right' | 'burst';
+type Press = 'roll' | Strike | Slot | Flask;
 
 export interface Slayer {
   weapon: Weapon;
@@ -48,6 +50,7 @@ export interface Slayer {
   dirY: number;
   grace: number;
   guardRest: number; // tant qu'il n'est pas à 0, relever la garde ne donne pas de garde parfaite
+  parried: boolean; // cette garde a été parfaite : on peut la relever sans repos
   slide: number; // recul après un coup bloqué
   riposte: number; // ticks restants pour riposter
   flow: number; // ticks restants d'Élan
@@ -65,7 +68,7 @@ export interface Slayer {
 
 export function createSlayer(weapon: Weapon, x: number, y: number, facing = 0, kit: Kit = kitOf(LEATHER)): Slayer {
   return { weapon, kit, x, y, facing, pitch: 0, hp: SLAYER.hp, stamina: kit.stamina, staminaWait: 0, drawn: false, action: 'idle', t: 0, move: null, charge: 0,
-    after: '', struck: [], dirX: 1, dirY: 0, grace: 0, guardRest: 0, slide: 0, riposte: 0, flow: 0, shell: 0,
+    after: '', struck: [], dirX: 1, dirY: 0, grace: 0, guardRest: 0, parried: false, slide: 0, riposte: 0, flow: 0, shell: 0,
     rest: { casque: 0, plastron: 0, bottes: 0 }, flasks: { petite: POTIONS.petite.count, grande: POTIONS.grande.count }, thirst: null, grazed: false, rolls: 0, calm: 0, tired: false, fling: 0, buffer: null };
 }
 
@@ -141,7 +144,7 @@ function spend(s: Slayer, stamina: number): void {
   s.stamina = Math.max(0, s.stamina - stamina);
   s.staminaWait = ticks(SLAYER.staminaDelay);
 }
-function leaveGuard(s: Slayer): void { if (s.action === 'guard') s.guardRest = ticks(s.weapon.guard!.restMs); }
+function leaveGuard(s: Slayer): void { if (s.action === 'guard') s.guardRest = s.parried ? 0 : ticks(s.weapon.guard!.restMs); }
 
 function start(s: Slayer, id: string, aim: number): void {
   const tackle = s.weapon.tackle;
@@ -156,8 +159,9 @@ function start(s: Slayer, id: string, aim: number): void {
 }
 
 /** Coup que donnera cet appui, dès que l'action en cours le permettra. */
-function following(s: Slayer, press: 'left' | 'right'): string | null {
+function following(s: Slayer, press: Strike): string | null {
   const w = s.weapon;
+  if (press === 'burst') return s.action === 'idle' || s.action === 'sheathe' || s.action === 'guard' || inDodge(s) || (moveOf(s) && slayerPhase(s) !== 'charge') ? w.burst : null;
   if (press === 'left' && s.riposte > 0 && (s.action === 'guard' || s.action === 'idle')) return w.guard!.counter;
   if (s.action === 'guard') return press === 'left' ? w.guard!.poke : null;
   if (s.action === 'idle' || s.action === 'sheathe' || s.action === 'roll' || s.action === 'vault') return (s.drawn ? w.drawn : w.sheathed)[press];
@@ -167,7 +171,7 @@ function following(s: Slayer, press: 'left' | 'right'): string | null {
 }
 
 /** Coup que donnerait cet appui maintenant, ou null s'il faut encore attendre. */
-function answer(s: Slayer, press: 'left' | 'right'): string | null {
+function answer(s: Slayer, press: Strike): string | null {
   if (inDodge(s) && !dodged(s)) return null;
   const m = moveOf(s);
   if (m && (slayerPhase(s) === 'charge' ? s.charge === 0 : s.t < chainTick(m))) return null;
@@ -177,13 +181,13 @@ function answer(s: Slayer, press: 'left' | 'right'): string | null {
 
 /** Pour l'aide aux combos : ce que fera un bouton, et si c'est possible tout de suite. move = null : la garde. */
 export interface Option { move: string | null; ready: boolean }
-export function options(s: Slayer): { left: Option | null; right: Option | null; roll: boolean } {
-  const of = (press: 'left' | 'right'): Option | null => {
+export function options(s: Slayer): { left: Option | null; right: Option | null; burst: Option | null; roll: boolean } {
+  const of = (press: Strike): Option | null => {
     const move = following(s, press);
     return move ? { move, ready: answer(s, press) !== null } : null;
   };
   const guard = s.action === 'guard' || s.action === 'hurt' || s.action === 'felled' || s.action === 'dead' ? null : { move: null, ready: canGuard(s) };
-  return { left: of('left'), right: s.weapon.guard ? guard : of('right'), roll: canRoll(s) };
+  return { left: of('left'), right: s.weapon.guard ? guard : of('right'), burst: of('burst'), roll: canRoll(s) };
 }
 
 /** Libre d'enchaîner sur autre chose : roulade ou garde. */
@@ -252,7 +256,7 @@ function consume(s: Slayer, input: SlayerInput): void {
   } else if (press === 'petite' || press === 'grande') {
     if (!canDrink(s, press)) return;
     drink(s, press);
-  } else if (press !== 'left' && press !== 'right') {
+  } else if (press !== 'left' && press !== 'right' && press !== 'burst') {
     if (!canCast(s, press)) return;
     cast(s, press, input);
   } else {
@@ -287,7 +291,7 @@ export function stepSlayer(s: Slayer, input: SlayerInput): void {
   if (s.action === 'dead') { s.t++; return; }
   const w = s.weapon;
   if (s.buffer && --s.buffer.left < 0) s.buffer = null;
-  const press: Press | null = input.cast ?? input.drink ?? (input.roll ? 'roll' : input.right && !w.guard ? 'right' : input.left ? 'left' : null);
+  const press: Press | null = input.cast ?? input.drink ?? (input.roll ? 'roll' : input.burst ? 'burst' : input.right && !w.guard ? 'right' : input.left ? 'left' : null);
   if (press) s.buffer = { press, left: ticks(SLAYER.bufferMs) };
   if (s.grace > 0) s.grace--;
   if (s.guardRest > 0) s.guardRest--;
@@ -302,7 +306,7 @@ export function stepSlayer(s: Slayer, input: SlayerInput): void {
   consume(s, input);
 
   if (w.guard && input.rightHeld && s.action !== 'guard' && canGuard(s)) {
-    Object.assign(s, { action: 'guard', t: s.guardRest > 0 ? ticks(w.guard.perfectMs) : 0, move: null, charge: 0, drawn: true, slide: 0, facing: input.aim });
+    Object.assign(s, { action: 'guard', t: s.guardRest > 0 ? ticks(w.guard.perfectMs) : 0, move: null, charge: 0, drawn: true, slide: 0, parried: false, facing: input.aim });
   }
   if (s.action === 'guard') {
     if (!input.rightHeld) { leaveGuard(s); Object.assign(s, { action: 'idle', t: 0 }); }
@@ -417,6 +421,7 @@ export function hurtSlayer(s: Slayer, blow: number, away: number, fells = 0): { 
   if (blocks) {
     if (s.action === 'guard' && msOf(s.t) < g.perfectMs) {
       s.riposte = ticks(g.counterMs);
+      s.parried = true;
       return { outcome: 'perfect', lost: 0 };
     }
     const cost = damage * g.cost;

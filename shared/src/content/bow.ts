@@ -18,6 +18,7 @@ export const BOW: Weapon = {
     power: { name: 'Tir puissant', windup: 300, hits: once(80), chain: 200, recovery: 480, damage: 7, reach: 0, half: 0, lunge: 0, turn: 9, charges: true, walk: 2.6, arrows: { ...LONG, count: 3, fan: 1.2 * DEG, pierce: 1 } },
     volley: { name: 'Salve de recul', windup: 240, hits: once(120), chain: 160, recovery: 420, damage: 10, reach: 0, half: 0, lunge: -2.6, turn: 6, stamina: 18, arrows: { count: 5, fan: 7 * DEG, speed: 90, range: 22, best: [0, 9], near: 1, sweet: 1, far: 0.3, pierce: 1 } },
     pierce: { name: 'Trait perforant', windup: 900, hits: once(120), chain: 420, recovery: 900, damage: 26, reach: 0, half: 0, lunge: -0.7, turn: 2.5, stamina: 35, arrows: { ...LONG, speed: 140, count: 1, fan: 0, pierce: 5 } },
+    rupture: { name: 'Rupture', windup: 720, hits: once(100), chain: 320, recovery: 700, damage: 31, reach: 0, half: 0, lunge: -0.5, turn: 5, bursts: true, arrows: { ...LONG, speed: 140, count: 1, fan: 0, pierce: 1, bursts: true } },
   },
   drawn: { left: 'shot', right: 'volley' },
   sheathed: { left: 'shot', right: 'volley' },
@@ -26,5 +27,7 @@ export const BOW: Weapon = {
     power: { left: 'shot', right: 'pierce' },
     volley: { left: 'shot', right: 'pierce' },
     pierce: { left: 'shot', right: 'volley' },
+    rupture: { left: 'shot', right: 'pierce' },
   },
+  burst: 'rupture',
 };

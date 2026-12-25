@@ -18,6 +18,7 @@ export const TWINBLADES: Weapon = {
       name: 'Danse des lames', windup: 260, chain: 280, recovery: 620, damage: 14, reach: 2.3, half: 70 * DEG, lunge: 1.2, turn: 4, stamina: 30,
       hits: [...[0, 150, 300, 450, 600].map((from) => ({ from, to: from + 70, power: 1 })), { from: 820, to: 920, power: 2.4 }],
     },
+    rupture: { name: 'Rupture', windup: 400, hits: [{ from: 0, to: 110, power: 1 }], chain: 260, recovery: 600, damage: 33, reach: 2.6, half: 40 * DEG, lunge: 2.8, turn: 4, bursts: true },
   },
   drawn: { left: 'cut1', right: 'leap' },
   sheathed: { left: 'leap', right: 'leap' },
@@ -27,5 +28,7 @@ export const TWINBLADES: Weapon = {
     cut3: { left: 'cut1', right: 'dance' },
     leap: { left: 'cut1', right: 'dance' },
     dance: { left: 'cut1', right: 'leap' },
+    rupture: { left: 'cut1', right: 'dance' },
   },
+  burst: 'rupture',
 };

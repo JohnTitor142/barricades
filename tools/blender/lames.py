@@ -86,4 +86,8 @@ for i in range(5):
     if i < 4: spins += [(a+740, (mirror(WIND) if i % 2 == 0 else WIND) | dict(yaw=0, spin=turn_to, hips=(0,0,-0.12)))]
 spins += [(4050, HIGH | dict(spin=720, twist=0, root=(0,0,0.34), foot_L=(0.06,-0.1,0.26), foot_R=(-0.06,0.2,0.2))), (4250, {}), (4430, FALL | dict(root=(0,0,0), foot_L=(0.1,-0.5,0), foot_R=(-0.1,0.4,0), heel_L=0)), (4500, {}), (4800, {}), (5250, READY | LOW | dict(yaw=0, head=0, spin=720))]
 keyed('dance', 5250, spins, flow=40, wind=16)
+# rupture : bond bas, les deux lames plantées ensemble, puis arrachées vers l'extérieur
+FANGS = dict(gripR=(-0.34,0.1,0.18), azR=6, elR=26, edgeR=0, gripL=(0.34,0.1,0.18), azL=-6, elL=26, edgeL=0, twist=0, yaw=0, chest=-6, hips=(0,0.16,-0.36), foot_L=(0.1,-0.26,0), foot_R=(-0.1,0.36,0), heel_L=0, heel_R=0, head=0)
+BITE = dict(gripR=(-0.1,-0.58,-0.14), azR=4, elR=-6, gripL=(0.1,-0.58,-0.14), azL=-4, elL=-6, chest=38, hips=(0,-0.3,-0.3), foot_L=(0.08,-0.66,0), foot_R=(-0.1,0.46,0), heel_R=46, head=-14)
+keyed('rupture', 1500, [(0, READY | LOW), (340, FANGS), (500, dict(hips=(0,0.2,-0.42))), (600, BITE), (750, {}), (930, dict(gripR=(-0.52,-0.2,-0.1), azR=-80, gripL=(0.52,-0.2,-0.1), azL=80, chest=6, hips=(0,-0.1,-0.24), head=0)), (1050, {}), (1500, READY | LOW)], flow=34, wind=16)
 hero.export(sys.argv[1])

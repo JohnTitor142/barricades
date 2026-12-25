@@ -35,12 +35,12 @@ export class Gashes {
       return sprite;
     });
   }
-  /** left : ms restantes. Elle s'ouvre d'un coup, bat, puis se referme pendant sa dernière seconde. */
-  draw(at: THREE.Vector3[], left: number, whole: number, now: number): void {
+  /** left : ms restantes ; sore : ce qu'il en reste (1 = intacte). Elle s'ouvre d'un coup, bat, rétrécit sous les coups, puis se referme pendant sa dernière seconde. */
+  draw(at: THREE.Vector3[], left: number, sore: number, whole: number, now: number): void {
     this.sprites.forEach((sprite, i) => {
       sprite.visible = i < at.length && left > 0;
       if (!sprite.visible) return;
-      const k = Math.min(1, (whole - left) / 120, left / 1000) * (1 + 0.08 * Math.sin(now / 130));
+      const k = Math.min(1, (whole - left) / 120, left / 1000) * (0.55 + 0.45 * sore) * (1 + 0.08 * Math.sin(now / 130));
       sprite.position.copy(at[i]);
       sprite.scale.set(W * METRES * k, H * METRES * k, 1);
     });

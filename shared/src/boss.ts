@@ -20,6 +20,12 @@ const STRAY = 0.3; // chances de changer de cible au hasard après une attaque
 /** Un chasseur vu par le monstre. `y` = profondeur (z dans l'affichage 3D). */
 export interface Prey { id: number; x: number; y: number; alive: boolean }
 
+/** Il chancelle depuis `t`, sur `ms`, et recule de (dx, dy) mètres en tout. */
+export interface Reel { t: number; ms: number; dx: number; dy: number }
+const PARRY_FILL = 0.15; // part de la jauge d'étourdissement que remplit une garde parfaite
+const PARRY_EXTRA = 1100; // une garde parfaite ouvre au moins d'autant (ms) plus longtemps que le repos de l'attaque
+const REEL_SLIDE = 380; // ms pendant lesquelles il glisse en arrière
+
 export interface Boss {
   sheet: BossSheet;
   x: number;
@@ -50,6 +56,7 @@ export interface Boss {
   still: number; // ms avant le prochain à-coup
   held: number; // orientation autour de laquelle il corrige sa visée
   wounds: Wounds;
+  reel: Reel | null; // il chancelle : garde parfaite ou plaie éclatée
   rage: boolean;
   keep: number; // part gardée du repos de l'attaque en cours : 1 calme, moins en rage, 0 = il enchaîne
 }
@@ -60,7 +67,7 @@ export function createBoss(sheet: BossSheet, seed: number, players = 1, hpScale 
   const hp = Math.round(sheet.hp * hpScale);
   return { sheet, x: 0, y: -4, facing: 0, hp, attack: null, serial: 0, time: 0, near: 0, cooldown: FIRST_MS + (players - 1) * 500,
     lastTwo: [], walking: 0, target: 0, threat: {}, size: sheet.size, seed, stagger: createStagger(), rules: staggerRules(hp),
-    full: hp, wear: Object.fromEntries(sheet.parts.map((p) => [p.id, 0])), shots: [], shotId: 0, dash: 0, repeats: 0, eager: null, pivot: null, still: sheet.gait?.lookMs ?? 0, held: 0, rage: false, keep: 1, wounds: createWounds() };
+    full: hp, wear: Object.fromEntries(sheet.parts.map((p) => [p.id, 0])), shots: [], shotId: 0, dash: 0, repeats: 0, eager: null, pivot: null, still: sheet.gait?.lookMs ?? 0, held: 0, rage: false, keep: 1, wounds: createWounds(), reel: null };
 }
 
 /** Avancée (0 à 1) d'un geste de `ms`, doux au départ et à l'arrivée. */
@@ -112,38 +119,62 @@ export function beginAttack(b: Boss, id: string, chained = false): void {
   const chain = b.rage && !chained ? rage!.chains[id] : undefined; // un enchaînement ne dépasse pas deux coups
   if (id === rage?.cry) b.rage = true;
   b.keep = !b.rage ? 1 : chain && nextRandom(b) < chain.chance ? 0 : rage!.calm;
-  Object.assign(b, { attack: paced(attack, b.keep), time: 0, walking: 0, serial: b.serial + 1, pivot: null, held: b.facing });
+  Object.assign(b, { attack: paced(attack, b.keep), time: 0, walking: 0, serial: b.serial + 1, pivot: null, held: b.facing, reel: null });
 }
 export function endAttack(b: Boss): void { Object.assign(b, { attack: null, time: 0, cooldown: pauseOf(b), pivot: null, still: b.sheet.gait?.lookMs ?? 0 }); }
 
 export const isBroken = (b: Boss, part: string): boolean => b.wear[part] >= 1;
 
-/** Zone frappée, et si c'est dans le dos. */
-export interface Blow { part: string; back: boolean }
-/** Vrai si ce coup le fait tomber (étourdi, ou partie cassée) : son attaque est alors coupée net. */
+/** Zone frappée, si c'est dans le dos, et si c'est une Rupture. */
+export interface Blow { part: string; back: boolean; burst?: boolean }
+/** Son attaque est coupée, il chancelle. Sans effet en vol ou à terre. */
+function recoil(b: Boss, ms: number, dx = 0, dy = 0): boolean {
+  if (!b.hp || flying(b) || stunned(b.stagger)) return false;
+  endAttack(b);
+  Object.assign(b, { reel: { t: 0, ms, dx, dy }, walking: 0, eager: null, repeats: 0 });
+  return true;
+}
+/** Remplit sa jauge d'étourdissement d'autant, sans dépasser le plein. */
+function fill(b: Boss, share: number): void {
+  const full = needed(b.stagger, b.rules);
+  b.stagger.buildup = Math.max(b.stagger.buildup, Math.min(full, b.stagger.buildup + share * full));
+}
+/** Son attaque du moment se repousse-t-elle ? Ni un tir, ni un jet de flammes, ni un piqué. */
+export const repels = (b: Boss): boolean => Boolean(b.attack?.active.length && !b.attack.steady && b.hp && !flying(b) && !stunned(b.stagger));
+/** Un chasseur en (x, y) vient de réussir une garde parfaite contre son corps : il est repoussé, toutes les fois. Vrai s'il chancelle. */
+export function parry(b: Boss, x: number, y: number): boolean {
+  if (!repels(b)) return false;
+  const { ms, push } = b.sheet.parry;
+  const l = Math.hypot(b.x - x, b.y - y) || 1;
+  fill(b, PARRY_FILL);
+  const lost = b.attack!.total - b.attack!.active.at(-1)![1]; // le repos qu'il aurait pris : le couper sans le rendre desservirait le chasseur
+  return recoil(b, Math.max(ms, lost + PARRY_EXTRA), ((b.x - x) / l) * push, ((b.y - y) / l) * push);
+}
+
+/** Vrai si ce coup coupe son attaque : étourdi, partie cassée ou plaie éclatée. */
 export function hurtBoss(b: Boss, damage: number, by: number, hit: Blow = { part: 'corps', back: false }): boolean {
   b.hp = Math.max(0, b.hp - damage);
   b.threat[by] = (b.threat[by] ?? 0) + damage;
   const part = b.sheet.parts.find((p) => p.id === hit.part);
-  const breaks = part && !isBroken(b, part.id) && (b.wear[part.id] = Math.min(1, b.wear[part.id] + damage / (part.share * b.full))) >= 1;
+  const { wound } = b.sheet;
+  const burst = wound !== undefined && bruise(b.wounds, hit.part, damage, b.full, wound, hit.burst) === 'burst';
+  const breaks = part && !isBroken(b, part.id) && (b.wear[part.id] = Math.min(1, b.wear[part.id] + damage / (part.share * b.full) + (burst ? wound!.tear : 0))) >= 1;
   if (!b.hp) return false;
-  if (b.sheet.wound) bruise(b.wounds, hit.part, damage, b.full, b.sheet.wound);
   const air = flying(b); // en vol, il ne peut pas tomber
   const down = stunned(b.stagger);
   if (!hitStagger(b.stagger, damage, { back: hit.back, head: hit.part === 'tête' && !air }, b.rules)) {
-    if (!breaks || air || down) return false;
+    if (!breaks || air || down) return burst && recoil(b, wound!.reelMs);
     topple(b.stagger, BREAK_MS);
   }
   endAttack(b);
-  Object.assign(b, { walking: 0, eager: null, repeats: 0 });
+  Object.assign(b, { walking: 0, eager: null, repeats: 0, reel: null });
   return true;
 }
 
 /** Un chasseur rugit depuis (x, y). Vrai si le monstre l'entend : sa jauge monte. Pleine, il faut toujours le frapper à la tête. */
 export function hearRoar(b: Boss, x: number, y: number): boolean {
   if (!b.hp || stunned(b.stagger) || Math.hypot(x - b.x, y - b.y) > ROAR.range + bodyRadius(b)) return false;
-  const full = needed(b.stagger, b.rules);
-  b.stagger.buildup = Math.max(b.stagger.buildup, Math.min(full, b.stagger.buildup + ROAR.fill * full));
+  fill(b, ROAR.fill);
   return true;
 }
 
@@ -193,6 +224,19 @@ export function moveBoss(b: Boss, prey: Prey[], ms: number, auto = true): void {
   for (const id in b.threat) b.threat[id] *= Math.exp(-dt / 12);
   if (b.sheet.wound) tickWounds(b.wounds, ms, b.sheet.wound);
   if (stunned(b.stagger)) { tickStagger(b.stagger, ms); return; }
+  if (b.reel) {
+    const { t, dx, dy } = b.reel;
+    const gone = (x: number) => 1 - (1 - Math.min(1, x / REEL_SLIDE)) ** 2; // vite, puis de moins en moins
+    const k = gone(t + ms) - gone(t);
+    b.x += dx * k;
+    b.y += dy * k;
+    const wall = Math.min(1, (ARENA - margin(b)) / (Math.hypot(b.x, b.y) || 1));
+    b.x *= wall;
+    b.y *= wall;
+    b.walking = 0;
+    if ((b.reel.t += ms) >= b.reel.ms) b.reel = null;
+    return;
+  }
   const alive = prey.filter((p) => p.alive);
   let target = alive.find((p) => p.id === b.target);
   if (!target && alive.length) { pickTarget(b, alive); target = alive.find((p) => p.id === b.target); }

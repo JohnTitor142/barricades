@@ -47,6 +47,7 @@ export interface ArrowSheet {
   sweet: number;
   far: number;
   pierce: number; // touches possibles en traversant
+  bursts?: boolean; // voir Move
 }
 
 export interface Move {
@@ -66,6 +67,7 @@ export interface Move {
   cancel?: boolean; // une roulade peut interrompre la préparation
   walk?: number; // m/s : on marche en préparant et en chargeant
   arrows?: ArrowSheet; // tire au lieu de trancher
+  bursts?: boolean; // Rupture : fait éclater une plaie ouverte (wound.ts). Ailleurs, un coup lent et moyen
   guards?: boolean; // reste derrière son bouclier pendant la préparation et la frappe
 }
 
@@ -82,11 +84,13 @@ export interface Weapon {
   drawn: Choice; // premier coup, arme sortie
   sheathed: Choice; // premier coup, arme rangée
   next: Record<string, Choice>;
+  burst: string; // la Rupture, depuis n'importe quel coup fini
   /** Niveaux atteints après `at` ms tenues. Au-delà de `max`, le coup part tout seul, retombé à `overLevel`. */
   charge?: { at: number[]; power: number[]; max: number; overLevel: number; drain?: number }; // drain : endurance par seconde ; à sec, le coup part
   /** Clic droit pendant une charge : remplace le coup chargé et fait avancer l'enchaînement d'un cran. */
   tackle?: { move: string; after: Record<string, string> };
-  /** Clic droit tenu : bloque de face. Levée moins de `perfectMs` avant l'impact : garde parfaite, gratuite, ouvre une riposte. */
+  /** Clic droit tenu : bloque de face. Levée moins de `perfectMs` avant l'impact : garde parfaite, gratuite, qui repousse le monstre et ouvre une riposte.
+   *  `restMs` : repos avant une autre garde parfaite, contre le martèlement ; aucun après une garde parfaite réussie, on les enchaîne à volonté. */
   guard?: {
     raiseMs: number; perfectMs: number; restMs: number; half: number; speed: number; turn: number;
     chip: number; // part des dégâts qui passe
