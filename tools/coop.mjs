@@ -75,7 +75,6 @@ try {
   if (part === 'feu') await flames(a, b, code);
   else await bodies(a, b);
   await b.close();
-  // Échec vu 1 fois sur 9 le 25/12/2026, jamais reproduit depuis : en cas de nouvel échec, on attend plus longtemps pour savoir s'il finit par partir.
   const alone = (timeout) => a.waitForFunction(() => document.getElementById('members').children.length === 1 && window.maquette3d.allies.length === 0, null, { timeout }).then(() => true, () => false);
   const quit = await alone(4000);
   const seen = quit ? '' : await a.evaluate(() => `${document.getElementById('members').textContent}, ${window.maquette3d.allies.length} allié(s)`);
@@ -161,9 +160,12 @@ async function flames(a, b, code) {
   for (const [p, d] of [[a, 9], [b, 10]]) await put(p, boss.x + Math.sin(boss.facing) * d, boss.y + Math.cos(boss.facing) * d, 0);
   await sleep(lag + 200);
   for (const p of [a, b]) await p.evaluate(() => { window.log = []; let last = -1; window.after = () => { const { sim } = window.maquette3d; if (sim.attack && sim.serial !== last) { last = sim.serial; window.log.push([performance.timeOrigin + performance.now() - sim.time, sim.attack.id, sim.attack.total]); } }; });
+  for (const p of [a, b]) await p.evaluate(() => { window.blind = true; }); // une image prend 200 ms ici : elle fausserait l'heure relevée
+  await sleep(300);
   do beginAttack(boss, 'cleave'); while (boss.keep); // jusqu'à tirer un enchaînement
   await sleep(4200);
   const [ca, cb] = [await a.evaluate(() => window.log), await b.evaluate(() => window.log)];
+  for (const p of [a, b]) await p.evaluate(() => { window.blind = false; });
   const pair = (log) => log.length === 2 && log.every((x) => x[1] === 'cleave') && log[0][2] === 2900 && Math.abs(log[1][0] - log[0][0] - 2900) < 80;
   check('le double coup de queue arrive au même moment chez les deux', pair(ca) && pair(cb) && ca.every((x, i) => Math.abs(x[0] - cb[i][0]) < 60), JSON.stringify([ca, cb].map((l) => l.map((x) => [Math.round(x[0] - ca[0][0]), x[1], x[2]]))));
   for (const p of [a, b]) await p.evaluate(() => { window.each = () => { window.maquette3d.hero.h.hp = 100; }; });
