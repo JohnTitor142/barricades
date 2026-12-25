@@ -8,8 +8,8 @@ import { gauge, stunned } from '../src/stagger.ts';
 
 const T = 1000 / 60;
 const RADIUS = 0.3; // chasseur
-const BACK = { head: false, back: true };
-const HEAD = { head: true, back: false };
+const BACK = { part: 'corps', back: true };
+const HEAD = { part: 'tête', back: false };
 
 /** Joue une attaque ; `move` déplace les joueurs à chaque pas. Renvoie combien de projectiles ont touché chacun. */
 function play(id: string, prey: Prey[], move: (t: number, b: Boss) => void = () => {}): { b: Boss; hits: Map<number, Set<number>>; launched: number } {

@@ -36,7 +36,41 @@ export function dress(root: THREE.Object3D): void {
     o.material = flat;
     o.castShadow = o.receiveShadow = true;
     o.frustumCulled = false; // les boîtes englobantes d'un squelette animé sont fausses
+    o.visible = !layerOf(o).endsWith('_casse');
   });
+}
+
+/** Couche d'un maillage (tools/blender/kit.py, layer) : « corps », « queue », « queue_casse »… */
+export function layerOf(mesh: THREE.Object3D): string {
+  // Plusieurs matières : three.js range un maillage par matière dans un groupe. Il ajoute aussi des numéros aux noms déjà pris.
+  return (mesh.parent instanceof THREE.Group ? mesh.parent.name : mesh.name).replace(/[._]?\d+$/, '');
+}
+
+/** Fige une couche d'un modèle animé dans sa pose du moment : un morceau indépendant, centré sur lui-même. */
+export function breakOff(meshes: THREE.Mesh[]): THREE.Group {
+  if (!meshes.length) throw new Error('morceau absent du modèle');
+  const piece = new THREE.Group();
+  const box = new THREE.Box3();
+  const point = new THREE.Vector3();
+  for (const mesh of meshes) {
+    const source = mesh.geometry.index ? mesh.geometry.toNonIndexed() : mesh.geometry; // des facettes, comme le modèle
+    const probe = mesh.geometry.index;
+    const count = source.getAttribute('position').count;
+    const at = new Float32Array(count * 3);
+    for (let i = 0; i < count; i++) {
+      mesh.getVertexPosition(probe ? probe.getX(i) : i, point).applyMatrix4(mesh.matrixWorld).toArray(at, i * 3);
+      box.expandByPoint(point);
+    }
+    const geometry = new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(at, 3));
+    geometry.computeVertexNormals();
+    const copy = new THREE.Mesh(geometry, (mesh.material as THREE.Material).clone());
+    copy.castShadow = copy.receiveShadow = true;
+    piece.add(copy);
+  }
+  const middle = box.getCenter(new THREE.Vector3());
+  for (const copy of piece.children as THREE.Mesh[]) copy.geometry.translate(-middle.x, -middle.y, -middle.z);
+  piece.position.copy(middle);
+  return piece;
 }
 
 export async function loadActors() {
@@ -75,7 +109,7 @@ export function addGhost(root: THREE.Object3D): THREE.Mesh[] {
 /** Double des maillages visibles d'un modèle, qui suit le même squelette avec une autre matière. */
 function copyMeshes(root: THREE.Object3D, material: THREE.Material): THREE.Mesh[] {
   const meshes: THREE.Mesh[] = [];
-  root.traverse((o) => { if (o instanceof THREE.Mesh && o.visible) meshes.push(o); });
+  root.traverse((o) => { if (o instanceof THREE.Mesh) meshes.push(o); });
   return meshes.map((mesh) => {
     let copy: THREE.Mesh;
     if (mesh instanceof THREE.SkinnedMesh) {

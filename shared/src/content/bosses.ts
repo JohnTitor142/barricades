@@ -12,6 +12,8 @@ export interface BossAttack {
   aims: (ms: number) => boolean; // suit-il encore sa cible ?
   /** Quand il la choisit ; angle = écart à son axe, en radians ; random = tirage entre 0 et 1. */
   range: (distance: number, angle: number, random: () => number) => boolean;
+  /** Une fois cette partie cassée, il ne la tente plus que d'aussi près (m) ; 0 = plus jamais. */
+  broken?: { part: string; within: number };
   /** Qui est touché est repoussé d'autant de mètres. */
   push?: number;
   /** Attaque à distance : `muzzle` = distance de la gueule devant lui (modèle). */
@@ -26,11 +28,18 @@ export interface Volley {
   fan?: number; // ball : combien, en éventail (1 par défaut)
   extra?: number; // drop : une sur chaque joueur, plus celles-ci au hasard autour d'eux
 }
+/** Partie cassable. */
+export interface BossPart {
+  id: string; // la zone à frapper
+  name: string;
+  share: number; // dégâts à lui infliger, en part de ses points de vie de départ
+}
 export interface BossSheet {
   id: string;
   hp: number; // pour un joueur seul, voir HP_SCALE
   walkSpeed: number; // m/s de l'animation de marche à vitesse normale, à l'échelle 1
   stopAt: number; // il avance jusqu'à cette distance (m)
+  parts: BossPart[];
   attacks: BossAttack[];
 }
 
@@ -44,11 +53,13 @@ export const VOUIVRE: BossSheet = {
   hp: 5500,
   walkSpeed: 2.53,
   stopAt: 11,
+  parts: [{ id: 'tête', name: 'Cornes', share: 0.2 }, { id: 'ailes', name: 'Ailes', share: 0.1 }, { id: 'queue', name: 'Queue', share: 0.1 }],
   attacks: [
     {
       id: 'cleave', total: 3400, damage: 35, active: [[1050, 1850]], aims: (ms) => ms < 900,
       // Collé à ses pattes, le cleave passe au-dessus : il le tente encore parfois, c'est une ouverture pour le joueur.
       range: (d, a, random) => (d > 4.5 || random() < 0.4) && d < 14 && (d < 8.5 || a > 0.7 || random() < 0.7),
+      broken: { part: 'queue', within: 9.5 }, // tranchée, elle ne porte plus loin
     },
     {
       id: 'bite', total: 4300, damage: 25, active: BITES.map((b) => [b - 50, b + 40]),
@@ -59,6 +70,7 @@ export const VOUIVRE: BossSheet = {
     {
       id: 'dive', total: 6000, damage: 40, active: [[3600, 3700]], aims: (ms) => ms < 3000,
       range: (d, _, random) => (d > 13.5 && d < 38) || (d < 5.5 && random() < 0.4), // de loin ; parfois aussi pour se dégager d'un joueur collé
+      broken: { part: 'ailes', within: 0 }, // déchirées, elles ne le portent plus
       flight: { from: 700, lock: 3000, to: 3650, speed: 16, ahead: 5.28 },
     },
     // À plusieurs, chaque boule vise un joueur différent. Sous sa gueule, elles passent au-dessus : s'approcher est la réponse.
@@ -79,6 +91,7 @@ export const BEHEMOTH: BossSheet = {
   hp: 3700,
   walkSpeed: 1.58,
   stopAt: 5.5,
+  parts: [],
   attacks: [{ id: 'slam', total: 3000, damage: 35, active: [[1350, 1370]], aims: (ms) => ms < 900, range: (d) => d < 8.3 }],
 };
 

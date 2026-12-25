@@ -258,10 +258,19 @@ def interface():
     save('defaite', mix(3.8, *chord(0, [147, 220, 294], 0.9), *chord(0.85, [139, 208, 277], 0.9), *chord(1.7, [110, 165, 220, 262], 1.9), (0, 0.8, thump(0.8, 70, 36, 0.3)), (1.7, 1, thump(1, 62, 32, 0.4))), -15, 0.45, 1.6, 1500)
 
 
+def breaks():
+    """Une partie du monstre cède (Vouivre) : corne, membrane, queue."""
+    save('casse_cornes', mix(1.4, (0, 1, thump(0.3, 330, 90, 0.05, 3)), (0, 1.3, crackle(0.12, 16, 900, 7000, 0.006, 1)), (0.05, 0.7, ring(0.5, [690, 1130, 1840], 0.06)), (0.09, 0.9, crackle(1.0, 40, 700, 5000, 0.007, 2.2))), -11, 0.3)
+    save('casse_ailes', mix(1.3, (0, 1.2, unit(sweep(noise(0.75), curve(0.75, (0, 700), (0.7, 2600), (1, 1500)), 2) * (1 + 0.8 * np.sign(np.sin(2 * np.pi * 46 * T(0.75))))) * curve(0.75, (0, 0.4), (0.6, 1), (1, 0))),
+                             (0, 0.8, crackle(0.8, 90, 900, 6500, 0.004, 1)), (0, 0.5, thump(0.3, 150, 60, 0.08, 2))), -12, 0.25)
+    save('casse_queue', mix(1.9, (0, 0.8, whoosh(0.16, 500, 2400, 900, 2, 0.8)), (0.1, 1.2, thump(0.4, 200, 55, 0.1, 3)), (0.1, 1, low(noise(0.35), 1300) * decay(0.35, 0.07)), (0.1, 0.8, crackle(0.25, 26, 600, 4500, 0.008, 1.3)),
+                             (0.75, 0.8, quake(1.0, 42, 30))), -10, 0.3)
+
+
 if __name__ == '__main__':
     folder, only = Path(sys.argv[1]), sys.argv[2:]
     folder.mkdir(parents=True, exist_ok=True)
-    for group in (hunters, monsters, interface): group()
+    for group in (hunters, monsters, interface, breaks): group()
     for name, x in OUT.items():
         if only and name not in only: continue
         if not np.isfinite(x).all(): raise SystemExit(f'{name} : valeurs invalides')

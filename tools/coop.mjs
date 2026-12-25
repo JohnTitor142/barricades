@@ -121,6 +121,13 @@ async function flames(a, b) {
   check('étourdi chez les deux, attaque coupée', sa.stun > 3000 && Math.abs(sa.stun - sb.stun) < 150 && !sa.attack && !sb.attack, `encore ${Math.round(sa.stun)} et ${Math.round(sb.stun)} ms`);
   if (shots) await b.screenshot({ path: `${shots}-etourdi.png` });
   await a.waitForFunction(() => window.maquette3d.state().stun === 0 && window.maquette3d.state().attack, null, { timeout: 15_000 }).then(() => check('puis il se relève et attaque', true), () => check('puis il se relève et attaque', false));
+
+  await a.waitForFunction(() => window.maquette3d.state().attack !== 'dive', null, { timeout: 8000 });
+  await b.evaluate(() => { for (let i = 0; i < 2; i++) window.maquette3d.link.send({ t: 'hit', damage: 500, part: 'queue', back: true, x: 0, y: 0, h: 1 }); });
+  await sleep(2 * lag + 1200);
+  const cut = await Promise.all([a, b].map((p) => p.evaluate(() => ({ ...window.maquette3d.state(), pieces: window.maquette3d.debris.length }))));
+  check('queue tranchée par B : elle tombe chez les deux, et il chancelle', cut.every((s) => s.shown.join() === 'queue' && s.pieces === 1 && s.stun > 0 && s.stun < 2600), `encore ${cut.map((s) => Math.round(s.stun)).join(' et ')} ms`);
+  if (shots) await a.screenshot({ path: `${shots}-queue.png` });
 }
 
 /** Se voir, se pousser, frapper, se relever, vaincre. */

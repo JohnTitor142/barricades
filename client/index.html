@@ -32,6 +32,10 @@
     #stagger { background: #d8a53a; }
     #stagger.ready { background: #fff2b8; animation: ready .5s infinite alternate; }
     #stagger.dazed { background: #8fe6ff; }
+    #parts { display: flex; justify-content: center; gap: 14px; margin-top: 5px; font-size: 13px; text-transform: none; }
+    #parts span { position: relative; width: 74px; padding-bottom: 5px; border-bottom: 3px solid #0009; }
+    #parts i { position: absolute; left: 0; bottom: -3px; height: 3px; background: #ff9a5a; }
+    #parts .broken { color: #ffcf4a; text-decoration: line-through; } #parts .broken i { background: #ffcf4a; }
     #weak { text-transform: none; font-size: 15px; font-weight: 700; color: #ffe08a; }
     @keyframes ready { to { opacity: .45; } }
     .pop { position: absolute; transform: translate(-50%, -100%); font-weight: 700; font-size: 19px; animation: pop .9s ease-out forwards; }
@@ -67,6 +71,7 @@
     .volumes { display: flex; flex-wrap: wrap; gap: 8px 28px; justify-content: center; margin-top: 12px; } .volumes label { display: flex; gap: 8px; align-items: center; }
     #controls { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 4px 28px; margin: 0; padding: 0; list-style: none; line-height: 1.45; }
     #controls b { color: #f1cf7a; font-weight: 600; }
+    a { color: #cbbda4; }
     #error { color: #ff8f7a; text-align: center; margin: 8px 0 0; } #error:empty { display: none; }
   </style>
 </head>
@@ -74,7 +79,7 @@
   <div id="stage">
     <canvas id="view"></canvas>
     <div id="hud">
-      <div id="boss-bar"><span id="boss-name"></span><div class="bar"><i id="boss-lost"></i><i id="boss-hp"></i></div><div class="bar" id="stagger-bar"><i id="stagger"></i></div><span id="weak"></span></div>
+      <div id="boss-bar"><span id="boss-name"></span><div class="bar"><i id="boss-lost"></i><i id="boss-hp"></i></div><div class="bar" id="stagger-bar"><i id="stagger"></i></div><div id="parts"></div><span id="weak"></span></div>
       <div id="hero-bar"><span id="lives"></span><div class="bar"><i id="hero-hp"></i></div><div class="bar thin"><i id="stamina"></i></div></div>
       <div id="moves"><b id="move"></b><small id="next"></small></div>
       <div id="keys">Échap : menu et commandes</div>
@@ -124,7 +129,7 @@
       <h2>Le monstre</h2>
       <div class="cards" id="foe">
         <button value="behemoth" aria-pressed="true"><b>Béhémoth</b><small>Une seule attaque, bien annoncée. Parfait pour débuter.</small></button>
-        <button value="vouivre" aria-pressed="false"><b>Vouivre</b><small>Quatre attaques, du sol et des airs.</small></button>
+        <button value="vouivre" aria-pressed="false"><b>Vouivre</b><small>Sept attaques, de près, de loin et des airs. Cornes, ailes et queue se cassent.</small></button>
       </div>
       <div class="go">
         <button id="resume" hidden>Reprendre</button>
@@ -146,6 +151,7 @@
       <p id="error"></p>
       <h2>Commandes</h2>
       <ul id="controls"></ul>
+      <p class="legend"><a href="/credits.txt" target="_blank">Crédits et licences</a></p>
     </div>
   </div>
   <script type="module" src="/src/maquette3d/main.ts"></script>

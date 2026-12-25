@@ -21,9 +21,10 @@ export interface Stagger {
   buildup: number; // dégâts accumulés vers le prochain étourdissement
   stuns: number; // étourdissements déjà subis
   left: number; // ms d'étourdissement restantes, 0 = debout
+  whole: number; // durée totale de cette chute (ms)
 }
 
-export const createStagger = (): Stagger => ({ buildup: 0, stuns: 0, left: 0 });
+export const createStagger = (): Stagger => ({ buildup: 0, stuns: 0, left: 0, whole: 0 });
 
 /** Dégâts nécessaires pour le prochain étourdissement. */
 export const needed = (s: Stagger, r: StaggerRules = STAGGER): number => r.threshold * (1 + r.growth * s.stuns);
@@ -40,9 +41,12 @@ export function hitStagger(s: Stagger, damage: number, hit: { head: boolean; bac
   if (s.buildup < needed(s, r) || !hit.head) return false; // jauge pleine : il faut encore la tête
   s.stuns += 1;
   s.buildup = 0;
-  s.left = r.stunMs;
+  topple(s, r.stunMs);
   return true;
 }
+
+/** Il s'écroule, sans que la jauge y soit pour rien : une partie vient de casser. */
+export function topple(s: Stagger, ms: number): void { s.left = s.whole = ms; }
 
 /** Fait passer le temps. */
 export function tickStagger(s: Stagger, ms: number): void {

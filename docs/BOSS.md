@@ -171,6 +171,28 @@ Comment travailler :
   100 à 140 s. En coop à 200 ms de latence : mêmes boules à 0,3 m et 10 ms près chez les deux.
 - `node tools/coop.mjs 100 - feu` vérifie projectiles et étourdissement à deux.
 
+## Parties cassables de la Vouivre (25/12/2026)
+| Partie (zone) | À lui infliger | Une fois cassée |
+|---|---|---|
+| Cornes (`tête`) | 20 % des PV de départ | la tête encaisse x 1,75 au lieu de x 1,5 |
+| Ailes (`ailes`) | 10 % | plus de piqué (`dive`) |
+| Queue (`queue`) | 10 % | tranchée : son cleave ne porte plus qu'à 9,5 m au lieu de 14 ; le bout reste au sol |
+
+- Casser coupe son attaque et le fait chanceler 2,6 s (`BREAK_MS`), sans compter comme un étourdissement ; en vol, il ne tombe pas.
+- Une lame qui touche plusieurs zones compte pour la tête, sinon pour une partie encore à casser, sinon pour le corps : on casse ce qu'on vise.
+- Règles : `parts` et `broken` dans la fiche (`content/bosses.ts`), `Boss.wear` (`boss.ts`), tests dans `shared/test/parts.test.ts`. En coop, le
+  serveur tient l'usure (`PROTOCOL` = 3).
+- Modèle : `layer('queue')` et `layer('queue_casse')` dans `kit.py` font deux maillages ; la page montre l'un, puis l'autre (`breaks` dans
+  `foes.ts`). `breakOff` (`scene.ts`) fige les morceaux qui tombent.
+- Mesuré au robot (`node tools/duel.mjs vouivre lames 150 queue` : il vise la queue) : queue en 18 à 109 s, ailes en 28 à 150 s, cornes en 28 à
+  130 s. Sans viser, la queue casse presque toujours avant la fin (36 à 150 s), les cornes surtout à la lance. Toutes les attaques restent évitables, queue tranchée comprise.
+
+## Effets animés (25/12/2026)
+- Planches libres reprises du projet Commandants (CC0 et MIT) : `client/src/maquette3d/effets/`, licences dans `client/public/credits.txt` (lien
+  dans le menu ; la licence MIT oblige à la garder). Affichage : `effets.ts`, un pixel de planche = un pixel du jeu.
+- Restent faits en code : boules, braises, jet de feu et trace de la lame, car ce qu'on voit doit être exactement ce qui touche.
+- D'autres planches triées attendent dans Commandants (`client/public/vfx/`) : foudre, glace, poison, tourbillon de feu, sceaux… pour de futurs monstres.
+
 ## Mécaniques Monster Hunter : plan (25/12/2026)
 Recherche et sources : `docs/MONSTER_HUNTER.md` (wikis Fextralife lus ; monsterhunterwiki.org bloqué par Cloudflare, Wilds non lu).
 Ordre retenu, un pas testable à la fois :
@@ -184,7 +206,7 @@ Ordre retenu, un pas testable à la fois :
    - Clip `stun` : chute 1 s, 2 s en boucle, relevée 1 s ; la durée se règle donc sans refaire le modèle.
 2. **Armure réelle** : le coup `tackle` de la grande épée (et ses équivalents) ne se fait pas interrompre, sans
    invulnérabilité. Déjà en partie (`armor: true`) ; à vérifier qu'il ne recule pas.
-3. **Parties cassables** : PV par zone ; une zone détruite provoque un stagger (2e étape de la jauge).
+3. **FAIT (Vouivre)** : parties cassables, voir la section suivante. Le Béhémoth n'en a pas.
 4. **Blessure ouverte** : frapper la même zone à répétition ouvre une fenêtre de punition.
 5. **Garde parfaite à compteur** : la riposte se fait de plus en plus rare si l'on abuse (type Power Clash).
 6. **Coups d'arme qui désaxent (offset)** : réservés à certaines armes.
@@ -195,7 +217,7 @@ Ordre retenu, un pas testable à la fois :
 
 ## Pas encore fait
 Phases. Attaque à distance du Béhémoth (il n'a toujours qu'une attaque).
-Parties cassables : voir le plan Monster Hunter.
+Parties cassables du Béhémoth.
 Barricade a été effacé le 24/12/2026 (accord de l'utilisateur) : P0 est en ligne à sa place.
 
 Critère de sortie de P0 : « ça pèse et les coups reçus sont justes » (à juger en jouant).

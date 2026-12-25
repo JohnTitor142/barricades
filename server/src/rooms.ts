@@ -99,8 +99,9 @@ export class Rooms {
       player.pose = m.p;
     } else if (m.t === 'hit' && room.boss && player.pose && finite(m.damage, m.x, m.y, m.h)) {
       const damage = Math.max(0, Math.min(800, Math.round(m.damage as number)));
-      hurtBoss(room.boss, damage, player.id, { head: m.part === 'tête', back: m.back === true });
-      this.toAll(room, { t: 'hit', by: player.id, damage, part: m.part === 'tête' ? 'tête' : 'corps', x: m.x as number, y: m.y as number, h: m.h as number }, player);
+      const part = m.part === 'tête' || room.boss.sheet.parts.some((p) => p.id === m.part) ? String(m.part) : 'corps';
+      hurtBoss(room.boss, damage, player.id, { part, back: m.back === true });
+      this.toAll(room, { t: 'hit', by: player.id, damage, part, x: m.x as number, y: m.y as number, h: m.h as number }, player);
       if (room.boss.hp <= 0) this.end(room, true);
     } else if (m.t === 'shove' && room.boss && finite(m.x, m.y)) {
       const other = room.players.find((p) => p.id === m.to && p !== player);
@@ -186,7 +187,7 @@ export class Rooms {
     const b = room.boss!;
     const r = (v: number) => Math.round(v * 1000) / 1000;
     const players = room.players.filter((p) => p.pose).map((p): [number, Pose, number, number] => [p.id, p.pose!, Math.round(p.down), r(p.lift)]);
-    this.toAll(room, { t: 'world', clock: Math.round(room.tick * TICK), boss: [r(b.x), r(b.y), r(b.facing), b.hp, b.attack?.id ?? '', b.serial, Math.round(b.time), r(b.near), r(b.walking), b.target, Math.round(b.stagger.left), r(gauge(b.stagger, b.rules))],
+    this.toAll(room, { t: 'world', clock: Math.round(room.tick * TICK), boss: [r(b.x), r(b.y), r(b.facing), b.hp, b.attack?.id ?? '', b.serial, Math.round(b.time), r(b.near), r(b.walking), b.target, Math.round(b.stagger.left), r(gauge(b.stagger, b.rules)), b.stagger.whole, b.sheet.parts.map((p) => r(Math.floor(b.wear[p.id] * 1000) / 1000))],
       shots: b.shots.map(packShot), players, lives: room.lives });
   }
 }

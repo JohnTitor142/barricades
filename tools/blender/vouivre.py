@@ -21,24 +21,31 @@ tube('cou', NECK, [0.82, 0.66, 0.54, 0.5, 0.48], SKIN, BELLY, 0.36, 0.1, dark=DA
 TAIL = [(0,1.6,2.8), (0,2.9,2.5), (0,4.6,1.85), (0,6.6,1.3), (0,8.6,1.2), (0,10.5,1.6)]  # droite au repos : ce sont les os qui la courbent
 FAT = [0.92, 0.84, 0.72, 0.58, 0.46, 0.32]
 follow(['hips'] + TAILS)
-tube('queue', TAIL, FAT, SKIN, BELLY, 0.42, 0.12, dark=DARK)
+CUT = 6.6  # là où la queue se tranche : au début de tail4
+cut(tube('queue', TAIL, FAT, SKIN, BELLY, 0.42, 0.12, dark=DARK), lambda p: p.y > CUT, 'queue')
+layer('queue_casse'); follow(['tail3'])  # le moignon : la chair, et l'os qui dépasse
+p, d, x, z = frame(TAIL, 0.6); spike(p-d*0.35, p+d*0.3, 0.72, MOUTH, 9); spike(p-d*0.3, p+d*0.62, 0.2, HORN, 6)
+layer('queue'); follow(['tail4'])
+spike(p+d*0.4, p-d*0.05, 0.62, MOUTH, 9)
 follow(['tail5'])
 # hallebarde au bout de la queue : des lames des deux côtés, c'est elle qui fauche
 for s in (-1, 1):
     for t, l, r in ((1.0,2.5,0.56), (0.92,1.75,0.42), (0.84,1.15,0.32)):
         p, d, x, z = frame(TAIL, t-0.005); spike(p, p + x*s*l*0.85 + d*l*0.75, r, HORN, 6, d*-0.3 + x*s*0.3, 6, 0.3, d)
 p, d, x, z = frame(TAIL, 0.99); spike(p, p+d*2.1, 0.36, HORN, 6, thin=0.5, wide=x)
+layer()
 
 # --- crête : grandes plaques du cou au bout de la queue
 def crest(pts, radii, n, size, t0=0.0, t1=1.0):
     for i in range(n):
         t = t0 + (t1-t0)*(i+0.5)/n; p, d, x, z = frame(pts, t); h = curve(size, t); r = curve(radii, t)
+        layer('queue' if pts is TAIL and p.y > CUT else 'corps')
         back = d if pts is TAIL or pts is BACK else -d
         spike(p + z*r*0.8, p + z*(r+h) + back*h*0.75, h*0.5, DARK, 6, back*-0.12*h, 4, 0.35, d)
 BACK = [(0,-1.5,4.25), (0,-0.6,4.35), (0,0.6,3.8), (0,1.7,3.45)]
 follow(NECKS); crest(NECK, [0.7, 0.55, 0.5, 0.48], 6, [0.8, 0.6, 0.45, 0.35], 0.12, 0.92)
 follow(BODY); crest(BACK, [0.05, 0.05], 4, [0.95, 1.05, 0.95, 0.8])
-follow(TAILS); crest(TAIL, FAT, 11, [0.9, 0.8, 0.65, 0.5, 0.35], 0.06, 0.84)
+follow(TAILS); crest(TAIL, FAT, 11, [0.9, 0.8, 0.65, 0.5, 0.35], 0.06, 0.84); layer()
 
 # --- pattes arrière puissantes, sur les doigts
 for s, n in ((1, 'L'), (-1, 'R')):
@@ -68,8 +75,12 @@ for s, n in ((1, 'L'), (-1, 'R')):
         flesh('os', [[(wrist,0.17), (mid,0.12), (tip,0.07)]], DARK, 0.06, 260, rough=0)
         spike(curve(f,0.97), tip+(tip-mid).normalized()*0.45, 0.09, HORN)
     BONE = [[f'finger{i}a_{n}', f'finger{i}b_{n}'] for i in range(4)]; WINGS[n] = (shoulder, elbow, wrist, fingers)
-    for i in range(3): follow(BONE[i], BONE[i+1]); web(fingers[i], fingers[i+1], WING, 0.17, V((s*-0.25,0,0)))
-    follow(BONE[3], ARM + ['chest', 'hips']); web(fingers[-1], [wrist.lerp(elbow,0.02)] + flank, WING, 0.18, (0,0,-0.15))
+    # la membrane intacte, puis en lambeaux
+    for name, rags in (('ailes', [None]*4), ('ailes_casse', [[1,.5,.86,.3,.62,.22,.5,.34,.8,1], [1,.62,.3,.74,.4,.2,.66,.36,.7,1], [1,.7,.36,.55,.2,.6,.3,.82,.5,1], [1,.55,.75,.3,.5,.24,.66,.4,.85,1]])):
+        layer(name)
+        for i in range(3): follow(BONE[i], BONE[i+1]); web(fingers[i], fingers[i+1], WING, 0.17, V((s*-0.25,0,0)), torn=rags[i])
+        follow(BONE[3], ARM + ['chest', 'hips']); web(fingers[-1], [wrist.lerp(elbow,0.02)] + flank, WING, 0.18, (0,0,-0.15), torn=rags[3])
+    layer()
     follow([ARM[0]], [ARM[1]]); web([shoulder, shoulder.lerp(elbow,0.6), elbow], [shoulder, shoulder.lerp(wrist,0.5)+V((0,-0.15,0)), wrist], WING, 0.0, (0,0,0))
     follow(ARM); spike(elbow, elbow+P(0.35,0.75,0.55), 0.2, DARK)
     follow([f'hand_{n}'])
@@ -93,8 +104,13 @@ with place(HEAD):
     flesh('palais', [[((0,-0.3,-0.2),(0.36,0.3,0.1)), ((0,-1.7,-0.2),(0.2,0.3,0.06))]], MOUTH, 0.05, 200, rough=0)
     for s in (-1, 1):
         for i in range(7): spike((s*(0.37-0.02*i),-0.7-0.21*i,-0.14), (s*(0.38-0.02*i),-0.74-0.21*i,-0.42-(0.2 if i in (4,6) else 0)), 0.08, HORN, 4)
+        layer('cornes')
         spike((s*0.36,-0.2,0.32), (s*0.95,1.5,1.0), 0.23, HORN, 7, (s*0.3,-0.1,-0.35), 9)
         spike((s*0.48,0.0,0.05), (s*1.05,1.05,0.1), 0.16, HORN, 6, (s*0.22,0,-0.15), 6)
+        layer('cornes_casse')  # deux moignons inégaux
+        spike((s*0.36,-0.2,0.32), (s*0.66,0.2+0.16*s,0.4), 0.23, HORN, 7, (s*0.05,0,-0.04), 3)
+        spike((s*0.48,0.0,0.05), (s*0.68,0.25,0.02), 0.16, HORN, 6, steps=3)
+        layer()
         spike((s*0.45,-0.1,-0.25), (s*0.8,0.6,-0.4), 0.13, HORN, 5)
         spike((s*0.3,-1.05,0.22), (s*0.52,-0.15,0.62), 0.17, DARK, 5)                      # arcade
         ball((s*0.42,-0.86,0.17), 0.105, EMBER); spike((s*0.17,-2.0,0.12), (s*0.22,-1.75,0.42), 0.09, DARK)

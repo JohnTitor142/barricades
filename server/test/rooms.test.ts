@@ -71,7 +71,7 @@ test('étourdissement et projectiles : le serveur les tient, tout le monde les r
   assert.ok(Math.abs(b.last('world')!.boss[11] - 0.5) < 0.01);
   a.say({ t: 'hit', damage: full, part: 'corps', x: 0, y: 0, h: 1 });
   run(50);
-  assert.deepEqual(b.last('world')!.boss.slice(10), [0, 1]);
+  assert.deepEqual(b.last('world')!.boss.slice(10), [0, 1, 0, []]);
   b.say({ t: 'hit', damage: 20, part: 'tête', back: false, x: 0, y: 0, h: 1 });
   run(50);
   assert.ok(a.last('world')!.boss[10] > 4500 && b.last('world')!.boss[10] > 4500);
@@ -81,7 +81,10 @@ test('étourdissement et projectiles : le serveur les tient, tout le monde les r
   const boss = createBoss(BOSSES.vouivre, 1, 2);
   other.room.boss = boss;
   beginAttack(boss, 'rain');
+  other.bots[0].say({ t: 'hit', damage: Math.ceil(boss.full * boss.sheet.parts[2].share) - 1, part: 'queue', back: false, x: 0, y: 0, h: 1 });
   other.run(1100);
+  const wear = other.bots[1].last('world')!.boss[13];
+  assert.ok(wear[0] === 0 && wear[2] > 0.99 && wear[2] < 1, 'presque coupée : jamais arrondi à 1');
   assert.equal(other.bots[1].last('world')!.shots.length, 4); // une par joueur, deux au hasard
   assert.deepEqual(other.bots[0].last('world')!.shots, other.bots[1].last('world')!.shots);
 });

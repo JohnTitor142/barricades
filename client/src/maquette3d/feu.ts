@@ -14,7 +14,6 @@ export class Fire {
   private readonly shadows: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>[];
   private readonly matrix = new THREE.Matrix4();
   private readonly color = new THREE.Color();
-  private bursts: { x: number; y: number; z: number; r: number; age: number; seed: number }[] = [];
   private n = 0;
 
   constructor(scene: THREE.Scene) {
@@ -36,13 +35,6 @@ export class Fire {
     this.puffs.setMatrixAt(this.n, this.matrix.makeScale(r, r, r).setPosition(x, y, z));
     const k = Math.max(0, Math.min(0.999, heat)) * HEAT.length;
     this.puffs.setColorAt(this.n++, this.color.copy(HEAT[Math.floor(k)])); // des aplats, pas de dégradé
-  }
-
-  burst(x: number, y: number, z: number, r: number): void { this.bursts.push({ x, y, z, r, age: 0, seed: Math.random() * 99 }); }
-  clear(): void { this.bursts = []; }
-  step(ms: number): void {
-    for (const b of this.bursts) b.age += ms;
-    this.bursts = this.bursts.filter((b) => b.age < 520);
   }
 
   /** jet : disques du souffle de feu en cours. glow : 0 à 1, feu qui monte dans la gorge, en `throat`. */
@@ -71,14 +63,6 @@ export class Fire {
         } else if (k > 0.6 && k < 1) { // …et retombe droit
           for (let i = 0; i < 7; i++) this.puff(s.tx, (1 - k) * DROP.fallMs * 0.05 + 0.6 + i * 0.75, s.ty, 1.05 - i * 0.13, i * 0.13);
         }
-      }
-    }
-    for (const b of this.bursts) {
-      const k = b.age / 520;
-      for (let i = 0; i < 16; i++) {
-        const a = i * 2.4 + b.seed;
-        const d = b.r * Math.sqrt(noise(i + b.seed)) * (0.45 + 0.55 * Math.min(1, k * 3));
-        this.puff(b.x + Math.cos(a) * d, b.y + 0.3 + noise(i * 3 + b.seed) * 2.4 * k, b.z + Math.sin(a) * d, b.r * (0.2 + 0.2 * noise(i * 7)) * (1 - k) ** 0.7, k * 1.05 + noise(i) * 0.2);
       }
     }
     for (let i = 0; i < jet.length; i++) { // le jet remplit exactement les disques qui brûlent

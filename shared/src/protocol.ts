@@ -2,7 +2,7 @@
 import type { Shot } from './shots.ts';
 import type { Slayer } from './slayer.ts';
 
-export const PROTOCOL = 2;
+export const PROTOCOL = 3;
 
 /** Ce que les autres voient de mon chasseur, en tableau pour rester court (30 fois par seconde). */
 export type Pose = [x: number, y: number, facing: number, hp: number, stamina: number, drawn: number, action: number, t: number, move: string,
@@ -45,7 +45,7 @@ export interface World {
   t: 'world';
   clock: number; // heure du combat (ms), pour caler les pages dessus
   boss: [x: number, y: number, facing: number, hp: number, attack: string, serial: number, time: number, near: number, walking: number, target: number,
-    stun: number, gauge: number]; // stun : ms restantes ; gauge : de 0 à 1
+    stun: number, gauge: number, whole: number, wear: number[]]; // stun : ms restantes sur whole ; gauge : de 0 à 1 ; wear : usure des parties, dans l'ordre de la fiche
   shots: PackedShot[];
   players: [id: number, pose: Pose, down: number, lift: number][]; // down : ms restantes à terre ; lift : relevé de 0 à 1
   lives: number;

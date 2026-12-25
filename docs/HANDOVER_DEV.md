@@ -12,14 +12,14 @@ sur `main` sans accord : cela remplace le jeu en ligne. Après un clone neuf : `
 
 - **Étourdissement branché** partout (monstre, serveur, page, animations, jauge à l'écran) : voir `docs/BOSS.md`, plan Monster Hunter.
 - **Trois attaques à distance de la Vouivre** et changement de cible au hasard : voir `docs/BOSS.md`, « Projectiles et cible ».
-- `PROTOCOL` = 2. Le serveur recevait déjà la tête (`part`) ; seul le dos manquait.
+- **Parties cassables de la Vouivre** et effets animés : voir `docs/BOSS.md`.
+- `PROTOCOL` = 3. Le serveur recevait déjà la tête (`part`) ; seul le dos manquait.
 
 ## 3. Ce qu'il faut faire (dans l'ordre)
 
 ### 3.2 Ensuite, par ordre du plan (`docs/BOSS.md`, section Monster Hunter)
 2. Armure réelle du `tackle` (grande épée, `shared/src/content/greatsword.ts`, `armor: true`) : vérifier qu'il n'y a ni
    recul ni interruption, sans invulnérabilité.
-3. Parties cassables : PV par zone. Une zone détruite = stagger (2e étape de la jauge).
 4. Blessure ouverte après frappes répétées sur une zone.
 5. Garde parfaite à compteur (type Power Clash).
 6. Coups d'arme qui désaxent (offset), réservés à certaines armes.
