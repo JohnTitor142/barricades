@@ -1,20 +1,24 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createBoss, hearRoar, hurtBoss } from '../src/boss.ts';
+import { BARE, kitOf } from '../src/content/armor.ts';
 import { BOSSES, VOUIVRE } from '../src/content/bosses.ts';
 import { GREATSWORD } from '../src/content/greatsword.ts';
 import { LANCE } from '../src/content/lance.ts';
 import { ROAR, SCALES, SPELLS, VAULT } from '../src/content/spells.ts';
 import { TWINBLADES } from '../src/content/twinblades.ts';
+import type { Weapon } from '../src/content/weapon.ts';
 import { ticks } from '../src/math.ts';
 import { pack, unpack, validPose } from '../src/protocol.ts';
 import { type Slayer, type SlayerInput, airborne, canCast, createSlayer, heightOf, hurtSlayer, noInput, roars, slayerInvincible, slayerPhase, stepSlayer } from '../src/slayer.ts';
 import { gauge, stunned } from '../src/stagger.ts';
 
+/** Il porte les trois pièces à sorts. */
+const ready = (weapon: Weapon, x = 0, y = 0) => createSlayer(weapon, x, y, 0, kitOf({ casque: 'vouivre_casque', plastron: 'vouivre_plastron', bottes: 'vouivre_bottes' }));
 const go = (s: Slayer, input: Partial<SlayerInput> = {}, ms = 1000 / 60) => { for (let i = 0; i < ticks(ms); i++) stepSlayer(s, { ...noInput(), ...input }); };
 
 test('rugissement : un seul instant porte, on ne bouge pas, puis il faut attendre', () => {
-  const s = createSlayer(GREATSWORD, 0, 0);
+  const s = ready(GREATSWORD);
   go(s, { cast: 'casque' });
   assert.equal(s.action, 'cast');
   let heard = 0;
@@ -42,40 +46,27 @@ test('rugissement : un quart de la jauge, à portée seulement, sans jamais éto
   assert.ok(!hearRoar(b, 0, 8), 'à terre, il n’entend pas');
 });
 
-test('écailles : un seul coup absorbé, sans interrompre un coup chargé', () => {
-  const s = createSlayer(GREATSWORD, 0, 0);
+test('écailles : 30 % de dégâts en moins, à chaque coup, pendant 2,5 s', () => {
+  const s = ready(GREATSWORD);
   go(s, { left: true, leftHeld: true });
   go(s, { leftHeld: true }, 700);
-  assert.equal(slayerPhase(s), 'charge');
   const { charge } = s;
   go(s, { leftHeld: true, cast: 'plastron' });
-  assert.equal(slayerPhase(s), 'charge');
-  assert.ok(s.charge > charge, 'la charge continue');
-  assert.deepEqual(hurtSlayer(s, 40, 0), { outcome: 'shell', lost: 0 });
-  assert.equal(s.hp, 100);
-  assert.equal(slayerPhase(s), 'charge');
-  assert.ok(slayerInvincible(s), 'la même salve ne compte pas deux fois');
-  go(s, { leftHeld: true }, SCALES.graceMs + 20);
-  assert.equal(hurtSlayer(s, 40, 0).outcome, 'hurt');
-});
-
-test('écailles : elles tombent au bout de 4 s ; un bouclier qui tient les économise', () => {
-  const s = createSlayer(TWINBLADES, 0, 0);
-  go(s, { cast: 'plastron' });
+  assert.ok(slayerPhase(s) === 'charge' && s.charge > charge, 'la charge continue');
+  assert.deepEqual(hurtSlayer(s, 40, 0), { outcome: 'hurt', lost: 28 });
+  assert.equal(hurtSlayer(s, 40, 0).lost, 28, 'elles ne partent pas au premier coup');
   go(s, {}, SCALES.ms + 20);
-  assert.equal(hurtSlayer(s, 40, 0).outcome, 'hurt');
-  const lance = createSlayer(LANCE, 0, 0);
+  assert.equal(hurtSlayer(s, 40, 0).lost, 40);
+  const lance = ready(LANCE);
   go(lance, { cast: 'plastron' });
   go(lance, { rightHeld: true }, 400);
-  assert.equal(hurtSlayer(lance, 20, Math.PI).outcome, 'guard');
-  assert.ok(lance.shell > 0);
-  lance.stamina = 0;
-  assert.equal(hurtSlayer(lance, 20, Math.PI).outcome, 'shell', 'la garde allait céder');
+  hurtSlayer(lance, 40, Math.PI);
+  assert.ok(Math.abs(lance.stamina - (BARE.stamina - 28 * LANCE.guard!.cost)) < 0.01, 'un coup allégé coûte moins à la garde');
 });
 
 test('envol : 8 m dans la direction voulue, en l’air presque tout du long, puis il enchaîne', () => {
   for (const weapon of [GREATSWORD, TWINBLADES, LANCE]) {
-    const s = createSlayer(weapon, 0, 0);
+    const s = ready(weapon);
     go(s, { cast: 'bottes', mx: 1 });
     let air = 0;
     let top = 0;
@@ -93,13 +84,19 @@ test('envol : 8 m dans la direction voulue, en l’air presque tout du long, pui
   }
 });
 
-test('quand lancer : pas en pleine préparation à la grande épée, sauf les Écailles ; jamais à terre', () => {
-  const s = createSlayer(GREATSWORD, 0, 0);
+test('quand lancer : en pleine préparation à la grande épée, tout sauf le cri ; jamais à terre ; jamais sans la pièce', () => {
+  const s = ready(GREATSWORD);
   go(s, { left: true }, 100);
-  assert.deepEqual([canCast(s, 'casque'), canCast(s, 'plastron'), canCast(s, 'bottes')], [false, true, false]);
+  assert.deepEqual([canCast(s, 'casque'), canCast(s, 'plastron'), canCast(s, 'bottes')], [false, true, true], 'l’Envol coupe tout');
+  go(s, { cast: 'bottes', mx: 1 });
+  assert.equal(s.action, 'vault');
+  assert.ok(!canCast(s, 'bottes'));
   hurtSlayer(s, 500, 0);
   assert.equal(s.action, 'dead');
   assert.ok(!canCast(s, 'plastron'));
+  const novice = createSlayer(GREATSWORD, 0, 0);
+  go(novice, { cast: 'bottes' });
+  assert.equal(novice.action, 'idle');
 });
 
 test('ce qui rase le sol : queue, souffle, poings ; ni morsure, ni jet, ni piqué', () => {
@@ -108,7 +105,7 @@ test('ce qui rase le sol : queue, souffle, poings ; ni morsure, ni jet, ni piqu�
 });
 
 test('réseau : un allié qui bondit sous ses écailles est vu comme tel', () => {
-  const s = createSlayer(LANCE, 3, 4);
+  const s = ready(LANCE, 3, 4);
   go(s, { cast: 'plastron' });
   go(s, { cast: 'bottes' });
   go(s, {}, 200);

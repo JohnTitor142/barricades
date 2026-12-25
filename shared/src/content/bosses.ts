@@ -41,6 +41,7 @@ export interface BossPart {
   id: string; // la zone à frapper
   name: string;
   share: number; // dégâts à lui infliger, en part de ses points de vie de départ
+  gives: Record<string, number>; // matériaux gagnés en la cassant (materials.ts)
 }
 export interface BossSheet {
   id: string;
@@ -48,6 +49,7 @@ export interface BossSheet {
   walkSpeed: number; // m/s de l'animation de marche à vitesse normale, à l'échelle 1
   stopAt: number; // il avance jusqu'à cette distance (m)
   parts: BossPart[];
+  trophy: Record<string, number>; // matériaux gagnés en le terrassant
   attacks: BossAttack[];
 }
 
@@ -61,7 +63,12 @@ export const VOUIVRE: BossSheet = {
   hp: 5500,
   walkSpeed: 2.53,
   stopAt: 11,
-  parts: [{ id: 'tête', name: 'Cornes', share: 0.2 }, { id: 'ailes', name: 'Ailes', share: 0.1 }, { id: 'queue', name: 'Queue', share: 0.1 }],
+  parts: [
+    { id: 'tête', name: 'Cornes', share: 0.2, gives: { corne: 2 } },
+    { id: 'ailes', name: 'Ailes', share: 0.1, gives: { membrane: 2 } },
+    { id: 'queue', name: 'Queue', share: 0.1, gives: { aiguillon: 1 } },
+  ],
+  trophy: { ecaille: 3 },
   attacks: [
     {
       id: 'cleave', low: true, total: 3400, damage: 35, active: [[1050, 1850]], aims: (ms) => ms < 900,
@@ -104,6 +111,7 @@ export const BEHEMOTH: BossSheet = {
   walkSpeed: 1.58,
   stopAt: 5.5,
   parts: [],
+  trophy: { cuir: 3 },
   attacks: [{ id: 'slam', low: true, total: 3000, damage: 35, active: [[1350, 1370]], aims: (ms) => ms < 900, range: (d) => d < 8.3 }],
 };
 

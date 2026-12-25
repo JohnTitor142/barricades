@@ -211,18 +211,41 @@ Comment travailler :
 - Butin : les parties cassées du monstre donnent des matériaux, sans hasard ; 2 ou 3 matériaux par pièce à fabriquer.
 - Sauvegarde dans le navigateur pour commencer.
 - Quatrième classe : archer. La Vouivre devra l'inquiéter : attaques à distance et charges plus fréquentes. On finit la Vouivre avant les autres.
-- Ordre : trois sorts (fait), caméra libre (fait), archer (fait), matériaux, fabrication, écran d'équipement.
+- Ordre : trois sorts (fait), caméra libre (fait), archer (fait), matériaux (fait), fabrication et écran d'équipement (fait).
 
-## Sorts (25/12/2026, chacun porte les trois pour l'instant)
+## Matériaux (25/12/2026, en attente d'avis)
+- Cornes cassées : 2 cornes. Ailes : 2 membranes. Queue : 1 aiguillon. Vouivre terrassée : 3 écailles. Béhémoth terrassé : 3 cuirs. Pas de hasard.
+  Quantités dans les fiches (`gives`, `trophy` de `bosses.ts`), noms dans `content/materials.ts` : à régler avec les recettes.
+- Une partie cassée paie tout de suite et reste acquise si le combat est perdu. L'entraînement ne donne rien.
+- En coop, chacun reçoit tout ; qui arrive en cours de combat ne touche pas ce qui était déjà cassé, mais touche la victoire.
+- Règles : `shared/src/loot.ts`. Sac : `client/src/maquette3d/sac.ts`, dans le navigateur (`localStorage`, clé `sac`, format versionné). Il ne suit
+  donc pas d'un navigateur à l'autre, et un joueur peut le modifier : à revoir seulement si le jeu s'ouvre à des inconnus.
+- `node tools/butin.mjs` vérifie tout cela dans la page ; `tools/coop.mjs 80 - feu` vérifie le butin à trois.
+
+## Armure et équilibrage (25/12/2026, en attente d'avis)
+Pièces et recettes dans `content/armor.ts`, fabrication et sauvegarde dans `loot.ts`, écran dans `sac.ts` (menu).
+| Emplacement | Cuir (au départ) | Pièce de monstre (un sort, sans le bonus) | Coût |
+|---|---|---|---|
+| Casque | +10 d'endurance | Heaume à cornes : Rugissement | 2 cornes, 2 écailles |
+| Plastron | −10 % de dégâts reçus | Cuirasse d'écailles : Écailles | 4 écailles, 1 aiguillon, 2 cuirs |
+| Bottes | +5 % de vitesse | Grèves ailées : Envol | 2 membranes, 2 cuirs |
+- On peut remettre le cuir à tout moment ; un changement vaut au combat suivant. L'entraînement prête les trois sorts.
+- Endurance : 80 sans bonus, 90 en cuir (avant : 100) ; elle remonte de 40 par seconde (avant : 45).
+- Dégâts des chasseurs : `SLAYER.power` = 0,85, un seul réglage pour toutes les armes. L'arc paie sa charge 8 d'endurance par seconde (avant : 12),
+  sinon la baisse d'endurance le pénalisait deux fois.
+- Mesure au robot, en cuir, contre la Vouivre, 60 s (dégâts/s ; entre parenthèses, avant) : épée 29 à 42 (40 à 53), lames 30 à 42 (36 à 51),
+  lance 35 à 44 (39 à 51), arc 19 à 42, 30 en moyenne sur 12 essais (28 à 49).
+
+## Sorts (25/12/2026, un par pièce de monstre)
 Valeurs dans `content/spells.ts`, règles dans `slayer.ts`, tests dans `spells.test.ts`.
 - **Casque, touche A, Rugissement** (40 s) : +25 % de jauge d'étourdissement à moins de 14 m, immobile 0,7 s. N'étourdit jamais seul.
-- **Plastron, touche E, Écailles** (25 s) : à tout moment, même en pleine charge ; pendant 4 s le prochain coup ne fait rien et n'interrompt pas.
-  Une garde qui tient ou qui est parfaite les économise.
-- **Bottes, touche R, Envol** (14 s) : bond de 8 m ; en l'air, on passe au-dessus de ce qui rase le sol (`low` : queue, battement d'ailes, poings
+- **Plastron, touche E, Écailles** (25 s) : à tout moment, même en pleine charge ; pendant 2,5 s, 30 % de dégâts reçus en moins ; un coup
+  interrompt normalement. Avant, elles annulaient un coup entier : trop fort.
+- **Bottes, touche R, Envol** (14 s) : bond de 8 m, qui coupe n'importe quel geste, même un coup déjà parti (la roulade doit attendre) ; en l'air, on passe au-dessus de ce qui rase le sol (`low` : queue, battement d'ailes, poings
   du Béhémoth ; et la pluie de braises), pas de la morsure, des boules, du souffle ni du piqué.
 - Les temps de recharge continuent à terre et après s'être relevé. À l'entraînement, 4 s au plus.
 - Coop (`PROTOCOL` 4) : le cri passe par le serveur, qui tient la jauge ; écailles et bond se voient chez les alliés.
-- Mesure au robot (grande épée, 60 s, `tools/duel.mjs vouivre epee 60 - sorts`) : aucun gain visible. Robot qui anticipe : 51 à 60 dégâts/s
+- Mesure au robot, avec les ANCIENNES Écailles (grande épée, 60 s, `tools/duel.mjs vouivre epee 60 - sorts`) : aucun gain visible. Robot qui anticipe : 51 à 60 dégâts/s
   avec sorts, 46 à 53 sans ; robot qui réagit : 32 à 36 avec, 42 à 43 sans. Étourdissements : 0 en 8 combats avec sorts, 2 en 4 sans
   (peu de combats). Il vise peu la tête, donc une jauge plus pleine lui sert peu, et il ne se sert pas de l'Envol : à juger en jouant.
 

@@ -15,7 +15,10 @@ import { COOP, bodyPush, shoveOf, shoveTaken } from '../../../shared/src/coop.ts
 import { type Member, type ToClient, type World, pack, unpackShot } from '../../../shared/src/protocol.ts';
 import { DROP, shotAt, shotOver } from '../../../shared/src/shots.ts';
 import { gauge, needed, stunned } from '../../../shared/src/stagger.ts';
+import { LEATHER, type Worn, kitOf } from '../../../shared/src/content/armor.ts';
+import { claim } from '../../../shared/src/loot.ts';
 import { Fire } from './feu.ts';
+import { Satchel } from './sac.ts';
 import { Arrows, type Struck } from './fleches.ts';
 import { Allies, TEAM_COLORS } from './allies.ts';
 import { type Link, connect } from './reseau.ts';
@@ -188,6 +191,10 @@ async function start(): Promise<void> {
 
   const fire = new Fire(scene);
   const arrows = new Arrows(scene, LEVEL_COLORS);
+  const satchel = new Satchel($('satchel'), $('loot'), $('gear'), (made) => { sound.play(made ? 'forge' : 'clic'); showControls(); });
+  let paid = new Set<string>(); // butin de ce combat déjà reçu
+  let earns = false; // un vrai combat, pas l'entraînement
+  let arrived = false; // en salon : a-t-on déjà vu l'état du monstre ? Ce qui était cassé avant ne rapporte rien
   const effects = new Effects(scene);
   let debris: { piece: THREE.Group; v: THREE.Vector3; spin: THREE.Vector3; floor: number }[] = []; // morceaux tombés du monstre
   let burned = new Set<number>(); // projectiles qui m'ont touché
@@ -402,6 +409,7 @@ async function start(): Promise<void> {
     sound.calm(true);
     setTimeout(() => sound.play(result === 'won' ? 'victoire' : 'defaite'), result === 'won' ? 900 : 500);
     if (result === 'won') {
+      collect();
       boss.sim.attack = attack = null;
       boss.sim.shots = [];
       boss.fly(false);
@@ -425,14 +433,13 @@ async function start(): Promise<void> {
     const { outcome, lost } = hurtSlayer(hero.h, by.damage, away);
     if (training) hero.h.hp = hp;
     const safe = outcome === 'guard' || outcome === 'perfect';
-    const label = { shell: 'ABSORBÉ', armor: 'encaissé', guard: 'bloqué', perfect: 'GARDE PARFAITE', broken: 'garde brisée', hurt: '', dead: '' }[outcome];
-    popup([label, training || !lost ? '' : `-${lost}`].filter(Boolean).join(' ') || 'touché', hero.pos.clone().setY(2.6), outcome === 'perfect' || outcome === 'shell' ? 'pre' : safe ? '' : 'hurt');
+    const label = { armor: 'encaissé', guard: 'bloqué', perfect: 'GARDE PARFAITE', broken: 'garde brisée', hurt: '', dead: '' }[outcome];
+    popup([label, training || !lost ? '' : `-${lost}`].filter(Boolean).join(' ') || 'touché', hero.pos.clone().setY(2.6), outcome === 'perfect' ? 'pre' : safe ? '' : 'hurt');
     if (safe) {
       blocks++;
       const right = Math.cos(away) * Math.cos(view.now.yaw) - Math.sin(away) * Math.sin(view.now.yaw) < 0; // le monstre est à droite de l'image
       effects.play('bouclier', { x: hero.pos.x - Math.cos(away) * 0.9, y: 2.4, z: hero.pos.z - Math.sin(away) * 0.9 }, { size: outcome === 'perfect' ? 0.8 : 0.55, flip: !right, above: true });
     }
-    else if (outcome === 'shell') effects.play('eclat_tete', { x: hero.pos.x, y: 1.4, z: hero.pos.z }, { size: 2.2, above: true });
     else {
       hits++;
       flash = 300;
@@ -443,7 +450,7 @@ async function start(): Promise<void> {
       pulseAge = 0;
     }
     const recoil = outcome === 'hurt' || outcome === 'broken' ? (SLAYER.hurtPush * SLAYER.hurtMs) / 2000 : 0; // déjà donné par shared/
-    const pushed = (by.push ?? 0) * { shell: 0, armor: 0, perfect: 0, guard: 0.35, broken: 1, hurt: 1, dead: 1 }[outcome] - recoil;
+    const pushed = (by.push ?? 0) * { armor: 0, perfect: 0, guard: 0.35, broken: 1, hurt: 1, dead: 1 }[outcome] - recoil;
     if (pushed > 0) shove(Math.cos(away) * pushed, Math.sin(away) * pushed, PUSH_MS);
     if (hero.h.action === 'dead' && !online() && --lives <= 0) end('lost');
   }
@@ -496,6 +503,7 @@ async function start(): Promise<void> {
     } else if (!sim.attack && attack) finish(stunned(sim.stagger));
     const snapped = foe.sheet.parts.filter((p) => boss.broken(p.id) && !boss.shown.has(p.id));
     for (const { id } of snapped) snap(id);
+    if (playing && !over) collect();
     if (stunned(sim.stagger) !== dazed) {
       dazed = !dazed;
       if (dazed && !snapped.length) {
@@ -508,6 +516,16 @@ async function start(): Promise<void> {
     time = sim.time;
     near = sim.near;
     boss.pos.set(sim.x, 0, sim.y);
+  }
+  /** Le butin tombe dans le sac dès qu'il est gagné : il reste même si le combat est perdu ensuite. */
+  function collect(): void {
+    if (online() && !world) return;
+    const loot = claim(boss.sim.sheet, (part) => boss.broken(part), boss.sim.hp <= 0, paid);
+    const late = online() && !arrived;
+    arrived = true;
+    if (!earns || late || !Object.keys(loot).length) return;
+    satchel.earn(loot);
+    sound.play('butin');
   }
   /** Une partie casse : son maillage change, les morceaux volent. */
   function snap(part: string): void {
@@ -561,7 +579,7 @@ async function start(): Promise<void> {
     for (const card of document.querySelectorAll<HTMLButtonElement>(`#${group} button`)) card.setAttribute('aria-pressed', String(card.value === value));
   }
   function showControls(): void {
-    const lines = ['ZQSD ou flèches : bouger', ...(free() ? ['Souris : tourner la vue, tu frappes droit devant', 'Molette : reculer ou avancer la vue', 'Tab : libérer la souris'] : ['Souris : viser', 'Molette : reculer ou avancer la vue']), ...heroes[chosen('hunter')].weapon.help.split(' · '), 'Espace : roulade', ...SLOTS.map((slot, i) => `${'AER'[i]} : ${SPELLS[slot].name}. ${SPELLS[slot].help}`), 'Maj : ranger l’arme et sprinter', ...(free() ? [] : ['W / X : tourner la caméra']), 'M : couper le son', 'F maintenu : relever un allié', 'Barre jaune sous ses PV : pleine, un coup à la tête l’étourdit', 'Cornes, ailes, queue de la Vouivre : frappe-les assez et elles cassent', 'Échap : pause'];
+    const lines = ['ZQSD ou flèches : bouger', ...(free() ? ['Souris : tourner la vue, tu frappes droit devant', 'Molette : reculer ou avancer la vue', 'Tab : libérer la souris'] : ['Souris : viser', 'Molette : reculer ou avancer la vue']), ...heroes[chosen('hunter')].weapon.help.split(' · '), 'Espace : roulade', ...SLOTS.flatMap((slot, i) => (satchel.kit($('training').checked).spells.includes(slot) ? [`${'AER'[i]} : ${SPELLS[slot].name}. ${SPELLS[slot].help}`] : [])), 'Maj : ranger l’arme et sprinter', ...(free() ? [] : ['W / X : tourner la caméra']), 'M : couper le son', 'F maintenu : relever un allié', 'Barre jaune sous ses PV : pleine, un coup à la tête l’étourdit', 'Cornes, ailes, queue de la Vouivre : frappe-les assez et elles cassent, chacune donne ses matériaux', 'Échap : pause'];
     $('controls').replaceChildren(...lines.map((line) => {
       const [key, ...what] = line.split(' : ');
       const [li, b] = [document.createElement('li'), document.createElement('b')];
@@ -574,6 +592,7 @@ async function start(): Promise<void> {
     hero = heroes[id];
     heard = heroSounds(sound, hero);
     for (const other of Object.values(heroes)) other.show(other === hero);
+    hero.kit = satchel.kit($('training').checked);
     hits = blocks = dodges = feats = 0;
     press('hunter', id);
     showControls();
@@ -585,6 +604,9 @@ async function start(): Promise<void> {
     press('foe', id);
     boss = actors[id];
     over = null;
+    paid = new Set();
+    arrived = false;
+    satchel.open();
     pain = 0;
     lives = LIVES;
     pushes = [];
@@ -651,6 +673,7 @@ async function start(): Promise<void> {
   }
   function play(training: boolean): void {
     $('training').checked = training;
+    earns = !training;
     $('trainer').hidden = $('timeline').hidden = !training;
     $('keys').hidden = training;
     $('auto').checked = true;
@@ -677,6 +700,7 @@ async function start(): Promise<void> {
     press('foe', Object.keys(actors).find((id) => actors[id] === boss)!);
     closeMenu();
   };
+  $('training').addEventListener('change', () => { if ($('training').checked) earns = false; }); // rendu invincible en route : plus de butin
   for (const id of ['auto', 'speed']) $(id).addEventListener('change', () => $(id).blur());
   for (const id of ['bruits', 'musique'] as const) {
     $(id).value = String(sound.volume[id] * 100);
@@ -894,6 +918,7 @@ async function start(): Promise<void> {
     if (m.t === 'go') {
       const mine = members.find((x) => x.id === me);
       $('training').checked = false;
+      earns = true;
       $('trainer').hidden = $('timeline').hidden = true;
       $('keys').hidden = false;
       world = null;
@@ -938,6 +963,7 @@ async function start(): Promise<void> {
       effects.play('soin', hero.pos, { size: 0.6 });
       pushes = [];
     } else if (m.t === 'end') {
+      if (world) boss.sim.wear = Object.fromEntries(boss.sim.sheet.parts.map((p, i) => [p.id, world!.boss[13][i]])); // le dernier coup a pu casser une partie
       if (m.won) boss.sim.hp = 0;
       end(m.won ? 'won' : 'lost');
     }
@@ -1143,6 +1169,7 @@ async function start(): Promise<void> {
     const { h } = hero;
     [...$('spells').children].forEach((el, i) => {
       const slot = SLOTS[i];
+      (el as HTMLElement).hidden = !h.kit.spells.includes(slot);
       const left = Math.ceil(msOf(h.rest[slot]) / 1000);
       const on = slot === 'casque' ? h.action === 'cast' : slot === 'bottes' ? h.action === 'vault' : h.shell > 0;
       el.className = `spell${on ? ' on' : ''}${canCast(h, slot) ? ' ready' : ''}`;
@@ -1224,7 +1251,7 @@ async function start(): Promise<void> {
       (chip.lastElementChild as HTMLElement).style.width = `${100 * worn}%`;
     });
     $('hero-hp').style.width = $('hero-lost').style.width = `${(100 * hero.h.hp) / SLAYER.hp}%`;
-    $('stamina').style.width = `${(100 * hero.h.stamina) / SLAYER.stamina}%`;
+    $('stamina').style.width = `${(100 * hero.h.stamina) / hero.h.kit.stamina}%`;
     advise();
     showSpells();
     $('hint').textContent = hint();
@@ -1349,7 +1376,9 @@ async function start(): Promise<void> {
       return { x: (p.x + 1) / 2, y: (1 - p.y) / 2, scale: canvas.height / (2 * -depth * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2))) };
     },
     parts() { boss.place(size()); boss.foe.model.scene.updateMatrixWorld(true); return boss.foe.parts(boss.foe.model.scene, size(), boss.broken); },
-    effects, targets, arrows, bowSight, get debris() { return debris; },
+    effects, targets, arrows, bowSight, get bag() { return satchel.save.bag; },
+    /** Essaie une armure sans la fabriquer, jusqu'au prochain choix. */
+    equip(worn: Partial<Worn>) { hero.kit = kitOf({ ...LEATHER, ...worn }); hero.h.kit = hero.kit; }, get debris() { return debris; },
     state: () => ({ halted, hp: boss.sim.hp, lives, over, active: attack && beats(attack), shoots: Boolean(attack?.shoots), shots: boss.sim.shots.map((s) => ({ ...s, now: shotAt(s) })), stun: boss.sim.stagger.left, stuns: boss.sim.stagger.stuns, gauge: gauge(boss.sim.stagger, boss.sim.rules), wear: { ...boss.sim.wear }, shown: [...boss.shown], burned: [...burned], total: attack?.total, hero: hero.h.hp, action: hero.h.action, attack: attack?.id, time, touched: [...touched], hits, dodges, blocks, feats, cooldown: boss.sim.cooldown, phase: slayerPhase(hero.h), level }),
   } });
 }

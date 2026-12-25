@@ -23,6 +23,7 @@ const sleep = (ms) => new Promise((ok) => setTimeout(ok, ms));
 const open = async (name, query) => {
   const page = await browser.newPage({ viewport: { width: 900, height: 600 } });
   page.on('pageerror', (e) => check(`${name} sans erreur`, false, e.message));
+  await page.addInitScript((made) => localStorage.setItem('sac', JSON.stringify({ v: 1, bag: {}, made: Object.values(made), worn: made })), { casque: 'vouivre_casque', plastron: 'vouivre_plastron', bottes: 'vouivre_bottes' }); // les trois sorts
   await page.addInitScript(() => { // sans carte graphique, une image prend 200 ms et bloque le réseau : on n'en dessine que deux par seconde
     const draw = window.requestAnimationFrame.bind(window);
     window.requestAnimationFrame = (f) => (window.sparing ? setTimeout(() => draw(f), 500) : draw(f));
@@ -66,7 +67,7 @@ try {
   const ping = await a.evaluate(() => window.maquette3d.link.ping);
   check('latence proche de celle demandée', Math.abs(ping - lag) < 60, `${Math.round(ping)} ms`);
 
-  if (part === 'feu') await flames(a, b);
+  if (part === 'feu') await flames(a, b, code);
   else await bodies(a, b);
   await b.close();
   await a.waitForFunction(() => document.getElementById('members').children.length === 1 && window.maquette3d.allies.length === 0, null, { timeout: 4000 }).then(() => check('B parti : il disparaît chez A', true), () => check('B parti : il disparaît chez A', false));
@@ -82,7 +83,7 @@ console.log(failed ? `${failed} échec(s)` : 'tout est bon');
 process.exit(failed ? 1 : 0);
 
 /** Les mêmes flammes au même endroit chez les deux, et un étourdissement que tout le monde voit. */
-async function flames(a, b) {
+async function flames(a, b, code) {
   for (const p of [a, b]) await p.evaluate(() => {
     const m = window.maquette3d;
     window.log = [];
@@ -180,6 +181,22 @@ async function flames(a, b) {
   const cut = await Promise.all([a, b].map((p) => p.evaluate(() => ({ ...window.maquette3d.state(), pieces: window.maquette3d.debris.length }))));
   check('queue tranchée par B : elle tombe chez les deux, et il chancelle', cut.every((s) => s.shown.join() === 'queue' && s.pieces === 1 && s.stun > 0 && s.stun < 2600), `encore ${cut.map((s) => Math.round(s.stun)).join(' et ')} ms`);
   if (shots) await a.screenshot({ path: `${shots}-queue.png` });
+
+  // Butin : la queue paie les deux. C arrive après : elle ne lui rapporte rien, mais la victoire paie les trois.
+  const bags = (...pages) => Promise.all(pages.map((p) => p.evaluate(() => JSON.stringify(window.maquette3d.bag))));
+  const both = await bags(a, b);
+  check('butin : la queue tranchée paie les deux', both.every((x) => x === '{"aiguillon":1}'), both.join(' et '));
+  const c = await open('C', `&salon=${code}`);
+  await c.fill('#pseudo', 'Cid');
+  await c.click('#join');
+  await c.waitForFunction(() => window.maquette3d.state().shown.includes('queue'), null, { timeout: 15_000 });
+  const [late] = await bags(c);
+  check('butin : arrivé après, la queue ne lui rapporte rien', late === '{}', late);
+  await b.evaluate(() => { for (let i = 0; i < 20; i++) window.maquette3d.link.send({ t: 'hit', damage: 790, part: 'corps', back: true, x: 0, y: 0, h: 1 }); });
+  await sleep(2 * lag + 1500);
+  const all = await bags(a, b, c);
+  check('butin : la victoire paie les trois', all.join() === '{"aiguillon":1,"ecaille":3},{"aiguillon":1,"ecaille":3},{"ecaille":3}', all.join(' ; '));
+  await c.close();
 }
 
 /** Se voir, se pousser, frapper, se relever, vaincre. */

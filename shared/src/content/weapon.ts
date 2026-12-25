@@ -8,8 +8,8 @@ export const SLAYER = {
   hp: 100,
   run: 6.5, // arme rangée
   sprint: 9, // arme rangée seulement
-  stamina: 100,
-  staminaRegen: 45, // par seconde
+  power: 0.85, // part des dégâts écrits dans les fiches d'armes : règle toutes les armes d'un coup
+  staminaRegen: 40, // par seconde ; le maximum dépend de l'armure (armor.ts)
   staminaDelay: 600,
   bufferMs: 200, // un appui un peu trop tôt est gardé ce temps-là
   hurtMs: 350,

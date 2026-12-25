@@ -12,7 +12,7 @@ export const BOW: Weapon = {
   drawnSpeed: 5,
   sheatheMs: 350,
   dodge: { ms: 420, iframeFrom: 40, iframeTo: 290, distance: 5.2, stamina: 20, chain: 290, primed: 350 },
-  charge: { at: [0, 350, 750, 1200], power: [1, 2.1, 3.4, 5], max: 4000, overLevel: 3, drain: 12 },
+  charge: { at: [0, 350, 750, 1200], power: [1, 2.1, 3.4, 5], max: 4000, overLevel: 3, drain: 8 },
   moves: {
     shot: { name: 'Tir', windup: 260, hits: once(80), chain: 140, recovery: 380, damage: 15, reach: 0, half: 0, lunge: 0, turn: 9, charges: true, walk: 3.4, arrows: { ...LONG, count: 1, fan: 0, pierce: 1 } },
     power: { name: 'Tir puissant', windup: 300, hits: once(80), chain: 200, recovery: 480, damage: 7, reach: 0, half: 0, lunge: 0, turn: 9, charges: true, walk: 2.6, arrows: { ...LONG, count: 3, fan: 1.2 * DEG, pierce: 1 } },

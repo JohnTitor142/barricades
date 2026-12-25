@@ -2,6 +2,7 @@
 // L'arme n'est qu'une fiche de valeurs (content/). PUR : il ne connaît pas le monstre. L'appelant demande la zone de
 // la lame (blade) et signale les touches (struck, hurtSlayer) et les attaques traversées en roulant (grazeSlayer).
 import { type ArrowSheet, SLAYER, type Hit, type Move, type Weapon } from './content/weapon.ts';
+import { type Kit, LEATHER, kitOf } from './content/armor.ts';
 import { ROAR, SCALES, SLOTS, SPELLS, type Slot, VAULT } from './content/spells.ts';
 import { DT, msOf, ticks, turnToward } from './math.ts';
 import type { Shape } from './shapes.ts';
@@ -26,6 +27,7 @@ type Press = 'roll' | 'left' | 'right' | Slot;
 
 export interface Slayer {
   weapon: Weapon;
+  kit: Kit; // ce que donne son armure
   x: number;
   y: number;
   facing: number;
@@ -53,8 +55,8 @@ export interface Slayer {
   buffer: { press: Press; left: number } | null;
 }
 
-export function createSlayer(weapon: Weapon, x: number, y: number, facing = 0): Slayer {
-  return { weapon, x, y, facing, pitch: 0, hp: SLAYER.hp, stamina: SLAYER.stamina, staminaWait: 0, drawn: false, action: 'idle', t: 0, move: null, charge: 0,
+export function createSlayer(weapon: Weapon, x: number, y: number, facing = 0, kit: Kit = kitOf(LEATHER)): Slayer {
+  return { weapon, kit, x, y, facing, pitch: 0, hp: SLAYER.hp, stamina: kit.stamina, staminaWait: 0, drawn: false, action: 'idle', t: 0, move: null, charge: 0,
     after: '', struck: [], dirX: 1, dirY: 0, grace: 0, guardRest: 0, slide: 0, riposte: 0, flow: 0, shell: 0,
     rest: { casque: 0, plastron: 0, bottes: 0 }, grazed: false, buffer: null };
 }
@@ -109,7 +111,7 @@ export function sweep(s: Slayer): Blade | null {
   return { hit, shape: { kind: 'sector', x: s.x, y: s.y, r: m.reach, angle: s.facing, half: m.half }, damage: Math.round(force(s, m, hit)) };
 }
 const force = (s: Slayer, m: Move, hit: number): number =>
-  m.damage * m.hits[hit].power * (s.weapon.charge?.power[chargeLevel(s)] ?? 1) * (s.flow > 0 ? s.weapon.flow!.power : 1);
+  SLAYER.power * m.damage * m.hits[hit].power * (s.weapon.charge?.power[chargeLevel(s)] ?? 1) * (s.flow > 0 ? s.weapon.flow!.power : 1);
 /** L'arc lâche la corde : ce qui part, qu'on l'ait déjà fait partir (struck) ou non. */
 export function nock(s: Slayer): { hit: number; sheet: ArrowSheet; damage: number } | null {
   const hit = currentHit(s);
@@ -190,7 +192,8 @@ const canLeave = (s: Slayer): boolean => free(s) || Boolean(moveOf(s)?.cancel &&
 const canRoll = (s: Slayer): boolean => s.stamina > 0 && canLeave(s);
 /** Ce sort peut-il partir maintenant ? */
 export function canCast(s: Slayer, slot: Slot): boolean {
-  if (s.rest[slot] > 0 || s.action === 'hurt' || s.action === 'dead') return false;
+  if (!s.kit.spells.includes(slot) || s.rest[slot] > 0 || s.action === 'hurt' || s.action === 'dead') return false;
+  if (slot === 'bottes') return s.action !== 'vault' || dodged(s); // coupe tout, c'est son intérêt
   return slot === 'plastron' || canLeave(s) || dodged(s);
 }
 function cast(s: Slayer, slot: Slot, input: SlayerInput): void {
@@ -238,8 +241,8 @@ function consume(s: Slayer, input: SlayerInput): void {
 function walk(s: Slayer, input: SlayerInput, speed: number): void {
   const len = Math.hypot(input.mx, input.my);
   if (!len) return;
-  s.x += (input.mx / len) * speed * DT;
-  s.y += (input.my / len) * speed * DT;
+  s.x += (input.mx / len) * speed * s.kit.speed * DT;
+  s.y += (input.my / len) * speed * s.kit.speed * DT;
 }
 
 /** Un tick de 1/60 s. */
@@ -256,7 +259,7 @@ export function stepSlayer(s: Slayer, input: SlayerInput): void {
   if (s.flow > 0) s.flow--;
   if (s.shell > 0) s.shell--;
   if (s.staminaWait > 0) s.staminaWait--;
-  else if (s.action !== 'roll' && s.action !== 'guard') s.stamina = Math.min(SLAYER.stamina, s.stamina + SLAYER.staminaRegen * DT);
+  else if (s.action !== 'roll' && s.action !== 'guard') s.stamina = Math.min(s.kit.stamina, s.stamina + SLAYER.staminaRegen * DT);
 
   consume(s, input);
 
@@ -333,11 +336,12 @@ export function stepSlayer(s: Slayer, input: SlayerInput): void {
   if (++s.t >= end + ticks(m.recovery)) Object.assign(s, { action: 'idle', t: 0, move: null, charge: 0 });
 }
 
-/** shell : absorbé par les Écailles ; armor : encaissé ; guard : bloqué ; perfect : garde parfaite ; broken : la garde a cédé. */
-export type Outcome = 'shell' | 'armor' | 'guard' | 'perfect' | 'broken' | 'hurt' | 'dead';
+/** armor : encaissé ; guard : bloqué ; perfect : garde parfaite ; broken : la garde a cédé. */
+export type Outcome = 'armor' | 'guard' | 'perfect' | 'broken' | 'hurt' | 'dead';
 
 /** Une attaque l'atteint et le pousse vers `away`. `lost` = points de vie perdus. */
-export function hurtSlayer(s: Slayer, damage: number, away: number): { outcome: Outcome; lost: number } {
+export function hurtSlayer(s: Slayer, blow: number, away: number): { outcome: Outcome; lost: number } {
+  const damage = blow * s.kit.taken * (s.shell > 0 ? SCALES.taken : 1);
   const g = s.weapon.guard;
   const before = s.hp;
   const lose = (x: number) => { s.hp = Math.max(0, s.hp - Math.round(x)); return before - s.hp; };
@@ -345,11 +349,6 @@ export function hurtSlayer(s: Slayer, damage: number, away: number): { outcome: 
   let factor = 1;
   let outcome: Outcome = 'hurt';
   const blocks = g && facing && guarding(s);
-  const perfect = blocks && s.action === 'guard' && msOf(s.t) < g.perfectMs;
-  if (s.shell > 0 && !perfect && !(blocks && s.stamina >= damage * g.cost)) { // un bouclier qui tient les économise
-    Object.assign(s, { shell: 0, grace: Math.max(s.grace, ticks(SCALES.graceMs)) }); // les autres boules de la même salve ne comptent pas
-    return { outcome: 'shell', lost: 0 };
-  }
   if (blocks) {
     if (s.action === 'guard' && msOf(s.t) < g.perfectMs) {
       s.riposte = ticks(g.counterMs);

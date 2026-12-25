@@ -258,6 +258,13 @@ def interface():
     save('defaite', mix(3.8, *chord(0, [147, 220, 294], 0.9), *chord(0.85, [139, 208, 277], 0.9), *chord(1.7, [110, 165, 220, 262], 1.9), (0, 0.8, thump(0.8, 70, 36, 0.3)), (1.7, 1, thump(1, 62, 32, 0.4))), -15, 0.45, 1.6, 1500)
 
 
+def loot():
+    """Un matériau tombe dans le sac : trois petites notes claires sur un bruit de cuir."""
+    save('butin', mix(1.1, (0, 0.5, thump(0.12, 210, 110, 0.03)), (0, 0.3, low(noise(0.12), 1600) * decay(0.12, 0.03)), (0.05, 0.5, ring(0.6, [784, 1568], 0.12)), (0.14, 0.5, ring(0.6, [988, 1976], 0.12)), (0.24, 0.6, ring(0.8, [1319, 2637], 0.2))), -20, 0.2)
+    blow = lambda at, k: [(at, k, ring(0.5, [1040, 1710, 2630, 3900], 0.09, 0.7)), (at, 0.7 * k, thump(0.12, 300, 120, 0.03, 2))]
+    save('forge', mix(1.8, *blow(0, 0.7), *blow(0.26, 0.8), *blow(0.52, 1), (0.6, 0.35, whoosh(0.8, 3000, 5200, 2400, 1.2, 0.1))), -18, 0.3)
+
+
 def breaks():
     """Une partie du monstre cède (Vouivre) : corne, membrane, queue."""
     save('casse_cornes', mix(1.4, (0, 1, thump(0.3, 330, 90, 0.05, 3)), (0, 1.3, crackle(0.12, 16, 900, 7000, 0.006, 1)), (0.05, 0.7, ring(0.5, [690, 1130, 1840], 0.06)), (0.09, 0.9, crackle(1.0, 40, 700, 5000, 0.007, 2.2))), -11, 0.3)
@@ -289,7 +296,7 @@ def bow():
 if __name__ == '__main__':
     folder, only = Path(sys.argv[1]), sys.argv[2:]
     folder.mkdir(parents=True, exist_ok=True)
-    for group in (hunters, monsters, interface, breaks, spells, bow): group()
+    for group in (hunters, monsters, interface, breaks, spells, bow, loot): group()
     for name, x in OUT.items():
         if only and name not in only: continue
         if not np.isfinite(x).all(): raise SystemExit(f'{name} : valeurs invalides')
