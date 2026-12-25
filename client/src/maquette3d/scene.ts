@@ -146,26 +146,48 @@ export function buildArena(scene: THREE.Scene): THREE.DirectionalLight {
   floor.receiveShadow = true;
   scene.add(floor);
 
-  // Une dalle dessinée des milliers de fois en un seul ordre (« instances »). Les anneaux et les allées plus clairs
-  // servent de repères : sur un sol uniforme, on ne sent ni sa vitesse ni où l'on est.
-  const cells: { x: number; z: number; color: number }[] = [];
-  for (let x = -ARENA; x < ARENA; x += 2.4) {
-    for (let z = -ARENA; z < ARENA; z += 2.4) {
-      const [cx, cz] = [x + 1.2, z + 1.2];
+  // Les dalles sont une seule image posée au sol : vues de loin et de biais, des dalles en relief scintilleraient. Les anneaux et
+  // les allées plus clairs servent de repères : sur un sol uniforme, on ne sent ni sa vitesse ni où l'on est.
+  const SLAB = 2.4;
+  const PX = 26; // points par dalle : à peu près un pixel du jeu
+  const side = Math.ceil((2 * ARENA) / SLAB);
+  const drawing = document.createElement('canvas');
+  drawing.width = drawing.height = side * PX;
+  const pen = drawing.getContext('2d')!;
+  pen.fillStyle = '#3d3833';
+  pen.fillRect(0, 0, side * PX, side * PX);
+  const web = (color: number, k: number) => `#${new THREE.Color(color).multiplyScalar(k).getHexString()}`;
+  for (let i = 0; i < side; i++) {
+    for (let j = 0; j < side; j++) {
+      const [x, z] = [i * SLAB - ARENA, j * SLAB - ARENA];
+      const [cx, cz] = [x + SLAB / 2, z + SLAB / 2];
       const r = Math.hypot(cx, cz);
-      if (r > ARENA - 1.8) continue;
       const mark = r % 30 < 2.4 || (r > 8 && Math.min(Math.abs(cx), Math.abs(cz)) < 1.3);
       const shades = mark ? [0x7d7160, 0x786c5c, 0x827665] : [0x5d5750, 0x58534d, 0x625b52];
-      cells.push({ x: cx, z: cz, color: shades[Math.abs(Math.round(x * 7 + z * 13)) % 3] });
+      const color = shades[Math.abs(Math.round(x * 7 + z * 13)) % 3];
+      const [px, py] = [i * PX, j * PX];
+      pen.fillStyle = web(color, 1);
+      pen.fillRect(px + 1, py + 1, PX - 2, PX - 2);
+      pen.fillStyle = web(color, 1.12); // arête éclairée
+      pen.fillRect(px + 1, py + 1, PX - 2, 1);
+      pen.fillRect(px + 1, py + 1, 1, PX - 2);
+      const chip = Math.abs(Math.round(x * 31 + z * 57)); // quelques éclats dans la pierre
+      pen.fillStyle = web(color, 0.88);
+      for (let k = 0; k < chip % 4; k++) pen.fillRect(px + 4 + ((chip * (k + 3)) % (PX - 9)), py + 4 + ((chip * (k + 7)) % (PX - 9)), 2 + (chip % 3), 1);
     }
   }
-  const slabs = new THREE.InstancedMesh(new THREE.BoxGeometry(2.25, 0.1, 2.25), toon(0xffffff), cells.length);
-  cells.forEach((c, i) => {
-    slabs.setMatrixAt(i, new THREE.Matrix4().makeTranslation(c.x, -0.04, c.z));
-    slabs.setColorAt(i, new THREE.Color(c.color));
-  });
+  const paving = new THREE.CanvasTexture(drawing);
+  Object.assign(paving, { colorSpace: THREE.SRGBColorSpace, magFilter: THREE.NearestFilter, minFilter: THREE.LinearMipmapLinearFilter, anisotropy: 16 });
+  // Un disque : l'image est posée à plat, sans déformation.
+  const ground = new THREE.CircleGeometry(ARENA + 0.6, 96).rotateX(-Math.PI / 2);
+  const place = ground.getAttribute('position');
+  const span = side * SLAB;
+  ground.setAttribute('uv', new THREE.Float32BufferAttribute(Array.from({ length: place.count }, (_, k) => [(place.getX(k) + ARENA) / span, 1 - (place.getZ(k) + ARENA) / span]).flat(), 2));
+  const slabs = new THREE.Mesh(ground, toon(0xffffff, paving));
+  slabs.position.y = 0.01;
   slabs.receiveShadow = true;
   scene.add(slabs);
+  buildHorizon(scene);
 
   const wall = new THREE.Mesh(new THREE.CylinderGeometry(ARENA + 0.6, ARENA + 0.6, 1.4, 96, 1, true), toon(0x6d655b));
   (wall.material as THREE.MeshToonMaterial).side = THREE.DoubleSide;
@@ -184,18 +206,65 @@ export function buildArena(scene: THREE.Scene): THREE.DirectionalLight {
   const sun = new THREE.DirectionalLight(0xffe2bd, 2.8);
   sun.position.copy(SUN);
   sun.castShadow = true;
-  sun.shadow.mapSize.set(2048, 2048);
+  sun.shadow.mapSize.set(3072, 3072);
   sun.shadow.normalBias = 0.08; // sans ça, les surfaces éclairées de biais se couvrent de petites rayures
-  Object.assign(sun.shadow.camera, { left: -34, right: 34, top: 34, bottom: -34, far: 110 });
+  Object.assign(sun.shadow.camera, { left: -52, right: 52, top: 52, bottom: -52, far: 150 });
   sun.shadow.camera.updateProjectionMatrix();
   scene.add(sun, sun.target);
   return sun;
 }
 
+/** Ce qu'on voit au loin : ciel du soir par bandes, plaine, tours en ruine, montagnes. Tout se fond dans la brume. */
+function buildHorizon(scene: THREE.Scene): void {
+  const HAZE = 0xa9766a;
+  scene.fog = new THREE.Fog(HAZE, 110, 620);
+  const sky = new THREE.Mesh(new THREE.SphereGeometry(900, 32, 24), new THREE.ShaderMaterial({
+    side: THREE.BackSide, depthWrite: false, depthTest: false, fog: false,
+    uniforms: { low: { value: new THREE.Color(0xd9965f) }, mid: { value: new THREE.Color(0x7d5f7c) }, top: { value: new THREE.Color(0x262c4a) } },
+    vertexShader: 'varying vec3 way; void main() { way = position; gl_Position = projectionMatrix * vec4(mat3(viewMatrix) * position, 1.0); }', // toujours autour de la caméra
+    fragmentShader: `uniform vec3 low, mid, top; varying vec3 way;
+      void main() {
+        float h = floor(clamp(normalize(way).y, 0.0, 1.0) * 22.0) / 22.0; // des bandes, comme le reste de l'image
+        gl_FragColor = vec4(h < 0.23 ? mix(low, mid, h / 0.23) : mix(mid, top, min(1.0, (h - 0.23) / 0.5)), 1.0);
+      }`,
+  }));
+  sky.renderOrder = -10;
+  sky.frustumCulled = false;
+  scene.add(sky);
+
+  const plain = new THREE.Mesh(new THREE.RingGeometry(ARENA + 0.5, 900, 96, 1).rotateX(-Math.PI / 2), toon(0x4b4038));
+  plain.position.y = -0.3;
+  scene.add(plain);
+
+  const random = (() => { let seed = 11; return () => (seed = (seed * 16807) % 2147483647) / 2147483647; })(); // le même décor pour tous
+  const many = (count: number, geometry: THREE.BufferGeometry, color: number, at: (m: THREE.Object3D, i: number) => void) => {
+    const mesh = new THREE.InstancedMesh(geometry, toon(color), count);
+    const spot = new THREE.Object3D();
+    for (let i = 0; i < count; i++) { at(spot, i); spot.updateMatrix(); mesh.setMatrixAt(i, spot.matrix); }
+    mesh.frustumCulled = false;
+    scene.add(mesh);
+  };
+  const around = (o: THREE.Object3D, a: number, r: number, y = 0) => { o.position.set(Math.cos(a) * r, y, Math.sin(a) * r); o.rotation.set(0, random() * 6.3, 0); };
+  for (const [count, radius, height, color] of [[46, 330, 46, 0x4a3c46], [40, 520, 100, 0x54465a]]) {
+    many(count, new THREE.ConeGeometry(1, 1, 5), color, (o, i) => {
+      const h = height * (0.55 + 0.9 * random());
+      around(o, ((i + 0.6 * random()) / count) * 2 * Math.PI, radius * (0.93 + 0.2 * random()), h / 2 - 2);
+      o.scale.set(h * (0.75 + 0.5 * random()), h, h * (0.75 + 0.5 * random()));
+    });
+  }
+  many(18, new THREE.CylinderGeometry(0.86, 1, 1, 7), 0x5a5048, (o, i) => { // tours écroulées autour de l'arène
+    const h = 9 + 20 * random();
+    around(o, ((i + 0.7 * random()) / 18) * 2 * Math.PI, ARENA + 72 + 60 * random(), h / 2 - 1);
+    o.rotation.z = (random() - 0.5) * 0.14;
+    const w = 3.2 + 2.6 * random();
+    o.scale.set(w, h, w);
+  });
+}
+
 /** Les ombres ne sont calculées qu'autour d'un point : le soleil suit la caméra (par pas entiers, sinon elles tremblent). */
 export function moveSun(sun: THREE.DirectionalLight, at: THREE.Vector3): void {
   sun.target.position.set(Math.round(at.x), 0, Math.round(at.z));
-  sun.position.copy(sun.target.position).add(SUN);
+  sun.position.copy(sun.target.position).addScaledVector(SUN, 1.3);
 }
 
 /** Les règles avancent par pas de 1/60 s, l'écran à son rythme : entre deux pas, on dessine une place intermédiaire.
@@ -215,21 +284,27 @@ export function createPixelRenderer(canvas: HTMLCanvasElement) {
     colorMap: { value: target.texture },
     depthMap: { value: target.depthTexture },
     texel: { value: new THREE.Vector2() },
-    threshold: { value: 0 },
+    straight: { value: false }, // vue sans perspective (planche.ts)
+    near: { value: 1 },
+    far: { value: 2 },
     strength: { value: 1 },
   };
-  // Contour : un pixel est assombri si son voisin est nettement plus loin que lui.
+  // Contour : un pixel est assombri si son voisin est nettement plus loin que lui. Sur une surface plate vue de biais, le voisin est
+  // toujours plus loin : on retire donc la pente, lue de l'autre côté du pixel (la profondeur de l'image est droite sur un plan).
   const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
     uniforms,
     vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
     fragmentShader: `
-      uniform sampler2D colorMap, depthMap; uniform vec2 texel; uniform float threshold, strength; varying vec2 vUv;
+      uniform sampler2D colorMap, depthMap; uniform vec2 texel; uniform bool straight; uniform float near, far, strength; varying vec2 vUv;
+      float at(vec2 shift) { return texture2D(depthMap, vUv + shift * texel).r; }
+      float jump(float d, float a, float b) { return max(a, b) - d - max(0.0, d - min(a, b)); }
       void main() {
         float d = texture2D(depthMap, vUv).r;
-        float far = max(max(texture2D(depthMap, vUv + vec2(texel.x, 0.0)).r, texture2D(depthMap, vUv - vec2(texel.x, 0.0)).r),
-                        max(texture2D(depthMap, vUv + vec2(0.0, texel.y)).r, texture2D(depthMap, vUv - vec2(0.0, texel.y)).r));
+        float gap = max(jump(d, at(vec2(1.0, 0.0)), at(vec2(-1.0, 0.0))), jump(d, at(vec2(0.0, 1.0)), at(vec2(0.0, -1.0))));
+        float z = straight ? 0.0 : near * far / (far - d * (far - near)); // en mètres
+        float metres = straight ? gap * (far - near) : gap * z * z * (far - near) / (near * far);
         vec3 color = texture2D(colorMap, vUv).rgb;
-        if (far - d > threshold) color *= 1.0 - 0.85 * strength;
+        if (metres > 0.3 + 0.006 * z) color *= 1.0 - 0.85 * strength * clamp(1.6 - z / 160.0, 0.0, 1.0); // au loin, les traits s'effacent
         gl_FragColor = vec4(color, 1.0);
         #include <colorspace_fragment>
       }`,
@@ -243,8 +318,10 @@ export function createPixelRenderer(canvas: HTMLCanvasElement) {
       target.setSize(width, height);
       uniforms.texel.value.set(1 / width, 1 / height);
     },
-    render(scene: THREE.Scene, camera: THREE.OrthographicCamera, outline: boolean) {
-      uniforms.threshold.value = 0.45 / (camera.far - camera.near);
+    render(scene: THREE.Scene, camera: THREE.PerspectiveCamera | THREE.OrthographicCamera, outline: boolean) {
+      uniforms.straight.value = camera instanceof THREE.OrthographicCamera;
+      uniforms.near.value = camera.near;
+      uniforms.far.value = camera.far;
       uniforms.strength.value = outline ? 1 : 0;
       renderer.setRenderTarget(target);
       renderer.render(scene, camera);

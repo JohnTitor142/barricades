@@ -2,8 +2,9 @@
 // Seul, il tourne dans la page ; à plusieurs, sur le serveur. Il ne sait pas qui est touché : voir coop.ts.
 import { BOSS_SIZE, type BossAttack, type BossSheet, type Volley } from './content/bosses.ts';
 import { SLAYER } from './content/weapon.ts';
+import { ROAR } from './content/spells.ts';
 import { type Shot, shotOver } from './shots.ts';
-import { type Stagger, type StaggerRules, createStagger, hitStagger, staggerRules, stunned, tickStagger, topple } from './stagger.ts';
+import { type Stagger, type StaggerRules, createStagger, hitStagger, needed, staggerRules, stunned, tickStagger, topple } from './stagger.ts';
 import { angleDiff, clamp, nextRandom, turnToward } from './math.ts';
 
 // Rayon de l'arène : la traverser en sprintant prend 20 secondes.
@@ -81,6 +82,14 @@ export function hurtBoss(b: Boss, damage: number, by: number, hit: Blow = { part
   }
   endAttack(b);
   b.walking = 0;
+  return true;
+}
+
+/** Un chasseur rugit depuis (x, y). Vrai si le monstre l'entend : sa jauge monte. Pleine, il faut toujours le frapper à la tête. */
+export function hearRoar(b: Boss, x: number, y: number): boolean {
+  if (!b.hp || stunned(b.stagger) || Math.hypot(x - b.x, y - b.y) > ROAR.range + bodyRadius(b)) return false;
+  const full = needed(b.stagger, b.rules);
+  b.stagger.buildup = Math.max(b.stagger.buildup, Math.min(full, b.stagger.buildup + ROAR.fill * full));
   return true;
 }
 

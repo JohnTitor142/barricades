@@ -1,7 +1,7 @@
 // Les salons : le serveur tient le monstre, les vies et les relèves ; chaque joueur tient son propre chasseur et dit s'il est touché.
 // (Ce que je vois est ce qui compte : une roulade réussie à l'écran l'est toujours. On joue entre amis, pas de triche à craindre.)
 // Aucune horloge ni réseau ici : on lui donne le temps et une fonction d'envoi, donc tout se teste.
-import { ARENA, type Boss, createBoss, hurtBoss, moveBoss, type Prey, tickAttack, tickShots } from '../../shared/src/boss.ts';
+import { ARENA, type Boss, createBoss, hearRoar, hurtBoss, moveBoss, type Prey, tickAttack, tickShots } from '../../shared/src/boss.ts';
 import { BOSSES, HP_SCALE } from '../../shared/src/content/bosses.ts';
 import { SLAYER } from '../../shared/src/content/weapon.ts';
 import { gauge } from '../../shared/src/stagger.ts';
@@ -103,6 +103,8 @@ export class Rooms {
       hurtBoss(room.boss, damage, player.id, { part, back: m.back === true });
       this.toAll(room, { t: 'hit', by: player.id, damage, part, x: m.x as number, y: m.y as number, h: m.h as number }, player);
       if (room.boss.hp <= 0) this.end(room, true);
+    } else if (m.t === 'roar' && room.boss && player.pose && !player.down) {
+      this.toAll(room, { t: 'roar', by: player.id, heard: hearRoar(room.boss, player.pose[0], player.pose[1]) });
     } else if (m.t === 'shove' && room.boss && finite(m.x, m.y)) {
       const other = room.players.find((p) => p.id === m.to && p !== player);
       const k = Math.min(1, 5 / (Math.hypot(m.x as number, m.y as number) || 1));

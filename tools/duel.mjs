@@ -1,5 +1,5 @@
 // Un robot combat dans la maquette 3D : il esquive ou garde, puis place le meilleur enchaînement qui tient avant le danger
-// suivant.   node tools/duel.mjs [vouivre|behemoth] [epee|lames|lance] [secondes simulées] [tête|ailes|queue : partie à casser d'abord]
+// suivant.   node tools/duel.mjs [vouivre|behemoth] [epee|lames|lance] [secondes simulées] [tête|ailes|queue : partie à casser d'abord, ou -] [sorts]
 // Deux joueurs types : « anticipe » frappe dès que le coup du monstre est passé, « réaction » attend l'ouverture puis 250 ms.
 // Il connaît les temps des attaques : c'est un très bon joueur, donc une borne haute.
 import { createRequire } from 'node:module';
@@ -12,7 +12,8 @@ const { chromium } = createRequire(import.meta.url)('playwright');
 const foe = process.argv[2] ?? 'vouivre';
 const weapon = [GREATSWORD, TWINBLADES, LANCE].find((w) => w.id === (process.argv[3] ?? 'epee'));
 const seconds = Number(process.argv[4] ?? 300);
-const target = process.argv[5] ?? '';
+const target = (process.argv[5] ?? '-').replace('-', '');
+const spells = process.argv[6] === 'sorts'; // il rugit dès qu'il en a le temps, et met ses Écailles quand il n'évitera pas
 const server = await createServer({ root: 'client', configFile: 'client/vite.config.ts', logLevel: 'warn', server: { port: 0, strictPort: false } });
 await server.listen();
 const browser = await chromium.launch();
@@ -22,7 +23,7 @@ try {
     page.on('pageerror', (e) => console.log('ERREUR', e.message));
     await page.goto(`${server.resolvedUrls.local[0]}`);
     await page.waitForFunction(() => window.maquette3d, null, { timeout: 40_000 });
-    return page.evaluate(({ foe, seconds, style, w, target }) => {
+    return page.evaluate(({ foe, seconds, style, w, target, spells }) => {
       const m = window.maquette3d;
       const T = 1000 / 60;
       const FIRST = foe === 'vouivre' ? 800 : 1350; // premier impact le plus rapide de ce monstre
@@ -64,6 +65,7 @@ try {
       const seen = {};
       let prev;
       const broke = {};
+      const casts = {};
       for (; t < seconds * 1000 && !m.state().over; t += T) {
         const s = m.state();
         const h = m.hero.h;
@@ -116,6 +118,9 @@ try {
             Object.assign(input, seq[0].side === 'right' ? { right: true } : { left: true, leftHeld: goal > 0 });
           }
         }
+        if (spells && !h.rest.casque && !s.stun && s.gauge < 0.9 && to.gap < 10 && danger > 1000 && !busy) input.cast = 'casque';
+        else if (spells && !h.rest.plastron && danger < 100 && danger > 0 && h.action !== 'roll' && h.action !== 'guard') input.cast = 'plastron';
+        if (input.cast) casts[input.cast] = (casts[input.cast] ?? 0) + 1;
         const n = m.struck.length;
         m.play(input);
         m.step(T);
@@ -130,15 +135,15 @@ try {
         if (x.part === 'tête') by[id].head++;
         zones[x.part] = (zones[x.part] ?? 0) + x.damage;
       }
-      return { style, seconds: t / 1000, full, taken, seen, by, zones, broke, levels, moves, end: m.state(), top: Math.max(0, ...m.struck.map((x) => x.damage)) };
-    }, { foe, seconds, style, w: weapon, target });
+      return { style, seconds: t / 1000, full, taken, seen, by, zones, broke, casts, levels, moves, end: m.state(), top: Math.max(0, ...m.struck.map((x) => x.damage)) };
+    }, { foe, seconds, style, w: weapon, target, spells });
   }));
   console.log(`${weapon.name} contre ${foe}${target && `, vise : ${target}`}`);
   for (const r of runs) {
     const dealt = r.full - r.end.hp;
     console.log(`${r.style} · ${Math.round(r.seconds)} s : ${dealt}/${r.full} PV, ${(dealt / r.seconds).toFixed(1)} dégâts/s, reçu ${r.taken}, vies ${r.end.lives}, ${r.end.over ?? 'pas fini'} · touché ${r.end.hits}, étourdi ${r.end.stuns} fois, bloqué ${r.end.blocks}, parfaits ${r.end.feats}, plus gros coup ${r.top}${weapon.charge ? ` · touches par charge ${r.levels.join('/')}` : ''}`);
     console.log(`   dégâts par coup : ${Object.entries(r.moves).map(([id, x]) => `${id} ${x}`).join(', ')}`);
-    console.log(`   dégâts par zone : ${Object.entries(r.zones).map(([id, x]) => `${id} ${x}`).join(', ')} · cassé : ${Object.entries(r.broke).map(([id, s]) => `${id} à ${s} s`).join(', ') || 'rien'}`);
+    console.log(`   dégâts par zone : ${Object.entries(r.zones).map(([id, x]) => `${id} ${x}`).join(', ')} · cassé : ${Object.entries(r.broke).map(([id, s]) => `${id} à ${s} s`).join(', ') || 'rien'}${spells ? ` · sorts : ${JSON.stringify(r.casts)}` : ''}`);
     for (const [id, x] of Object.entries(r.by)) {
       const n = r.seen[id];
       console.log(`   ${id.padEnd(11)} ${n ? `vue ${n} fois : ${(x.hits / n).toFixed(1)} coups et ${Math.round(x.damage / n)} dégâts par attaque` : `${x.hits} coups, ${x.damage} dégâts`} (tête : ${x.head})`);

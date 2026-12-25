@@ -13,7 +13,7 @@ sur `main` sans accord : cela remplace le jeu en ligne. Après un clone neuf : `
 - **Étourdissement branché** partout (monstre, serveur, page, animations, jauge à l'écran) : voir `docs/BOSS.md`, plan Monster Hunter.
 - **Trois attaques à distance de la Vouivre** et changement de cible au hasard : voir `docs/BOSS.md`, « Projectiles et cible ».
 - **Parties cassables de la Vouivre** et effets animés : voir `docs/BOSS.md`.
-- `PROTOCOL` = 3. Le serveur recevait déjà la tête (`part`) ; seul le dos manquait.
+- `PROTOCOL` = 4 (sorts). Le serveur recevait déjà la tête (`part`) ; seul le dos manquait.
 
 ## 3. Ce qu'il faut faire (dans l'ordre)
 

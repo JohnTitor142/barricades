@@ -144,6 +144,16 @@ class Hero:
             full(-low if tuck > 0 else 0)  # posé au ras du sol, quel que soit le côté qui touche
         for name, held in (('roll', {**self.sheathed, 'hand_R': (-0.26,-0.32,-0.42), 'hand_L': (0.26,-0.32,-0.42)}), ('roll_drawn', drawn)): self.clip(name, ms, lambda t: f(t, held))
 
+    def spells(self):
+        """Sorts, arme rangée puis sortie : le cri (casque), le bond (bottes). Temps : shared/src/content/spells.ts."""
+        for end, held in (('', self.sheathed), ('_drawn', {})):
+            wide = dict(hand_R=(-0.62,0.14,-0.34), hand_L=(0.62,0.14,-0.34)); near = dict(hand_R=(-0.24,-0.34,-0.36), hand_L=(0.24,-0.34,-0.36))
+            self.keyed('cast'+end, 700, [(0, dict(chest=6)), (190, dict(chest=38, head=26, hips=(0,0.06,-0.24)) | near), (330, dict(chest=-26, head=-34, hips=(0,-0.08,-0.1)) | wide), (560, dict(chest=-22, head=-30)), (700, dict(chest=4, head=0, hips=(0,0,-0.06), hand_R=(-0.42,-0.1,-0.62), hand_L=(0.42,-0.1,-0.62)))],
+                flow=16, wind=26, foot_L=(0.12,-0.26,0), foot_R=(-0.12,0.24,0), **held)
+            self.keyed('vault'+end, 900, [(0, dict(hips=(0,0,-0.1), chest=14)), (90, dict(hips=(0,0.04,-0.46), chest=44, heel_L=20, heel_R=30) | near), (210, dict(hips=(0,0,0.02), chest=-10, head=-10, foot_L=(0.05,-0.02,0.1), foot_R=(-0.05,0.3,0.16), heel_L=40, heel_R=60) | wide),
+                (480, dict(chest=22, pitch=14, foot_L=(0.08,-0.2,0.5), foot_R=(-0.08,0.34,0.36), heel_L=10, heel_R=50, head=0)), (740, dict(chest=20, pitch=0, foot_L=(0.12,-0.24,0.04), foot_R=(-0.12,0.2,0.04), heel_L=0, heel_R=0)),
+                (800, dict(hips=(0,0.02,-0.5), chest=46, foot_L=(0.14,-0.3,0), foot_R=(-0.14,0.24,0))), (900, dict(hips=(0,0,-0.12), chest=14, hand_R=(-0.42,-0.1,-0.62), hand_L=(0.42,-0.1,-0.62)))], flow=44, wind=22, **held)
+
     def falls(self, drawn, swords):
         """Touché (arme rangée, puis sortie : `drawn` = tenue, `swords` = 3 réglages de l'arme à 0, 70 et 350 ms) et mort."""
         for name, keep, (a, b, c) in (('hurt', self.sheathed, ({}, {}, {})), ('hurt_drawn', drawn, swords)):

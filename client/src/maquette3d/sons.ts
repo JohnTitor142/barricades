@@ -124,6 +124,10 @@ export function heroSounds(sound: Sound, hero: Chasseur, volume = 1): () => void
     }
     if (level > before.level && moveOf(h)?.charges) say(`charge_${level}`);
     if (h.flow > before.flow) say('elan');
+    if (began && h.action === 'cast') say('rugissement');
+    if (began && h.action === 'vault') say('bond');
+    if (h.shell > before.shell) say('ecailles');
+    else if (!h.shell && before.shell > 4) say('ecailles_choc'); // brisées avant leur fin : un coup absorbé
     if (h.riposte > before.riposte) say('parfaite');
     if (before.action === 'dead' && began && h.hp < SLAYER.hp) say('releve');
     if (h.action === 'dead' && began) say('a_terre');

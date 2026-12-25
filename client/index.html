@@ -13,7 +13,7 @@
     [hidden] { display: none !important; }
     #stage, #menu { position: fixed; inset: 0; }
     #stage { overflow: hidden; }
-    #view { position: absolute; display: block; will-change: transform; image-rendering: pixelated; touch-action: none; cursor: crosshair; }
+    #view { position: absolute; left: 0; top: 0; display: block; image-rendering: pixelated; touch-action: none; cursor: crosshair; }
     #hud { position: absolute; inset: 0; pointer-events: none; overflow: hidden; text-shadow: 0 1px 2px #000, 0 0 4px #000; }
     .bar { position: relative; height: 14px; background: #1a1411cc; border: 1px solid #8a7452; }
     .bar.thin { height: 8px; margin-top: 3px; }
@@ -24,6 +24,12 @@
     #hero-bar { position: absolute; left: 50%; bottom: 20px; width: min(420px, 34vw); transform: translateX(-50%); text-align: center; }
     #hero-bar .bar i { left: 50%; transform: translateX(-50%); } /* elles se vident des deux bords vers le centre */
     #lives { color: #e0584a; letter-spacing: 2px; font-size: 20px; }
+    #spells { position: absolute; left: calc(100% + 14px); bottom: 0; display: flex; gap: 8px; }
+    .spell { position: relative; width: 44px; height: 44px; background: #15120fcc; border: 1px solid #8a7452; border-radius: 5px; opacity: .6; overflow: hidden; }
+    .spell.ready { opacity: 1; border-color: #f1cf7a; } .spell.on { opacity: 1; border-color: #9dffc0; box-shadow: 0 0 8px #7fe3a8; }
+    .spell svg { position: absolute; inset: 5px; width: 34px; height: 34px; fill: none; stroke: #f1e3c4; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+    .spell i { position: absolute; left: 0; right: 0; bottom: 0; background: #000b; } .spell b { position: absolute; inset: 0; line-height: 44px; font-size: 18px; }
+    .spell kbd { position: absolute; left: 3px; top: 1px; font: 700 12px system-ui, sans-serif; color: #f1cf7a; }
     #hint { display: block; font-size: 17px; color: #ffe08a; }
     #hero-hp { background: #c2453a; } #stamina { background: #6fa052; } #hero-lost { background: #f0d9a8; transition: width .6s .3s ease-out; }
     #combo { position: absolute; right: 14px; top: 14px; width: min(260px, 26vw); box-sizing: border-box; padding: 8px 10px; background: #15120fb8; border-radius: 6px; font-size: 14px; }
@@ -33,7 +39,7 @@
     .way svg { width: 22px; height: 26px; grid-row: span 2; fill: #0000; stroke: #e8ddc8; stroke-width: 1.5; } .way svg .on { fill: #f1cf7a; }
     .way b { font-weight: 600; } .way small { color: #cbbda4; font-size: 12.5px; line-height: 1.25; } .way small:empty { display: none; }
     .way kbd { grid-row: span 2; justify-self: center; font: 600 10px system-ui, sans-serif; border: 1.5px solid #e8ddc8; border-radius: 3px; padding: 2px 0; width: 22px; text-align: center; }
-    #keys { position: absolute; right: 20px; bottom: 20px; color: #cbbda4; font-size: 13px; }
+    #keys { position: absolute; right: 12px; bottom: 3px; color: #cbbda4; font-size: 13px; }
     #banner { position: absolute; top: 34%; width: 100%; text-align: center; font: 700 clamp(34px, 6vw, 72px) Georgia, serif; letter-spacing: 6px; padding: 10px 0; }
     #banner:not(:empty) { background: linear-gradient(90deg, #0000, #000b 30%, #000b 70%, #0000); }
     #banner.won { color: #f1cf7a; } #banner.lost { color: #c8463a; }
@@ -56,7 +62,7 @@
     #trainer { left: 20px; top: 20px; width: 210px; }
     #attacks { display: grid; gap: 5px; }
     #tell { margin: 0; color: #cbbda4; font-size: 13px; }
-    #timeline { right: 20px; bottom: 20px; width: min(520px, 29vw); box-sizing: border-box; gap: 4px; pointer-events: none; }
+    #timeline { right: 20px; bottom: 78px; width: min(520px, 29vw); box-sizing: border-box; gap: 4px; pointer-events: none; }
     #phases { display: flex; height: 9px; } #track { width: 100%; height: 9px; background: #221c17; display: block; }
     .legend { margin: 0; color: #cbbda4; font-size: 12px; } .legend i { display: inline-block; width: 12px; height: 8px; }
     #lab { right: calc(min(260px, 26vw) + 24px); top: 20px; width: 230px; } #lab label { display: flex; justify-content: space-between; gap: 8px; } #lab input[type=range] { width: 110px; } #lab #time { width: 100%; }
@@ -89,7 +95,12 @@
     <canvas id="view"></canvas>
     <div id="hud">
       <div id="boss-bar"><span id="boss-name"></span><div class="bar"><i id="boss-lost"></i><i id="boss-hp"></i></div><div class="bar" id="stagger-bar"><i id="stagger"></i></div><div id="parts"></div><span id="weak"></span></div>
-      <div id="hero-bar"><b id="hint"></b><span id="lives"></span><div class="bar"><i id="hero-lost"></i><i id="hero-hp"></i></div><div class="bar thin"><i id="stamina"></i></div></div>
+      <div id="hero-bar"><b id="hint"></b><span id="lives"></span><div class="bar"><i id="hero-lost"></i><i id="hero-hp"></i></div><div class="bar thin"><i id="stamina"></i></div>
+        <div id="spells">
+          <div class="spell" title="Rugissement"><svg viewBox="0 0 34 34"><path d="M6 13l8-4v16l-8-4zM19 12q3 5 0 10M23 9q5 8 0 16M27 6q7 11 0 22"/></svg><i></i><b></b><kbd>A</kbd></div>
+          <div class="spell" title="Écailles"><svg viewBox="0 0 34 34"><path d="M17 4l11 4v9q0 9-11 13Q6 26 6 17V8zM6 14q5.500 5 11 0q5.500 5 11 0M9 21q4 4 8 0q4 4 8 0M17 6v8"/></svg><i></i><b></b><kbd>E</kbd></div>
+          <div class="spell" title="Envol"><svg viewBox="0 0 34 34"><path d="M17 25V13M17 13Q12 5 3 7q3 3 2 8q4-2 6 2q3-3 6 1M17 13q5-8 14-6q-3 3-2 8q-4-2-6 2q-3-3-6 1M12 29h10"/></svg><i></i><b></b><kbd>R</kbd></div>
+        </div></div>
       <div id="combo"><b id="move"></b>
         <div class="way" id="way-left"><svg viewBox="0 0 22 26" aria-label="Clic gauche"><path class="on" d="M10 1.5A8 8 0 0 0 2 9.5V11h8z"/><rect x="2" y="1.5" width="18" height="23" rx="8.5"/><path d="M2 11h18M11 1.5V11"/></svg><b></b><small></small></div>
         <div class="way" id="way-right"><svg viewBox="0 0 22 26" aria-label="Clic droit"><path class="on" d="M12 1.5A8 8 0 0 1 20 9.5V11h-8z"/><rect x="2" y="1.5" width="18" height="23" rx="8.5"/><path d="M2 11h18M11 1.5V11"/></svg><b></b><small></small></div>
@@ -121,8 +132,8 @@
       <label>Sans dégâts <input type="checkbox" id="training"></label>
       <button id="pause">Figer l’attaque</button>
       <input id="time" type="range" min="0" max="1000" value="0" aria-label="Temps de l’attaque">
-      <label>Inclinaison <input type="range" id="tilt" min="26" max="70" value="38"></label>
-      <label>Recul <input type="range" id="view-width" min="32" max="62" value="46"></label>
+      <label>Inclinaison <input type="range" id="tilt" min="-32" max="78" value="24"></label>
+      <label>Recul <input type="range" id="view-width" min="14" max="84" value="42"></label>
       <label>Taille du monstre <input type="range" id="size" min="22" max="44" value="32"></label>
       <label>Pixels <select id="res"><option value="360">Gros</option><option value="480" selected>Moyens</option><option value="720">Fins</option></select></label>
       <label>Contours <input type="checkbox" id="outline" checked></label>

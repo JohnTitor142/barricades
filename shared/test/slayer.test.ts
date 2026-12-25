@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import { GREATSWORD } from '../src/content/greatsword.ts';
 import { LANCE } from '../src/content/lance.ts';
 import { TWINBLADES } from '../src/content/twinblades.ts';
+import { SLOTS } from '../src/content/spells.ts';
 import { SLAYER } from '../src/content/weapon.ts';
 import { msOf, ticks } from '../src/math.ts';
 import { type Slayer, type SlayerInput, blade, chargeLevel, grazeSlayer, createSlayer, guarding, hurtSlayer, noInput, options, slayerInvincible, slayerPhase, stepSlayer } from '../src/slayer.ts';
@@ -252,7 +253,7 @@ test('aide aux combos : ce qu’elle annonce est exactement ce que le clic décl
         if (told?.ready) { if (told.move) assert.equal(copy.move, told.move); seen.add(told.move ?? 'garde'); }
       }
       const roll = random() < 0.01;
-      stepSlayer(s, { ...noInput(), roll, left: random() < 0.04, right: random() < 0.04, leftHeld: held, rightHeld: weapon.guard ? held && random() < 0.98 : false, mx: roll ? 1 : 0, sprint: random() < 0.3 });
+      stepSlayer(s, { ...noInput(), cast: random() < 0.01 ? SLOTS[Math.floor(random() * 3)] : null, roll, left: random() < 0.04, right: random() < 0.04, leftHeld: held, rightHeld: weapon.guard ? held && random() < 0.98 : false, mx: roll ? 1 : 0, sprint: random() < 0.3 });
       if (random() < 0.002) s.riposte = weapon.guard ? 60 : 0;
     }
     for (const id of Object.keys(weapon.moves)) assert.ok(seen.has(id), `${weapon.id} : ${id} jamais annoncé`);

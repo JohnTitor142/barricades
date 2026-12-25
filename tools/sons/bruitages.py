@@ -267,10 +267,20 @@ def breaks():
                              (0.75, 0.8, quake(1.0, 42, 30))), -10, 0.3)
 
 
+def spells():
+    """Sorts des chasseurs (content/spells.ts)."""
+    throat = [([(0, 480), (0.3, 900), (1, 520)], 4, 1), ([(0, 1300), (0.3, 2100), (1, 1500)], 6, 0.7), ([(0, 2900), (1, 3300)], 5, 0.3)]
+    save('rugissement', mix(1.9, (0, 0.35, whoosh(0.35, 300, 1200, 1800, 2, 0.95)), (0.3, 1, roar(1.3, [(0, 150), (0.15, 235), (0.6, 205), (1, 95)], [(0, 0), (0.05, 1), (0.6, 0.9), (1, 0)], throat, 0.9, 0.4, 0.6)),
+                            (0.3, 0.6, thump(0.5, 130, 45, 0.16, 2)), (0.32, 0.35, whoosh(1.0, 200, 1100, 180, 1.1, 0.12))), -13, 0.4, 1.3)
+    save('ecailles', mix(1.0, (0, 0.8, crackle(0.4, 34, 1400, 7000, 0.004, 0.9)), (0.05, 0.5, ring(0.8, [587, 880, 1320, 1975], 0.22, 0.6)), (0.32, 0.6, thump(0.15, 230, 110, 0.04))), -20)
+    save('ecailles_choc', mix(1.3, (0, 1, thump(0.35, 210, 70, 0.09, 2)), (0, 1, crackle(0.7, 60, 1200, 8000, 0.005, 2)), (0, 0.6, ring(1.1, [880, 1320, 1975, 2640], 0.3, 0.7))), -14, 0.3)
+    save('bond', mix(1.1, (0, 0.6, thump(0.2, 150, 60, 0.05)), (0, 1, whoosh(0.45, 90, 520, 130, 1.2, 0.4)), (0.36, 0.7, whoosh(0.4, 90, 420, 110, 1.2, 0.4)), (0.76, 0.7, thump(0.2, 130, 58, 0.05)), (0.77, 0.3, crackle(0.2, 10, 900, 4000))), -19, 0.2)
+
+
 if __name__ == '__main__':
     folder, only = Path(sys.argv[1]), sys.argv[2:]
     folder.mkdir(parents=True, exist_ok=True)
-    for group in (hunters, monsters, interface, breaks): group()
+    for group in (hunters, monsters, interface, breaks, spells): group()
     for name, x in OUT.items():
         if only and name not in only: continue
         if not np.isfinite(x).all(): raise SystemExit(f'{name} : valeurs invalides')

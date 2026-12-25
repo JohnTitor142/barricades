@@ -14,6 +14,8 @@ export interface BossAttack {
   range: (distance: number, angle: number, random: () => number) => boolean;
   /** Une fois cette partie cassée, il ne la tente plus que d'aussi près (m) ; 0 = plus jamais. */
   broken?: { part: string; within: number };
+  /** Rase le sol : un chasseur en l'air (Envol) passe au-dessus. */
+  low?: boolean;
   /** Qui est touché est repoussé d'autant de mètres. */
   push?: number;
   /** Attaque à distance : `muzzle` = distance de la gueule devant lui (modèle). */
@@ -56,7 +58,7 @@ export const VOUIVRE: BossSheet = {
   parts: [{ id: 'tête', name: 'Cornes', share: 0.2 }, { id: 'ailes', name: 'Ailes', share: 0.1 }, { id: 'queue', name: 'Queue', share: 0.1 }],
   attacks: [
     {
-      id: 'cleave', total: 3400, damage: 35, active: [[1050, 1850]], aims: (ms) => ms < 900,
+      id: 'cleave', low: true, total: 3400, damage: 35, active: [[1050, 1850]], aims: (ms) => ms < 900,
       // Collé à ses pattes, le cleave passe au-dessus : il le tente encore parfois, c'est une ouverture pour le joueur.
       range: (d, a, random) => (d > 4.5 || random() < 0.4) && d < 14 && (d < 8.5 || a > 0.7 || random() < 0.7),
       broken: { part: 'queue', within: 9.5 }, // tranchée, elle ne porte plus loin
@@ -66,7 +68,7 @@ export const VOUIVRE: BossSheet = {
       aims: (ms) => ms < 2850 && !BITES.some((b) => ms > b - 450 && ms < b + 180), // la gueule s'ouvre = il ne vise plus
       range: (d, a) => d >= 6 && d < 13.5 && a < 0.6,
     },
-    { id: 'gust', total: 3000, damage: 15, active: [[1190, 1240]], aims: (ms) => ms < 700, range: (d, _, random) => d < 5.5 && random() < 0.75, push: 7 },
+    { id: 'gust', low: true, total: 3000, damage: 15, active: [[1190, 1240]], aims: (ms) => ms < 700, range: (d, _, random) => d < 5.5 && random() < 0.75, push: 7 },
     {
       id: 'dive', total: 6000, damage: 40, active: [[3600, 3700]], aims: (ms) => ms < 3000,
       range: (d, _, random) => (d > 13.5 && d < 38) || (d < 5.5 && random() < 0.4), // de loin ; parfois aussi pour se dégager d'un joueur collé
@@ -92,7 +94,7 @@ export const BEHEMOTH: BossSheet = {
   walkSpeed: 1.58,
   stopAt: 5.5,
   parts: [],
-  attacks: [{ id: 'slam', total: 3000, damage: 35, active: [[1350, 1370]], aims: (ms) => ms < 900, range: (d) => d < 8.3 }],
+  attacks: [{ id: 'slam', low: true, total: 3000, damage: 35, active: [[1350, 1370]], aims: (ms) => ms < 900, range: (d) => d < 8.3 }],
 };
 
 export const BOSSES: Record<string, BossSheet> = { vouivre: VOUIVRE, behemoth: BEHEMOTH };

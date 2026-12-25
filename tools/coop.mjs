@@ -122,6 +122,21 @@ async function flames(a, b) {
   if (shots) await b.screenshot({ path: `${shots}-etourdi.png` });
   await a.waitForFunction(() => window.maquette3d.state().stun === 0 && window.maquette3d.state().attack, null, { timeout: 15_000 }).then(() => check('puis il se relève et attaque', true), () => check('puis il se relève et attaque', false));
 
+  // Sorts : le cri de B monte la jauge chez les deux ; A voit B bondir sous ses écailles.
+  const jauge = () => Promise.all([a, b].map((p) => p.evaluate(() => window.maquette3d.state().gauge)));
+  const cast = (slot) => b.evaluate((slot) => { const { h } = window.maquette3d.hero; Object.assign(h, { action: 'idle', grace: 200, hp: 100 }); window.maquette3d.play({ cast: slot }); }, slot);
+  await b.evaluate(() => { const m = window.maquette3d; m.hero.pos.set(m.sim.x + 5, 0, m.sim.y + 5); });
+  await sleep(2 * lag + 200);
+  const calm = await jauge();
+  await cast('casque');
+  await sleep(900 + 3 * lag);
+  const loud = await jauge();
+  check('le rugissement de B monte la jauge chez les deux', loud.every((v, i) => v - calm[i] > 0.2) && Math.abs(loud[0] - loud[1]) < 0.02, `${calm.map((v) => v.toFixed(2)).join(' et ')}, puis ${loud.map((v) => v.toFixed(2)).join(' et ')}`);
+  await cast('plastron');
+  await sleep(120);
+  await cast('bottes');
+  await a.waitForFunction(() => { const [ally] = window.maquette3d.allies; return ally.action === 'vault' && ally.shell > 0; }, null, { timeout: 3000, polling: 30 }).then(() => check('A voit B bondir sous ses écailles', true), () => check('A voit B bondir sous ses écailles', false));
+
   await a.waitForFunction(() => window.maquette3d.state().attack !== 'dive', null, { timeout: 8000 });
   await b.evaluate(() => { for (let i = 0; i < 2; i++) window.maquette3d.link.send({ t: 'hit', damage: 500, part: 'queue', back: true, x: 0, y: 0, h: 1 }); });
   await sleep(2 * lag + 1200);

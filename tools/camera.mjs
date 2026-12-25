@@ -28,11 +28,16 @@ try {
   const b = await look();
   // Droite de l'écran = angle qui augmente dans shared/ (x vers la droite, y vers le bas).
   check('souris à droite : la vue tourne à droite', Math.sin(b.ahead - a.ahead) > 0.3, `${Math.round(((b.ahead - a.ahead) * 180) / Math.PI)}°`);
-  await turn(0, 5000);
+  await turn(0, 5000); await turn(0, 5000);
   const c = await look();
-  await turn(0, -5000); await turn(0, -5000); await turn(0, -5000);
+  for (let i = 0; i < 5; i++) await turn(0, -5000);
   const d = await look();
-  check('haut et bas : inclinaison bornée', c.tilt > b.tilt && c.tilt <= 70 && d.tilt === 26, `${Math.round(c.tilt)}° puis ${Math.round(d.tilt)}°`);
+  check('haut et bas : inclinaison bornée', c.tilt > b.tilt && c.tilt === 78 && d.tilt === -32, `${Math.round(c.tilt)}° puis ${Math.round(d.tilt)}°`);
+  await page.waitForTimeout(700);
+  const low = await page.evaluate(() => { const { camera } = window.maquette3d.view; camera.updateMatrixWorld(); return { height: camera.position.y, up: -camera.matrixWorld.elements[9], away: camera.position.distanceTo(window.maquette3d.hero.pos) }; });
+  check('elle regarde vers le ciel sans passer sous le sol', low.up > 0.5 && low.height >= 0.49, `${low.height.toFixed(2)} m de haut, à ${low.away.toFixed(1)} m du chasseur`);
+  if (shots) await page.screenshot({ path: `${shots}-ciel.png` });
+  await turn(0, 200); await turn(0, 100);
   await page.mouse.wheel(0, 300);
   await page.waitForFunction((v) => window.maquette3d.view.goal.view > v, d.view, { timeout: 2000 }).then(() => check('molette : la vue recule', true), () => check('molette : la vue recule', false));
 

@@ -60,8 +60,8 @@ export class Effects {
   }
 
   draw(camera: THREE.Camera): void {
-    const back = camera.getWorldDirection(new THREE.Vector3()).negate();
-    const slope = Math.sqrt(1 - back.y ** 2) / back.y;
+    const up = Math.sqrt(1 - camera.getWorldDirection(new THREE.Vector3()).y ** 2);
+    const way = new THREE.Vector3();
     this.playing = this.playing.filter((p) => {
       let left = p.age;
       const { frames, h }: { frames: number[][]; h: number } = index[p.name];
@@ -71,8 +71,15 @@ export class Effects {
       const { width, height } = map.image as HTMLImageElement;
       map.offset.set((frame[0] + (map.repeat.x < 0 ? index[p.name].w : 0)) / width, 1 - (frame[1] + h) / height);
       p.sprite.visible = p.age >= 0;
-      // Avancé vers la caméra (sans changer de place à l'image) : sinon le bas de l'effet s'enfoncerait dans le sol.
-      p.sprite.position.copy(p.at).addScaledVector(back, Math.max(0, p.below * slope - p.at.y / back.y) + 0.4);
+      // Avancé vers la caméra (sans changer de place à l'image) : sinon le bas de l'effet s'enfoncerait dans le sol. Vue trop
+      // basse pour que ça suffise : le reste est rattrapé en le soulevant.
+      way.copy(camera.position).sub(p.at);
+      const length = way.length();
+      way.divideScalar(length);
+      const sunk = Math.max(0, p.below * up - p.at.y);
+      const closer = Math.min(sunk / Math.max(0.05, way.y), 4, length * 0.4);
+      p.sprite.position.copy(p.at).addScaledVector(way, closer + Math.min(0.4, length * 0.1));
+      p.sprite.position.y += Math.max(0, sunk - closer * Math.max(0, way.y));
       return true;
     });
   }

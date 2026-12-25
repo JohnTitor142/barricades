@@ -1,9 +1,10 @@
 // Un chasseur de la maquette : règles de shared/src/slayer.ts, modèle et animations de tools/blender/ (voir hero.py).
-import { blend } from './scene.ts';
+import { ROAR, VAULT } from '../../../shared/src/content/spells.ts';
+import { between, blend, toon } from './scene.ts';
 import * as THREE from 'three';
 import { SLAYER, type Move, type Weapon } from '../../../shared/src/content/weapon.ts';
 import { TICK_RATE, msOf } from '../../../shared/src/math.ts';
-import { type Slayer, type SlayerInput, chargeLevel, createSlayer, slayerPhase, stepSlayer } from '../../../shared/src/slayer.ts';
+import { type Slayer, type SlayerInput, chargeLevel, createSlayer, heightOf, slayerPhase, stepSlayer } from '../../../shared/src/slayer.ts';
 
 /** Teinte de l'arme et des effets selon le niveau de charge. */
 export const LEVEL_COLORS = [0x5adcff, 0xf4f0d0, 0xffb638, 0xff4a26];
@@ -23,6 +24,12 @@ function marks(m: Move): { rule: number[]; clip: number[] } {
   return { rule, clip };
 }
 
+/** Ailes de l'Envol : une membrane de chaque côté, visibles le temps du bond. */
+const WING = new THREE.ShapeGeometry(new THREE.Shape([[0, 0.1], [1.2, 0.75], [2.1, 0.95], [2.5, 0], [1.95, -0.15], [1.7, -0.8], [1.15, -0.45], [0.75, -1], [0.35, -0.5], [0, -0.7]].map(([x, y]) => new THREE.Vector2(x, y))));
+const MEMBRANE = toon(0xc23a2c);
+MEMBRANE.side = THREE.DoubleSide;
+const SCALE_SHELL = new THREE.IcosahedronGeometry(1.45, 1);
+
 export class Chasseur {
   readonly weapon: Weapon;
   h: Slayer;
@@ -36,6 +43,9 @@ export class Chasseur {
   private readonly runes: THREE.MeshToonMaterial[] = [];
   private readonly steel: { material: THREE.MeshToonMaterial; base: THREE.Color }[] = []; // la lame entière chauffe avec la charge
   private action: THREE.AnimationAction | null = null;
+  private readonly wings = [1, -1].map((side) => { const w = new THREE.Mesh(WING, MEMBRANE); w.scale.x = side; w.position.set(0.1 * side, 1.55, -0.28); w.castShadow = true; w.renderOrder = 2; return w; });
+  private readonly shell = new THREE.Group();
+  private rise = { before: 0, now: 0 }; // hauteur du bond
 
   constructor(weapon: Weapon, root: THREE.Object3D, clips: THREE.AnimationClip[]) {
     this.weapon = weapon;
@@ -50,7 +60,7 @@ export class Chasseur {
     };
     this.actions.set('sheathe', only('sheathe', false));
     this.actions.set('legs', only('carry', true));
-    for (const name of ['idle', 'guard', 'run', 'sprint', 'carry', 'roll', 'roll_drawn', 'hurt', 'hurt_drawn', 'dead', ...(weapon.guard ? ['block', 'block_walk'] : [])]) this.get(name);
+    for (const name of ['idle', 'guard', 'run', 'sprint', 'carry', 'roll', 'roll_drawn', 'hurt', 'hurt_drawn', 'dead', 'cast', 'cast_drawn', 'vault', 'vault_drawn', ...(weapon.guard ? ['block', 'block_walk'] : [])]) this.get(name);
     for (const [id, m] of Object.entries(weapon.moves)) { // un clip dont la durée ne colle pas serait joué de travers
       const [want, found] = [marks(m).clip.at(-1)!, this.get(id).getClip().duration * 1000];
       if (Math.abs(want - found) > 20) throw new Error(`${weapon.id}/${id} : clip de ${Math.round(found)} ms au lieu de ${want}`);
@@ -61,6 +71,10 @@ export class Chasseur {
       if (material.name === 'rune') this.runes.push(material);
       if (material.name === 'acier' || material.name === 'fil') this.steel.push({ material, base: material.color.clone() });
     });
+    this.shell.add(new THREE.Mesh(SCALE_SHELL, new THREE.MeshBasicMaterial({ color: 0x7fe3a8, transparent: true, opacity: 0.2, depthWrite: false })),
+      new THREE.LineSegments(new THREE.EdgesGeometry(SCALE_SHELL), new THREE.LineBasicMaterial({ color: 0xc9ffd9, transparent: true, opacity: 0.4, depthWrite: false })));
+    this.shell.position.y = 1.2;
+    root.add(this.shell, ...this.wings);
     if (!this.runes.length || this.steel.length < 2) throw new Error('matières de l’arme absentes');
   }
 
@@ -74,7 +88,12 @@ export class Chasseur {
   readonly was = new THREE.Vector3();
   get seen(): THREE.Vector3 { return this.root.position; }
 
-  reset(): void { this.h = createSlayer(this.weapon, this.pos.x, this.pos.z, this.h.facing); }
+  /** tired : il se relève en plein combat, ses sorts continuent de se recharger. */
+  reset(tired = false): void {
+    const { rest } = this.h;
+    this.h = createSlayer(this.weapon, this.pos.x, this.pos.z, this.h.facing);
+    if (tired) this.h.rest = rest;
+  }
   show(on: boolean): void { this.root.visible = on; }
 
   /** Force du prochain coup, de 0 à 3 : charge, Élan ou riposte prête. */
@@ -97,6 +116,7 @@ export class Chasseur {
   mimic(mx: number, my: number, sprint: boolean): void {
     const h = this.h;
     this.tick++;
+    this.rise = { before: this.rise.now, now: heightOf(h) };
     this.moving = mx !== 0 || my !== 0;
     // En marchant il regarde où il va ; sinon, là où vise la souris (ou le coup).
     const walking = (h.action === 'idle' || h.action === 'sheathe') && this.moving;
@@ -109,7 +129,7 @@ export class Chasseur {
   private animate(sprint: boolean): void {
     const h = this.h;
     const suffix = h.drawn ? '_drawn' : '';
-    const name = h.action === 'attack' ? h.move! : h.action === 'roll' || h.action === 'hurt' ? h.action + suffix
+    const name = h.action === 'attack' ? h.move! : ['roll', 'hurt', 'cast', 'vault'].includes(h.action) ? h.action + suffix
       : h.action === 'guard' ? (this.moving ? 'block_walk' : 'block') : h.action !== 'idle' ? h.action
       : this.moving ? (h.drawn ? 'carry' : sprint ? 'sprint' : 'run') : h.drawn ? 'guard' : 'idle';
     const next = this.get(name);
@@ -132,6 +152,8 @@ export class Chasseur {
       at = clip[i - 1] + (clip[i] - clip[i - 1]) * Math.min(1, (ms - rule[i - 1]) / (rule[i] - rule[i - 1]));
       if (slayerPhase(h) === 'charge') at = 500 - (4 + 5 * chargeLevel(h)) * (1 + Math.sin(this.tick * 1.9)); // il tremble de plus en plus
     } else if (h.action === 'roll') at = (ms / this.weapon.dodge.ms) * length;
+    else if (h.action === 'cast') at = (ms / ROAR.castMs) * length;
+    else if (h.action === 'vault') at = (ms / VAULT.ms) * length;
     else if (h.action === 'hurt') at = (ms / SLAYER.hurtMs) * length;
     else if (h.action === 'dead' || h.action === 'sheathe') at = ms;
     if (at !== null) {
@@ -142,7 +164,16 @@ export class Chasseur {
 
   place(): void {
     blend(this.root.position, this.was, this.pos);
+    this.root.position.y = this.rise.before + (this.rise.now - this.rise.before) * between.k;
     this.root.rotation.y = this.facing;
+    const { h } = this;
+    const beat = Math.sin((msOf(h.t) / VAULT.toMs) * 3 * Math.PI);
+    for (const w of this.wings) {
+      w.visible = h.action === 'vault' && msOf(h.t) > 60 && msOf(h.t) < VAULT.toMs + 60;
+      w.rotation.set(0.35, 0.25 * w.scale.x, (0.15 + 0.6 * beat) * w.scale.x);
+    }
+    this.shell.visible = h.shell > 60 || Math.floor(h.shell / 5) % 2 === 1; // clignote la dernière seconde
+    this.shell.rotation.y = this.tick / 50;
     const level = this.heat;
     const heat = new THREE.Color(LEVEL_COLORS[level]);
     for (const rune of this.runes) {
