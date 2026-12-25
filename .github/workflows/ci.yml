@@ -39,7 +39,7 @@ jobs:
       - uses: actions/checkout@v4
       - run: docker compose -f docker-compose.coolify.yml up -d --build --wait
       - name: /health à travers Caddy
-        run: docker compose -f docker-compose.coolify.yml exec -T caddy wget -qO- http://localhost/health | grep -F '"ok":true'
+        run: docker compose -f docker-compose.coolify.yml exec -T caddy wget -qO- http://localhost/health | grep -E '"ok":true.*"copie":"20' # copie : le volume des comptes est bien accessible en écriture
 
   deploy:
     name: Déploiement (Coolify)
