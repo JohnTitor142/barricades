@@ -14,12 +14,25 @@ export const SLAYER = {
   bufferMs: 200, // un appui un peu trop tôt est gardé ce temps-là
   hurtMs: 350,
   hurtPush: 7.7, // m/s
-  graceMs: 400,
+  graceMs: 900, // après un petit coup : la salve suivante ne l’enchaîne pas
   respawnMs: 2000,
   respawnGraceMs: 1500,
   armorFactor: 0.5, // dégâts reçus pendant une charge d'épaule
   brokenFactor: 0.5, // dégâts reçus quand la garde cède, faute d'endurance
 };
+
+/** L'esquive s'use : la première roulade est entière, la suivante protège moins, puis il trébuche. */
+export const TIRED = {
+  restMs: 1000, // sans rouler, et il est de nouveau frais
+  iframeCut: 70, // 2e roulade d'affilée : invulnérable d'autant de moins…
+  slowMs: 150, // …et il met d'autant plus à se relever
+  stumbleMs: 850, // 3e et suivantes : faux pas, sans aucune protection
+  stumbleReach: 0.55, // part de la distance d'une roulade
+  windedMs: 1000, // la roulade a vidé son endurance : il reprend son souffle
+  windedSpeed: 2,
+};
+/** Mis à terre par un gros coup (`fells` des fiches de monstres) : intouchable du choc jusqu'à `graceMs` après s'être relevé. */
+export const FELLED = { flyMs: 450, upMs: 1100, ms: 1600, graceMs: 600 }; // en l'air jusqu'à flyMs, se relève à partir de upMs
 
 export interface Hit { from: number; to: number; power: number } // ms depuis la fin de la préparation
 

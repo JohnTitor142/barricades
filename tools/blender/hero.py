@@ -216,6 +216,36 @@ class Hero:
             full(0); low = min(min(rig.pb[b].head.z - r, rig.pb[b].tail.z - r) for b, r in (('head',0.2), ('chest',0.2), ('hips',0.2), ('foot_L',0.06), ('foot_R',0.06), ('shin_L',0.1)))
             full(-low if tuck > 0 else 0)  # posé au ras du sol, quel que soit le côté qui touche
         for name, held in (('roll', {**self.sheathed, 'hand_R': (-0.26,-0.32,-0.42), 'hand_L': (0.26,-0.32,-0.42)}), ('roll_drawn', drawn)): self.clip(name, ms, lambda t: f(t, held))
+        self.downs(drawn)
+
+    def grounded(self, t, keys, air, h=0.9, **held):
+        """Pose tirée de `keys`, qui bascule autour des hanches et reste posée au sol ; air = [(ms, hauteur)] au-dessus."""
+        rig = self.rig; names = {n for _, k in keys for n in k}; state = {n: self.stand[n] for n in names}; full = []
+        for ms, k in keys: state = {**state, **k}; full.append((ms, state))
+        p = {n: track([(ms, k[n]) for ms, k in full], t) for n in names}; a = math.radians(p.get('tumble', 0))
+        go = lambda z: self.pose(t, **{**held, **p, 'root': (0, h*math.sin(a), h - h*math.cos(a) + z)})
+        go(0); low = min(min(rig.pb[b].head.z - r, rig.pb[b].tail.z - r) for b, r in (('head',0.2), ('chest',0.2), ('hips',0.2), ('foot_L',0.06), ('foot_R',0.06), ('shin_L',0.1), ('shin_R',0.1)))
+        go(track(air, t) - low)
+
+    def downs(self, drawn):
+        """Mis à terre, faux pas, essoufflé. Durées : FELLED et TIRED de shared/src/content/weapon.ts."""
+        for end, held in (('', {**self.sheathed, 'hand_R': (-0.5,-0.2,-0.3), 'hand_L': (0.5,-0.2,-0.3)}), ('_drawn', drawn)):
+            free = {} if end else dict(hand_R=(-0.62,-0.3,-0.1), hand_L=(0.62,-0.3,-0.1)); flat = {} if end else dict(hand_R=(-0.66,0.05,-0.3), hand_L=(0.62,0.05,-0.36)); push = {} if end else dict(hand_R=(-0.4,0.3,-0.55), hand_L=(0.4,0.3,-0.55)); near = {} if end else dict(hand_R=(-0.3,-0.36,-0.5), hand_L=(0.3,-0.36,-0.5))
+            # soulevé par le choc, plié en deux, il retombe sur le dos, rebondit, reste sonné, puis se redresse par l'avant
+            fell = [(0, dict(tumble=0, chest=10, pitch=0, head=0, hips=(0,0,0), foot_L=(0.06,-0.2,0), foot_R=(-0.06,0.2,0))), (90, dict(tumble=-18, chest=42, head=18, foot_L=(0.1,-0.5,0.5), foot_R=(-0.1,-0.34,0.36)) | free),
+                (270, dict(tumble=-62, chest=26, head=-10, foot_L=(0.14,-0.34,0.42), foot_R=(-0.14,-0.16,0.26))), (450, dict(tumble=-88, chest=-6, head=-14, foot_L=(0.1,-0.24,0.4), foot_R=(-0.12,-0.06,0.2))),
+                (540, dict(tumble=-84, chest=10, head=10, foot_L=(0.12,-0.1,0.22), foot_R=(-0.12,0,0.06)) | flat), (640, dict(tumble=-89, chest=-3, head=-6)), (1060, dict(chest=-1, head=2)),
+                (1240, dict(tumble=-50, chest=48, head=12, foot_L=(0.1,-0.34,0.62), foot_R=(-0.1,-0.2,0.6)) | push), (1400, dict(tumble=-8, chest=50, pitch=8, head=-8, hips=(0,0,-0.52), foot_L=(0.1,-0.3,0.02), foot_R=(-0.1,0.16,0.02)) | near),
+                (1600, dict(tumble=0, chest=6, pitch=0, head=0, hips=(0,0,-0.06), foot_L=(0.06,-0.2,0), foot_R=(-0.06,0.2,0)))]
+            self.clip('felled'+end, 1600, lambda t: self.grounded(t, fell, [(0,0), (200,0.95), (450,0), (540,0.12), (640,0), (1600,0)], flow=-26 if t < 450 else 8, wind=14, **held))
+            # il part pour rouler, ses jambes ne suivent pas : un genou et une main à terre
+            down = {} if end else dict(hand_R=(-0.3,-0.62,-0.62), hand_L=(0.36,-0.5,-0.66))
+            trip = [(0, dict(chest=14, pitch=4, head=0, hips=(0,0,-0.1), foot_L=(0.06,-0.24,0), foot_R=(-0.06,0.3,0), heel_R=20, heel_L=0, roll=0)), (120, dict(chest=36, pitch=26, hips=(0,-0.14,-0.3), foot_L=(0.02,0.1,0.14), foot_R=(-0.1,0.5,0.1), heel_R=50, roll=8)),
+                (300, dict(chest=46, pitch=34, head=-20, hips=(0,-0.1,-0.6), foot_L=(0.12,-0.36,0), foot_R=(-0.1,0.56,0), heel_R=62, roll=-7) | down), (380, dict(hips=(0,-0.1,-0.66))), (560, dict(chest=42, hips=(0,-0.08,-0.58), head=-10)),
+                (850, dict(chest=12, pitch=2, head=0, hips=(0,0,-0.1), foot_L=(0.06,-0.2,0), foot_R=(-0.06,0.2,0), heel_R=0, roll=0) | near)]
+            self.keyed('stumble'+end, 850, trip, flow=24, wind=20, **held)
+            knees = {} if end else dict(hand_R=(-0.27,-0.42,-0.6), hand_L=(0.27,-0.42,-0.6))
+            self.clip('winded'+end, 1000, lambda t: self.pose(t, **{**held, **knees}, chest=36+7*wave(t,500), pitch=6, head=-6-6*wave(t,500,0.1), hips=(0,0.02,-0.16+0.02*wave(t,500)), foot_L=(0.1,-0.16,0), foot_R=(-0.1,0.14,0), wind=6), 4)
 
     def spells(self):
         """Sorts, arme rangée puis sortie : le cri (casque), le bond (bottes). Temps : shared/src/content/spells.ts."""

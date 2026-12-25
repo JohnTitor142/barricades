@@ -299,10 +299,19 @@ def bow():
     save('galop', mix(0.8, (0, 1, thump(0.45, 105, 36, 0.13, 2.5)), (0.07, 0.8, thump(0.4, 95, 34, 0.11, 2)), (0, 0.6, crackle(0.5, 30, 400, 3200, 0.009, 1.4)), (0, 0.4, low(noise(0.4), 700) * decay(0.4, 0.09))), -14, 0.25)
 
 
+
+def falls():
+    """Projeté puis à terre, faux pas, souffle court."""
+    save('chute', mix(1.1, (0, 1.1, thump(0.45, 105, 40, 0.13, 2.4)), (0.13, 0.5, thump(0.3, 100, 46, 0.07)), (0, 0.5, low(noise(0.4), 900) * decay(0.4, 0.08)), (0.01, 0.45, crackle(0.6, 34, 700, 4200))), -15, 0.2)
+    save('faux_pas', mix(0.8, (0, 0.6, band(noise(0.3), 350, 1600) * curve(0.3, (0, 0), (0.4, 1), (1, 0))), (0.24, 0.9, thump(0.28, 125, 55, 0.07, 1.8)), (0.25, 0.4, crackle(0.35, 16, 700, 3600))), -19, 0.1)
+    def breath(sec, a, b): return unit(band(noise(sec), a, b, 1) * curve(sec, (0, 0), (0.35, 1), (0.7, 0.55), (1, 0)) ** 1.4)
+    save('essouffle', mix(1.0, (0, 0.55, breath(0.2, 1300, 3400)), (0.22, 1, breath(0.26, 500, 1900)), (0.5, 0.5, breath(0.2, 1300, 3400)), (0.72, 0.9, breath(0.27, 480, 1800))), -21, 0.1)
+
+
 if __name__ == '__main__':
     folder, only = Path(sys.argv[1]), sys.argv[2:]
     folder.mkdir(parents=True, exist_ok=True)
-    for group in (hunters, monsters, interface, breaks, spells, bow, loot, potion): group()
+    for group in (hunters, monsters, interface, breaks, spells, bow, loot, potion, falls): group()
     for name, x in OUT.items():
         if only and name not in only: continue
         if not np.isfinite(x).all(): raise SystemExit(f'{name} : valeurs invalides')

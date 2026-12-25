@@ -81,7 +81,7 @@ Deux dragons, silhouettes VALIDÉES par l'utilisateur (24/12/2026) :
 - `client/src/maquette3d/foes.ts` : attaques et temps par monstre ; les touches sont lues sur les os (ce qu'on voit touche).
 - `node tools/dodge.mjs [vouivre|behemoth] [epee|lames|lance]` (Playwright requis) : marge d'appui de la roulade après 250 ms de réaction, par
   attaque et par place. Mesuré : au moins 133 ms partout, 167 ms pour le béhémoth.
-- Combat de la maquette (EN ATTENTE d'avis) : 3 vies, 100 PV, roulade 500 ms (invincible de 40 à 290).
+- Combat de la maquette (EN ATTENTE d'avis) : 3 vies, 100 PV, roulade 500 ms (invincible de 40 à 290 ; depuis, elle s'use, voir plus bas).
   - Zones frappables lues sur les os (`parts` dans `foes.ts`), sous 3,4 m de haut ; tête = dégâts x 1,5 (nouveau, à valider).
   - Points de vie : Vouivre 5500, béhémoth 3700 (provisoires). Dégâts : cleave 35, morsure 25, piqué 40, souffle 15, poings 35.
   - `node tools/duel.mjs [vouivre|behemoth] [epee|lames|lance] [secondes]` : robot (très bon joueur, donc borne haute).
@@ -259,6 +259,21 @@ Pièces et recettes dans `content/armor.ts`, fabrication et sauvegarde dans `loo
 ## Menu d'équipement (25/12/2026, en attente d'avis)
 Aperçu 3D (`apercu.ts`), inventaire à onglets et glisser-déposer (`sac.ts`), dessins (`icones.ts`), bloc de compte (`compte.ts`).
 L'armure portée ne se voit pas encore sur le modèle : chaque arme a sa tenue fixe. `node tools/equipement.mjs` vérifie menu, potions et comptes.
+
+## Esquive qui s'use et mise à terre (25/12/2026, en attente d'avis)
+Demande de l'utilisateur : on pardonnait trop avec l'esquive ; un gros coup doit renverser, sans qu'on puisse être enchaîné au sol.
+- Roulades d'affilée (`TIRED`, `content/weapon.ts`) : 1re inchangée (250 ms invulnérable) ; 2e : 180 ms et 150 ms de plus pour se relever ; à partir
+  de la 3e : faux pas, aucune protection, 55 % de la distance. Une seconde sans rouler et elle est de nouveau entière.
+- **Traverser vraiment une attaque ne fatigue pas** : bien jouer n'est jamais puni, seul le martèlement l'est.
+- Endurance vidée par une roulade : 1 s à bout de souffle (2 m/s, ni coup, ni garde, ni roulade), puis encore une roulade fatiguée.
+- Mise à terre (`FELLED`, et `fells` = mètres dans les fiches de `bosses.ts`) : projeté de 4 à 9 m, 1,6 s au sol, intouchable du choc jusqu'à 0,6 s
+  après s'être relevé (bourrades des alliés comprises). Toutes les attaques sauf les braises et la pluie de la Vouivre, qui font broncher (0,35 s,
+  puis 0,9 s de protection au lieu de 0,4). Garde et charge d'épaule évitent la chute ; garde brisée, non. Un test vérifie que le premier coup d'une
+  série protège de tous les suivants.
+- Mesuré (Vouivre) : marteler la roulade protège 7 à 9 % du temps (41 à 43 % avant) et coûte 11 à 12 coups par minute (3 à 5 avant). Une roulade
+  isolée garde ses marges partout. Attaques en série : 100 ms de marge au moins, sauf les trois salves de braises à la lance (50 ms), que son écu
+  bloque. Robot sur 120 s : vies perdues comparables avant et après.
+- `PROTOCOL` 9 (gestes `stumble`, `winded`, `felled`). Animations dans `hero.py` (`downs`), sons `chute`, `faux_pas`, `essouffle`.
 
 ## Sorts (25/12/2026, un par pièce de monstre)
 Valeurs dans `content/spells.ts`, règles dans `slayer.ts`, tests dans `spells.test.ts`.

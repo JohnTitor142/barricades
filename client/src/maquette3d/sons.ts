@@ -1,6 +1,7 @@
 // Bruitages et musique. Fichiers : sons/ (tools/sons/bruitages.py) et musique/ (déposer un fichier suffit).
 import type { Chasseur } from './chasseur.ts';
-import { SLAYER } from '../../../shared/src/content/weapon.ts';
+import { FELLED, SLAYER } from '../../../shared/src/content/weapon.ts';
+import { ticks } from '../../../shared/src/math.ts';
 import { chargeLevel, currentHit, moveOf } from '../../../shared/src/slayer.ts';
 
 const files = import.meta.glob<string>('./sons/*.ogg', { eager: true, query: '?inline', import: 'default' });
@@ -115,7 +116,10 @@ export function heroSounds(sound: Sound, hero: Chasseur, volume = 1): () => void
     const began = h.action !== before.action;
     if (h.drawn && !before.drawn) say('degaine');
     if (began && h.action === 'sheathe') say('range');
-    if (h.action === 'roll' && (began || h.t < before.t)) say('roulade');
+    if (h.action === 'roll' && (began || h.t < before.t)) say('roulade', { rate: h.tired ? 0.88 : 1 });
+    if (h.action === 'stumble' && (began || h.t < before.t)) say('faux_pas');
+    if (began && h.action === 'winded') say('essouffle');
+    if (h.action === 'felled' && h.t >= ticks(FELLED.flyMs) && (before.action !== 'felled' || before.t < ticks(FELLED.flyMs))) say('chute');
     if (began && h.action === 'guard') say('ecu');
     if (hit >= 0 && (hit !== before.hit || h.move !== before.move)) {
       const [name, skip] = SWING[hero.weapon.id];
@@ -134,7 +138,7 @@ export function heroSounds(sound: Sound, hero: Chasseur, volume = 1): () => void
     if (h.riposte > before.riposte) say('parfaite');
     if (before.action === 'dead' && began && h.hp < SLAYER.hp) say('releve');
     if (h.action === 'dead' && began) say('a_terre');
-    else if (h.action === 'hurt' && (began || h.t < before.t)) say(hero.weapon.guard && h.stamina <= 0 ? 'brisee' : 'blesse');
+    else if ((h.action === 'hurt' || h.action === 'felled') && (began || h.t < before.t)) say(hero.weapon.guard && h.stamina <= 0 ? 'brisee' : 'blesse');
     else if (h.slide > before.slide) say('bloque');
     else if (h.hp < before.hp && h.action === 'attack') say(hero.weapon.guard ? 'bloque' : 'encaisse');
     const moved = Math.hypot(h.x - before.x, h.y - before.y);

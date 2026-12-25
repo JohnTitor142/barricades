@@ -1,5 +1,6 @@
 // Mesure dans la maquette 3D : pour chaque attaque et chaque place du chasseur, combien de millisecondes a-t-on
-// pour appuyer sur la roulade ? (le témoin « immobile » doit être touché)   node tools/dodge.mjs [vouivre|behemoth] [epee|lames|lance|arc]
+// pour appuyer sur la roulade ? (le témoin « immobile » doit être touché)   node tools/dodge.mjs [vouivre|behemoth] [epee|lames|lance|arc] [texte à chercher dans les cas]
+// `series` : attaque en plusieurs coups, traversée d'une seule série de roulades (l'esquive s'use) ; marge = avance possible sur chaque coup.
 // Avec la lance, mesure aussi la garde : tenue 250 ms après le signal, bloque-t-elle ? et combien de ms pour la garde parfaite ?
 import { createRequire } from 'node:module';
 import { createServer } from 'vite';
@@ -25,11 +26,15 @@ const CASES = {
     // Ruée : elle ne vise plus à 650 ms et part à 1000 ; il faut s'écarter avant qu'elle arrive.
     ...[14, 18, 24, 32, 40].map((d) => ({ id: 'charge', label: `ruée, ${d} m`, x: 0, z: d, pass: 0, signal: 650, until: 2450 })),
     { id: 'charge', label: 'ruée, fuite en course', x: 0, z: 18, pass: 0, signal: 650, until: 2450, run: 'course' },
+    ...[6.5, 9, 11].map((d) => ({ id: 'bite', label: `les 3 morsures de suite, ${d} m`, x: 0, z: d, series: [800, 1600, 2850], until: 3000 })),
+    ...[16, 24].map((d) => ({ id: 'embers', label: `les 3 salves de suite, ${d} m`, x: 0, z: d, series: [950, 1550, 2250].map((at) => at + ((d - 11.2) / 17) * 1000), until: 3700 })),
+    ...[8, 20].map((d) => ({ id: 'rain', label: `les 5 braises de suite, ${d} m`, x: 0, z: d, series: [1000, 1450, 1900, 2350, 2800].map((at) => at + 1300), until: 4500 })),
     ...['course', 'sprint'].map((run) => ({ id: 'dive', label: `piqué, fuite en ${run}`, x: 0, z: 15, pass: 0, signal: 3000, until: 3700, run })),
   ],
   behemoth: [[0, 8], [0, 12], [0, 16.5], [0, 21], [7, 12], [-7, 12]].map(([x, z]) => ({ id: 'slam', label: `poings, place (${x}, ${z})`, x, z, pass: 0, signal: 900, until: 1370 })).concat(
     [[0, -9], [0, -14], [0, -20], [12, -12], [-12, -12]].map(([x, z]) => ({ id: 'tail', label: `queue, place (${x}, ${z})`, x, z, pass: 0, signal: 450, until: 1560 })),
     [900, 1450, 2450].flatMap((b, pass) => [[8, 6], [-8, 6], [0, 9], [0, -9], [9, -3]].map(([x, z]) => ({ id: 'stomp', label: `piétine ${pass + 1}, place (${x}, ${z})`, x, z, pass, signal: b - 450, until: b + 30 }))),
+    [[8, 6], [0, 9], [0, -9], [9, -3]].map(([x, z]) => ({ id: 'stomp', label: `les 3 pas de suite, place (${x}, ${z})`, x, z, series: [900, 1450, 2450], until: 2600 })),
     // Il ne vise plus à 750 ms et part à 1100. En place, puis en fuyant de côté.
     [37, 43, 50, 60].flatMap((d) => [{ id: 'charge', label: `charge, ${d} m`, x: 0, z: d, pass: 0, signal: 750, until: 2900 }, { id: 'charge', label: `charge, ${d} m, fuite`, x: 0, z: d, pass: 0, signal: 750, until: 2900, run: 'course' }])),
 };
@@ -39,7 +44,8 @@ const weapon = process.argv[3] ?? 'epee';
 const server = await createServer({ root: 'client', configFile: 'client/vite.config.ts', logLevel: 'warn', server: { port: 0, strictPort: false } });
 await server.listen();
 const browser = await chromium.launch();
-const cases = CASES[foe];
+const only = process.argv[4]; // ne garde que les cas dont le nom contient ce texte
+const cases = CASES[foe].filter((c) => !only || c.label.includes(only));
 const WORKERS = 4;
 let bad = 0;
 try {
@@ -85,9 +91,45 @@ try {
         }
         return [m.state().hits > before.hits, m.state().feats > before.feats];
       };
+      // Une roulade `lead` ms avant chaque coup, en marchant dans la même direction le reste du temps ; vrai si aucun ne touche.
+      const chain = (c, lead, dx, dz, beats = c.series) => {
+        m.place(c.x, c.z, 0, 0, 0);
+        for (const id in m.sim.wear) m.sim.wear[id] = 0;
+        m.begin(c.id);
+        const before = m.state().hits;
+        for (let t = 0; t < c.until + tick; t += tick) {
+          m.play(beats.some((b) => t >= b - lead && t < b - lead + tick) && lead ? { roll: true, mx: dx, my: dz } : (lead ? { mx: dx, my: dz } : {}));
+          m.step(tick);
+        }
+        return m.state().hits === before;
+      };
       return cases.map((c) => {
         const l = Math.hypot(c.x, c.z);
         const [ux, uz] = [c.x / l, c.z / l];
+        if (c.series) {
+          const windows = Object.entries({ 'vers lui': [-ux, -uz], 'en arrière': [ux, uz], 'à gauche': [-uz, ux], 'à droite': [uz, -ux] }).map(([name, [dx, dz]]) => {
+            let [len, best] = [0, 0];
+            for (let lead = tick; lead < 420; lead += tick) best = Math.max(best, len = chain(c, lead, dx, dz) ? len + tick : 0);
+            return `${name} ${Math.round(best)}`;
+          });
+          for (const [name, dx, dz] of [['gauche', -uz, ux], ['droite', uz, -ux]]) { // l'économe : il marche, et ne roule que pour le dernier coup
+            let [len, best] = [0, 0];
+            for (let lead = tick; lead < 420; lead += tick) best = Math.max(best, len = chain(c, lead, dx, dz, c.series.slice(-1)) ? len + tick : 0);
+            windows.push(`une seule, à ${name} ${Math.round(best)}`);
+          }
+          let shield = null;
+          if (weapon === 'lance') { // écu levé du premier au dernier coup
+            m.place(c.x, c.z, 0, 0, 0);
+            m.begin(c.id);
+            const before = m.state().hits;
+            for (let t = 0; t < c.until + tick; t += tick) {
+              m.play(t < c.series[0] - 300 ? {} : { rightHeld: true, aim: Math.atan2(m.boss().z - m.hero.pos.z, m.boss().x - m.hero.pos.x) });
+              m.step(tick);
+            }
+            shield = { blocked: m.state().hits === before, perfect: 0 };
+          }
+          return { shield, label: `${c.id} · ${c.label}`, still: !chain(c, 0, 0, 0), windows };
+        }
         const windows = Object.entries({ 'vers lui': [-ux, -uz], 'en arrière': [ux, uz], 'à gauche': [-uz, ux], 'à droite': [uz, -ux] }).map(([name, [dx, dz]]) => {
           let len = 0;
           let best = [0, 0];

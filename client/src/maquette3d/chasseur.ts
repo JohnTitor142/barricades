@@ -3,7 +3,7 @@ import { ROAR, VAULT } from '../../../shared/src/content/spells.ts';
 import { DRINK, type Flask } from '../../../shared/src/content/potions.ts';
 import { between, blend, toon } from './scene.ts';
 import * as THREE from 'three';
-import { SLAYER, type Move, type Weapon } from '../../../shared/src/content/weapon.ts';
+import { FELLED, SLAYER, TIRED, type Move, type Weapon } from '../../../shared/src/content/weapon.ts';
 import { TICK_RATE, msOf } from '../../../shared/src/math.ts';
 import { type Kit, LEATHER, kitOf } from '../../../shared/src/content/armor.ts';
 import { type Slayer, type SlayerInput, chargeLevel, createSlayer, heightOf, slayerPhase, stepSlayer } from '../../../shared/src/slayer.ts';
@@ -87,8 +87,9 @@ export class Chasseur {
     this.actions.set('stand', only('guard', true));
     this.actions.set('drink', only('idle', false));
     this.actions.set('rest', only('idle', true));
+    for (const name of ['winded', 'winded_drawn']) { this.actions.set(`${name}_legs`, only(name, true)); this.actions.set(name, only(name, false)); }
     for (const [id, m] of Object.entries(weapon.moves)) if (m.walk) { this.get(id); this.actions.set(id, only(id, false)); } // il tire en marchant
-    for (const name of ['idle', 'guard', 'run', 'sprint', 'carry', 'roll', 'roll_drawn', 'hurt', 'hurt_drawn', 'dead', 'cast', 'cast_drawn', 'vault', 'vault_drawn', ...(weapon.guard ? ['block', 'block_walk'] : [])]) this.get(name);
+    for (const name of ['idle', 'guard', 'run', 'sprint', 'carry', 'roll', 'roll_drawn', 'hurt', 'hurt_drawn', 'dead', 'cast', 'cast_drawn', 'vault', 'vault_drawn', 'stumble', 'stumble_drawn', 'winded', 'winded_drawn', 'felled', 'felled_drawn', ...(weapon.guard ? ['block', 'block_walk'] : [])]) this.get(name);
     for (const [id, m] of Object.entries(weapon.moves)) { // un clip dont la durée ne colle pas serait joué de travers
       const [want, found] = [marks(m).clip.at(-1)!, this.get(id).getClip().duration * 1000];
       if (Math.abs(want - found) > 20) throw new Error(`${weapon.id}/${id} : clip de ${Math.round(found)} ms au lieu de ${want}`);
@@ -161,8 +162,8 @@ export class Chasseur {
     this.rise = { before: this.rise.now, now: heightOf(h) };
     this.moving = mx !== 0 || my !== 0;
     // En marchant il regarde où il va ; sinon, là où vise la souris (ou le coup).
-    const walking = (h.action === 'idle' || h.action === 'sheathe' || h.action === 'drink') && this.moving;
-    const angle = walking ? Math.atan2(my, mx) : h.action === 'hurt' || h.action === 'dead' ? Math.atan2(-h.dirY, -h.dirX) : h.facing;
+    const walking = (h.action === 'idle' || h.action === 'sheathe' || h.action === 'drink' || h.action === 'winded') && this.moving;
+    const angle = walking ? Math.atan2(my, mx) : h.action === 'hurt' || h.action === 'felled' || h.action === 'dead' ? Math.atan2(-h.dirY, -h.dirX) : h.facing;
     const gap = Math.PI / 2 - angle - this.facing;
     this.facing += Math.max(-0.35, Math.min(0.35, Math.atan2(Math.sin(gap), Math.cos(gap))));
     this.animate(sprint);
@@ -171,18 +172,18 @@ export class Chasseur {
   private animate(sprint: boolean): void {
     const h = this.h;
     const suffix = h.drawn ? '_drawn' : '';
-    const name = h.action === 'attack' ? h.move! : ['roll', 'hurt', 'cast', 'vault'].includes(h.action) ? h.action + suffix
+    const name = h.action === 'attack' ? h.move! : ['roll', 'hurt', 'cast', 'vault', 'stumble', 'winded', 'felled'].includes(h.action) ? h.action + suffix
       : h.action === 'guard' ? (this.moving ? 'block_walk' : 'block') : h.action !== 'idle' ? h.action
       : this.moving ? (h.drawn ? 'carry' : sprint ? 'sprint' : 'run') : h.drawn ? 'guard' : 'idle';
     const next = this.get(name);
-    const fade = h.action === 'attack' || h.action === 'hurt' || h.action === 'guard' ? 0.07 : 0.13;
+    const fade = h.action === 'attack' || h.action === 'hurt' || h.action === 'felled' || h.action === 'guard' ? 0.07 : 0.13;
     if (next !== this.action) {
       next.reset().setEffectiveWeight(1).play();
       if (this.action) next.crossFadeFrom(this.action, fade, false);
       this.action = next;
     }
-    const walks = h.action === 'attack' ? this.weapon.moves[h.move!].walk : h.action === 'drink' ? DRINK.speed : undefined;
-    const under = h.action === 'drink' && !this.moving ? this.get('rest') : name === 'sheathe' || (walks && this.moving) ? this.get('legs') : walks ? this.get('stand') : null;
+    const walks = h.action === 'attack' ? this.weapon.moves[h.move!].walk : h.action === 'drink' ? DRINK.speed : h.action === 'winded' ? TIRED.windedSpeed : undefined;
+    const under = h.action === 'winded' && !this.moving ? this.get(`${name}_legs`) : h.action === 'drink' && !this.moving ? this.get('rest') : name === 'sheathe' || (walks && this.moving) ? this.get('legs') : walks ? this.get('stand') : null;
     if (under !== this.under) {
       this.under?.fadeOut(fade);
       under?.reset().setEffectiveWeight(1).setEffectiveTimeScale(walks ? walks / this.weapon.drawnSpeed : 1).fadeIn(0.05).play();
@@ -199,7 +200,12 @@ export class Chasseur {
       const i = Math.max(1, rule.findIndex((x) => ms < x));
       at = clip[i - 1] + (clip[i] - clip[i - 1]) * Math.min(1, (ms - rule[i - 1]) / (rule[i] - rule[i - 1]));
       if (slayerPhase(h) === 'charge') at = 500 - (4 + 5 * chargeLevel(h)) * (1 + Math.sin(this.tick * 1.9)); // il tremble de plus en plus
-    } else if (h.action === 'roll') at = (ms / this.weapon.dodge.ms) * length;
+    } else if (h.action === 'roll') { // fatigué, il fait la même roulade mais peine à se redresser
+      const slow = h.tired ? TIRED.slowMs : 0;
+      const roll = 0.7 * this.weapon.dodge.ms;
+      at = (ms < roll ? ms : roll + ((ms - roll) * 0.3 * this.weapon.dodge.ms) / (0.3 * this.weapon.dodge.ms + slow)) * (length / this.weapon.dodge.ms);
+    } else if (h.action === 'stumble') at = (ms / TIRED.stumbleMs) * length;
+    else if (h.action === 'felled') at = (ms / FELLED.ms) * length;
     else if (h.action === 'cast') at = (ms / ROAR.castMs) * length;
     else if (h.action === 'vault') at = (ms / VAULT.ms) * length;
     else if (h.action === 'hurt') at = (ms / SLAYER.hurtMs) * length;

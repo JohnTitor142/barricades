@@ -258,6 +258,20 @@ async function bodies(a, b) {
   pb = await at(b);
   check('un coup chargé de A envoie B plus loin, sans dégâts', pb.x > 4 && pb.hp === 100, `B de 1,8 à ${pb.x.toFixed(1)} m, ${pb.hp} PV`);
 
+  far = await away();
+  await put(a, 0, far, 0);
+  await sleep(lag + 300);
+  await put(b, 3, far, Math.PI);
+  await sleep(lag + 400);
+  await b.evaluate(() => { const { h } = window.maquette3d.hero; Object.assign(h, { action: 'felled', t: 0, fling: 2, dirX: 0, dirY: 1, hp: 60 }); });
+  await a.evaluate(() => { const m = window.maquette3d; m.link.send({ t: 'shove', to: m.allies[0].id, x: 4, y: 0 }); }); // une bourrade pendant qu'il est à terre
+  await sleep(lag + 500);
+  const shown = (await a.evaluate(() => window.maquette3d.allies))[0].action;
+  pb = await at(b);
+  check('B renversé : A le voit à terre, et sa bourrade ne le touche pas', shown === 'felled' && Math.abs(pb.x - 3) < 0.3 && pb.hp === 60, `${shown}, B à ${pb.x.toFixed(1)} m, ${pb.hp} PV`);
+  await sleep(1700);
+  await b.evaluate(() => { window.maquette3d.hero.h.hp = 100; });
+
   // Le monstre, au même instant et au même endroit chez les deux ?
   for (const p of [a, b]) await p.evaluate(() => {
     const m = window.maquette3d;
