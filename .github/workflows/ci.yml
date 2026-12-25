@@ -54,6 +54,12 @@ jobs:
       COOLIFY_TOKEN: ${{ secrets.COOLIFY_TOKEN }}
       COOLIFY_URL: ${{ vars.COOLIFY_URL }}
     steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - run: npm ci && npm run build   # sert de référence : la page que le site doit renvoyer
       - name: Demander le redéploiement à Coolify
         run: |
           if [ -z "$COOLIFY_TOKEN" ] || [ -z "$COOLIFY_URL" ]; then
@@ -67,16 +73,27 @@ jobs:
             -H "Authorization: Bearer $COOLIFY_TOKEN"
           echo
 
-      - name: Attendre que le site serve ce commit
+      # /health en ligne ne donne pas de commit (24/12/2026) : on compare donc aussi la page servie à celle construite ici.
+      # Le nom des fichiers dépend de leur contenu : même page = même jeu. Limite : ne voit pas un changement du seul serveur.
+      - name: Attendre que le site serve cette version
         if: env.SKIP != '1'
         run: |
+          sum() { sha256sum | cut -c1-12; }
+          wanted=$(sum < client/dist/index.html)
           for i in $(seq 1 60); do          # 60 x 15 s = 15 min max (le build prend quelques minutes)
             commit=$(curl -fsS --max-time 10 "$APP_URL/health" | jq -r '.commit // empty' || true)
             if [ "$commit" = "$GITHUB_SHA" ]; then
               echo "En ligne : $APP_URL (commit $commit)"
               exit 0
             fi
-            echo "[$i] en ligne : ${commit:-?} — attendu : $GITHUB_SHA"
+            page=$(curl -fsS --max-time 10 "$APP_URL/" | tee page.html | sum || true)
+            script=$(grep -o 'assets/index-[^"]*\.js' page.html | head -1 || true)
+            if [ -z "$commit" ] && [ "$page" = "$wanted" ]; then
+              size=$(curl -fsS --max-time 60 -o /dev/null -w '%{size_download}' "$APP_URL/$script")
+              echo "En ligne : $APP_URL (page $page identique, $script : $size octets ; commit absent de /health)"
+              exit 0
+            fi
+            echo "[$i] en ligne : commit ${commit:-?}, page $page ($script) — attendu : $GITHUB_SHA, page $wanted"
             sleep 15
           done
           echo "::error::Le site ne sert toujours pas $GITHUB_SHA après 15 min (voir les logs de déploiement Coolify)."

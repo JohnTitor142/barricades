@@ -24,5 +24,5 @@ avance par petites étapes testables, mesure avant de conclure. On parle frança
 ## Déploiement
 En ligne : https://barricade.212.227.181.202.sslip.io (Coolify, `docker-compose.coolify.yml`). Un push sur `main`
 teste (`.github/workflows/ci.yml`) puis REMPLACE le jeu en ligne. Ne jamais toucher aux autres services du VPS.
-À résoudre (24/12) : `/health` en ligne répond sans commit, la CI échoue à la dernière étape. Cause probable : une variable
-`SOURCE_COMMIT` vide gardée par Coolify (créée quand les compose la déclaraient ; ne pas la redéclarer). Non vérifié.
+`/health` en ligne répond sans commit (cause probable, non vérifiée : variable `SOURCE_COMMIT` vide gardée par Coolify ; ne pas
+la redéclarer dans les compose). La CI vérifie donc le déploiement en comparant la page servie à celle qu'elle construit.
