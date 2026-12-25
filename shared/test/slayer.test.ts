@@ -246,7 +246,7 @@ test('aide aux combos : ce qu’elle annonce est exactement ce que le clic décl
     for (let i = 0; i < 20_000; i++) {
       if (random() < 0.03) held = !held;
       const turning = (s.stamina === 0 && s.staminaWait === 0) || s.riposte === 1; // change pendant ce tick, juste avant que l'appui soit lu
-      if (!turning) for (const press of ['left', 'right'] as const) {
+      if (!turning) for (const press of ['left', 'right', 'burst'] as const) {
         const told = options(s)[press];
         const copy = structuredClone({ ...s, weapon: null, buffer: null }) as unknown as Slayer;
         copy.weapon = weapon;
@@ -258,9 +258,40 @@ test('aide aux combos : ce qu’elle annonce est exactement ce que le clic décl
         if (told?.ready) { if (told.move) assert.equal(copy.move, told.move); seen.add(told.move ?? 'garde'); }
       }
       const roll = random() < 0.01;
-      stepSlayer(s, { ...noInput(), cast: random() < 0.01 ? SLOTS[Math.floor(random() * 3)] : null, roll, left: random() < 0.04, right: random() < 0.04, leftHeld: held, rightHeld: weapon.guard ? held && random() < 0.98 : false, mx: roll ? 1 : 0, sprint: random() < 0.3 });
+      stepSlayer(s, { ...noInput(), cast: random() < 0.01 ? SLOTS[Math.floor(random() * 3)] : null, roll, left: random() < 0.04, right: random() < 0.04, burst: random() < 0.02, leftHeld: held, rightHeld: weapon.guard ? held && random() < 0.98 : false, mx: roll ? 1 : 0, sprint: random() < 0.3 });
       if (random() < 0.002) s.riposte = weapon.guard ? 60 : 0;
     }
     for (const id of Object.keys(weapon.moves)) assert.ok(seen.has(id), `${weapon.id} : ${id} jamais annoncé`);
+  }
+});
+
+test('lance : les gardes parfaites s’enchaînent sans aucun malus', () => {
+  const s = createSlayer(LANCE, 0, 0);
+  const { stamina } = s;
+  for (let i = 0; i < 12; i++) { // relever l’écu aussitôt après suffit
+    go(s, { rightHeld: true }, 100);
+    assert.deepEqual(hurtSlayer(s, 40, FRONT), { outcome: 'perfect', lost: 0 }, `garde ${i + 1}`);
+    assert.ok(s.riposte > 0);
+    go(s, {}, 40);
+  }
+  assert.equal(s.stamina, stamina);
+  go(s, {}, 500);
+  go(s, { rightHeld: true }, 100); // levée pour rien, puis relevée aussitôt : marteler ne suffit toujours pas
+  go(s, {}, 40);
+  go(s, { rightHeld: true }, 100);
+  assert.equal(hurtSlayer(s, 20, FRONT).outcome, 'guard');
+});
+
+test('Rupture : chaque arme en a une, qui part après n’importe quel coup, jamais pendant', () => {
+  for (const weapon of WEAPONS) {
+    assert.ok(weapon.moves[weapon.burst].bursts, weapon.id);
+    assert.ok(Object.values(weapon.moves).every((m) => !m.arrows || Boolean(m.arrows.bursts) === Boolean(m.bursts)), weapon.id);
+    const s = createSlayer(weapon, 0, 0);
+    go(s, { left: true });
+    const first = s.move;
+    go(s, { burst: true });
+    assert.equal(s.move, first);
+    for (let i = 0; i < 200 && s.move === first; i++) go(s, { burst: i % 6 === 0 });
+    assert.equal(s.move, weapon.burst, weapon.id);
   }
 });

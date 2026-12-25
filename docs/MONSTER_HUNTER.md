@@ -86,7 +86,7 @@ Aujourd'hui, **le chasseur ne peut ni étourdir, ni immobiliser, ni interrompre 
 | Entaille, puissante, vraie entaille (grande épée) | dégâts (34, 46, 75 base, × charge) | `greatsword.ts` |
 | Charge d'épaule | dégâts et armure du chasseur, **aucun effet sur le monstre** | `greatsword.ts` |
 | Balayage (clic droit) | dégâts | `greatsword.ts` |
-| Garde parfaite + riposte | dégâts (92 pour la lance, selon la maquette) | `lance.ts` / `docs/BOSS.md` |
+| Garde parfaite + riposte | dégâts (130 pour la lance), et le monstre est repoussé | `lance.ts` / `docs/BOSS.md` |
 
 Résultat : l'unique levier de « pause » du monstre est son propre repos de 1,2 s. Une bonne part des dégâts tombe
 dans ce repos (`docs/BOSS.md`). C'est le point de départ de la suite, pas une mécanique.
@@ -102,7 +102,7 @@ Coût estimé pour notre base (`shared/` pur, 60 ticks/s, un test par règle).
 | 3 | Stun par partie cassable | PV par zone (tête, queue) ; zone détruite = stagger | moyen |
 | 4 | ~~Knockback sur le monstre~~ : **MH ne le fait pas**. Le boss ne perd que par le stun (1) | — | — |
 | 5 | Blessure ouverte après frappes répétées sur une zone | Compteur par zone, fenêtre de punition | moyen |
-| 6 | Contre-attaque sur garde parfaite avec compteur de gardes | Déjà présent en version maquette (`perfect` : riposte) ; ajouter le compteur | moyen |
+| 6 | Contre-attaque sur garde parfaite avec compteur de gardes | Fait, sans compteur : la répétition est récompensée, pas punie (`docs/BOSS.md`) | moyen |
 | 7 | Offset attack réservée à certaines armes | Tag par attaque (`offset: true`) | moyen |
 | 8 | Piège qui immobilise brièvement, immunités par boss | Objet + état `held` + exceptions par boss | moyen |
 | 9 | KO après stun critique, ouverture longue | Nouvel état `down` avec durée | moyen |

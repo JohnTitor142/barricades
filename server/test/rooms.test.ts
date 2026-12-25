@@ -41,10 +41,10 @@ function fight(n = 2) {
 }
 
 test('le plafond de dégâts laisse passer le plus gros coup : arme de niveau 5, charge pleine, corne cassée, plaie ouverte', () => {
+  const wound = (bursts = false) => Math.max(...Object.values(BOSSES).map((b) => (bursts ? b.wound?.burst : b.wound?.factor) ?? 1));
   const most = Object.values(WEAPONS).flatMap((w) => Object.values(w.moves).flatMap((m) => m.hits.map((h) =>
-    SLAYER.power * m.damage * h.power * (m.charges ? Math.max(...w.charge!.power) : 1) * (w.flow?.power ?? 1))));
-  const wound = Math.max(...Object.values(BOSSES).map((b) => b.wound?.factor ?? 1));
-  assert.ok(Math.max(...most) * Math.max(...POWERS) * 1.75 * wound < MOST_DAMAGE); // 1,75 : tête aux cornes cassées (client, foes.ts)
+    SLAYER.power * m.damage * h.power * (m.charges ? Math.max(...w.charge!.power) : 1) * (w.flow?.power ?? 1) * (m.arrows?.sweet ?? 1) * wound(m.bursts))));
+  assert.ok(Math.max(...most) * Math.max(...POWERS) * 1.75 < MOST_DAMAGE); // 1,75 : tête aux cornes cassées (client, foes.ts)
 });
 
 test('on annonce le modèle de son arme ; un inconnu devient l’épée de départ', () => {
@@ -91,7 +91,7 @@ test('étourdissement et projectiles : le serveur les tient, tout le monde les r
   assert.ok(Math.abs(b.last('world')!.boss[11] - 0.5) < 0.01);
   a.say({ t: 'hit', damage: full, part: 'corps', x: 0, y: 0, h: 1 });
   run(50);
-  assert.deepEqual(b.last('world')!.boss.slice(10), [0, 1, 0, [], 0, 0, 1, ['', 0, 0]]);
+  assert.deepEqual(b.last('world')!.boss.slice(10), [0, 1, 0, [], 0, 0, 1, ['', 0, 0], 0]);
   b.say({ t: 'hit', damage: 20, part: 'tête', back: false, x: 0, y: 0, h: 1 });
   run(50);
   assert.ok(a.last('world')!.boss[10] > 4500 && b.last('world')!.boss[10] > 4500);

@@ -92,4 +92,8 @@ keyed('rise', 1500, [(0, dict(grip=(0.4,-0.24,-0.2), az=112, el=-2, edge=90, twi
     (610, dict(grip=(0.1,-0.5,-0.26), az=40, el=6, twist=10, yaw=0, hips=(0,-0.08,-0.15))), (740, dict(grip=(-0.22,-0.3,0.26), az=-36, el=66, twist=-36, yaw=-12, chest=-14, hips=(0,-0.1,0), heel_L=26)), (950, {}), (1500, LIFT | dict(edge=0, yaw=0, heel_L=0))], flow=24, wind=10)
 keyed('tackle', 1500, [(0, OVER), (500, dict(grip=(-0.36,0.02,-0.32), az=-164, el=-6, twist=-40, yaw=-30, chest=16, hips=(0,0.14,-0.26))), (640, dict(twist=-52, yaw=-38, chest=30, pitch=16, hips=(0,-0.26,-0.24), foot_L=(0.04,-0.6,0), foot_R=(-0.08,0.42,0), heel_R=40, head=-10)), (900, {}), (1500, LIFT | dict(yaw=0))], flow=40, wind=12)
 
+# rupture : l'épée ramenée à hauteur d'épaule, pointe devant, puis tout le corps la plante dans la plaie et la tourne
+AIMED = dict(grip=(-0.3,0.2,0.12), az=4, el=2, edge=90, twist=-52, yaw=-20, chest=6, pitch=0, hips=(-0.04,0.2,-0.26), foot_L=(0.04,-0.42,0), foot_R=(-0.12,0.42,0), heel_R=0, head=0)
+STAB = dict(grip=(-0.06,-0.62,-0.06), az=0, el=-4, twist=30, yaw=12, chest=26, pitch=10, hips=(0,-0.3,-0.32), foot_L=(0.06,-0.76,0), foot_R=(-0.1,0.5,0), heel_R=46, head=-10)
+keyed('rupture', 1500, [(0, LIFT), (260, dict(grip=(-0.22,-0.1,-0.1), el=16, edge=60, twist=-34)), (420, AIMED), (500, dict(grip=(-0.32,0.26,0.13))), (590, STAB), (750, dict(edge=20)), (900, dict(edge=-10, hips=(0,-0.3,-0.36))), (1120, dict(grip=(-0.08,-0.36,-0.14), chest=12, hips=(0,-0.12,-0.24), el=6)), (1500, LIFT | dict(edge=0, yaw=0))], flow=26, wind=10)
 hero.export(sys.argv[1])

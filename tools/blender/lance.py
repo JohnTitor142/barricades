@@ -103,4 +103,7 @@ CHARGE = dict(grip=(-0.36,-0.2,-0.4), az=2, el=0, gripS=(0.2,-0.48,-0.36), azS=1
 L_STEP = dict(foot_L=(0.06,-0.55,0), foot_R=(-0.08,0.5,0.1), heel_R=50, heel_L=0); R_STEP = dict(foot_R=(-0.06,-0.55,0), foot_L=(0.08,0.5,0.1), heel_L=50, heel_R=0)
 keyed('rush', 3000, [(0, END), (360, COCK | dict(hips=(0,0.2,-0.3), chest=24)), (500, {}), (620, CHARGE | L_STEP), (740, dict(grip=(-0.22,-0.5,-0.32), twist=12)), (1000, dict(CHARGE, hips=(0,-0.06,-0.08))), (1240, R_STEP), (1300, {}), (1490, dict(grip=(-0.22,-0.5,-0.32), twist=12, hips=(0,-0.06,-0.2))),
     (1850, COCK | dict(chest=26)), (2000, L_STEP), (2120, HIT | dict(hips=(0,-0.3,-0.36), foot_L=(0.08,-0.72,0), foot_R=(-0.1,0.45,0), chest=30, pitch=4, head=-8)), (2250, {}), (2500, {}), (3000, END)], flow=34, wind=12)
+# rupture : il plante l'écu de côté, recule la lance au bout du bras, puis l'enfonce de tout son poids
+DEEP = COCK | dict(grip=(-0.42,0.42,-0.12), el=0, twist=-58, yaw=-22, hips=(-0.04,0.26,-0.32), gripS=(0.46,-0.24,-0.3), azS=70)
+keyed('rupture', 1500, [(0, END), (360, DEEP), (500, dict(hips=(-0.04,0.28,-0.38))), (600, HIT | dict(hips=(0,-0.36,-0.4), foot_L=(0.08,-0.84,0), foot_R=(-0.1,0.5,0), heel_R=46, chest=34, twist=46, grip=(-0.04,-0.64,-0.2), gripS=(0.52,0.06,-0.3), azS=100)), (750, {}), (930, dict(el=8, chest=28)), (1080, {}), (1500, END)], flow=26, wind=10)
 hero.export(sys.argv[1])

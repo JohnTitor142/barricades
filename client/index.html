@@ -113,6 +113,8 @@
     @keyframes ready { to { opacity: .45; } }
     .pop { position: absolute; transform: translate(-50%, -100%); font-weight: 700; font-size: 19px; animation: pop .9s ease-out forwards; }
     .pop.big, .pop.weak { font-size: 27px; } .pop.weak { color: #ffcf4a; } .pop.gash { font-size: 27px; color: #ff9a3c; } .pop.hurt { color: #ff7a66; }
+    .pop.perfect { font-size: 34px; color: #fff3c4; letter-spacing: 3px; white-space: nowrap; text-shadow: 0 0 10px #4fb8ff, 0 0 3px #0a2a44, 0 2px 0 #1b4d78; animation: perfect 1.1s ease-out forwards; }
+    @keyframes perfect { 0% { opacity: 0; transform: translate(-50%, -100%) scale(2.1); } 12%, 65% { opacity: 1; transform: translate(-50%, -100%) scale(1); } 100% { opacity: 0; transform: translate(-50%, -150%) scale(1); } }
     .pop.pre { font-size: 23px; color: #8fe6ff; letter-spacing: 2px; }
     @keyframes pop { to { transform: translate(-50%, -260%); opacity: 0; } }
 
@@ -166,6 +168,7 @@
         <div class="way" id="way-left"><svg viewBox="0 0 22 26" aria-label="Clic gauche"><path class="on" d="M10 1.5A8 8 0 0 0 2 9.5V11h8z"/><rect x="2" y="1.5" width="18" height="23" rx="8.5"/><path d="M2 11h18M11 1.5V11"/></svg><b></b><small></small></div>
         <div class="way" id="way-right"><svg viewBox="0 0 22 26" aria-label="Clic droit"><path class="on" d="M12 1.5A8 8 0 0 1 20 9.5V11h-8z"/><rect x="2" y="1.5" width="18" height="23" rx="8.5"/><path d="M2 11h18M11 1.5V11"/></svg><b></b><small></small></div>
         <div class="way" id="way-roll"><kbd>Esp</kbd><b>Roulade</b><small></small></div>
+        <div class="way" id="way-burst"><kbd>F</kbd><b>Rupture</b><small></small></div>
       </div>
       <div id="loot"></div>
       <div id="reticle" hidden><i></i><span></span></div>

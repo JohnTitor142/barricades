@@ -264,6 +264,11 @@ action('death', [(0, {}), (500, dict(hips=(0,0.3,0), pitch={'hips': -8, 'spine':
     (950, dict(hips=(0,0.3,-0.05), pitch={'hips': -8, 'spine': -20, 'chest': -10, 'head': -24, 'jaw': 48, 'tail1': 12}, hands=H(2.3,-1.5,1.9))),
     (1450, down), (1560, dict(down, hips=(0,-0.1,-1.05))), (1700, down), (3000, down)])
 
+# Il chancelle (garde parfaite) : la tête est déportée de côté, il fléchit et reste penché, le crâne à portée des lames, puis se reprend.
+knock = dict(hips=(0.2,0.2,-0.6), pitch={'hips': 3, 'spine': 9, 'chest': 8, 'neck': 4, 'head': -6, 'jaw': 38, 'tail1': 8}, yaw={'neck': 18, 'head': 30}, hands=fists((0.4,0.1,0.5), (-0.3,0.1,0)))
+sag = dict(hips=(0,0.05,-0.85), pitch={'hips': 4, 'spine': 11, 'chest': 9, 'neck': 12, 'head': 14, 'jaw': 24}, hands=fists((0.4,0,0), (-0.4,0,0)))
+action('reel', [(0, {}), (130, knock), (330, dict(knock, hips=(0.2,0.25,-0.65))), (520, sag), (680, dict(sag, yaw={'neck': -8, 'head': -14})), (840, dict(sag, yaw={'neck': 8, 'head': 14})), (980, dict(sag, yaw={'neck': -3, 'head': -5})), (1180, sag), (1400, {})])
+
 # Étourdi : il s'effondre (0 à 1000), gît (1000 à 3000, en boucle), se relève (3000 à 4000).
 lying = dict(down, hips=(0,-0.1,-1.05), yaw={'neck': -10, 'head': -12}); gasp = dict(lying, hips=(0,-0.1,-0.98), pitch=dict(lying['pitch'], chest=3, head=15, jaw=34))
 action('stun', [(0, {}), (280, dict(hips=(0,0.3,0), pitch={'hips': -6, 'spine': -18, 'chest': -8, 'head': -18, 'jaw': 36}, hands=H(2.3,-1.5,1.6))), (780, lying), (860, dict(lying, hips=(0,-0.1,-0.95))), (1000, lying),

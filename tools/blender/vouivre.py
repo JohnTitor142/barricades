@@ -344,6 +344,15 @@ def fury(ms):
         glide=0.95*up, flap=up*(26+7*wave(ms, 260)), hand_L=(2.6*up,0.8*up,6.4*up), hand_R=(-2.6*up,0.8*up,6.4*up))
 rig.action('fury', 2600, fury)
 
+# Il chancelle (garde parfaite, plaie éclatée) : la tête est déportée de côté SANS se cabrer (elle doit rester à portée de la riposte), les pattes reculent, il secoue le crâne et se reprend.
+def reel(ms):
+    T = lambda *keys: track(keys, ms); mix = lambda a, b, k: [x+(y-x)*k for x, y in zip(a, b)]
+    hit = T((0,0),(130,1),(330,0.85),(700,0)); sag = T((250,0),(480,1),(1150,0.95),(1400,0)); shake = T((600,0),(760,1),(1050,1),(1300,0)); wing = T((0,0),(160,1),(480,0.75),(1100,0))
+    pose(pitch=-3*hit+4*sag, hips=(0.3*hit, 0.5*hit+0.15*sag, -0.25*hit-0.55*sag), roll=9*hit-4*sag, chest=-4*hit+6*sag, neck=mix(mix(REST, [16,2,-10,-14], hit), [6,-8,-16,-18], sag), head=-12+22*hit-8*sag,
+        neck_yaw=26*hit+15*wave(ms, 300)*shake, head_roll=34*hit+10*wave(ms, 300, 0.25)*shake, gape=10+30*hit+8*sag, tail=mix(STAND['tail'], [10,12,8,4,0], hit), tail_yaw=-24*hit+10*sag, whip=8*wave(ms, 520)*wing,
+        glide=0.8*wing, flap=24*hit-4*sag, hand_L=(2.0*wing,0.9*wing,3.4*hit), hand_R=(-2.0*wing,0.9*wing,2.4*hit), foot_L=(0.3*sag,0.5*T((60,0),(300,1),(900,1),(1300,0)),0.5*T((60,0),(180,1),(300,0))), foot_R=(-0.3*sag,0.3*T((200,0),(440,1),(900,1),(1350,0)),0.4*T((200,0),(320,1),(440,0))))
+rig.action('reel', 1400, reel)
+
 # Étourdi : il s'effondre (0 à 1000), gît la tête au sol (1000 à 3000, en boucle : même pose aux deux bouts), se relève (3000 à 4000).
 def stun(ms):
     T = lambda *keys: track(keys, ms)

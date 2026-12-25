@@ -19,6 +19,7 @@ export const GREATSWORD: Weapon = {
     sweep: { name: 'Balayage', windup: 340, hits: once(120), chain: 240, recovery: 560, damage: 26, reach: 3, half: 100 * DEG, lunge: 0.5, turn: 3 },
     rise: { name: 'Remontée', windup: 300, hits: once(100), chain: 260, recovery: 600, damage: 30, reach: 3.1, half: 45 * DEG, lunge: 0.4, turn: 3 },
     tackle: { name: 'Charge d’épaule', windup: 180, hits: once(180), chain: 60, recovery: 380, damage: 14, reach: 1.4, half: 70 * DEG, lunge: 1.8, turn: 0, armor: true },
+    rupture: { name: 'Rupture', windup: 520, hits: once(110), chain: 320, recovery: 800, damage: 40, reach: 3.7, half: 26 * DEG, lunge: 2.4, turn: 3, bursts: true },
   },
   drawn: { left: 'chop', right: 'sweep' },
   sheathed: { left: 'draw', right: 'sweep' },
@@ -29,6 +30,8 @@ export const GREATSWORD: Weapon = {
     true: { left: 'chop', right: 'sweep' },
     sweep: { left: 'chop', right: 'rise' },
     rise: { left: 'strong', right: 'sweep' },
+    rupture: { left: 'chop', right: 'sweep' },
   },
+  burst: 'rupture',
   tackle: { move: 'tackle', after: { draw: 'strong', chop: 'strong', strong: 'true', true: 'true' } },
 };

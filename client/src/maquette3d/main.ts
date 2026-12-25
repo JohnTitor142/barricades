@@ -12,7 +12,7 @@ import { ROAR, SLOTS, SPELLS, type Slot } from '../../../shared/src/content/spel
 import { type SlayerInput, airborne, blade, canCast, chargeLevel, currentHit, grazeSlayer, hurtSlayer, moveOf, noInput, options, roars, canDrink, slayerInvincible, slayerPhase, sweep, weariness } from '../../../shared/src/slayer.ts';
 import { angleDiff, clamp, msOf, ticks } from '../../../shared/src/math.ts';
 import { BOSS_SIZE } from '../../../shared/src/content/bosses.ts';
-import { ARENA, type Boss, beginAttack, bodyRadius, clipTime, createBoss, flying as isFlying, hearRoar, hurtBoss, isBroken, moveBoss, paced, pauseOf, rushing, safeDistance, tickAttack, tickShots, twist } from '../../../shared/src/boss.ts';
+import { ARENA, type Boss, beginAttack, bodyRadius, clipTime, createBoss, flying as isFlying, hearRoar, hurtBoss, isBroken, moveBoss, paced, parry, pauseOf, repels, rushing, safeDistance, tickAttack, tickShots, twist } from '../../../shared/src/boss.ts';
 import { COOP, bodyPush, shoveOf, shoveTaken } from '../../../shared/src/coop.ts';
 import { type Member, type ToClient, type World, pack, unpackShot } from '../../../shared/src/protocol.ts';
 import { DROP, shotAt, shotOver } from '../../../shared/src/shots.ts';
@@ -31,6 +31,7 @@ import { hits as shapeHits } from '../../../shared/src/shapes.ts';
 import { FURY_MS, type Attack, type Disc, type Foe, type Part, behemoth, vouivre } from './foes.ts';
 import { Chasseur, LEVEL_COLORS } from './chasseur.ts';
 import { Gashes } from './plaie.ts';
+import { Shocks } from './choc.ts';
 import { type WoundView, seenWounds, woundFactor, woundView } from '../../../shared/src/wound.ts';
 import { createSound, heroSounds } from './sons.ts';
 import { Effects } from './effets.ts';
@@ -45,6 +46,7 @@ const BLADE_TOP = 3.4; // hauteur (m) que l'épée atteint : une tête levée es
 const LIVES = 3;
 const TRAINING_REST_MS = 4000; // à l'entraînement, les sorts reviennent vite
 const LYING = 2000; // milieu du clip « stun », joué en boucle : il tombe avant, se relève après
+const SNAP = 330; // début du clip « reel » : la tête part en arrière
 const PUSH_MS = 450; // durée d'une poussée : le joueur ne contrôle plus son chasseur
 
 const JERK = Math.PI / 4; // angle des clips turn_L et turn_R (PIVOT, tools/blender/vouivre.py)
@@ -81,7 +83,7 @@ class Actor {
       if (!bone) throw new Error(`os absent : ${name}`);
       return bone;
     }) : [];
-    for (const name of ['idle', 'walk', ...(foe.sheet.gait ? ['turn_L', 'turn_R'] : []), 'death', 'stun', ...foe.attacks.flatMap((a) => a.clips)]) this.action(name);
+    for (const name of ['idle', 'walk', ...(foe.sheet.gait ? ['turn_L', 'turn_R'] : []), 'death', 'stun', 'reel', ...foe.attacks.flatMap((a) => a.clips)]) this.action(name);
   }
 
   private action(name: string): THREE.AnimationAction {
@@ -97,6 +99,7 @@ class Actor {
     const share = pivot ? Math.min(1, Math.abs(pivot.by) / JERK) : 0; // le clip tourne de 45° : un plus petit à-coup, de plus petits pas
     const want: Record<string, number> = turn ? { [turn]: share, idle: 1 - share } : { [walking ? 'walk' : 'idle']: 1 };
     const fresh = !this.moods.size; // rien ne jouait : pas de fondu
+    if (this.current) { this.current.stop(); this.current = null; } // il vient de se relever
     for (const name of Object.keys(want)) if (!this.moods.has(name)) { this.moods.set(name, 0); this.action(name).reset().play(); }
     let sum = 0;
     for (const [name, w] of this.moods) {
@@ -122,7 +125,7 @@ class Actor {
     const { attack, facing } = this.sim;
     const spinning = angleDiff(facing, this.heading) / dt;
     this.heading = facing;
-    const calm = !attack && !stunned(this.sim.stagger) && this.sim.hp > 0;
+    const calm = !attack && !this.sim.reel && !stunned(this.sim.stagger) && this.sim.hp > 0;
     const look = calm ? clamp(target, -1.25, 1.25) : 0;
     this.look += (look - this.look) * (1 - Math.exp(-dt / (calm ? 0.16 : 0.07)));
     this.trail += ((calm ? clamp(-0.4 * spinning, -0.75, 0.75) : 0) - this.trail) * (1 - Math.exp(-dt / (calm ? 0.22 : 0.07)));
@@ -168,16 +171,26 @@ class Actor {
 
   /** Étourdi depuis `ms`, sur `total` : il s'effondre depuis la pose où le coup l'a pris. */
   daze(ms: number, total: number, dt: number): void {
+    const left = total - ms;
+    this.fall('stun', (ms < 1000 ? ms : left < 1000 ? 4000 - left : 1000 + ((ms - 1000) % LYING)) / 1000 - 1e-4 * Number(left <= 0), 0.2, dt);
+  }
+  /** Il chancelle : le recul est joué à sa vraie vitesse, puis il se reprend dans le temps qui reste. */
+  reel({ t, ms }: { t: number; ms: number }, dt: number): void {
+    const k = t < SNAP ? t : SNAP + ((t - SNAP) / Math.max(1, ms - SNAP)) * (1000 * this.action('reel').getClip().duration - SNAP);
+    this.fall('reel', Math.min(k / 1000, this.action('reel').getClip().duration - 1e-3), 0.06, dt);
+  }
+  /** Joue ce clip à l'instant donné, en fondu depuis la pose où le coup l'a pris. */
+  private fall(name: string, time: number, fade: number, dt: number): void {
     this.unbend();
     this.moods.clear();
-    const stun = this.action('stun');
-    if (stun !== this.current) {
-      for (const a of this.actions.values()) if (a !== stun && a.isRunning()) a.setEffectiveTimeScale(0).fadeOut(0.2);
-      stun.reset().setEffectiveWeight(1).setEffectiveTimeScale(0).fadeIn(0.2).play();
-      this.current = stun;
+    const clip = this.action(name);
+    if (clip !== this.current) {
+      // isScheduled et non isRunning : une animation déjà coupée une fois a gardé une vitesse nulle, elle « ne tourne pas » mais pèse encore.
+      for (const a of this.actions.values()) if (a !== clip && a.isScheduled()) a.setEffectiveTimeScale(0).fadeOut(fade);
+      clip.reset().setEffectiveWeight(1).setEffectiveTimeScale(0).fadeIn(fade).play();
+      this.current = clip;
     }
-    const left = total - ms;
-    stun.time = (ms < 1000 ? ms : left < 1000 ? 4000 - left : 1000 + ((ms - 1000) % LYING)) / 1000 - 1e-4 * Number(left <= 0);
+    clip.time = time;
     this.mixer.update(dt);
   }
 
@@ -268,7 +281,11 @@ async function start(): Promise<void> {
 
   const fire = new Fire(scene);
   const gashes = new Gashes(scene);
+  const shocks = new Shocks(scene);
   let gashed = ''; // zone de la plaie affichée
+  let burstAt = -1e9; // dernière plaie éclatée (heure)
+  let chain = 0; // gardes parfaites d'affilée
+  let cut = -1; // attaque que ma garde parfaite vient de couper : le serveur le confirmera
   const arrows = new Arrows(scene, LEVEL_COLORS);
   const vault = new Vault();
   const satchel = new Satchel(vault, () => !(link && fighting), (what) => {
@@ -306,7 +323,7 @@ async function start(): Promise<void> {
   let early = false; // le coup en cours a-t-il été lancé avant l'ouverture du monstre ?
   let feats = 0; // preshots, esquives ou gardes parfaites selon l'arme
   let blocks = 0;
-  const struck: { ms: number; attack: string | null; time: number; damage: number; part: string }[] = []; // pour les mesures
+  const struck: { ms: number; attack: string | null; time: number; damage: number; part: string; burst: boolean }[] = []; // pour les mesures
   const view = new View();
   const { camera, focus } = view;
   /** Taille du monstre : celle de sa fiche, ajustable dans les réglages. */
@@ -365,7 +382,7 @@ async function start(): Promise<void> {
     span.style.left = `${(p.x + 1) * 50}%`;
     span.style.top = `${(1 - p.y) * 50}%`;
     $('hud').append(span);
-    setTimeout(() => span.remove(), 900);
+    setTimeout(() => span.remove(), kind === 'perfect' ? 1100 : 900);
   }
 
   /** Chiffre, étincelles et bruit d'un coup reçu par le monstre, qu'il vienne de moi ou d'un allié. */
@@ -383,6 +400,25 @@ async function start(): Promise<void> {
       pain = 0;
       sound.play(`${boss.foe.sheet.id}_mal`, { at: boss.pos });
     }
+  }
+
+  /** La plaie éclate sous une Rupture, la mienne ou celle d'un allié. */
+  function erupt(at: THREE.Vector3): void {
+    burstAt = performance.now();
+    shocks.play('rupture', at, 1.25);
+    effects.play('critique', at, { above: true, size: 1.5 });
+    popup('RUPTURE !', at.clone().setY(at.y + 2.6), 'gash');
+    sound.play('rupture', { at });
+    sound.play(`${boss.foe.sheet.id}_mal`, { at: boss.pos });
+    pain = 0;
+    shake = Math.max(shake, 380);
+  }
+  /** Garde parfaite, la mienne ou celle d'un allié : l'écu renvoie le coup. */
+  function deflect(by: THREE.Vector3, mine: boolean): void {
+    const [x, z] = [boss.pos.x - by.x, boss.pos.z - by.z];
+    const l = Math.hypot(x, z) || 1;
+    shocks.play('parfaite', new THREE.Vector3(by.x + (x / l) * 1.1, 1.7, by.z + (z / l) * 1.1), mine ? 1 : 0.65, { x, z });
+    if (mine) shake = Math.max(shake, 240);
   }
 
   /** La lame passe aussi sur un allié : elle le pousse, sans jamais le blesser. */
@@ -435,7 +471,7 @@ async function start(): Promise<void> {
     const d = part.discs.filter(reached).sort((a, b) => Math.hypot(a.x - hero.pos.x, a.z - hero.pos.z) - Math.hypot(b.x - hero.pos.x, b.z - hero.pos.z))[0];
     const at = new THREE.Vector3(d.x, 0, d.z);
     at.add(hero.pos.clone().sub(at).clampLength(0, d.r)).setY(Math.max(0.8, Math.min(2.4, d.y ?? 1.4)));
-    const damage = wound(part, cut.damage, at);
+    const damage = wound(part, cut.damage, at, Boolean(moveOf(h)?.bursts));
     freeze = 45 + Math.min(150, damage * 0.45); // plus le coup est chargé, plus il pèse
     if (online()) { hold = freeze * 0.6; freeze = 0; }
     if (damage >= 80) shake = Math.max(shake, 120 + Math.min(230, damage * 0.6));
@@ -467,23 +503,25 @@ async function start(): Promise<void> {
     arrows.step(ms, balls, ({ i, damage, gone, at, arrow }: Struck) => {
       if (over) return; // la flèche précédente l'a achevé
       if (arrow.sheet.sweet > 1 && sweetSpot(arrow.sheet, gone)) feats++;
-      const dealt = wound(owners[i], damage, at);
+      const dealt = wound(owners[i], damage, at, Boolean(arrow.sheet.bursts));
       if (dealt >= 80) shake = Math.max(shake, 90);
     });
   }
 
   /** Une partie du monstre prend un coup de lame ou une flèche. Rend les dégâts, point faible compris. */
-  function wound(part: Part, raw: number, at: THREE.Vector3): number {
+  function wound(part: Part, raw: number, at: THREE.Vector3, bursts: boolean): number {
     const h = hero.h;
-    const gash = woundFactor(boss.sim.wounds, part.name, boss.sim.sheet.wound);
+    const gash = woundFactor(boss.sim.wounds, part.name, boss.sim.sheet.wound, bursts);
+    const burst = bursts && gash > 1;
     const damage = Math.round(raw * part.factor * gash);
     const head = part.name === 'tête';
     const back = !head && behind();
-    if (!online()) hurtBoss(boss.sim, damage, 0, { part: part.name, back }); // à plusieurs, c'est le serveur qui compte
-    struck.push({ ms: msOf(h.charge), attack: dazed ? 'étourdi' : attack?.id ?? null, time, damage, part: part.name });
+    if (!online()) hurtBoss(boss.sim, damage, 0, { part: part.name, back, burst }); // à plusieurs, c'est le serveur qui compte
+    struck.push({ ms: msOf(h.charge), attack: dazed ? 'étourdi' : attack?.id ?? null, time, damage, part: part.name, burst });
     glow = 90;
     impact(at, damage, part.factor > 1 ? 'weak' : '', gash > 1, hero.weapon.id);
-    link?.send({ t: 'hit', damage, part: part.name, back, x: at.x, y: at.z, h: at.y });
+    link?.send({ t: 'hit', damage, part: part.name, back, x: at.x, y: at.z, h: at.y, burst });
+    if (burst) erupt(at);
     if (attack) {
       track.fillStyle = '#ffcf4a';
       track.fillRect((time / attack.total) * track.canvas.width - 1, 0, 5, track.canvas.height);
@@ -512,8 +550,8 @@ async function start(): Promise<void> {
     $('name').textContent = result === 'won' ? `Tu as terrassé ${boss.foe.name}` : `${boss.foe.name.replace(/^l/, 'L')} t’a vaincu`;
   }
 
-  /** Le chasseur est touché : dégâts et recul viennent de shared/. */
-  function hurt(by: { damage: number; push?: number; fells?: number }): void {
+  /** Le chasseur est touché : dégâts et recul viennent de shared/. body : par son corps, qu'une garde parfaite repousse. */
+  function hurt(by: { damage: number; push?: number; fells?: number }, body = false): void {
     const away = Math.atan2(hero.pos.z - boss.pos.z, hero.pos.x - boss.pos.x);
     const training = $('training').checked;
     const hp = hero.h.hp;
@@ -521,12 +559,12 @@ async function start(): Promise<void> {
     const { outcome, lost } = hurtSlayer(hero.h, by.damage, away, by.fells);
     if (training) hero.h.hp = hp;
     const safe = outcome === 'guard' || outcome === 'perfect';
-    const label = { armor: 'encaissé', guard: 'bloqué', perfect: 'GARDE PARFAITE', broken: 'garde brisée', hurt: '', dead: '' }[outcome];
-    popup([label, training || !lost ? '' : `-${lost}`].filter(Boolean).join(' ') || 'touché', hero.pos.clone().setY(2.6), outcome === 'perfect' ? 'pre' : safe ? '' : 'hurt');
+    const label = { armor: 'encaissé', guard: 'bloqué', perfect: `GARDE PARFAITE${chain ? ` ×${chain + 1}` : ''}`, broken: 'garde brisée', hurt: '', dead: '' }[outcome];
+    popup([label, training || !lost ? '' : `-${lost}`].filter(Boolean).join(' ') || 'touché', hero.pos.clone().setY(outcome === 'perfect' ? 3.4 : 2.6), outcome === 'perfect' ? 'perfect' : safe ? '' : 'hurt');
     if (safe) {
       blocks++;
       const right = Math.cos(away) * Math.cos(view.now.yaw) - Math.sin(away) * Math.sin(view.now.yaw) < 0; // le monstre est à droite de l'image
-      effects.play('bouclier', { x: hero.pos.x - Math.cos(away) * 0.9, y: 2.4, z: hero.pos.z - Math.sin(away) * 0.9 }, { size: outcome === 'perfect' ? 0.8 : 0.55, flip: !right, above: true });
+      effects.play('bouclier', { x: hero.pos.x - Math.cos(away) * 0.9, y: 2.4, z: hero.pos.z - Math.sin(away) * 0.9 }, { size: 0.55, flip: !right, above: true });
     }
     else {
       hits++;
@@ -534,9 +572,23 @@ async function start(): Promise<void> {
     }
     if (outcome === 'perfect') {
       feats++;
-      if (online()) hold = 60; else freeze = 120;
+      chain++;
+      if (online()) hold = 100; else freeze = 170;
       pulseAge = 0;
-    }
+      deflect(hero.pos, true);
+      const pushed = body && repels(boss.sim);
+      if (pushed) { glow = 90; sound.play(`${boss.foe.sheet.id}_mal`, { at: boss.pos, gain: 0.7 }); }
+      if (!online()) { if (pushed) parry(boss.sim, hero.pos.x, hero.pos.z); }
+      else {
+        link!.send({ t: 'parry', serial: pushed ? boss.sim.serial : -1 });
+        if (pushed) { // sans attendre le serveur : son attaque s'arrête là, sinon le passage suivant toucherait
+          const { serial: now } = boss.sim;
+          parry(boss.sim, hero.pos.x, hero.pos.z);
+          Object.assign(boss.sim.reel!, { dx: 0, dy: 0 }); // sa place vient du serveur
+          cut = now;
+        }
+      }
+    } else chain = 0;
     const recoil = outcome === 'hurt' || outcome === 'broken' ? (SLAYER.hurtPush * SLAYER.hurtMs) / 2000 : 0; // déjà donné par shared/
     const pushed = (by.push ?? 0) * { armor: 0, perfect: 0, guard: 0.35, broken: 1, hurt: 1, dead: 1 }[outcome] - recoil;
     if (hero.h.action === 'felled') pushes = []; // sa chute, elle aussi dans shared/, l'emporte assez loin
@@ -589,7 +641,7 @@ async function start(): Promise<void> {
     if (sim.attack && sim.serial !== serial) {
       if (attack) finish();
       open(paced(foe.attacks.find((a) => a.id === sim.attack!.id)!, sim.keep));
-    } else if (!sim.attack && attack) finish(stunned(sim.stagger));
+    } else if (!sim.attack && attack) finish();
     const snapped = foe.sheet.parts.filter((p) => boss.broken(p.id) && !boss.shown.has(p.id));
     for (const { id } of snapped) snap(id);
     if (playing && !over) collect();
@@ -609,7 +661,7 @@ async function start(): Promise<void> {
         sound.play('plaie', { at });
         effects.play('critique', at, { above: true, size: 1.1 });
         popup('PLAIE OUVERTE !', at.clone().setY(at.y + 2), 'gash');
-      }
+      } else if (performance.now() - burstAt > 600 && sim.hp > 0) popup('plaie refermée', boss.pos.clone().setY(Math.max(5, 2.5 * size())), '');
     }
     serial = sim.serial;
     time = sim.time;
@@ -672,10 +724,11 @@ async function start(): Promise<void> {
     $('name').textContent = next.name;
     $('tell').textContent = next.tell;
   }
-  function finish(falls = false): void {
+  function finish(): void {
+    const falls = stunned(boss.sim.stagger) || Boolean(boss.sim.reel);
     dodges += Math.max(0, beats(attack!).filter(([, to]) => time >= to).length - touched.size);
     attack = null;
-    if (!falls) boss.end(); // étourdi, il s'effondre depuis la pose où il était
+    if (!falls) boss.end(); // étourdi ou repoussé, il part de la pose où il était
     $('name').textContent = `Face à ${boss.foe.name}`.replace('à le ', 'au ');
   }
   /** Choix fait dans le menu : la carte enfoncée. */
@@ -684,7 +737,7 @@ async function start(): Promise<void> {
     for (const card of document.querySelectorAll<HTMLButtonElement>(`#${group} button`)) card.setAttribute('aria-pressed', String(card.value === value));
   }
   function showControls(): void {
-    const lines = ['ZQSD ou flèches : bouger', ...(free() ? ['Souris : tourner la vue, tu frappes droit devant', 'Molette : reculer ou avancer la vue', 'Tab : libérer la souris'] : ['Souris : viser', 'Molette : reculer ou avancer la vue']), ...WEAPONS[ARMS[satchel.shown].kind].help.split(' · '), 'Espace : roulade ; d’affilée, elle protège moins, puis tu trébuches (1 s de repos suffit)', 'Un gros coup te renverse : intouchable, le temps de te relever', ...SLOTS.flatMap((slot, i) => (satchel.kit($('training').checked).spells.includes(slot) ? [`${'AER'[i]} : ${SPELLS[slot].name}. ${SPELLS[slot].help}`] : [])), '1 et 2 : boire une petite ou une grande potion (2 s, l’arme se range ; un coup reçu interrompt)', 'Maj : ranger l’arme et sprinter', ...(free() ? [] : ['W / X : tourner la caméra']), 'M : couper le son', 'F maintenu : relever un allié', 'Barre jaune sous ses PV : pleine, un coup à la tête l’étourdit', 'Cornes, ailes, queue de la Vouivre : frappe-les assez et elles cassent, chacune donne ses matériaux', 'Échap : pause'];
+    const lines = ['ZQSD ou flèches : bouger', ...(free() ? ['Souris : tourner la vue, tu frappes droit devant', 'Molette : reculer ou avancer la vue', 'Tab : libérer la souris'] : ['Souris : viser', 'Molette : reculer ou avancer la vue']), ...WEAPONS[ARMS[satchel.shown].kind].help.split(' · '), 'Espace : roulade ; d’affilée, elle protège moins, puis tu trébuches (1 s de repos suffit)', 'Un gros coup te renverse : intouchable, le temps de te relever', ...SLOTS.flatMap((slot, i) => (satchel.kit($('training').checked).spells.includes(slot) ? [`${'AER'[i]} : ${SPELLS[slot].name}. ${SPELLS[slot].help}`] : [])), '1 et 2 : boire une petite ou une grande potion (2 s, l’arme se range ; un coup reçu interrompt)', 'Maj : ranger l’arme et sprinter', ...(free() ? [] : ['W / X : tourner la caméra']), 'M : couper le son', 'F ou clic molette : Rupture. Sur une plaie ouverte, elle la fait éclater : énormes dégâts et le monstre chancelle', 'F maintenu : relever un allié', 'Barre jaune sous ses PV : pleine, un coup à la tête l’étourdit', 'Cornes, ailes, queue de la Vouivre : frappe-les assez et elles cassent, chacune donne ses matériaux', 'Échap : pause'];
     $('controls').replaceChildren(...lines.map((line) => {
       const [key, ...what] = line.split(' : ');
       const [li, b] = [document.createElement('li'), document.createElement('b')];
@@ -727,6 +780,9 @@ async function start(): Promise<void> {
     serial = boss.sim.serial;
     dazed = false;
     gashed = '';
+    chain = 0;
+    cut = -1;
+    shocks.clear();
     burned = new Set();
     landed.clear();
     effects.clear();
@@ -777,7 +833,7 @@ async function start(): Promise<void> {
   }
   function closeMenu(): void {
     keys.clear();
-    pressed.roll = pressed.left = pressed.right = mouse.left = mouse.right = false;
+    pressed.roll = pressed.left = pressed.right = pressed.burst = mouse.left = mouse.right = false;
     $('menu').hidden = true;
     halted = false;
     sound.calm(false);
@@ -857,7 +913,7 @@ async function start(): Promise<void> {
 
   let stopped = false; // les mesures automatiques avancent le temps elles-mêmes
   const keys = new Set<string>();
-  const pressed: { roll: boolean; left: boolean; right: boolean; cast: Slot | null; drink: Flask | null } = { roll: false, left: false, right: false, cast: null, drink: null }; // appuis gardés jusqu'au prochain pas
+  const pressed: { roll: boolean; left: boolean; right: boolean; burst: boolean; cast: Slot | null; drink: Flask | null } = { roll: false, left: false, right: false, burst: false, cast: null, drink: null }; // appuis gardés jusqu'au prochain pas
   const mouse = { x: 0, y: 0, seen: false, left: false, right: false };
   let script: Partial<SlayerInput> | null = null; // les mesures automatiques jouent à la place du clavier
   addEventListener('keydown', (e) => {
@@ -878,6 +934,7 @@ async function start(): Promise<void> {
     keys.add(e.code);
     if (e.repeat) return;
     if (e.code === 'Space') pressed.roll = true;
+    if (e.code === 'KeyF') pressed.burst = true; // près d'un allié à terre, read() le relève à la place
     const spell = ['KeyQ', 'KeyE', 'KeyR'].indexOf(e.code); // A, E, R sur un clavier français
     if (spell >= 0) pressed.cast = SLOTS[spell];
     const flask = ['Digit1', 'Digit2'].indexOf(e.code); // sans Maj, même sur un clavier français
@@ -901,7 +958,8 @@ async function start(): Promise<void> {
   addEventListener('pointermove', (e) => Object.assign(mouse, { x: e.clientX, y: e.clientY, seen: true }));
   // « mousedown » et non « pointerdown » : ce dernier ne signale pas un 2e bouton appuyé pendant que le 1er est tenu.
   canvas.addEventListener('mousedown', (e) => {
-    // Pas de preventDefault : dans un cadre, il empêcherait la page de recevoir le clavier.
+    if (e.button === 1) e.preventDefault(); // sinon le navigateur se met à faire défiler
+    // Pas de preventDefault pour les autres : dans un cadre, il empêcherait la page de recevoir le clavier.
     globalThis.focus();
     const back = loose && free();
     loose = false;
@@ -909,6 +967,7 @@ async function start(): Promise<void> {
     if (back) return; // ce clic ne sert qu'à reprendre la souris
     Object.assign(mouse, { x: e.clientX, y: e.clientY, seen: true });
     if (e.button === 0) pressed.left = mouse.left = true;
+    if (e.button === 1) pressed.burst = true;
     if (e.button === 2) pressed.right = mouse.right = true;
   });
   addEventListener('mouseup', (e) => { if (e.button === 0) mouse.left = false; if (e.button === 2) mouse.right = false; });
@@ -962,9 +1021,9 @@ async function start(): Promise<void> {
     lifting = friend?.id ?? 0;
     if (friend) input = noInput(Math.atan2(friend.hero.pos.z - hero.pos.z, friend.hero.pos.x - hero.pos.x)); // penché sur lui, sans défense
     sent = input;
-    pressed.roll = pressed.left = pressed.right = false;
+    pressed.roll = pressed.left = pressed.right = pressed.burst = false;
     pressed.cast = pressed.drink = null;
-    if (script) script = { ...script, cast: null, drink: null, roll: false, left: false, right: false };
+    if (script) script = { ...script, cast: null, drink: null, roll: false, left: false, right: false, burst: false };
     return input;
   }
 
@@ -999,13 +1058,17 @@ async function start(): Promise<void> {
   function follow(ms: number): void {
     if (!world) return;
     const { sim } = boss;
-    const [x, y, facing, hp, id, number, at, close, walking, target, stun, full, whole, wear, jerk, rage, keep, [zone, left, sore]] = world.boss;
+    const [x, y, facing, hp, doingId, number, at, close, walking, target, stun, full, whole, wear, jerk, rage, keep, [zone, left, sore], reel] = world.boss;
     // Le message le moins retardé donne l'heure juste ; les autres ont traîné en route.
     const late = performance.now() + Math.max(...offsets) + (link?.best ?? 0) / 2 - world.clock;
     const now = at + late;
     sim.shots = world.shots.map((s) => unpackShot(s, late)).filter((s) => !shotOver(s));
     sim.wear = Object.fromEntries(sim.sheet.parts.map((p, i) => [p.id, wear[i]]));
     sim.stagger = { stuns: 0, whole, left: stun && Math.max(0, stun - late), buildup: full * needed({ ...sim.stagger, stuns: 0 }, sim.rules) };
+    if (number !== cut) cut = -1;
+    const id = cut >= 0 ? '' : doingId; // je viens de la repousser : le serveur va le dire aussi
+    if (reel) sim.reel = { t: Math.min(reel[0] + late, reel[1]), ms: reel[1], dx: 0, dy: 0 };
+    else if (sim.reel && (cut < 0 || (sim.reel.t += ms) >= sim.reel.ms)) sim.reel = null;
     if (number !== sim.serial || Boolean(id) !== Boolean(sim.attack)) {
       const next = sim.sheet.attacks.find((a) => a.id === id) ?? null;
       Object.assign(sim, { serial: number, attack: next && paced(next, keep), time: next ? now : 0 });
@@ -1074,8 +1137,12 @@ async function start(): Promise<void> {
       downLeft = m.players.find(([id]) => id === me)?.[2] ?? 0;
       allies.receive(m);
     } else if (m.t === 'hit') {
-      if (!document.hidden) impact(new THREE.Vector3(m.x, m.h, m.y), m.damage, m.part === 'tête' ? 'weak' : '', boss.sim.wounds.open?.zone === m.part, ARMS[members.find((x) => x.id === m.by)?.weapon ?? 'epee'].kind, false);
+      if (!document.hidden) impact(new THREE.Vector3(m.x, m.h, m.y), m.damage, m.part === 'tête' ? 'weak' : '', m.burst || boss.sim.wounds.open?.zone === m.part, ARMS[members.find((x) => x.id === m.by)?.weapon ?? 'epee'].kind, false);
       glow = 90;
+      if (m.burst && !document.hidden) erupt(new THREE.Vector3(m.x, m.h, m.y));
+    } else if (m.t === 'parry') {
+      const ally = allies.list.get(m.by)?.hero;
+      if (ally && !document.hidden) deflect(ally.pos, false);
     } else if (m.t === 'roar') {
       const by = m.by === me ? hero : allies.list.get(m.by)?.hero;
       if (by) roared(by.pos, m.heard);
@@ -1203,6 +1270,7 @@ async function start(): Promise<void> {
       }
       sync();
       if (dazed) boss.daze(sim.stagger.whole - sim.stagger.left, sim.stagger.whole, dt);
+      else if (sim.reel) boss.reel(sim.reel, dt);
       else if (attack) boss.show(attack, time, near);
       else if (boss.roam(dt)) sound.play('pas_monstre', { at: boss.pos });
       const seen = online() && sim.target !== me ? allies.list.get(sim.target)?.hero.pos ?? hero.pos : hero.pos;
@@ -1219,12 +1287,12 @@ async function start(): Promise<void> {
     heard();
 
     burn();
-    if (attack && !paused) {
+    if (attack && sim.attack && !paused) {
       const pass = window(time);
       if (pass >= 0 && hero.h.action !== 'dead' && !touched.has(pass) && !(attack.low && airborne(hero.h)) && discs().some((d) => Math.hypot(hero.pos.x - d.x, hero.pos.z - d.z) < d.r + HERO_RADIUS)) {
         if (!slayerInvincible(hero.h)) {
           touched.add(pass);
-          hurt(attack);
+          hurt(attack, true);
         } else if (grazeSlayer(hero.h)) {
           feats++;
           pulseAge = 0;
@@ -1260,6 +1328,7 @@ async function start(): Promise<void> {
       piece.rotation.set(piece.rotation.x + spin.x * dt, piece.rotation.y + spin.y * dt, piece.rotation.z + spin.z * dt);
       if (piece.position.y <= floor) { piece.position.y = floor; v.set(0, 0, 0); }
     }
+    if (stopped) shocks.draw(ms);
     slashAge += ms;
     pulseAge += ms;
     waveAge += ms;
@@ -1270,7 +1339,7 @@ async function start(): Promise<void> {
   function advise(): void {
     const { h, weapon: w } = hero;
     const m = moveOf(h);
-    const { left, right, roll } = options(h);
+    const { left, right, burst, roll } = options(h);
     const charging = slayerPhase(h) === 'charge';
     const name = (id: string) => w.moves[id].name;
     /** La suite d'un coup qui n'est pas encore parti. */
@@ -1295,6 +1364,8 @@ async function start(): Promise<void> {
     else if (h.action === 'guard') row('way-right', true, 'Relâche : baisser l’écu', '');
     else if (w.guard) row('way-right', Boolean(right?.ready), 'Garde (maintenir)', 'au dernier moment : garde parfaite');
     else row('way-right', false, '…', '');
+    const gash = boss.sim.wounds.open;
+    row('way-burst', Boolean(burst?.ready), 'Rupture', gash ? 'frappe la plaie : elle éclate !' : 'garde-la pour une plaie ouverte', Boolean(gash));
     const worn = weariness(h);
     row('way-roll', roll, ['Roulade', 'Roulade fatiguée', 'Faux pas'][worn], ['traverser une attaque ne fatigue pas' + (w.flow ? ' et donne l’Élan' : ''), 'moins protégée : attends 1 s', 'aucune protection : attends 1 s'][worn], worn === 2);
   }
@@ -1324,10 +1395,10 @@ async function start(): Promise<void> {
     el.hidden = !rules || !(open || sore > 0.2);
     if (el.hidden) return;
     const name = boss.foe.sores[zone]?.name ?? zone;
-    const text = open ? `Plaie ouverte : ${name}, +${Math.round(100 * (rules!.factor - 1))} %` : `Entamé : ${name}`;
+    const text = open ? `Plaie ouverte : ${name} · F : Rupture` : `Entamé : ${name}`;
     const [span, bar] = [el.querySelector('span')!, el.querySelector('i')!];
     if (span.textContent !== text) span.textContent = text;
-    bar.style.width = `${100 * (open ? left / rules!.openMs : Math.min(1, sore))}%`;
+    bar.style.width = `${100 * (open ? Math.min(left / rules!.openMs, sore) : Math.min(1, sore))}%`;
   }
   function showFlasks(): void {
     const { h } = hero;
@@ -1370,6 +1441,7 @@ async function start(): Promise<void> {
     const friend = online() ? allies.toLift(hero.pos) : null;
     if (friend) return lifting ? `Tu relèves ${friend.name} · ${Math.round(friend.lift * 100)} %` : `${friend.name} est à terre : tiens F pour relever`;
     if (h.riposte > 0) return 'Garde parfaite : riposte !';
+    if (boss.sim.wounds.open && !over) return 'Plaie ouverte : F pour la faire éclater';
     return h.flow > 0 ? `Élan · ${Math.ceil(msOf(h.flow) / 1000)} s` : '';
   }
 
@@ -1433,7 +1505,7 @@ async function start(): Promise<void> {
     const jaw = heat === undefined && ember < 0.05 ? null : boss.foe.model.scene.getObjectByName('jaw')!.localToWorld(new THREE.Vector3(0, 1.3, 0));
     fire.draw(boss.sim.shots.filter((s) => !burned.has(s.id) || s.kind === 'drop'), attack?.jet && window(time) >= 0 ? burning : [],
       heat === undefined ? 0.45 * ember : Math.max(0.45 * ember, 1 - Math.max(0, heat - time) / 380), jaw, performance.now(), gashSpots);
-    gashes.draw(gashSpots, gash.left, boss.sim.sheet.wound?.openMs ?? 1, performance.now());
+    gashes.draw(gashSpots, gash.left, gash.sore, boss.sim.sheet.wound?.openMs ?? 1, performance.now());
     arrows.draw();
     showReticle();
     const shown = $('zones').checked ? burning : [];
@@ -1463,6 +1535,7 @@ async function start(): Promise<void> {
     if (shake > 0 && !paused) camera.position.y += Math.sin(shake / 18) * shake / 1200; // secousse à l'impact
     scene.background = new THREE.Color(flash > 0 ? 0x5a1a14 : 0x1b1714);
     effects.draw(camera);
+    shocks.draw(stopped ? 0 : ms);
     pixels.render(scene, camera, $('outline').checked);
     const last = opening();
     $('clock').textContent = attack ? `${Math.round(time)} ms · ${window(time) >= 0 ? 'ça touche' : time < last ? 'préparation' : 'récupération : frappe !'}` : '';

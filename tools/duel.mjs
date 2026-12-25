@@ -1,5 +1,5 @@
 // Un robot combat dans la maquette 3D : il esquive ou garde, puis place le meilleur enchaînement qui tient avant le danger
-// suivant.   node tools/duel.mjs [vouivre|behemoth] [epee|lames|lance|arc] [secondes simulées] [tête|ailes|queue : partie à casser d'abord, ou -] [sorts] [potions] [calme : sans la rage] [sans-plaie]
+// suivant.   node tools/duel.mjs [vouivre|behemoth] [epee|lames|lance|arc] [secondes simulées] [tête|ailes|queue : partie à casser d'abord, ou -] [sorts] [potions] [calme : sans la rage] [sans-plaie] [sans-rupture] [sans-recul]
 // Deux joueurs types : « anticipe » frappe dès que le coup du monstre est passé, « réaction » attend l'ouverture puis 250 ms.
 // À l'arc, « réaction » tire dès que l'attaque est reconnue (250 ms) : il est loin.
 // Sans « sorts » il porte l'armure de cuir du départ, avec, les trois pièces de Vouivre.
@@ -20,6 +20,8 @@ const spells = process.argv[6] === 'sorts'; // il rugit dès qu'il en a le temps
 const potions = process.argv.includes('potions'); // blessé (moins de 65 PV) et tranquille, il boit la petite
 const calm = process.argv.includes('calme');
 const whole = process.argv.includes('sans-plaie');
+const plain = process.argv.includes('sans-rupture'); // il ne fait jamais éclater les plaies
+const meek = process.argv.includes('sans-recul'); // une garde parfaite ne repousse pas (comme avant)
 const server = await createServer({ root: 'client', configFile: 'client/vite.config.ts', logLevel: 'warn', server: { port: 0, strictPort: false } });
 await server.listen();
 const browser = await chromium.launch();
@@ -29,7 +31,7 @@ try {
     page.on('pageerror', (e) => console.log('ERREUR', e.message));
     await page.goto(`${server.resolvedUrls.local[0]}`);
     await page.waitForFunction(() => window.maquette3d, null, { timeout: 40_000 });
-    return page.evaluate(({ foe, seconds, style, w, target, spells, potions, calm, whole }) => {
+    return page.evaluate(({ foe, seconds, style, w, target, spells, potions, calm, whole, plain, meek }) => {
       const m = window.maquette3d;
       const T = 1000 / 60;
       const FIRST = foe === 'vouivre' ? 800 : 900; // premier impact le plus rapide de ce monstre
@@ -65,6 +67,9 @@ try {
       m.choose(foe);
       if (calm) delete m.sim.sheet.rage;
       if (whole) delete m.sim.sheet.wound;
+      if (meek) for (const a of m.sim.sheet.attacks) a.steady = true;
+      const BURST = w.moves[w.burst].windup + lastTo(w.burst) + 60;
+      let reeling = 0;
       if (spells) m.equip({ casque: 'vouivre_casque', plastron: 'vouivre_plastron', bottes: 'vouivre_bottes' });
       const full = m.state().hp;
       let t = 0;
@@ -99,18 +104,21 @@ try {
         // Prochain départ : une braise met 1,3 s à tomber, une boule le temps du trajet (sous la gueule, elle passe au-dessus).
         const away = Math.hypot(pos.x - m.boss().x, pos.z - m.boss().z) - 11;
         const next = s.shoots ? s.active.map(([a]) => a - s.time).filter((x) => x > 0).map((x) => x + (s.attack === 'rain' ? 1300 : away > 0 ? (away / 17) * 1000 : 1e5)) : [];
-        const melee = s.stun > 0 ? s.stun + 1200 + FIRST : (s.shoots ? undefined : s.active?.map(([a]) => a - s.time).find((x) => x > -60)) ?? after;
+        const { reel } = m.sim;
+        if (reel) reeling += T;
+        const melee = s.stun > 0 ? s.stun + 1200 + FIRST : reel ? reel.ms - reel.t + Math.max(0, s.cooldown) + FIRST : (s.shoots ? undefined : s.active?.map(([a]) => a - s.time).find((x) => x > -60)) ?? after;
         const danger = Math.min(melee, ...flights, ...next);
         // Un colosse ne baisse la tête qu'après avoir frappé : le reste du temps, les pattes. Un coup trop chargé retomberait dans le vide.
         const colossus = foe === 'behemoth';
-        const bowed = !colossus || s.stun > 700 || (s.attack === 'slam' && s.time > 1350 && s.time < 2100) ? (colossus && !s.stun ? 2500 - s.time : Infinity) : 0;
+        const bowed = !colossus || s.stun > 700 || (s.attack === 'slam' && s.time > 1350 && s.time < 2100) ? (colossus && !s.stun ? 2500 - s.time : Infinity) : colossus && reel ? reel.ms - reel.t - 300 : 0;
         let best = null;
         for (const part of m.parts()) for (const d of part.discs) {
-          if (d.y - d.r > 3.3 || (part.name === 'tête' && !bowed)) continue;
+          if (d.y - d.r > 3.3 || (part.name === 'tête' && bowed <= 0)) continue;
           const gap = Math.hypot(d.x - pos.x, d.z - pos.z) - d.r;
-          const wanted = part.name === target && !s.shown.includes(target) ? 12 : 0; // il fait le tour pour elle
+          const sore = !plain && m.sim.wounds.open?.zone === part.name; // la plaie passe avant tout
+          const wanted = sore ? 15 : part.name === target && !s.shown.includes(target) ? 12 : 0; // il fait le tour pour elle
           const score = gap - wanted - (!wanted && part.factor > 1 && (Math.max(0, gap - NEAR) / w.drawnSpeed) * 1000 + (s.gauge >= 1 ? 350 : 900) < danger ? 20 : 0); // la tête, s'il a le temps d'y aller
-          if (!best || score < best.score) best = { score, gap, head: part.name === 'tête', x: d.x - pos.x, z: d.z - pos.z };
+          if (!best || score < best.score) best = { score, gap, sore, head: part.name === 'tête', x: d.x - pos.x, z: d.z - pos.z };
         }
         const boss = m.boss();
         const to = best ?? { gap: 99, x: boss.x - pos.x, z: boss.z - pos.z };
@@ -118,14 +126,14 @@ try {
         const input = { mx: 0, my: 0, aim: Math.atan2(to.z, to.x), rightHeld: false };
         // Arc : il reste entre 10 et 15 m, vise la tête (ou la partie demandée) et tourne autour.
         const bow = w.id === 'arc' && (() => {
-          const part = m.parts().find((p) => p.name === target && !s.shown.includes(target)) ?? m.parts().find((p) => p.factor > 1);
+          const part = (plain ? undefined : m.parts().find((p) => p.name === m.sim.wounds.open?.zone)) ?? m.parts().find((p) => p.name === target && !s.shown.includes(target)) ?? m.parts().find((p) => p.factor > 1);
           const d = part.discs.reduce((a, b) => (Math.hypot(a.x - pos.x, a.z - pos.z) < Math.hypot(b.x - pos.x, b.z - pos.z) ? a : b));
           const flat = Math.hypot(d.x - pos.x, d.z - pos.z);
           const [bx, bz] = [boss.x - pos.x, boss.z - pos.z];
           const far = Math.hypot(bx, bz);
           const [ux, uz] = [bx / far, bz / far];
           const drift = flat < 10 ? -1 : flat > 15 ? 1 : 0;
-          return { aim: Math.atan2(d.z - pos.z, d.x - pos.x), pitch: Math.atan2(d.y - 1.5, flat), flat, far, side: [-uz, ux], walk: [ux * drift - uz * 0.6, uz * drift + ux * 0.6] };
+          return { sore: !plain && part.name === m.sim.wounds.open?.zone, aim: Math.atan2(d.z - pos.z, d.x - pos.x), pitch: Math.atan2(d.y - 1.5, flat), flat, far, side: [-uz, ux], walk: [ux * drift - uz * 0.6, uz * drift + ux * 0.6] };
         })();
         if (bow) Object.assign(input, { aim: bow.aim, pitch: bow.pitch, mx: bow.walk[0], my: bow.walk[1] });
         // La ruée ne le touche qu'en arrivant sur lui.
@@ -134,9 +142,10 @@ try {
         const near = Math.min(5000, rush ?? danger);
         const open = (bow && s.time >= 250) || style === 'anticipe' || !s.attack || s.time >= (s.active.at(-1)?.[1] ?? 0) + 250;
         const shield = w.guard && ((!s.shoots && s.active?.some(([a, b]) => s.time > a - 160 && s.time < b + 20)) || flights.some((x) => x < 160));
-        if (w.guard && h.riposte > 0 && (h.action === 'guard' || h.action === 'idle')) Object.assign(input, { left: true, rightHeld: h.action === 'guard' });
+        if (w.guard && h.riposte > 0 && (h.action === 'guard' || h.action === 'idle')) Object.assign(input, { left: true, rightHeld: h.action === 'guard', aim: Math.atan2(boss.z - pos.z, boss.x - pos.x) }); // droit sur le monstre : la gueule qu'il vient de parer est peut-être déjà derrière lui
         else if (shield) Object.assign(input, { rightHeld: true, aim: Math.atan2(boss.z - pos.z, boss.x - pos.x) });
         else if (bow && near < 175 && near > (rush === null ? 60 : -400) && h.action !== 'roll') Object.assign(input, { roll: true, mx: bow.side[0], my: bow.side[1] });
+        else if ((bow ? bow.sore : best?.sore && best.gap < NEAR + 0.6) && open && near > BURST + 200 && h.action !== 'roll' && h.action !== 'hurt' && (!busy || (s.phase !== 'windup' && s.phase !== 'charge'))) input.burst = true;
         else if (bow && !busy) {
           const { seq } = plan(Math.max(0, near - 200), h.drawn ? 'sorti' : 'rangé');
           const first = h.stamina > 32 ? seq[0] : seq[0] && { side: 'left', level: Math.min(1, seq[0].level) };
@@ -167,7 +176,7 @@ try {
         const gash = m.sim.wounds.open;
         m.play(input);
         m.step(T);
-        if (gash) for (const x of m.struck.slice(n)) if (x.part === gash.zone) sores.at(-1).damage += x.damage;
+        if (gash) for (const x of m.struck.slice(n)) if (x.part === gash.zone) { sores.at(-1).damage += x.damage; if (x.burst) sores.at(-1).burst = Math.round((30_000 - gash.left) / 100) / 10; }
         if (m.sim.wounds.open && m.sim.wounds.open !== gash) sores.push({ zone: m.sim.wounds.open.zone, at: Math.round(t / 1000), damage: 0 });
         if (m.struck.length > n) { levels[s.level]++; moves[h.move] = (moves[h.move] ?? 0) + m.struck.at(-1).damage; }
       }
@@ -180,8 +189,8 @@ try {
         if (x.part === 'tête') by[id].head++;
         zones[x.part] = (zones[x.part] ?? 0) + x.damage;
       }
-      return { style, seconds: t / 1000, full, taken, seen, by, zones, broke, casts, sores, levels, moves, end: m.state(), top: Math.max(0, ...m.struck.map((x) => x.damage)), drunk: 10 - m.hero.h.flasks.petite };
-    }, { foe, seconds, style, w: weapon, target, spells, potions, calm, whole });
+      return { style, seconds: t / 1000, full, taken, seen, by, zones, broke, casts, sores, reeling, levels, moves, end: m.state(), top: Math.max(0, ...m.struck.map((x) => x.damage)), drunk: 10 - m.hero.h.flasks.petite };
+    }, { foe, seconds, style, w: weapon, target, spells, potions, calm, whole, plain, meek });
   }));
   console.log(`${weapon.name} contre ${foe}${target && `, vise : ${target}`}`);
   for (const r of runs) {
@@ -189,7 +198,7 @@ try {
     console.log(`${r.style} · ${Math.round(r.seconds)} s : ${dealt}/${r.full} PV, ${(dealt / r.seconds).toFixed(1)} dégâts/s, reçu ${r.taken}, vies ${r.end.lives}, ${r.end.over ?? 'pas fini'} · touché ${r.end.hits}, étourdi ${r.end.stuns} fois, bloqué ${r.end.blocks}, parfaits ${r.end.feats}, plus gros coup ${r.top}${weapon.charge ? ` · touches par charge ${r.levels.join('/')}` : ''}`);
     console.log(`   dégâts par coup : ${Object.entries(r.moves).map(([id, x]) => `${id} ${x}`).join(', ')}`);
     console.log(`   dégâts par zone : ${Object.entries(r.zones).map(([id, x]) => `${id} ${x}`).join(', ')} · cassé : ${Object.entries(r.broke).map(([id, s]) => `${id} à ${s} s`).join(', ') || 'rien'}${potions ? ` · potions bues : ${r.drunk}` : ''}${spells ? ` · sorts : ${JSON.stringify(r.casts)}` : ''}`);
-    console.log(`   plaies : ${r.sores.map((x) => `${x.zone} à ${x.at} s (${x.damage} dégâts dedans)`).join(', ') || 'aucune'}`);
+    console.log(`   plaies : ${r.sores.map((x) => `${x.zone} à ${x.at} s (${x.damage} dégâts dedans, ${x.burst === undefined ? 'pas éclatée' : `éclatée après ${x.burst} s`})`).join(', ') || 'aucune'} · chancelle ${(r.reeling / 1000).toFixed(1)} s`);
     for (const [id, x] of Object.entries(r.by)) {
       const n = r.seen[id];
       console.log(`   ${id.padEnd(11)} ${n ? `vue ${n} fois : ${(x.hits / n).toFixed(1)} coups et ${Math.round(x.damage / n)} dégâts par attaque` : `${x.hits} coups, ${x.damage} dégâts`} (tête : ${x.head})`);

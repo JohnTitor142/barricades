@@ -22,6 +22,7 @@ export interface BossAttack {
   broken?: { part: string; within: number };
   /** Rase le sol : un chasseur en l'air (Envol) passe au-dessus. */
   low?: boolean;
+  steady?: boolean; // on ne repousse pas un jet de flammes : la garde parfaite protège, mais il continue
   /** Gros coup : qui le prend est projeté d'autant de mètres et mis à terre. Les autres le font seulement broncher. */
   fells?: number;
   /** Qui se protège est repoussé d'une part de ces mètres (un tiers derrière un écu). */
@@ -81,6 +82,7 @@ export interface BossSheet {
   turn: number; // rad/s : à quelle vitesse il se retourne
   walkSpeed: number; // m/s de l'animation de marche à vitesse normale, à l'échelle 1
   stopAt: number; // il avance jusqu'à cette distance (m)
+  parry: { ms: number; push: number }; // une garde parfaite coupe son attaque : il chancelle au moins ce temps-là et recule d'autant (m)
   parts: BossPart[];
   trophy: Record<string, number>; // matériaux gagnés en le terrassant
   attacks: BossAttack[];
@@ -99,6 +101,7 @@ export const VOUIVRE: BossSheet = {
   turn: 1.6,
   walkSpeed: 2.53,
   stopAt: 11,
+  parry: { ms: 1500, push: 1 },
   gait: { jerk: [0.52, 0.79], jerkMs: 520, pause: [60, 340], lookMs: 260, slack: 0.42, arc: 0.65, aim: 0.7 },
   rage: {
     below: 0.5, cry: 'fury', calm: 0.6, pauseMs: 600, haste: 0.75,
@@ -108,7 +111,7 @@ export const VOUIVRE: BossSheet = {
       gust: { to: 'breath', chance: 0.6 }, // le vent te pousse là où le feu arrive
     },
   },
-  wound: { share: 0.07, tough: { tête: 1.5, corps: 1.5 }, growth: 0.5, holdMs: 5000, fadeMs: 10_000, openMs: 10_000, factor: 1.3 },
+  wound: { share: 0.07, tough: { tête: 1.5, corps: 1.5 }, growth: 0.5, holdMs: 5000, fadeMs: 10_000, openMs: 30_000, factor: 1.3, solid: 0.06, burst: 6, tear: 0.35, reelMs: 1600 },
   parts: [
     { id: 'tête', name: 'Cornes', share: 0.2, gives: { corne: 2 } },
     { id: 'ailes', name: 'Ailes', share: 0.1, gives: { membrane: 2 } },
@@ -143,7 +146,7 @@ export const VOUIVRE: BossSheet = {
       id: 'embers', total: 4200, rest: { at: 2900, ms: 500, sway: 250 }, damage: 20, active: [], aims: (ms) => ms < 2150, range: (d, a) => d > 12.5 && d < 65 && a < 0.7,
       shoots: { muzzle: 8.05, volleys: [{ at: 950, kind: 'ball' }, { at: 1550, kind: 'ball' }, { at: 2250, kind: 'ball', fan: 5 }] },
     },
-    { id: 'breath', fells: 4, total: 5400, rest: { at: 3600, ms: 1000, sway: 500 }, damage: 30, active: [[1300, 2700]], aims: (ms) => ms < 850, range: (d, a) => d > 8 && d < 26 && a < 0.5 },
+    { id: 'breath', steady: true, fells: 4, total: 5400, rest: { at: 3600, ms: 1000, sway: 500 }, damage: 30, active: [[1300, 2700]], aims: (ms) => ms < 850, range: (d, a) => d > 8 && d < 26 && a < 0.5 },
     { // même contre un joueur collé : il doit frapper en bougeant
       id: 'rain', total: 5200, rest: { at: 4050, ms: 500, sway: 250 }, damage: 20, active: [], aims: (ms) => ms < 700, range: (d, _, random) => random() < (d > 6 ? 0.5 : 0.35),
       shoots: { muzzle: 1.9, volleys: [1000, 1450, 1900, 2350, 2800].map((at) => ({ at, kind: 'drop', extra: 2 })) },
@@ -163,6 +166,7 @@ export const BEHEMOTH: BossSheet = {
   turn: 0.8,
   walkSpeed: 1.58,
   stopAt: 16.5,
+  parry: { ms: 1300, push: 0.8 },
   parts: [],
   trophy: { cuir: 3 },
   attacks: [ // chaque place autour de lui a sa réponse : devant, derrière, dessous, loin

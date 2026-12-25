@@ -109,4 +109,8 @@ keyed('volley', 1500, [(0, READY | LOW | dict(yaw=0)), (180, dict(hand_R=(-0.3,0
 KNEEL = dict(hips=(0,0.1,-0.46), foot_L=(0.04,-0.42,0), foot_R=(-0.12,0.46,0), heel_R=46)
 keyed('pierce', 1500, [(0, READY | LOW | dict(yaw=0)), (90, REACH | dict(hips=(0,0.06,-0.3))), (160, dict(gripB=(0.2,-0.66,-0.1), hand_R=(-0.08,-0.46,-0.06))), (175, dict(grab_R=1, heldA=1, nock=(-0.02,-0.1,0.0))), (330, AIM | KNEEL | dict(draw=0.75, elB=70)), (500, dict(draw=1, nock=(-0.08,0.08,0.03), chest=-6)),
     (512, dict(draw=0, heldA=0, grab_R=0, hand_R=(-0.36,0.2,0.02))), (580, dict(chest=-24, hips=(0,0.26,-0.36), gripB=(0.12,-0.8,0.12), azB=-10, elB=98, head=8)), (750, {}), (1050, dict(chest=8, hips=(0,0.1,-0.4), elB=70)), (1500, READY | LOW | dict(yaw=0, head=0))], flow=24, wind=20)
+# rupture : campé, il bande à fond en visant longuement, puis un trait lourd qui le repousse
+FIRM = dict(hips=(0,0.1,-0.3), foot_L=(0.02,-0.48,0), foot_R=(-0.14,0.44,0), heel_R=0)
+keyed('rupture', 1500, [(0, READY | LOW | dict(yaw=0)), (110, REACH | dict(hips=(0,0.06,-0.2))), (190, dict(gripB=(0.2,-0.66,-0.1), hand_R=(-0.08,-0.46,-0.06))), (205, dict(grab_R=1, heldA=1, draw=0.1, nock=(-0.02,-0.1,0.02))), (380, AIM | FIRM | dict(draw=0.9)), (500, dict(draw=1, nock=(-0.07,0.05,0.03), chest=-4)),
+    (512, dict(draw=0, heldA=0, grab_R=0, hand_R=(-0.34,0.2,0.02))), (590, dict(chest=-16, hips=(0,0.22,-0.24), gripB=(0.12,-0.82,0.08), azB=-8, elB=94)), (750, {}), (1050, dict(chest=4, hips=(0,0.06,-0.2), elB=74)), (1500, READY | LOW | dict(yaw=0, head=0))], flow=20, wind=18)
 hero.export(sys.argv[1])

@@ -38,7 +38,8 @@ Lames jumelles (éclaireur à capuche) : clic gauche entaille, entaille, ciseaux
 
 Lance et bouclier (chevalier) : clic gauche estocs (4,2 m de portée, étroits), clic droit tenu = garde de face (150°).
 Bloquer coûte 0,9 d'endurance par point de dégât et laisse passer 12 % ; endurance vide = garde brisée, moitié des dégâts. Garde levée moins de
-260 ms avant l'impact = parfaite, gratuite, ouvre une riposte (clic gauche, 92 dégâts) ; pas en martelant (400 ms de repos). Estoc
+260 ms avant l'impact = parfaite, gratuite, repousse le monstre et ouvre une riposte (clic gauche, 130 dégâts) ;
+pas en martelant : 400 ms de repos après une garde levée POUR RIEN, aucun après une garde réussie (section « Garde parfaite »). Estoc
 en garde protégé. Arme rangée : ruée de 6 m. Mesuré : la garde bloque toutes les attaques après 250 ms de réaction, fenêtre de garde parfaite
 de 117 à 200 ms.
 
@@ -308,20 +309,39 @@ Sous la moitié de ses points de vie, jusqu'à la fin du combat. Fiche : `rage` 
 - Robot, 16 combats jusqu'au bout avec et sans rage (`duel.mjs … calme`) : 133 s contre 127, 9 vies perdues contre 6. Il connaît tous les temps
   des attaques : l'écart sera plus grand pour un joueur.
 
-## Blessure ouverte de la Vouivre (25/12/2026, en attente d'avis)
-Frapper la même zone (tête, ailes, queue, corps) l'entame, puis y ouvre une plaie : c'est la fenêtre de punition. Règles : `shared/src/wound.ts` ;
-valeurs : `wound` dans `bosses.ts` ; tests : `shared/test/wound.test.ts`.
+## Garde parfaite (25/12/2026, en attente d'avis)
+Décision : lever l'écu pile au bon moment est stressant, donc on récompense, on ne punit jamais. Seule la lance a un écu.
+- **Aucun malus, à volonté** : ni endurance, ni compteur, ni repos. Le message compte la série (« GARDE PARFAITE ×3 »).
+- **Le monstre est repoussé** (`parry` dans `boss.ts`, `parry` de sa fiche) : attaque coupée net, passages suivants compris ; il glisse de 1 m (0,8 m pour
+  le Béhémoth) et chancelle 1,5 s au moins, toujours 1,1 s de plus que le repos qu'il aurait pris. Jauge d'étourdissement : +15 %.
+- Ne se repoussent pas : projectiles, jet de flammes (`steady`), piqué, monstre à terre. L'écu protège et l'effet se voit, c'est tout.
+- **Clip `reel`** : la tête est déportée de côté puis pend, à portée des lames, pendant environ 1,4 s. Elle ne doit PAS se cabrer : une première version le
+  faisait, la riposte frappait le vide et la garde parfaite rapportait MOINS qu'avant (robot : 32 dégâts/s contre 43).
+- **Effet** (`choc.ts`, dessiné par nous) : éclair en étoile bleu, anneau, onde au sol, étincelles vers le monstre, image figée 170 ms (100 en coop),
+  secousse. Son `parfaite` refait, plus grave et plus brillant, et cri du monstre.
+- Coop : la page coupe l'attaque chez elle tout de suite et envoie `parry` ; le serveur applique et prévient les alliés, qui voient l'éclat.
+- Robot à la lance : 45 dégâts/s avec le recul, 43 à 45 sans : l'écart se perd dans la variation d'un combat à l'autre. Il ne se trompe jamais de moment : un joueur gagne surtout du temps sans danger.
+
+## Blessure ouverte et Rupture (Vouivre, 25/12/2026, en attente d'avis)
+Frapper la même zone (tête, ailes, queue, corps) l'entame, puis y ouvre une plaie. Un coup précis, la **Rupture** (F ou clic molette), la fait éclater, comme
+le mode focus de Monster Hunter Wilds. Règles : `shared/src/wound.ts` ; valeurs : `wound` dans `bosses.ts` ; tests : `shared/test/wound.test.ts`.
 - **Ouvrir** : 7 % des PV de départ sur les ailes ou la queue ; 10,5 % sur le corps (facile à toucher) et sur la tête (les coups y comptent déjà 1,5 fois :
   à 7 %, l'arc, qui ne vise qu'elle, en ouvrait 3,5 par combat). Zone délaissée 5 s : elle se remet en 10 s.
-- **Ouverte** : 10 s, +30 % de dégâts à cet endroit, en plus du point faible. Une seule plaie à la fois : pendant ce temps, rien d'autre ne s'entame.
+- **Ouverte** : 30 s au plus. Une seule plaie à la fois : pendant ce temps, rien d'autre ne s'entame.
+- **Coup ordinaire dessus** : +30 %, mais il use la plaie. Elle se referme pour rien après 6 % des PV. Pas au premier coup : le combo qui l'ouvre la
+  refermerait aussitôt, avant qu'on l'ait vue.
+- **Rupture dessus** : dégâts x 6 (environ 170 à 200, plus à la tête), la partie s'use de 35 % d'un coup, attaque coupée et mini-étourdissement de 1,6 s.
+  En vol, elle blesse sans le faire chanceler. Ailleurs que sur une plaie : un coup lent et moyen.
+- La Rupture part après n'importe quel coup fini, une garde ou une roulade. Un coup par arme (`rupture`, clip du même nom) : estocade de l'épée, double
+  morsure des lames, lance enfoncée de tout son poids, trait lourd de l'arc.
 - **Cicatrice** : rouvrir la même zone demande +50 % à chaque fois. Il faut donc changer de zone.
 - La lame va d'abord à la plaie, avant la tête et les parties à casser. L'usure des parties cassables compte les dégâts augmentés.
-- Ce qui se voit (`plaie.ts`, dessiné par nous) : entaille incandescente visible même à travers le corps, gouttes de braise, « PLAIE OUVERTE ! »,
-  chiffres orange ; sous la barre de vie, la zone entamée puis le temps restant. Son `plaie`.
-- Coop : le serveur tient les plaies, les pages les suivent (dernier champ de `World.boss`, `PROTOCOL` 11).
-- Robot, 8 combats par arme jusqu'au bout avec et sans plaie (`duel.mjs … sans-plaie`) : 2 à 3 plaies par combat ; 16 à 27 % des dégâts tombent dedans, donc
-  4 à 6 % de dégâts gagnés, arc compris. Durée des combats : l'écart se perd dans la variation d'un combat à l'autre. Le robot ne change pas
-  de zone exprès : un joueur qui exploite la plaie y gagnera plus.
+- Ce qui se voit : entaille incandescente (`plaie.ts`) qui rétrécit quand on l'use ; ligne « Rupture » dans l'aide aux combos, rouge quand une plaie est
+  ouverte ; éclatement orange (`choc.ts`), « RUPTURE ! ». Sons `plaie` et `rupture`.
+- F relève aussi un allié à terre : près de lui, c'est ce geste qui passe d'abord.
+- Coop : le serveur tient les plaies. Si deux Ruptures arrivent ensemble, la seconde ne vaut plus qu'un coup ordinaire. `PROTOCOL` 13.
+- Robot (`duel.mjs`, options `sans-rupture`, `sans-plaie`, `sans-recul`) : 1 à 4 plaies par combat, éclatées en 1 à 3 s ; environ 5 % de dégâts gagnés
+  par rapport au même robot qui ne les fait pas éclater (4 combats par arme : ordre de grandeur, pas plus).
 
 ## Sorts (25/12/2026, un par pièce de monstre)
 Valeurs dans `content/spells.ts`, règles dans `slayer.ts`, tests dans `spells.test.ts`.
@@ -371,13 +391,13 @@ Ordre retenu, un pas testable à la fois :
 2. **Armure réelle** : le coup `tackle` de la grande épée (et ses équivalents) ne se fait pas interrompre, sans
    invulnérabilité. Déjà en partie (`armor: true`) ; à vérifier qu'il ne recule pas.
 3. **FAIT (Vouivre)** : parties cassables, voir la section suivante. Le Béhémoth n'en a pas.
-4. **FAIT (Vouivre)** : blessure ouverte, voir la section « Blessure ouverte de la Vouivre ». Le Béhémoth n'en a pas.
-5. **Garde parfaite à compteur** : la riposte se fait de plus en plus rare si l'on abuse (type Power Clash).
+4. **FAIT (Vouivre)** : blessure ouverte, voir la section « Blessure ouverte et Rupture ». Le Béhémoth n'en a pas.
+5. **FAIT** : garde parfaite récompensée, voir la section « Garde parfaite ». Le compteur qui la rendait plus rare est REFUSÉ.
 6. **Coups d'arme qui désaxent (offset)** : réservés à certaines armes.
 7. **Piège qui immobilise** : avec immunités par monstre.
 8. **Capture** : jauge de capture avant la victoire. Coût élevé, plus tard.
 
-Écarté : un knockback sur le monstre (Monster Hunter ne le fait pas : le knockback ne touche que le chasseur).
+Un seul recul du monstre : celui de la garde parfaite, demandé exprès. Les coups ordinaires ne le poussent pas.
 
 ## Pas encore fait
 Phases. Attaque à distance du Béhémoth (il n'a toujours qu'une attaque).
