@@ -1,7 +1,7 @@
 // Les flèches : elles partent d'un chasseur, filent droit en 3D et touchent des boules (les parties du monstre). PUR.
 // Chaque joueur calcule les siennes ; celles des alliés ne sont que du spectacle.
 import type { ArrowSheet } from './content/weapon.ts';
-import { clamp } from './math.ts';
+import { clamp, ticks } from './math.ts';
 import { type Slayer, chargeLevel, nock } from './slayer.ts';
 
 const SHOULDER = 1.5; // hauteur de départ (m)
@@ -32,6 +32,14 @@ export function loose(s: Slayer): Arrow[] {
     return { x: s.x + dx * 0.6, y: s.y + dy * 0.6, h: SHOULDER + dh * 0.6, dx, dy, dh, // dans l'axe : elle passe par ce qu'il vise, même à la verticale
       gone: 0, damage, sheet, left: sheet.pierce, wait: 0, level: chargeLevel(s) };
   });
+}
+
+/** Tir d'un allié, vu par ses poses : elles arrivent espacées et peuvent sauter la frappe entière. Part une fois par tir, même en retard. */
+export function relay(s: Slayer, done: boolean): { arrows: Arrow[]; done: boolean } {
+  const m = s.action === 'attack' && s.move ? s.weapon.moves[s.move] : null;
+  const begin = m ? ticks(m.windup) : 0;
+  if (!m?.arrows || s.t <= begin) return { arrows: [], done: false }; // pas encore lâché : le prochain tir comptera
+  return { arrows: done ? [] : loose({ ...s, t: begin + 1 }), done: true };
 }
 
 /** Ce que vaut une flèche après tant de mètres. */

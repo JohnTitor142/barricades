@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { type Arrow, arrowPower, flyArrow, loose } from '../src/arrows.ts';
+import { type Arrow, arrowPower, flyArrow, loose, relay } from '../src/arrows.ts';
 import { ARENA, beginAttack, createBoss, moveBoss, rushing, tickAttack } from '../src/boss.ts';
 import { VOUIVRE } from '../src/content/bosses.ts';
 import { BOW } from '../src/content/bow.ts';
@@ -80,6 +80,22 @@ test('trait perforant : plusieurs touches dans la longueur du corps, une seule p
   };
   assert.deepEqual(count([{ left: true }]), { n: 1, move: 'shot' });
   assert.deepEqual(count([{ left: true }, { right: true }]), { n: 5, move: 'pierce' });
+});
+
+test('flèches d’un allié : une fois par tir, même si ses poses sautent la frappe', () => {
+  for (const every of [1, 2, 6, 12]) { // une pose reçue tous les `every` ticks
+    const s = createSlayer(BOW, 0, 0);
+    let [done, shots, mine, last] = [false, 0, 0, -1];
+    for (let i = 0; i < 1200; i++) {
+      const strike = slayerPhase(s) === 'strike' ? 0 : -1;
+      if (strike >= 0 && last < 0) mine++;
+      last = strike;
+      if (i % every === 0) { const r = relay(s, done); done = r.done; if (r.arrows.length) shots++; }
+      go(s, { left: i % 90 === 0, right: i % 90 === 40, leftHeld: i % 180 < 60 });
+    }
+    assert.ok(mine > 10);
+    assert.equal(shots, mine, `une pose tous les ${every} ticks`);
+  }
 });
 
 test('salve : elle recule en tirant cinq flèches', () => {

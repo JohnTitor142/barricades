@@ -240,7 +240,7 @@ Valeurs dans `content/spells.ts`, règles dans `slayer.ts`, tests dans `spells.t
 - Mesuré : à 16 ou 22 m, 42 à 45 % de ses attaques sont des ruées ; au contact, 2 %. Marge pour rouler de côté : 200 ms à 14 m, plus au-delà.
 - Robot, 90 s : arc 28 à 49 dégâts/s et touché 4 à 9 fois ; sur 60 s, épée 40 à 53, lames 36 à 51, lance 39 à 51, touchées 0 à 3 fois. Le hasard
   pèse lourd. Le robot bande peu à fond : à juger en jouant.
-- Coop (`PROTOCOL` 5, la pose porte la hauteur de visée) : ruée à moins de 0,5 m d'écart entre deux pages (95 %, 80 ms de latence).
+- Coop (`PROTOCOL` 5, la pose porte la hauteur de visée) : ruée à 0,5 m près entre deux pages à 80 ms de latence, 0,9 m à 200 ms ; toutes les flèches d’un allié se voient (`relay`).
 
 ## Affichage du combat (25/12/2026)
 - Aide aux combos en haut à droite : coup en cours, puis ce que feront clic gauche, clic droit et roulade, et la suite après eux. Une ligne

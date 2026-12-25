@@ -3,8 +3,8 @@ import * as THREE from 'three';
 import type { Weapon } from '../../../shared/src/content/weapon.ts';
 import { COOP } from '../../../shared/src/coop.ts';
 import { type Member, type World, unpack } from '../../../shared/src/protocol.ts';
-import { type Arrow, loose } from '../../../shared/src/arrows.ts';
-import { nock, slayerPhase } from '../../../shared/src/slayer.ts';
+import { type Arrow, relay } from '../../../shared/src/arrows.ts';
+import { slayerPhase } from '../../../shared/src/slayer.ts';
 import { Chasseur } from './chasseur.ts';
 import { type Sound, heroSounds } from './sons.ts';
 
@@ -14,7 +14,7 @@ export interface Ally {
   id: number; name: string; color: string; weaponId: string; hero: Chasseur;
   down: number; lift: number; seen: boolean; // seen : on a reçu au moins une pose
   goal: { x: number; y: number }; move: { mx: number; my: number; sprint: boolean };
-  shot: number; // frappe de ce coup dont les flèches sont parties, ou -1
+  shot: boolean; // les flèches de ce coup sont parties
   listen: () => void; tag: HTMLElement; ring: THREE.Mesh; root: THREE.Object3D;
 }
 interface Stage {
@@ -53,7 +53,7 @@ export class Allies {
       tag.hidden = true;
       tag.innerHTML = '<span></span><div class="bar"><i></i></div>';
       hud.append(tag);
-      this.list.set(m.id, { id: m.id, name: m.name, color, weaponId: m.weapon, hero, down: 0, lift: 0, seen: false, shot: -1, goal: { x: 0, y: 0 }, move: { mx: 0, my: 0, sprint: false }, listen: heroSounds(sound, hero, 0.55), tag, ring, root });
+      this.list.set(m.id, { id: m.id, name: m.name, color, weaponId: m.weapon, hero, down: 0, lift: 0, seen: false, shot: false, goal: { x: 0, y: 0 }, move: { mx: 0, my: 0, sprint: false }, listen: heroSounds(sound, hero, 0.55), tag, ring, root });
     });
   }
   private remove(ally: Ally): void {
@@ -97,9 +97,9 @@ export class Allies {
       hero.pos.z += (goal.y - hero.pos.z) * k;
       hero.mimic(ally.move.mx, ally.move.my, ally.move.sprint);
       ally.listen();
-      const hit = nock(hero.h)?.hit ?? -1;
-      if (hit >= 0 && hit !== ally.shot) this.stage.loosed(loose(hero.h));
-      ally.shot = hit;
+      const { arrows, done } = relay(hero.h, ally.shot);
+      if (arrows.length) this.stage.loosed(arrows);
+      ally.shot = done;
     }
   }
 

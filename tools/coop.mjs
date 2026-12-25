@@ -122,7 +122,12 @@ async function flames(a, b) {
   check('la ruée passe au même endroit chez les deux', off.length > 40 && ran > 15 && off[Math.floor(off.length * 0.95)] < 2, `${ran.toFixed(0)} m parcourus, ${off[Math.floor(off.length * 0.95)]?.toFixed(2)} m d'écart (95 %)`);
 
   // A tire : B voit la flèche, et le monstre perd les mêmes points chez les deux.
-  const seenBy = b.evaluate(async () => { let most = 0; for (let i = 0; i < 400; i++) { most = Math.max(most, window.maquette3d.arrows.flying); await new Promise((ok) => setTimeout(ok, 8)); } return most; });
+  for (const p of [a, b]) await p.evaluate(() => { // compte les flèches qui partent dans chaque page
+    const { arrows } = window.maquette3d;
+    const add = arrows.add.bind(arrows);
+    window.loosed = 0;
+    arrows.add = (list, mine) => { window.loosed += list.length; add(list, mine); };
+  });
   const before = await a.evaluate(() => window.maquette3d.state().hp);
   await a.evaluate(() => {
     const m = window.maquette3d;
@@ -136,11 +141,12 @@ async function flames(a, b) {
       m.play({ aim: Math.atan2(z, x), pitch: Math.atan2(d.y - 1.5, Math.hypot(x, z)), left: h.action !== 'attack', leftHeld: false });
     };
   });
-  const most = await seenBy;
+  await sleep(4000);
   await a.evaluate(() => { window.each = () => { window.maquette3d.hero.h.hp = 100; }; window.maquette3d.play({}); });
   await sleep(1800 + 3 * lag); // le temps que la dernière flèche arrive
   const [ha, hb] = await Promise.all([a, b].map((p) => p.evaluate(() => window.maquette3d.state().hp)));
-  check('A tire à l’arc : B voit les flèches, le monstre perd les mêmes points chez les deux', most > 0 && ha < before && ha === hb, `${most} flèche(s) en vol, ${before} puis ${ha} et ${hb} PV`);
+  const [na, nb] = await Promise.all([a, b].map((p) => p.evaluate(() => window.loosed)));
+  check('A tire à l’arc : B voit toutes les flèches, le monstre perd les mêmes points chez les deux', na > 3 && na === nb && ha < before && ha === hb, `${na} flèches parties, ${nb} vues, ${before} puis ${ha} et ${hb} PV`);
   const burned = await Promise.all([a, b].map((p) => p.evaluate(() => window.maquette3d.state().burned.length)));
   check('qui reste planté est touché, l’un comme l’autre', burned.every((n) => n > 0), `${burned.join(' et ')} fois`);
   if (shots) await a.screenshot({ path: `${shots}-feu.png` });
