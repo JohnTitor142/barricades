@@ -1,13 +1,14 @@
 // Les salons : le serveur tient le monstre, les vies et les relèves ; chaque joueur tient son propre chasseur et dit s'il est touché.
 // (Ce que je vois est ce qui compte : une roulade réussie à l'écran l'est toujours. On joue entre amis, pas de triche à craindre.)
 // Aucune horloge ni réseau ici : on lui donne le temps et une fonction d'envoi, donc tout se teste.
-import { ARENA, type Boss, createBoss, hurtBoss, moveBoss, type Prey, tickAttack } from '../../shared/src/boss.ts';
+import { ARENA, type Boss, createBoss, hearRoar, hurtBoss, moveBoss, type Prey, tickAttack, tickShots } from '../../shared/src/boss.ts';
 import { BOSSES, HP_SCALE } from '../../shared/src/content/bosses.ts';
 import { SLAYER } from '../../shared/src/content/weapon.ts';
+import { gauge } from '../../shared/src/stagger.ts';
 import { COOP, roomCode } from '../../shared/src/coop.ts';
-import { PROTOCOL, type Pose, type ToClient, isDown, validPose } from '../../shared/src/protocol.ts';
+import { PROTOCOL, type Pose, type ToClient, isDown, packShot, validPose } from '../../shared/src/protocol.ts';
 
-const WEAPONS = ['epee', 'lames', 'lance'];
+const WEAPONS = ['epee', 'lames', 'lance', 'arc'];
 const AWAY_MS = 2500; // sans nouvelles (onglet caché) : le monstre l'ignore
 const EMPTY_MS = 120_000; // un salon vide attend un peu : on peut recharger la page
 const MAX_ROOMS = 200;
@@ -98,9 +99,12 @@ export class Rooms {
       player.pose = m.p;
     } else if (m.t === 'hit' && room.boss && player.pose && finite(m.damage, m.x, m.y, m.h)) {
       const damage = Math.max(0, Math.min(800, Math.round(m.damage as number)));
-      hurtBoss(room.boss, damage, player.id);
-      this.toAll(room, { t: 'hit', by: player.id, damage, part: m.part === 'tête' ? 'tête' : 'corps', x: m.x as number, y: m.y as number, h: m.h as number }, player);
+      const part = m.part === 'tête' || room.boss.sheet.parts.some((p) => p.id === m.part) ? String(m.part) : 'corps';
+      hurtBoss(room.boss, damage, player.id, { part, back: m.back === true });
+      this.toAll(room, { t: 'hit', by: player.id, damage, part, x: m.x as number, y: m.y as number, h: m.h as number }, player);
       if (room.boss.hp <= 0) this.end(room, true);
+    } else if (m.t === 'roar' && room.boss && player.pose && !player.down) {
+      this.toAll(room, { t: 'roar', by: player.id, heard: hearRoar(room.boss, player.pose[0], player.pose[1]) });
     } else if (m.t === 'shove' && room.boss && finite(m.x, m.y)) {
       const other = room.players.find((p) => p.id === m.to && p !== player);
       const k = Math.min(1, 5 / (Math.hypot(m.x as number, m.y as number) || 1));
@@ -152,6 +156,7 @@ export class Rooms {
       if (p.pose && p.silent < AWAY_MS) here.push(p);
     }
     const prey: Prey[] = here.map((p) => ({ id: p.id, x: p.pose![0], y: p.pose![1], alive: !p.down }));
+    tickShots(boss, TICK);
     moveBoss(boss, prey, TICK);
     tickAttack(boss, TICK, prey);
 
@@ -184,6 +189,7 @@ export class Rooms {
     const b = room.boss!;
     const r = (v: number) => Math.round(v * 1000) / 1000;
     const players = room.players.filter((p) => p.pose).map((p): [number, Pose, number, number] => [p.id, p.pose!, Math.round(p.down), r(p.lift)]);
-    this.toAll(room, { t: 'world', clock: Math.round(room.tick * TICK), boss: [r(b.x), r(b.y), r(b.facing), b.hp, b.attack?.id ?? '', b.serial, Math.round(b.time), r(b.near), r(b.walking), b.target], players, lives: room.lives });
+    this.toAll(room, { t: 'world', clock: Math.round(room.tick * TICK), boss: [r(b.x), r(b.y), r(b.facing), b.hp, b.attack?.id ?? '', b.serial, Math.round(b.time), r(b.near), r(b.walking), b.target, Math.round(b.stagger.left), r(gauge(b.stagger, b.rules)), b.stagger.whole, b.sheet.parts.map((p) => r(Math.floor(b.wear[p.id] * 1000) / 1000))],
+      shots: b.shots.map(packShot), players, lives: room.lives });
   }
 }

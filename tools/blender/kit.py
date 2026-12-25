@@ -20,7 +20,20 @@ def obj(name, bm, *mats):
     o = bpy.data.objects.new(name, me); sc.collection.objects.link(o)
     for m in mats: me.materials.append(m)
     if RULE: RULES[o] = RULE[-1]
+    LAYERS[o] = LAYER[-1]
     return o
+
+LAYER, LAYERS = ['corps'], {}
+def layer(name='corps'):
+    """Les pièces créées ensuite vont dans ce maillage. « x » et « x_casse » : le jeu montre l'un, puis l'autre une fois x cassé."""
+    LAYER.append(name)
+
+def cut(o, beyond, name):
+    """Coupe une pièce en deux : les faces dont le centre vérifie beyond(point) passent dans le maillage `name`."""
+    far = o.copy(); far.data = o.data.copy(); sc.collection.objects.link(far); RULES[far] = RULES[o]; LAYERS[far] = name
+    for piece, keep in ((o, False), (far, True)):
+        bm = bmesh.new(); bm.from_mesh(piece.data)
+        bmesh.ops.delete(bm, geom=[f for f in bm.faces if beyond(f.calc_center_median()) != keep], context='FACES'); bm.to_mesh(piece.data); bm.free()
 
 RULE, RULES = [], {}
 def follow(*groups):
@@ -111,11 +124,12 @@ def ball(p, r, m):
     bm = bmesh.new(); bmesh.ops.create_icosphere(bm, subdivisions=2, radius=r); bmesh.ops.translate(bm, verts=bm.verts, vec=V(p))
     return obj('boule', bm, m)
 
-def web(a, b, m, scallop=0.2, sag=(0, 0, -0.2), nu=6, nv=8):
-    """Membrane tendue entre deux doigts (listes de points), bord arrière en feston."""
+def web(a, b, m, scallop=0.2, sag=(0, 0, -0.2), nu=6, nv=8, torn=None):
+    """Membrane tendue entre deux doigts (listes de points), bord arrière en feston. torn : ce qu'il en reste, de 0 à 1, d'un doigt à l'autre."""
+    if torn: nu = len(torn)-1
     bm = bmesh.new(); grid = []; share = bm.verts.layers.float.new('part')  # 0 = premier doigt, 1 = second : sert au squelette
     for i in range(nu+1):
-        u = i/nu; s = math.sin(math.pi*u); end = 1 - scallop*s
+        u = i/nu; s = math.sin(math.pi*u); end = (1 - scallop*s) * (torn[i] if torn else 1)
         grid.append([bm.verts.new(curve(a, v*end).lerp(curve(b, v*end), u) + V(sag)*s*v) for v in (j/nv for j in range(nv+1))])
         for v in grid[-1]: v[share] = u
     for p, q in zip(grid, grid[1:]):
@@ -150,7 +164,7 @@ class Rig:
         return {n: x/total for x, n in w}
 
     def skin(self):
-        """Attache chaque pièce à ses os, puis fond tout en un seul maillage."""
+        """Attache chaque pièce à ses os, puis fond tout en un maillage par couche (voir layer)."""
         parts = [o for o in sc.objects if o.type == 'MESH']
         for o in parts:
             rule = RULES[o]; verts = o.data.vertices
@@ -164,10 +178,14 @@ class Rig:
                 elif o.name.startswith('pointe'): w = {min(rule[0], key=lambda n: self.dist(base, n)): 1}  # corne, plaque : rigide
                 else: w = self.share(v.co, rule[0], 6)
                 for n, x in w.items(): o.vertex_groups[n].add([v.index], x, 'REPLACE')
-        bpy.ops.object.select_all(action='DESELECT')
-        for o in parts: o.select_set(True)
-        bpy.context.view_layer.objects.active = parts[0]; bpy.ops.object.join()
-        self.body = parts[0]; self.body.parent = self.ob; self.body.modifiers.new('arm', 'ARMATURE').object = self.ob
+        self.bodies = []
+        for name, group in {n: [o for o in parts if LAYERS[o] == n] for n in dict.fromkeys(LAYERS[o] for o in parts)}.items():
+            bpy.ops.object.select_all(action='DESELECT')
+            for o in group: o.select_set(True)
+            bpy.context.view_layer.objects.active = group[0]
+            if len(group) > 1: bpy.ops.object.join()
+            body = group[0]; body.name = body.data.name = name; self.bodies.append(body)
+            body.parent = self.ob; body.modifiers.new('arm', 'ARMATURE').object = self.ob
 
     def turn(self, n, pitch=0.0, yaw=0.0, roll=0.0):
         """Degrés, axes du monde au repos : pitch > 0 baisse ce qui est devant, yaw > 0 tourne vers la gauche du monstre."""
@@ -196,10 +214,11 @@ class Rig:
 
     def export(self, path):
         for b in self.pb: b.rotation_quaternion = (1,0,0,0); b.location = (0,0,0)
-        bpy.ops.object.select_all(action='DESELECT'); self.ob.select_set(True); self.body.select_set(True)
+        bpy.ops.object.select_all(action='DESELECT'); self.ob.select_set(True)
+        for body in self.bodies: body.select_set(True)
         bpy.ops.export_scene.gltf(filepath=path, use_selection=True, export_format='GLB', export_animation_mode='ACTIONS',
             export_def_bones=True, export_force_sampling=True, export_optimize_animation_size=True)
-        print(path, 'triangles', sum(len(p.vertices)-2 for p in self.body.data.polygons), 'os', len(self.bones)-len(self.controls))
+        print(path, 'triangles', {b.name: sum(len(p.vertices)-2 for p in b.data.polygons) for b in self.bodies}, 'os', len(self.bones)-len(self.controls))
 
 def track(keys, ms):
     """Valeur à l'instant ms entre des clés [(ms, valeur ou liste)], départs et arrivées adoucis."""

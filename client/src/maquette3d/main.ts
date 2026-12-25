@@ -1,50 +1,64 @@
 // Le jeu en 3D : affichage, commandes, menu, et combat contre un monstre. F2 ouvre les outils d'essai.
 // Les règles viennent de shared/. Seul, le monstre vit ici ; à plusieurs, il vit sur le serveur et la page le suit.
 import * as THREE from 'three';
+import { type Arrow, type Ball, firstBall, loose as looseArrows, sweetSpot } from '../../../shared/src/arrows.ts';
+import { BOW } from '../../../shared/src/content/bow.ts';
 import { GREATSWORD } from '../../../shared/src/content/greatsword.ts';
 import { LANCE } from '../../../shared/src/content/lance.ts';
 import { TWINBLADES } from '../../../shared/src/content/twinblades.ts';
 import { SLAYER } from '../../../shared/src/content/weapon.ts';
-import { type SlayerInput, blade, chargeLevel, currentHit, grazeSlayer, hurtSlayer, moveOf, noInput, slayerInvincible, slayerPhase, sweep } from '../../../shared/src/slayer.ts';
-import { msOf, ticks } from '../../../shared/src/math.ts';
-import { ARENA, type Boss, beginAttack, bodyRadius, createBoss, flying as isFlying, moveBoss, tickAttack } from '../../../shared/src/boss.ts';
+import { ROAR, SLOTS, SPELLS, type Slot } from '../../../shared/src/content/spells.ts';
+import { type SlayerInput, airborne, blade, canCast, chargeLevel, currentHit, grazeSlayer, hurtSlayer, moveOf, noInput, options, roars, slayerInvincible, slayerPhase, sweep } from '../../../shared/src/slayer.ts';
+import { angleDiff, msOf, ticks } from '../../../shared/src/math.ts';
+import { ARENA, type Boss, beginAttack, bodyRadius, createBoss, flying as isFlying, hearRoar, hurtBoss, isBroken, moveBoss, rushing, tickAttack, tickShots } from '../../../shared/src/boss.ts';
 import { COOP, bodyPush, shoveOf, shoveTaken } from '../../../shared/src/coop.ts';
-import { type Member, type ToClient, type World, pack } from '../../../shared/src/protocol.ts';
+import { type Member, type ToClient, type World, pack, unpackShot } from '../../../shared/src/protocol.ts';
+import { DROP, shotAt, shotOver } from '../../../shared/src/shots.ts';
+import { gauge, needed, stunned } from '../../../shared/src/stagger.ts';
+import { Fire } from './feu.ts';
+import { Arrows, type Struck } from './fleches.ts';
 import { Allies, TEAM_COLORS } from './allies.ts';
 import { type Link, connect } from './reseau.ts';
 import { hits as shapeHits } from '../../../shared/src/shapes.ts';
-import { type Attack, type Disc, type Foe, behemoth, vouivre } from './foes.ts';
+import { type Attack, type Disc, type Foe, type Part, behemoth, vouivre } from './foes.ts';
 import { Chasseur, LEVEL_COLORS } from './chasseur.ts';
 import { createSound, heroSounds } from './sons.ts';
-import { addDropShadow, addGhost, buildArena, cloneActor, createPixelRenderer, loadActors, moveSun } from './scene.ts';
+import { Effects } from './effets.ts';
+import { View } from './camera.ts';
+import { addDropShadow, addGhost, between, blend, breakOff, buildArena, cloneActor, createPixelRenderer, layerOf, loadActors, moveSun } from './scene.ts';
 
 const $ = <T extends HTMLElement = HTMLInputElement>(id: string) => document.getElementById(id) as T;
 const TICK = 1000 / 60;
 const HERO_RADIUS = 0.3;
 const BLADE_TOP = 3.4; // hauteur (m) que l'épée atteint : une tête levée est hors de portée
 const LIVES = 3;
+const TRAINING_REST_MS = 4000; // à l'entraînement, les sorts reviennent vite
+const LYING = 2000; // milieu du clip « stun », joué en boucle : il tombe avant, se relève après
 const PUSH_MS = 450; // durée d'une poussée : le joueur ne contrôle plus son chasseur
 
 /** Un monstre, ses animations et sa place dans l'arène. */
 class Actor {
   readonly foe: Foe;
   readonly pos = new THREE.Vector3();
+  readonly was = new THREE.Vector3(); // au pas précédent, pour l'affichage
   sim: Boss; // ses règles : place, orientation, points de vie, attaque
   private readonly mixer: THREE.AnimationMixer;
   private readonly actions = new Map<string, THREE.AnimationAction>();
   private current: THREE.AnimationAction | null = null;
   private readonly bodies: THREE.Mesh[] = [];
   private readonly shadows: THREE.Mesh[];
+  private readonly layers = new Map<THREE.BufferGeometry, string>(); // maillage -> couche (queue, queue_casse…)
+  readonly shown = new Set<string>(); // parties cassées à l'écran
 
   constructor(foe: Foe) {
     this.foe = foe;
     this.sim = createBoss(foe.sheet, 0);
     this.mixer = new THREE.AnimationMixer(foe.model.scene);
-    foe.model.scene.traverse((o) => { if (o instanceof THREE.Mesh) this.bodies.push(o); });
+    foe.model.scene.traverse((o) => { if (o instanceof THREE.Mesh) { this.bodies.push(o); this.layers.set(o.geometry, layerOf(o)); } });
     this.shadows = addDropShadow(foe.model.scene);
     this.fly(false);
     for (const clip of foe.model.animations) this.actions.set(clip.name, this.mixer.clipAction(clip));
-    for (const name of ['idle', 'walk', 'death', ...foe.attacks.flatMap((a) => a.clips)]) this.action(name);
+    for (const name of ['idle', 'walk', 'death', 'stun', ...foe.attacks.flatMap((a) => a.clips)]) this.action(name);
   }
 
   private action(name: string): THREE.AnimationAction {
@@ -84,10 +98,34 @@ class Actor {
     this.mixer.update(0);
   }
 
+  /** Étourdi depuis `ms`, sur `total` : il s'effondre depuis la pose où le coup l'a pris. */
+  daze(ms: number, total: number, dt: number): void {
+    const stun = this.action('stun');
+    if (stun !== this.current) {
+      for (const a of this.actions.values()) if (a !== stun && a.isRunning()) a.setEffectiveTimeScale(0).fadeOut(0.2);
+      stun.reset().setEffectiveWeight(1).setEffectiveTimeScale(0).fadeIn(0.2).play();
+      this.current = stun;
+    }
+    const left = total - ms;
+    stun.time = (ms < 1000 ? ms : left < 1000 ? 4000 - left : 1000 + ((ms - 1000) % LYING)) / 1000 - 1e-4 * Number(left <= 0);
+    this.mixer.update(dt);
+  }
+
   /** En vol, l'ombre du soleil laisse la place à l'ombre verticale. */
   fly(on: boolean): void {
-    for (const m of this.bodies) m.castShadow = !on;
-    for (const m of this.shadows) m.visible = on;
+    const seen = (m: THREE.Mesh) => {
+      const layer = this.layers.get(m.geometry)!;
+      const part = Object.keys(this.foe.breaks).find((id) => layer.startsWith(this.foe.breaks[id].layer));
+      return !part || this.shown.has(part) === layer.endsWith('_casse');
+    };
+    for (const m of this.bodies) { m.castShadow = !on; m.visible = seen(m); }
+    for (const m of this.shadows) m.visible = on && seen(m);
+  }
+
+  readonly broken = (part: string): boolean => isBroken(this.sim, part);
+  /** Les morceaux qui se détachent, figés dans leur pose. */
+  loose(part: string): THREE.Group {
+    return breakOff(this.bodies.filter((m) => this.layers.get(m.geometry) === this.foe.breaks[part].layer));
   }
 
   end(): void { this.mixer.stopAllAction(); this.current = null; }
@@ -111,7 +149,7 @@ class Actor {
 
   place(size: number): void {
     const root = this.foe.model.scene;
-    root.position.copy(this.pos.set(this.sim.x, 0, this.sim.y));
+    blend(root.position, this.was, this.pos.set(this.sim.x, 0, this.sim.y));
     root.rotation.y = this.sim.facing;
     root.scale.setScalar(size);
   }
@@ -129,11 +167,11 @@ async function start(): Promise<void> {
   const actors: Record<string, Actor> = { vouivre: new Actor(vouivre(models.vouivre)), behemoth: new Actor(behemoth(models.behemoth)) };
   const pristine = Object.fromEntries(Object.entries(hunters).map(([id, x]) => [id, cloneActor(x.scene)])); // modèles des alliés
   scene.add(...Object.values(hunters).map((x) => x.scene), long, ...Object.values(actors).map((a) => a.foe.model.scene));
-  long.position.set(34, 0, 4);
+  long.visible = false; // le Long n'a pas encore de combat
   const ghosts = Object.values(hunters).flatMap((x) => addGhost(x.scene));
 
   let boss = actors.vouivre;
-  const heroes: Record<string, Chasseur> = Object.fromEntries([GREATSWORD, TWINBLADES, LANCE].map((weapon) => {
+  const heroes: Record<string, Chasseur> = Object.fromEntries([GREATSWORD, TWINBLADES, LANCE, BOW].map((weapon) => {
     const { scene: root, animations } = hunters[weapon.id as keyof typeof hunters];
     return [weapon.id, new Chasseur(weapon, root, animations)];
   }));
@@ -141,12 +179,20 @@ async function start(): Promise<void> {
   let heard = heroSounds(sound, hero);
   let pain = 0; // dégâts depuis le dernier cri de douleur du monstre
   /** Ce qu'un bon joueur cherche avec cette arme. */
-  const FEATS: Record<string, string> = { epee: 'Preshots', lames: 'Esquives parfaites', lance: 'Gardes parfaites' };
+  const FEATS: Record<string, string> = { epee: 'Preshots', lames: 'Esquives parfaites', lance: 'Gardes parfaites', arc: 'À bonne distance' };
   let lives = LIVES;
   let pushes: { x: number; z: number; t: number; ms: number }[] = []; // souffle d'un monstre, coup d'un allié
   const shove = (x: number, z: number, ms: number) => { pushes.push({ x, z, t: 0, ms }); };
   let full = 1; // points de vie du monstre au départ
   let over: 'won' | 'lost' | null = null;
+
+  const fire = new Fire(scene);
+  const arrows = new Arrows(scene, LEVEL_COLORS);
+  const effects = new Effects(scene);
+  let debris: { piece: THREE.Group; v: THREE.Vector3; spin: THREE.Vector3; floor: number }[] = []; // morceaux tombés du monstre
+  let burned = new Set<number>(); // projectiles qui m'ont touché
+  const landed = new Set<number>(); // braises déjà tombées
+  let dazed = false;
 
   let attack: Attack | null = null;
   let time = 0;
@@ -168,7 +214,8 @@ async function start(): Promise<void> {
   let feats = 0; // preshots, esquives ou gardes parfaites selon l'arme
   let blocks = 0;
   const struck: { ms: number; attack: string | null; time: number; damage: number; part: string }[] = []; // pour les mesures
-  let yaw = 0;
+  const view = new View();
+  const { camera, focus } = view;
   // Le chasseur du modèle Blender mesure 0,72 fois celui affiché ici : 1,39 rend les mêmes proportions.
   const size = () => (Number($('size').value) / 32) * 1.39;
 
@@ -179,18 +226,10 @@ async function start(): Promise<void> {
     return mesh;
   };
   const zones = Array.from({ length: 40 }, () => flatDisc(new THREE.CircleGeometry(1, 24).rotateX(-Math.PI / 2), 0xff9a3c, 0.3));
-  const wave = flatDisc(new THREE.RingGeometry(0.82, 1, 40).rotateX(-Math.PI / 2), 0xe8d6b0, 0.8); // poussière d'un impact
-  let waveAge = 1e9;
-  // Poussière chassée par un souffle : elle s'arrête au bord de la zone qui touche.
-  const dust = Array.from({ length: 36 }, (_, i) => {
-    const puff = new THREE.Mesh(new THREE.IcosahedronGeometry(1, 1), new THREE.MeshBasicMaterial({ color: 0xc9b48c, transparent: true, opacity: 0.45, depthWrite: false }));
-    puff.userData.angle = ((i + 0.5 * (i % 3)) / 36) * Math.PI * 2;
-    puff.visible = false;
-    scene.add(puff);
-    return puff;
-  });
   // Flèche au sol autour du chasseur : où est le monstre quand il est hors de l'image.
   const arrow = flatDisc(new THREE.CircleGeometry(0.9, 3).rotateX(-Math.PI / 2).scale(1.7, 1, 0.75), 0xff9a3c, 0.9);
+  // Petite marque devant lui : où il frappera, quand il n'y a pas de curseur.
+  const sight = flatDisc(new THREE.CircleGeometry(0.42, 3).rotateX(-Math.PI / 2), 0xfff2d0, 0.55);
 
   // Trace de la lame : dessinée exactement là où elle touche.
   const slash = flatDisc(new THREE.BufferGeometry(), 0xfff2d0, 0.6);
@@ -198,9 +237,18 @@ async function start(): Promise<void> {
   slash.renderOrder = 3;
   // Anneau au sol à chaque niveau de charge atteint.
   const pulse = flatDisc(new THREE.RingGeometry(0.8, 1, 32).rotateX(-Math.PI / 2), 0xffffff, 0.9);
+  // Onde du Rugissement : elle s'arrête là où il porte.
+  const wave = flatDisc(new THREE.RingGeometry(0.86, 1, 48).rotateX(-Math.PI / 2), 0xffd27a, 0.8);
+  let waveAge = 1e9;
+  function roared(at: THREE.Vector3, heard: boolean): void {
+    waveAge = 0;
+    wave.position.copy(at).setY(0.14);
+    shake = Math.max(shake, 220);
+    if (heard) popup('JAUGE +25 %', boss.pos.clone().setY(6), 'pre');
+  }
   // Frise du chasseur, à la même échelle de temps que celle du monstre juste au-dessus.
   const track = $<HTMLCanvasElement>('track').getContext('2d')!;
-  const COLORS: Record<string, string> = { windup: '#c98a2b', strike: '#c264ff', recovery: '#4d5a66', roll: '#6fa052', guard: '#3f86d8', hurt: '#d4402f', dead: '#6a1a14' };
+  const COLORS: Record<string, string> = { windup: '#c98a2b', strike: '#c264ff', recovery: '#4d5a66', roll: '#6fa052', guard: '#3f86d8', cast: '#d8b13a', vault: '#4fb3a6', hurt: '#d4402f', dead: '#6a1a14' };
   function trace(): void {
     if (!attack || paused) return;
     const phase = slayerPhase(hero.h);
@@ -209,16 +257,12 @@ async function start(): Promise<void> {
     track.fillStyle = key;
     track.fillRect((time / attack.total) * track.canvas.width, 0, Math.ceil((TICK / attack.total) * track.canvas.width) + 1, track.canvas.height);
   }
+  /** Ses passages qui touchent ; pour une attaque à distance, ses départs. */
+  const beats = (a: Attack): [number, number][] => (a.shoots ? a.shoots.volleys.map(({ at }) => [at, at + 60]) : a.active);
   /** Moment où l'attaque du monstre ne peut plus toucher : son ouverture commence. */
-  const opening = () => attack?.active.at(-1)?.[1] ?? 0;
-  const sparks = Array.from({ length: 14 }, () => {
-    const mesh = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.22, 0.22), new THREE.MeshBasicMaterial({ color: 0xffd27a, depthTest: false }));
-    mesh.renderOrder = 3;
-    mesh.visible = false;
-    scene.add(mesh);
-    return { mesh, v: new THREE.Vector3(), age: 1e9 };
-  });
-  const project = (at: THREE.Vector3) => at.clone().project(camera);
+  const opening = () => (attack ? beats(attack).at(-1)![1] : 0);
+  /** Place à l'image, de -1 à 1 ; derrière la caméra : hors de l'image, en bas, du bon côté. */
+  const project = (at: THREE.Vector3) => { const p = at.clone().project(camera); return p.z > 1 ? p.set(-p.x, -9, p.z) : p; };
   /** Chiffre de dégâts qui monte au-dessus du point touché. */
   function popup(text: string, at: THREE.Vector3, kind: string): void {
     const p = project(at);
@@ -235,15 +279,10 @@ async function start(): Promise<void> {
   function impact(at: THREE.Vector3, damage: number, weak: boolean, weapon: string, mine = true): void {
     const heavy = damage >= 80;
     popup(String(damage), at, mine ? (weak ? 'weak' : heavy ? 'big' : '') : 'ally');
-    sparks.forEach((spark, i) => {
-      if (i >= (heavy ? 14 : 8) || (!mine && i % 2)) return;
-      spark.age = 0;
-      spark.mesh.position.copy(at);
-      spark.v.set(Math.random() - 0.5, 0.3 + Math.random() * 0.6, Math.random() - 0.5).multiplyScalar(11);
-    });
+    effects.play(heavy ? 'critique' : weak ? 'eclat_tete' : 'eclat', at, { above: true, size: heavy ? Math.min(1, 0.5 + damage / 600) : mine ? 1 : 0.7, flip: at.x < hero.pos.x, rate: 1.4 });
     const k = mine ? 1 : 0.5;
     const spot = { x: at.x, z: at.z };
-    sound.play(heavy ? 'touche_lourd' : weapon === 'lance' ? 'touche_pique' : 'touche', { at: spot, gain: k * (heavy ? 1 : 0.6 + Math.min(0.4, damage / 100)) });
+    sound.play(heavy ? 'touche_lourd' : weapon === 'lance' || weapon === 'arc' ? 'touche_pique' : 'touche', { at: spot, gain: k * (heavy ? 1 : 0.6 + Math.min(0.4, damage / 100)) });
     if (weak) sound.play('tete', { at: spot, gain: k * (heavy ? 1 : 0.6) });
     pain += damage;
     if (pain > full * 0.08 && boss.sim.hp > 0) {
@@ -275,6 +314,14 @@ async function start(): Promise<void> {
     }
   }
 
+  /** Suis-je dans son dos ? Lu sur le modèle : après un cleave, il tourne vraiment le dos. */
+  function behind(): boolean {
+    const root = boss.foe.model.scene;
+    const hips = root.getObjectByName('hips')!.getWorldPosition(new THREE.Vector3()).setY(0);
+    const front = root.getObjectByName('chest')!.getWorldPosition(new THREE.Vector3()).setY(0).sub(hips).normalize();
+    return hero.pos.clone().sub(hips).normalize().dot(front) < -0.35; // un peu plus d'un tiers du tour
+  }
+
   /** Le coup en cours touche-t-il ? La tête compte en premier : c'est le point faible. */
   function strike(): void {
     const h = hero.h;
@@ -283,35 +330,71 @@ async function start(): Promise<void> {
     boss.place(size());
     boss.foe.model.scene.updateMatrixWorld(true);
     const reached = (d: Disc) => (d.y ?? 0) - d.r < BLADE_TOP && shapeHits(cut.shape, d.x, d.z, d.r);
-    const parts = boss.foe.parts(boss.foe.model.scene, size()).sort((a, b) => b.factor - a.factor);
-    const part = parts.find((p) => p.discs.some(reached));
+    // La tête d'abord, puis une partie encore à casser (la première sur le chemin de la lame), puis le corps : on casse ce qu'on vise.
+    const gap = (d: Disc) => Math.hypot(d.x - hero.pos.x, d.z - hero.pos.z) - d.r;
+    const rank = (p: Part) => (p.name === 'tête' ? -200 : boss.sim.wear[p.name] < 1 ? -100 : 0);
+    const near = (p: Part) => rank(p) + Math.min(...p.discs.filter(reached).map(gap));
+    const part = boss.foe.parts(boss.foe.model.scene, size(), boss.broken).filter((p) => p.discs.some(reached)).sort((a, b) => near(a) - near(b))[0];
     if (!part) return;
     h.struck.push(cut.hit);
-    const damage = Math.round(cut.damage * part.factor);
-    const heavy = damage >= 80;
-    if (!online()) boss.sim.hp = Math.max(0, boss.sim.hp - damage); // à plusieurs, c'est le serveur qui compte
-    struck.push({ ms: msOf(h.charge), attack: attack?.id ?? null, time, damage, part: part.name });
-    glow = 90;
-    freeze = 45 + Math.min(150, damage * 0.45); // plus le coup est chargé, plus il pèse
-    if (online()) { hold = freeze * 0.6; freeze = 0; }
-    if (heavy) shake = Math.max(shake, 120 + Math.min(230, damage * 0.6));
     // Point d'impact : sur le bord touché, du côté du chasseur.
     const d = part.discs.filter(reached).sort((a, b) => Math.hypot(a.x - hero.pos.x, a.z - hero.pos.z) - Math.hypot(b.x - hero.pos.x, b.z - hero.pos.z))[0];
     const at = new THREE.Vector3(d.x, 0, d.z);
     at.add(hero.pos.clone().sub(at).clampLength(0, d.r)).setY(Math.max(0.8, Math.min(2.4, d.y ?? 1.4)));
-    impact(at, damage, part.factor > 1, hero.weapon.id);
-    link?.send({ t: 'hit', damage, part: part.name, x: at.x, y: at.z, h: at.y });
+    const damage = wound(part, cut.damage, at);
+    freeze = 45 + Math.min(150, damage * 0.45); // plus le coup est chargé, plus il pèse
+    if (online()) { hold = freeze * 0.6; freeze = 0; }
+    if (damage >= 80) shake = Math.max(shake, 120 + Math.min(230, damage * 0.6));
     if (attack && early && moveOf(h)?.charges && time >= opening()) {
       early = false;
       feats++;
       sound.play('preshot');
       popup('PRESHOT', at.clone().setY(4.2), 'pre');
     }
+  }
+
+  /** Toutes les parties du monstre en boules, pour les flèches et le viseur. */
+  function targets(): { balls: Ball[]; owners: Part[] } {
+    boss.place(size());
+    boss.foe.model.scene.updateMatrixWorld(true);
+    const all = boss.foe.parts(boss.foe.model.scene, size(), boss.broken).flatMap((part) => part.discs.map((d) => ({ part, ball: { x: d.x, y: d.z, h: d.y ?? 1, r: d.r } })));
+    return { balls: all.map((x) => x.ball), owners: all.map((x) => x.part) };
+  }
+  /** La corde claque, puis chaque flèche avance ; celles qui touchent blessent. */
+  function shoot(ms: number): void {
+    const { h } = hero;
+    const hit = currentHit(h);
+    if (hit >= 0 && moveOf(h)?.arrows && !h.struck.includes(hit)) {
+      h.struck.push(hit);
+      arrows.add(looseArrows(h), true);
+    }
+    if (!arrows.flying) return;
+    const { balls, owners } = over ? { balls: [], owners: [] } : targets();
+    arrows.step(ms, balls, ({ i, damage, gone, at, arrow }: Struck) => {
+      if (over) return; // la flèche précédente l'a achevé
+      if (arrow.sheet.sweet > 1 && sweetSpot(arrow.sheet, gone)) feats++;
+      const dealt = wound(owners[i], damage, at);
+      if (dealt >= 80) shake = Math.max(shake, 90);
+    });
+  }
+
+  /** Une partie du monstre prend un coup de lame ou une flèche. Rend les dégâts, point faible compris. */
+  function wound(part: Part, raw: number, at: THREE.Vector3): number {
+    const h = hero.h;
+    const damage = Math.round(raw * part.factor);
+    const head = part.name === 'tête';
+    const back = !head && behind();
+    if (!online()) hurtBoss(boss.sim, damage, 0, { part: part.name, back }); // à plusieurs, c'est le serveur qui compte
+    struck.push({ ms: msOf(h.charge), attack: dazed ? 'étourdi' : attack?.id ?? null, time, damage, part: part.name });
+    glow = 90;
+    impact(at, damage, part.factor > 1, hero.weapon.id);
+    link?.send({ t: 'hit', damage, part: part.name, back, x: at.x, y: at.z, h: at.y });
     if (attack) {
       track.fillStyle = '#ffcf4a';
       track.fillRect((time / attack.total) * track.canvas.width - 1, 0, 5, track.canvas.height);
     }
     if (boss.sim.hp <= 0) end('won');
+    return damage;
   }
 
   function end(result: 'won' | 'lost'): void {
@@ -320,8 +403,10 @@ async function start(): Promise<void> {
     setTimeout(() => sound.play(result === 'won' ? 'victoire' : 'defaite'), result === 'won' ? 900 : 500);
     if (result === 'won') {
       boss.sim.attack = attack = null;
+      boss.sim.shots = [];
       boss.fly(false);
       boss.die();
+      for (const [x, z, delay] of [[0, 0, 1500], [3, 2, 1650], [-3, 1, 1750]]) effects.play('fumee', { x: boss.pos.x + x, z: boss.pos.z + z }, { delay, size: 0.8, rate: 1.4 }); // quand il s'affale
       sound.play(`${boss.foe.sheet.id}_mort`, { at: boss.pos });
       freeze = 220;
     }
@@ -332,7 +417,7 @@ async function start(): Promise<void> {
   }
 
   /** Le chasseur est touché : dégâts et recul viennent de shared/. */
-  function hurt(by: Attack): void {
+  function hurt(by: { damage: number; push?: number }): void {
     const away = Math.atan2(hero.pos.z - boss.pos.z, hero.pos.x - boss.pos.x);
     const training = $('training').checked;
     const hp = hero.h.hp;
@@ -340,9 +425,14 @@ async function start(): Promise<void> {
     const { outcome, lost } = hurtSlayer(hero.h, by.damage, away);
     if (training) hero.h.hp = hp;
     const safe = outcome === 'guard' || outcome === 'perfect';
-    const label = { armor: 'encaissé', guard: 'bloqué', perfect: 'GARDE PARFAITE', broken: 'garde brisée', hurt: '', dead: '' }[outcome];
-    popup([label, training || !lost ? '' : `-${lost}`].filter(Boolean).join(' ') || 'touché', hero.pos.clone().setY(2.6), outcome === 'perfect' ? 'pre' : safe ? '' : 'hurt');
-    if (safe) blocks++;
+    const label = { shell: 'ABSORBÉ', armor: 'encaissé', guard: 'bloqué', perfect: 'GARDE PARFAITE', broken: 'garde brisée', hurt: '', dead: '' }[outcome];
+    popup([label, training || !lost ? '' : `-${lost}`].filter(Boolean).join(' ') || 'touché', hero.pos.clone().setY(2.6), outcome === 'perfect' || outcome === 'shell' ? 'pre' : safe ? '' : 'hurt');
+    if (safe) {
+      blocks++;
+      const right = Math.cos(away) * Math.cos(view.now.yaw) - Math.sin(away) * Math.sin(view.now.yaw) < 0; // le monstre est à droite de l'image
+      effects.play('bouclier', { x: hero.pos.x - Math.cos(away) * 0.9, y: 2.4, z: hero.pos.z - Math.sin(away) * 0.9 }, { size: outcome === 'perfect' ? 0.8 : 0.55, flip: !right, above: true });
+    }
+    else if (outcome === 'shell') effects.play('eclat_tete', { x: hero.pos.x, y: 1.4, z: hero.pos.z }, { size: 2.2, above: true });
     else {
       hits++;
       flash = 300;
@@ -353,15 +443,40 @@ async function start(): Promise<void> {
       pulseAge = 0;
     }
     const recoil = outcome === 'hurt' || outcome === 'broken' ? (SLAYER.hurtPush * SLAYER.hurtMs) / 2000 : 0; // déjà donné par shared/
-    const pushed = (by.push ?? 0) * { armor: 0, perfect: 0, guard: 0.35, broken: 1, hurt: 1, dead: 1 }[outcome] - recoil;
+    const pushed = (by.push ?? 0) * { shell: 0, armor: 0, perfect: 0, guard: 0.35, broken: 1, hurt: 1, dead: 1 }[outcome] - recoil;
     if (pushed > 0) shove(Math.cos(away) * pushed, Math.sin(away) * pushed, PUSH_MS);
     if (hero.h.action === 'dead' && !online() && --lives <= 0) end('lost');
+  }
+
+  /** Projectiles en l'air : touchent-ils ? Celui qui m'a brûlé s'arrête sur moi. */
+  function burn(): void {
+    const { sim } = boss;
+    for (const s of sim.shots) {
+      const p = shotAt(s);
+      if (s.kind === 'drop' && s.age >= DROP.fallMs && !landed.has(s.id)) {
+        landed.add(s.id);
+        effects.play('feu', { x: p.x, y: 0.8, z: p.y }, { rate: 1.3 });
+        sound.play('feu_choc', { at: { x: p.x, z: p.y } });
+        if (Math.hypot(p.x - hero.pos.x, p.y - hero.pos.z) < 9) shake = Math.max(shake, 120);
+      }
+      if (s.kind === 'drop' && airborne(hero.h)) continue; // il passe au-dessus
+      if (!p.live || burned.has(s.id) || over || hero.h.action === 'dead') continue;
+      if (Math.hypot(hero.pos.x - p.x, hero.pos.z - p.y) >= p.r + HERO_RADIUS) continue;
+      if (slayerInvincible(hero.h)) {
+        if (grazeSlayer(hero.h)) { feats++; pulseAge = 0; popup('ÉLAN', hero.pos.clone().setY(2.6), 'pre'); }
+        continue;
+      }
+      burned.add(s.id);
+      if (attack?.id === s.from) touched.add(1000 + s.id);
+      if (s.kind === 'ball') { effects.play('feu', { x: hero.pos.x, y: 1.2, z: hero.pos.z }, { size: 0.75, rate: 1.4 }); sound.play('feu_choc', { at: hero.pos }); }
+      hurt(sim.sheet.attacks.find((a) => a.id === s.from)!);
+    }
   }
 
   const discs = () => {
     boss.place(size());
     boss.foe.model.scene.updateMatrixWorld(true);
-    return attack ? attack.discs(boss.foe.model.scene, size()) : [];
+    return attack ? attack.discs(boss.foe.model.scene, size(), time, boss.broken) : [];
   };
   const flying = () => isFlying(boss.sim);
   const window = (ms: number) => attack?.active.findIndex(([a, b]) => ms >= a && ms < b) ?? -1;
@@ -378,11 +493,45 @@ async function start(): Promise<void> {
     if (sim.attack && sim.serial !== serial) {
       if (attack) finish();
       open(foe.attacks.find((a) => a.id === sim.attack!.id)!);
-    } else if (!sim.attack && attack) finish();
+    } else if (!sim.attack && attack) finish(stunned(sim.stagger));
+    const snapped = foe.sheet.parts.filter((p) => boss.broken(p.id) && !boss.shown.has(p.id));
+    for (const { id } of snapped) snap(id);
+    if (stunned(sim.stagger) !== dazed) {
+      dazed = !dazed;
+      if (dazed && !snapped.length) {
+        sound.play('etourdi', { at: boss.pos });
+        sound.play(`${foe.sheet.id}_mal`, { at: boss.pos });
+        popup('ÉTOURDI !', boss.pos.clone().setY(6), 'pre');
+      }
+    }
     serial = sim.serial;
     time = sim.time;
     near = sim.near;
     boss.pos.set(sim.x, 0, sim.y);
+  }
+  /** Une partie casse : son maillage change, les morceaux volent. */
+  function snap(part: string): void {
+    const { bone, cry, falls } = boss.foe.breaks[part];
+    const root = boss.foe.model.scene;
+    boss.place(size()); // le modèle n'est sinon déplacé qu'au dessin
+    root.updateMatrixWorld(true);
+    const at = root.getObjectByName(bone)!.getWorldPosition(new THREE.Vector3());
+    if (falls) {
+      const piece = boss.loose(part);
+      const flat = part === 'queue'; // longue : elle tombe à plat
+      const box = new THREE.Box3().setFromObject(piece);
+      const away = piece.position.clone().sub(boss.pos).setY(0).normalize();
+      debris.push({ piece, floor: flat ? piece.position.y - box.min.y : 0.35, v: away.multiplyScalar(flat ? 2.5 : 5).setY(flat ? 4 : 9), spin: flat ? new THREE.Vector3(0, 1.2, 0) : new THREE.Vector3(5, 3, 4) });
+      scene.add(piece);
+    }
+    boss.shown.add(part);
+    boss.fly(flying());
+    effects.play('critique', at, { above: true, size: 1.4 });
+    effects.play('gravats', { x: at.x, z: at.z }, { delay: 120 });
+    popup(cry, at.clone().setY(at.y + 2.5), 'pre');
+    sound.play(`casse_${boss.foe.breaks[part].layer}`, { at });
+    sound.play(`${boss.foe.sheet.id}_mal`, { at: boss.pos });
+    shake = Math.max(shake, 300);
   }
   function open(next: Attack): void {
     attack = next;
@@ -392,7 +541,7 @@ async function start(): Promise<void> {
     early = hero.h.action === 'attack';
     const parts: string[] = [];
     let from = 0;
-    for (const [a, b] of next.active) {
+    for (const [a, b] of beats(next)) {
       parts.push(`<i style="background:#c98a2b;flex:${a - from}"></i><i style="background:#d4402f;flex:${b - a}"></i>`);
       from = b;
     }
@@ -400,10 +549,10 @@ async function start(): Promise<void> {
     $('name').textContent = next.name;
     $('tell').textContent = next.tell;
   }
-  function finish(): void {
-    dodges += attack!.active.length - touched.size;
+  function finish(falls = false): void {
+    dodges += Math.max(0, beats(attack!).filter(([, to]) => time >= to).length - touched.size);
     attack = null;
-    boss.end();
+    if (!falls) boss.end(); // étourdi, il s'effondre depuis la pose où il était
     $('name').textContent = `Face à ${boss.foe.name}`.replace('à le ', 'au ');
   }
   /** Choix fait dans le menu : la carte enfoncée. */
@@ -412,7 +561,7 @@ async function start(): Promise<void> {
     for (const card of document.querySelectorAll<HTMLButtonElement>(`#${group} button`)) card.setAttribute('aria-pressed', String(card.value === value));
   }
   function showControls(): void {
-    const lines = ['ZQSD ou flèches : bouger', 'Souris : viser', ...heroes[chosen('hunter')].weapon.help.split(' · '), 'Espace : roulade', 'Maj : ranger l’arme et sprinter', 'A / E : tourner la caméra', 'M : couper le son', 'F maintenu : relever un allié', 'Échap : pause'];
+    const lines = ['ZQSD ou flèches : bouger', ...(free() ? ['Souris : tourner la vue, tu frappes droit devant', 'Molette : reculer ou avancer la vue', 'Tab : libérer la souris'] : ['Souris : viser', 'Molette : reculer ou avancer la vue']), ...heroes[chosen('hunter')].weapon.help.split(' · '), 'Espace : roulade', ...SLOTS.map((slot, i) => `${'AER'[i]} : ${SPELLS[slot].name}. ${SPELLS[slot].help}`), 'Maj : ranger l’arme et sprinter', ...(free() ? [] : ['W / X : tourner la caméra']), 'M : couper le son', 'F maintenu : relever un allié', 'Barre jaune sous ses PV : pleine, un coup à la tête l’étourdit', 'Cornes, ailes, queue de la Vouivre : frappe-les assez et elles cassent', 'Échap : pause'];
     $('controls').replaceChildren(...lines.map((line) => {
       const [key, ...what] = line.split(' : ');
       const [li, b] = [document.createElement('li'), document.createElement('b')];
@@ -430,6 +579,7 @@ async function start(): Promise<void> {
     showControls();
     choose(chosen('foe'));
   }
+  function faceFoe(): void { view.face(Math.atan2(boss.sim.y - hero.pos.z, boss.sim.x - hero.pos.x)); }
   function choose(id: string): void {
     if (attack) { attack = null; boss.end(); }
     press('foe', id);
@@ -443,12 +593,27 @@ async function start(): Promise<void> {
     boss.end();
     boss.sim = createBoss(boss.foe.sheet, Math.floor(Math.random() * 2 ** 31));
     serial = boss.sim.serial;
+    dazed = false;
+    burned = new Set();
+    landed.clear();
+    effects.clear();
+    arrows.clear();
+    for (const { piece } of debris) scene.remove(piece);
+    debris = [];
+    for (const actor of Object.values(actors)) actor.shown.clear();
+    $('parts').replaceChildren(...boss.foe.sheet.parts.map((p) => {
+      const chip = document.createElement('span');
+      chip.append(p.name, document.createElement('i'));
+      return chip;
+    }));
     full = boss.sim.hp;
     sync();
     hero.pos.set(0, 0, 15);
     hero.reset();
+    faceFoe();
     $('boss-name').textContent = boss.foe.name.replace(/^l[ae] /, '');
-    for (const other of Object.values(actors)) if (other !== boss) Object.assign(other.sim, { x: -34, y: 4, facing: 0, attack: null });
+    for (const other of Object.values(actors)) if (other !== boss) Object.assign(other.sim, { attack: null });
+    for (const other of Object.values(actors)) other.foe.model.scene.visible = other === boss;
     $('attacks').replaceChildren(...boss.foe.attacks.map((a) => {
       const button = document.createElement('button');
       button.textContent = a.name;
@@ -460,9 +625,12 @@ async function start(): Promise<void> {
   }
 
   let halted = true; // menu ouvert : le temps est arrêté
+  let openedAt = 0;
   let playing = false; // un combat est commencé et pas fini
   function openMenu(): void {
     halted = true;
+    openedAt = performance.now();
+    if (held()) document.exitPointerLock();
     sound.calm(true);
     playing &&= !over;
     $('title').textContent = !playing ? 'Boss coop' : online() ? 'Le combat continue !' : 'Pause';
@@ -478,6 +646,8 @@ async function start(): Promise<void> {
     halted = false;
     sound.calm(false);
     globalThis.focus(); // dans un cadre, le clavier ne vient qu'à la page active
+    loose = false;
+    grab();
   }
   function play(training: boolean): void {
     $('training').checked = training;
@@ -521,9 +691,34 @@ async function start(): Promise<void> {
     boss.sim.time = time = (Number($('time').value) / 1000) * attack.total;
   };
 
+  // La souris tourne la vue : le navigateur la « capture » (plus de curseur). Il la rend quand on appuie sur Échap.
+  // S'il refuse, on vise au curseur en attendant : cliquer dans l'image redemande.
+  let loose = false; // libérée exprès, pour cliquer dans les panneaux
+  const free = () => $('camera').value === 'libre';
+  const held = () => document.pointerLockElement === canvas;
+  function grab(again = true): void {
+    if (!free() || halted || stopped || loose || held()) return;
+    const refused = () => { if (again) setTimeout(() => grab(false), 1400); }; // juste après Échap, il refuse pendant une seconde
+    try { void (canvas.requestPointerLock() as Promise<void> | undefined)?.catch(refused); } catch { /* cadre sans ce droit */ }
+  }
+  function release(): void { loose = true; if (held()) document.exitPointerLock(); }
+  document.addEventListener('pointerlockchange', () => {
+    if (held() || halted || stopped || loose || over || !document.hasFocus()) return;
+    openMenu(); // Échap
+  });
+  document.addEventListener('mousemove', (e) => { if (held() && !halted) view.look(e.movementX, e.movementY, Number($('sensibilite').value) / 100); });
+  canvas.addEventListener('wheel', (e) => { e.preventDefault(); if (!halted) view.zoom(Math.sign(e.deltaY)); }, { passive: false });
+  for (const [id, first] of [['camera', 'libre'], ['sensibilite', '100']]) {
+    try { $(id).value = localStorage.getItem(id) ?? first; } catch { $(id).value = first; }
+    $(id).onchange = () => { try { localStorage.setItem(id, $(id).value); } catch { /* le réglage ne sera pas retenu */ } showControls(); $(id).blur(); if (!free()) view.goal.tilt = Math.max(38, view.goal.tilt); }; // au curseur, il faut voir le sol
+  }
+  if (!free()) view.goal.tilt = 38;
+  $('tilt').oninput = () => { view.goal.tilt = Number($('tilt').value); };
+  $('view-width').oninput = () => { view.goal.view = Number($('view-width').value); };
+
   let stopped = false; // les mesures automatiques avancent le temps elles-mêmes
   const keys = new Set<string>();
-  const pressed = { roll: false, left: false, right: false }; // appuis gardés jusqu'au prochain pas
+  const pressed: { roll: boolean; left: boolean; right: boolean; cast: Slot | null } = { roll: false, left: false, right: false, cast: null }; // appuis gardés jusqu'au prochain pas
   const mouse = { x: 0, y: 0, seen: false, left: false, right: false };
   let script: Partial<SlayerInput> | null = null; // les mesures automatiques jouent à la place du clavier
   addEventListener('keydown', (e) => {
@@ -532,19 +727,23 @@ async function start(): Promise<void> {
       e.preventDefault();
       $('lab').hidden = !$('lab').hidden;
       $('timeline').hidden = $('lab').hidden && $('trainer').hidden;
+      if (!$('lab').hidden) release();
     }
     if (e.code === 'Escape' && !e.repeat) {
       if (!halted) openMenu();
-      else if (playing) $('resume').click();
+      else if (playing && performance.now() - openedAt > 300) $('resume').click(); // pas si ce même appui vient d'ouvrir le menu
     }
     if (e.key.toLowerCase() === 'm' && !e.repeat) popup(sound.mute() ? 'son coupé' : 'son remis', hero.pos.clone().setY(2.6), '');
     if (halted) return; // le menu garde ses touches
-    if (e.code === 'Space' || e.code.startsWith('Arrow')) e.preventDefault();
+    if (e.code === 'Space' || e.code === 'Tab' || e.code.startsWith('Arrow')) e.preventDefault();
     keys.add(e.code);
     if (e.repeat) return;
     if (e.code === 'Space') pressed.roll = true;
-    if (e.code === 'KeyQ') yaw -= Math.PI / 4;
-    if (e.code === 'KeyE') yaw += Math.PI / 4;
+    const spell = ['KeyQ', 'KeyE', 'KeyR'].indexOf(e.code); // A, E, R sur un clavier français
+    if (spell >= 0) pressed.cast = SLOTS[spell];
+    if (e.code === 'KeyZ' && !free()) view.goal.yaw -= Math.PI / 4;
+    if (e.code === 'KeyX' && !free()) view.goal.yaw += Math.PI / 4;
+    if (e.code === 'Tab' && free()) { if (held()) release(); else { loose = false; grab(); } }
   });
   addEventListener('keyup', (e) => keys.delete(e.code));
   addEventListener('blur', () => { // sans clavier, on ne laisse pas le monstre frapper
@@ -553,13 +752,15 @@ async function start(): Promise<void> {
     if (!halted && !stopped && !over && !online()) openMenu();
   });
 
-  const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 160);
-  const focus = new THREE.Vector3();
   addEventListener('pointermove', (e) => Object.assign(mouse, { x: e.clientX, y: e.clientY, seen: true }));
   // « mousedown » et non « pointerdown » : ce dernier ne signale pas un 2e bouton appuyé pendant que le 1er est tenu.
   canvas.addEventListener('mousedown', (e) => {
     // Pas de preventDefault : dans un cadre, il empêcherait la page de recevoir le clavier.
     globalThis.focus();
+    const back = loose && free();
+    loose = false;
+    grab();
+    if (back) return; // ce clic ne sert qu'à reprendre la souris
     Object.assign(mouse, { x: e.clientX, y: e.clientY, seen: true });
     if (e.button === 0) pressed.left = mouse.left = true;
     if (e.button === 2) pressed.right = mouse.right = true;
@@ -567,26 +768,56 @@ async function start(): Promise<void> {
   addEventListener('mouseup', (e) => { if (e.button === 0) mouse.left = false; if (e.button === 2) mouse.right = false; });
   canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 
-  /** Direction de la souris au sol, vue du chasseur (angle de shared/). */
+  /** Où il frappe (angle de shared/) : droit devant la vue, ou vers le curseur. */
   function aim(): number {
+    if (held()) return view.ahead;
     const box = canvas.getBoundingClientRect();
     const ray = new THREE.Raycaster();
     ray.setFromCamera(new THREE.Vector2(((mouse.x - box.left) / box.width) * 2 - 1, 1 - ((mouse.y - box.top) / box.height) * 2), camera);
     const at = mouse.seen ? ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), -1), new THREE.Vector3()) : null;
     return at ? Math.atan2(at.z - hero.pos.z, at.x - hero.pos.x) : hero.h.facing;
   }
+  /** Visée de l'arc : ce que montre le viseur (milieu de l'écran, ou curseur). S'il ne montre rien, la flèche cherche le monstre en hauteur. */
+  function bowSight(): { aim: number; pitch: number; metres: number | null } {
+    const box = canvas.getBoundingClientRect();
+    const spot = held() || !mouse.seen ? new THREE.Vector2(0, 0) : new THREE.Vector2(((mouse.x - box.left) / box.width) * 2 - 1, 1 - ((mouse.y - box.top) / box.height) * 2);
+    const caster = new THREE.Raycaster();
+    caster.setFromCamera(spot, camera);
+    const { origin, direction: way } = caster.ray;
+    const from = hero.pos.clone().setY(1.5);
+    const past = from.clone().sub(origin).dot(way); // ce qui est entre la caméra et lui ne compte pas
+    const balls = over ? [] : targets().balls.filter((b) => (b.x - origin.x) * way.x + (b.h - origin.y) * way.y + (b.y - origin.z) * way.z > past);
+    const toward = (p: THREE.Vector3) => { const [x, z] = [p.x - from.x, p.z - from.z]; return { aim: Math.atan2(z, x), pitch: Math.atan2(p.y - from.y, Math.hypot(x, z)) }; };
+    const hit = firstBall({ x: origin.x, y: origin.z, h: origin.y }, { dx: way.x, dy: way.z, dh: way.y }, 300, balls);
+    if (hit) {
+      const p = origin.clone().addScaledVector(way, hit.at);
+      const b = balls[hit.i];
+      return { ...toward(p.clone().lerp(new THREE.Vector3(b.x, b.h, b.y), 0.5)), metres: from.distanceTo(p) }; // un peu vers le milieu : elle bouge pendant que la flèche vole
+    }
+    const ahead = aim();
+    let best: { off: number; b: Ball } | null = null;
+    for (const b of balls) {
+      const d = Math.hypot(b.x - from.x, b.y - from.z);
+      if (Math.abs(angleDiff(Math.atan2(b.y - from.z, b.x - from.x), ahead)) > 0.05 + Math.asin(Math.min(1, b.r / d))) continue;
+      const off = new THREE.Vector3(b.x, b.h, b.y).sub(origin).angleTo(way);
+      if (!best || off < best.off) best = { off, b };
+    }
+    if (best) { const p = new THREE.Vector3(best.b.x, best.b.h, best.b.y); return { aim: ahead, pitch: toward(p).pitch, metres: from.distanceTo(p) - best.b.r }; }
+    return { aim: ahead, pitch: Math.max(0, Math.asin(way.y)), metres: null };
+  }
   function read(): SlayerInput {
     const x = Number(keys.has('KeyD') || keys.has('ArrowRight')) - Number(keys.has('KeyA') || keys.has('ArrowLeft'));
     const z = Number(keys.has('KeyS') || keys.has('ArrowDown')) - Number(keys.has('KeyW') || keys.has('ArrowUp'));
-    const move = new THREE.Vector3(x, 0, z).applyAxisAngle(new THREE.Vector3(0, 1, 0), yaw); // relatif à la caméra
-    let input: SlayerInput = { ...noInput(script ? hero.h.facing : aim()), mx: move.x, my: move.z, ...pressed, leftHeld: mouse.left, rightHeld: mouse.right, sprint: sprinting(), ...script };
+    const move = new THREE.Vector3(x, 0, z).applyAxisAngle(new THREE.Vector3(0, 1, 0), view.goal.yaw); // relatif à la caméra
+    let input: SlayerInput = { ...noInput(script ? hero.h.facing : aim()), ...(!script && hero.weapon === BOW ? bowSight() : {}), mx: move.x, my: move.z, ...pressed, leftHeld: mouse.left, rightHeld: mouse.right, sprint: sprinting(), ...script };
     if (halted && !script) input = noInput(hero.h.facing); // menu ouvert en plein combat à plusieurs
     const friend = keys.has('KeyF') && hero.h.action === 'idle' && !input.roll ? allies.toLift(hero.pos) : null;
     lifting = friend?.id ?? 0;
     if (friend) input = noInput(Math.atan2(friend.hero.pos.z - hero.pos.z, friend.hero.pos.x - hero.pos.x)); // penché sur lui, sans défense
     sent = input;
     pressed.roll = pressed.left = pressed.right = false;
-    if (script) script = { ...script, roll: false, left: false, right: false };
+    pressed.cast = null;
+    if (script) script = { ...script, cast: null, roll: false, left: false, right: false };
     return input;
   }
 
@@ -608,6 +839,7 @@ async function start(): Promise<void> {
   const allies = new Allies({
     scene, hud: $('hud'), sound,
     weapon: (id) => heroes[id].weapon,
+    loosed: (shot: Arrow[]) => arrows.add(shot, false),
     copy: (id) => {
       const root = cloneActor(pristine[id]);
       addGhost(root);
@@ -619,17 +851,26 @@ async function start(): Promise<void> {
   function follow(ms: number): void {
     if (!world) return;
     const { sim } = boss;
-    const [x, y, facing, hp, id, number, at, close, walking, target] = world.boss;
+    const [x, y, facing, hp, id, number, at, close, walking, target, stun, full, whole, wear] = world.boss;
     // Le message le moins retardé donne l'heure juste ; les autres ont traîné en route.
-    const now = at + performance.now() + Math.max(...offsets) + (link?.best ?? 0) / 2 - world.clock;
+    const late = performance.now() + Math.max(...offsets) + (link?.best ?? 0) / 2 - world.clock;
+    const now = at + late;
+    sim.shots = world.shots.map((s) => unpackShot(s, late)).filter((s) => !shotOver(s));
+    sim.wear = Object.fromEntries(sim.sheet.parts.map((p, i) => [p.id, wear[i]]));
+    sim.stagger = { stuns: 0, whole, left: stun && Math.max(0, stun - late), buildup: full * needed({ ...sim.stagger, stuns: 0 }, sim.rules) };
     if (number !== sim.serial || Boolean(id) !== Boolean(sim.attack)) {
       const next = sim.sheet.attacks.find((a) => a.id === id) ?? null;
       Object.assign(sim, { serial: number, attack: next, time: next ? now : 0 });
     } else if (sim.attack) sim.time = Math.abs(now - sim.time) > 250 ? now : sim.time + (now - sim.time) * 0.1;
     if (sim.attack) sim.time = Math.min(sim.time, sim.attack.total);
     const k = 1 - Math.exp(-ms / 60);
-    sim.x += (x - sim.x) * k;
-    sim.y += (y - sim.y) * k;
+    // En pleine ruée, il a déjà avancé depuis ce message : à 25 m/s, 100 ms de retard font 2,5 m.
+    const run = rushing(sim) ? walking / 1000 : 0;
+    const [rx, ry] = [Math.sin(facing) * run, Math.cos(facing) * run];
+    sim.x += rx * ms;
+    sim.y += ry * ms;
+    sim.x += (x + rx * late - sim.x) * k;
+    sim.y += (y + ry * late - sim.y) * k;
     sim.facing += Math.atan2(Math.sin(facing - sim.facing), Math.cos(facing - sim.facing)) * k;
     Object.assign(sim, { hp, near: close, walking, target });
   }
@@ -664,6 +905,7 @@ async function start(): Promise<void> {
       hero.pos.set(m.x, 0, m.y);
       hero.h.facing = Math.atan2(-4 - m.y, -m.x);
       hero.facing = Math.PI / 2 - hero.h.facing;
+      faceFoe();
       playing = true;
       closeMenu();
       sound.play(`${boss.foe.sheet.id}_cri`, { at: boss.pos });
@@ -680,6 +922,9 @@ async function start(): Promise<void> {
     } else if (m.t === 'hit') {
       if (!document.hidden) impact(new THREE.Vector3(m.x, m.h, m.y), m.damage, m.part === 'tête', members.find((x) => x.id === m.by)?.weapon ?? '', false);
       glow = 90;
+    } else if (m.t === 'roar') {
+      const by = m.by === me ? hero : allies.list.get(m.by)?.hero;
+      if (by) roared(by.pos, m.heard);
     } else if (m.t === 'shove') {
       if (slayerInvincible(hero.h) && hero.h.action !== 'dead') return; // une roulade passe au travers
       const k = shoveTaken(hero.h, 1);
@@ -687,8 +932,9 @@ async function start(): Promise<void> {
       sound.play('bouscule', { at: hero.pos });
     } else if (m.t === 'up') {
       hero.pos.set(m.x, 0, m.y);
-      hero.reset();
+      hero.reset(true);
       Object.assign(hero.h, { hp: m.hp, grace: ticks(SLAYER.respawnGraceMs) });
+      effects.play('soin', hero.pos, { size: 0.6 });
       pushes = [];
     } else if (m.t === 'end') {
       if (m.won) boss.sim.hp = 0;
@@ -743,12 +989,23 @@ async function start(): Promise<void> {
   };
   try { $('pseudo').value = localStorage.getItem('pseudo') ?? ''; } catch { /* stockage interdit */ }
 
+  const prey = () => [{ id: 0, x: hero.pos.x, y: hero.pos.z, alive: hero.h.action !== 'dead' }];
   /** Un pas de 1/60 s au plus : à 500°/s, la queue sauterait par-dessus le chasseur avec des pas plus longs. */
   function step(ms: number): void {
     const dt = ms / 1000;
     const before = hero.h.move;
+    between.k = 1;
+    hero.was.copy(hero.pos);
+    for (const actor of Object.values(actors)) actor.was.set(actor.sim.x, 0, actor.sim.y);
     if (hold > 0) hold -= ms; // à plusieurs, l'arrêt à l'impact ne fige que moi
-    else hero.step(read());
+    else {
+      hero.step(read());
+      if ($('training').checked) for (const slot of SLOTS) hero.h.rest[slot] = Math.min(hero.h.rest[slot], ticks(TRAINING_REST_MS));
+      if (roars(hero.h)) {
+        if (online()) link!.send({ t: 'roar' });
+        else roared(hero.pos, !over && hearRoar(boss.sim, hero.pos.x, hero.pos.z));
+      }
+    }
     if (hero.h.action === 'attack' && (hero.h.move !== before || (hero.h.t <= 1 && !hero.h.charge))) early = Boolean(attack && time < opening());
     const now = hero.h.action === 'attack' ? chargeLevel(hero.h) : 0;
     if (now > level && slayerPhase(hero.h) === 'charge') pulseAge = 0;
@@ -771,27 +1028,32 @@ async function start(): Promise<void> {
     if (hero.h.action === 'dead' && !over && !online() && msOf(hero.h.t) >= SLAYER.respawnMs) { // il revient à distance, face au monstre
       const back = boss.pos.lengthSq() > 1 ? boss.pos.clone().multiplyScalar(-1) : new THREE.Vector3(0, 0, 1);
       hero.pos.copy(boss.pos).add(back.setLength(16));
-      hero.reset();
+      hero.reset(true);
       hero.h.grace = ticks(SLAYER.respawnGraceMs);
+      effects.play('soin', hero.pos, { size: 0.6 });
     }
     hero.pos.clampLength(0, ARENA - 0.8);
     const { sim } = boss;
     sim.size = size();
     const toHero = hero.pos.clone().sub(boss.pos).setY(0);
     const distance = toHero.length();
-    if (distance < bodyRadius(sim) && !flying()) hero.pos.addScaledVector(toHero.normalize(), bodyRadius(sim) - distance);
+    if (distance < bodyRadius(sim) && !flying() && !rushing(sim)) hero.pos.addScaledVector(toHero.normalize(), bodyRadius(sim) - distance);
 
     if (over === 'won') boss.advance(dt);
     else {
       if (online()) follow(ms);
-      else moveBoss(sim, [{ id: 0, x: hero.pos.x, y: hero.pos.z, alive: hero.h.action !== 'dead' }], ms, $('auto').checked && !over);
+      else {
+        if (!paused) tickShots(sim, ms);
+        moveBoss(sim, prey(), ms, $('auto').checked && !over);
+      }
       sync();
-      if (attack) boss.show(attack, time, near);
+      if (dazed) boss.daze(sim.stagger.whole - sim.stagger.left, sim.stagger.whole, dt);
+      else if (attack) boss.show(attack, time, near);
       else if (boss.loop(sim.walking ? 'walk' : 'idle', sim.walking ? sim.walking / (sim.sheet.walkSpeed * size()) : 1, dt)) sound.play('pas_monstre', { at: boss.pos });
     }
-    for (const other of Object.values(actors)) if (other !== boss) other.loop('idle', 1, dt);
 
     strike();
+    shoot(ms);
     shoveAllies();
     const hit = currentHit(hero.h);
     if (hit >= 0 && hit !== lastHit) slashAge = 0;
@@ -799,9 +1061,10 @@ async function start(): Promise<void> {
     trace();
     heard();
 
+    burn();
     if (attack && !paused) {
       const pass = window(time);
-      if (pass >= 0 && hero.h.action !== 'dead' && !touched.has(pass) && discs().some((d) => Math.hypot(hero.pos.x - d.x, hero.pos.z - d.z) < d.r + HERO_RADIUS)) {
+      if (pass >= 0 && hero.h.action !== 'dead' && !touched.has(pass) && !(attack.low && airborne(hero.h)) && discs().some((d) => Math.hypot(hero.pos.x - d.x, hero.pos.z - d.z) < d.r + HERO_RADIUS)) {
         if (!slayerInvincible(hero.h)) {
           touched.add(pass);
           hurt(attack);
@@ -814,56 +1077,119 @@ async function start(): Promise<void> {
       const from = time;
       time = from + ms;
       if (online()) sim.time = Math.min(time, attack.total);
-      else tickAttack(sim, ms);
+      else tickAttack(sim, ms, prey());
       for (const [at, name] of attack.sounds) if (from <= at && time > at) sound.play(name, { at: boss.pos });
       if (attack.shakes.some((t) => from < t && time >= t)) {
         shake = 350;
-        waveAge = 0;
         const at = discs().at(-1)!;
-        wave.position.set(at.x, 0.1, at.z);
-        wave.userData.r = at.r * (attack.push ? 0.85 : 1.2);
-        wave.userData.dust = attack.push ? at.r : 0;
+        if (attack.rush) effects.play('gravats', { x: boss.pos.x, z: boss.pos.z }, { size: 1.1, rate: 1.3 }); // sous ses pattes
+        else if (attack.push) effects.play('souffle', at, { size: at.r / 6.4, rate: 2 }); // l'anneau de poussière s'arrête au bord de ce qui touche
+        else effects.play('gravats', at, { size: at.r > 2 ? 1.2 : 0.45, rate: 1.2 });
       }
       if (!sim.attack) finish();
     }
     if (online() && ++poses % 2 === 0) link!.send({ t: 'pose', p: pack(hero.h, sent.mx, sent.my, sent.sprint, lifting) });
     shake = Math.max(0, shake - ms);
     flash = Math.max(0, flash - ms);
-    waveAge += ms;
+    effects.step(ms);
+    for (const { piece, v, spin, floor } of debris) {
+      if (piece.position.y <= floor && v.y <= 0) continue; // posé
+      v.y -= 30 * dt;
+      piece.position.addScaledVector(v, dt);
+      piece.rotation.set(piece.rotation.x + spin.x * dt, piece.rotation.y + spin.y * dt, piece.rotation.z + spin.z * dt);
+      if (piece.position.y <= floor) { piece.position.y = floor; v.set(0, 0, 0); }
+    }
     slashAge += ms;
     pulseAge += ms;
+    waveAge += ms;
     glow = Math.max(0, glow - ms);
-    for (const spark of sparks) {
-      spark.age += ms;
-      spark.v.y -= 30 * dt;
-      spark.mesh.position.addScaledVector(spark.v, dt);
-    }
   }
 
-  /** Coup en cours, et ce que donneraient les deux boutons. */
-  function describe(): [string, string] {
+  /** Aide aux combos : le coup en cours, puis ce que fera chaque bouton (allumé = possible tout de suite). */
+  function advise(): void {
     const { h, weapon: w } = hero;
     const m = moveOf(h);
-    const named = (id: string) => w.moves[id].name.toLowerCase();
-    const both = (left: string, right: string) => `G ${named(left)} · D ${w.guard ? 'garde' : named(right)}`;
-    const flow = h.flow > 0 ? ` · ÉLAN ${Math.ceil(msOf(h.flow) / 1000)} s` : '';
-    if (h.action === 'dead') return ['À terre', online() ? `Un allié peut te relever · ${Math.ceil(downLeft / 1000)} s` : ''];
-    const friend = online() ? allies.toLift(hero.pos) : null;
-    if (friend) return [lifting ? `Tu relèves ${friend.name}` : `${friend.name} est à terre`, lifting ? `${Math.round(friend.lift * 100)} %` : 'Tiens F pour relever'];
-    if (h.riposte > 0) return ['Garde parfaite', 'G RIPOSTE !'];
-    if (h.action === 'guard') return ['Garde', `G ${named(w.guard!.poke)} · relâche D pour baisser l’écu`];
-    if (!m) return [(h.drawn ? 'Arme sortie' : 'Arme rangée') + flow, both((h.drawn ? w.drawn : w.sheathed).left, (h.drawn ? w.drawn : w.sheathed).right)];
-    const title = m.name + (m.charges ? ` ${'◆'.repeat(level)}${'◇'.repeat(3 - level)}` : '') + flow;
-    if (slayerPhase(h) === 'charge') return [title, `relâche pour frapper · D ${named(w.tackle!.move)}`];
-    const next = h.move === w.tackle?.move ? { left: h.after, right: w.drawn.right } : w.next[h.move!];
-    return [title, both(next.left, next.right)];
+    const { left, right, roll } = options(h);
+    const charging = slayerPhase(h) === 'charge';
+    const name = (id: string) => w.moves[id].name;
+    /** La suite d'un coup qui n'est pas encore parti. */
+    const then = (id: string): string => {
+      const next = id === w.tackle?.move ? { left: w.tackle.after[h.move!], right: w.drawn.right } : w.next[id];
+      return `${w.moves[id].charges ? 'maintiens pour charger · ' : ''}puis G\u00a0${name(next.left).toLowerCase()}${w.guard ? '' : ` · D\u00a0${name(next.right).toLowerCase()}`}`;
+    };
+    const row = (id: string, on: boolean, what: string, more: string, hot = false) => {
+      const el = $(id);
+      el.className = `way${on ? ' ready' : ''}${hot ? ' hot' : ''}`;
+      const [b, small] = [el.querySelector('b')!, el.querySelector('small')!];
+      if (b.textContent !== what) b.textContent = what;
+      if (small.textContent !== more) small.textContent = more;
+    };
+    $('move').textContent = m ? m.name + (m.charges ? ` ${'◆'.repeat(level)}${'◇'.repeat(3 - level)}` : '')
+      : h.action === 'dead' ? 'À terre' : h.action === 'guard' ? 'Garde' : h.action === 'roll' ? 'Roulade' : h.action === 'cast' ? SPELLS.casque.name : h.action === 'vault' ? SPELLS.bottes.name : h.drawn ? 'Arme sortie' : 'Arme rangée';
+    $('move').style.color = `#${LEVEL_COLORS[hero.heat].toString(16).padStart(6, '0')}`;
+    if (charging) row('way-left', true, 'Relâche pour frapper', level < 3 ? 'tiens encore : plus fort' : 'charge pleine !', level === 3);
+    else if (left?.move) row('way-left', left.ready, name(left.move), then(left.move), left.move === w.guard?.counter);
+    else row('way-left', false, '…', '');
+    if (right?.move) row('way-right', right.ready, name(right.move), then(right.move));
+    else if (h.action === 'guard') row('way-right', true, 'Relâche : baisser l’écu', '');
+    else if (w.guard) row('way-right', Boolean(right?.ready), 'Garde (maintenir)', 'au dernier moment : garde parfaite');
+    else row('way-right', false, '…', '');
+    row('way-roll', roll, 'Roulade', w.flow ? 'à travers une attaque : Élan' : '');
   }
 
-  function draw(): void {
+  /** Les trois sorts : prêt, pas maintenant, ou combien de secondes à attendre. */
+  function showSpells(): void {
+    const { h } = hero;
+    [...$('spells').children].forEach((el, i) => {
+      const slot = SLOTS[i];
+      const left = Math.ceil(msOf(h.rest[slot]) / 1000);
+      const on = slot === 'casque' ? h.action === 'cast' : slot === 'bottes' ? h.action === 'vault' : h.shell > 0;
+      el.className = `spell${on ? ' on' : ''}${canCast(h, slot) ? ' ready' : ''}`;
+      const [veil, count] = [el.querySelector('i')!, el.querySelector('b')!];
+      veil.style.height = `${100 * Math.min(1, msOf(h.rest[slot]) / ($('training').checked ? TRAINING_REST_MS : SPELLS[slot].cooldownMs))}%`;
+      const text = left ? String(left) : '';
+      if (count.textContent !== text) count.textContent = text;
+    });
+  }
+
+  /** Viseur de l'arc : l'anneau se resserre en bandant ; doré, la cible est à la bonne distance. */
+  function showReticle(): void {
+    const { h, weapon } = hero;
+    const el = $('reticle');
+    el.hidden = weapon !== BOW || h.action === 'dead' || halted;
+    if (el.hidden) return;
+    const box = canvas.getBoundingClientRect();
+    const cursor = !held() && mouse.seen;
+    el.style.left = cursor ? `${mouse.x - box.left}px` : '50%';
+    el.style.top = cursor ? `${mouse.y - box.top}px` : '50%';
+    const { metres } = bowSight();
+    const { arrows: sheet } = moveOf(h)?.arrows ? moveOf(h)! : BOW.moves.shot;
+    const good = metres !== null && sweetSpot(sheet!, metres);
+    el.style.color = metres === null ? '#f1e3c4' : good ? '#ffcf4a' : '#d9d2c4';
+    const ring = el.querySelector('i')!;
+    const wide = slayerPhase(h) === 'charge' || h.charge ? 40 - 8 * level : 44;
+    Object.assign(ring.style, { width: `${wide}px`, height: `${wide}px`, borderColor: level ? `#${LEVEL_COLORS[level].toString(16).padStart(6, '0')}` : el.style.color });
+    const text = metres === null ? '' : `${Math.round(metres)} m${good ? '' : metres < sheet!.best[0] ? ' · trop près' : ' · trop loin'}`;
+    const span = el.querySelector('span')!;
+    if (span.textContent !== text) span.textContent = text;
+  }
+
+  /** Message au-dessus des barres : ce qui presse, là, maintenant. */
+  function hint(): string {
+    const { h } = hero;
+    if (h.action === 'dead') return online() ? `Un allié peut te relever · ${Math.ceil(downLeft / 1000)} s` : '';
+    const friend = online() ? allies.toLift(hero.pos) : null;
+    if (friend) return lifting ? `Tu relèves ${friend.name} · ${Math.round(friend.lift * 100)} %` : `${friend.name} est à terre : tiens F pour relever`;
+    if (h.riposte > 0) return 'Garde parfaite : riposte !';
+    return h.flow > 0 ? `Élan · ${Math.ceil(msOf(h.flow) / 1000)} s` : '';
+  }
+
+  function draw(ms: number): void {
+    between.k = stopped || halted ? 1 : rest / TICK;
     for (const actor of Object.values(actors)) actor.fly(actor === boss && flying());
     hero.place();
     boss.glow(0.16 * (glow / 90)); // discret : il revient à chaque coup
-    slash.visible = slashAge < 200 && moveOf(hero.h) !== null;
+    slash.visible = slashAge < 200 && moveOf(hero.h) !== null && !moveOf(hero.h)!.arrows;
     if (slash.visible) {
       const m = moveOf(hero.h)!;
       const span = m.hits[Math.max(0, lastHit)];
@@ -871,30 +1197,48 @@ async function start(): Promise<void> {
       slash.geometry.dispose(); // l'arc s'ouvre dans le sens du coup, puis s'efface
       slash.geometry = new THREE.RingGeometry(m.reach * 0.45, m.reach, 24, 1, -m.half, 2 * m.half * k + 0.01).rotateX(-Math.PI / 2);
       slash.material.color.set(LEVEL_COLORS[Math.max(1, hero.heat)]);
-      slash.position.copy(hero.pos).setY(1.3);
+      slash.position.copy(hero.seen).setY(1.3);
       slash.rotation.y = -hero.h.facing;
       slash.material.opacity = 0.65 * Math.max(0, 1 - slashAge / 200);
     }
     pulse.visible = pulseAge < 320;
-    pulse.position.copy(hero.pos).setY(0.12);
+    pulse.position.copy(hero.seen).setY(0.12);
     pulse.scale.setScalar(0.5 + (pulseAge / 320) * (1.2 + 0.5 * hero.heat));
     pulse.material.color.set(LEVEL_COLORS[hero.heat]);
     pulse.material.opacity = 0.9 * Math.max(0, 1 - pulseAge / 320);
-    for (const { mesh, age } of sparks) { mesh.visible = age < 380; mesh.scale.setScalar(Math.max(0.01, 1 - age / 380)); }
+    wave.visible = waveAge < 420;
+    wave.scale.setScalar(Math.max(0.1, ROAR.range * Math.min(1, waveAge / 300)));
+    wave.material.opacity = 0.85 * Math.max(0, 1 - waveAge / 420);
     $('boss-hp').style.width = $('boss-lost').style.width = `${(100 * boss.sim.hp) / full}%`;
-    $('hero-hp').style.width = `${(100 * hero.h.hp) / SLAYER.hp}%`;
+    const { stagger, rules } = boss.sim;
+    const ready = !dazed && gauge(stagger, rules) >= 1;
+    $('stagger').style.width = `${100 * (dazed ? stagger.left / stagger.whole : gauge(stagger, rules))}%`;
+    $('stagger').className = dazed ? 'dazed' : ready ? 'ready' : '';
+    $('weak').textContent = dazed ? 'À terre : frappe !' : ready ? 'Vise la tête !' : '';
+    [...$('parts').children].forEach((chip, i) => {
+      const worn = boss.sim.wear[boss.sim.sheet.parts[i].id];
+      chip.className = worn >= 1 ? 'broken' : '';
+      (chip.lastElementChild as HTMLElement).style.width = `${100 * worn}%`;
+    });
+    $('hero-hp').style.width = $('hero-lost').style.width = `${(100 * hero.h.hp) / SLAYER.hp}%`;
     $('stamina').style.width = `${(100 * hero.h.stamina) / SLAYER.stamina}%`;
-    const [title, hint] = describe();
-    $('move').textContent = title;
-    $('next').textContent = hint;
-    $('move').style.color = `#${LEVEL_COLORS[hero.heat].toString(16).padStart(6, '0')}`;
+    advise();
+    showSpells();
+    $('hint').textContent = hint();
     allies.draw(project);
     $('keys').textContent = link ? `${Math.round(link.ping)} ms · Échap : menu` : 'Échap : menu et commandes';
     $('lives').textContent = '♥'.repeat(lives) + '♡'.repeat(LIVES - lives);
     for (const actor of Object.values(actors)) actor.place(size());
     long.scale.setScalar(size());
     for (const g of ghosts) g.visible = $('ghost').checked;
-    const shown = $('zones').checked && attack ? discs() : [];
+    const burning = attack ? discs() : [];
+    const heat = attack?.heats?.find((t) => time < t + 60);
+    const jaw = heat === undefined ? null : boss.foe.model.scene.getObjectByName('jaw')!.localToWorld(new THREE.Vector3(0, 1.3, 0));
+    fire.draw(boss.sim.shots.filter((s) => !burned.has(s.id) || s.kind === 'drop'), attack?.jet && window(time) >= 0 ? burning : [],
+      heat === undefined ? 0 : Math.max(0, 1 - Math.max(0, heat - time) / 380), jaw, performance.now());
+    arrows.draw();
+    showReticle();
+    const shown = $('zones').checked ? burning : [];
     zones.forEach((mesh, i) => {
       const d = shown[i];
       mesh.visible = Boolean(d);
@@ -903,39 +1247,25 @@ async function start(): Promise<void> {
       mesh.scale.setScalar(d.r);
       mesh.material.color.set(window(time) >= 0 ? 0xff3a1c : 0xff9a3c);
     });
-    wave.visible = waveAge < 350;
-    wave.scale.setScalar((wave.userData.r ?? 1) * (0.4 + waveAge / 450));
-    wave.material.opacity = 0.8 * Math.max(0, 1 - waveAge / 350);
-    dust.forEach((puff, i) => {
-      const k = waveAge / 800;
-      puff.visible = Boolean(wave.userData.dust) && k < 1;
-      const r = wave.userData.dust * (0.6 + 0.4 * (1 - (1 - Math.min(1, k)) ** 2)) * (1 - 0.13 * ((i * 7) % 4) / 3);
-      puff.position.set(wave.position.x + Math.cos(puff.userData.angle) * r, 0.25 + 0.8 * k, wave.position.z + Math.sin(puff.userData.angle) * r);
-      const wide = (0.6 + 0.2 * ((i * 5) % 4)) * (0.7 + 0.6 * k); // s'étale en se dissipant
-      puff.scale.set(wide, wide * 0.55, wide);
-      puff.material.opacity = 0.45 * Math.max(0, 1 - k);
-    });
-    sound.listen({ x: hero.pos.x, z: hero.pos.z }, yaw);
-    // La caméra se décale vers le monstre, mais jamais au point de perdre le chasseur.
-    const view = Number($('view-width').value); // largeur de sol visible, en mètres
+    sound.listen({ x: hero.pos.x, z: hero.pos.z }, view.now.yaw);
     const toBoss = boss.pos.clone().sub(hero.pos);
     if (flying()) toBoss.multiplyScalar(0.6); // en vol, il est déjà plus haut dans l'image
-    focus.copy(toBoss).multiplyScalar(0.55).clampLength(0, view / 5).add(hero.pos).setY(2.2); // marge en haut quand il se dresse
-    const half = (view / 3) * (canvas.width / canvas.height); // hauteur visible fixe : un écran large voit plus sur les côtés
-    arrow.visible = toBoss.length() > Math.min(half, view * 0.6);
+    // Vue fixe : elle se décale vers le monstre, mais jamais au point de perdre le chasseur.
+    const lean = free() ? null : toBoss.clone().multiplyScalar(0.55).clampLength(0, view.now.view / 5);
+    view.follow(hero.seen, lean, ms, canvas.width / canvas.height);
+    const spot = project(boss.foe.model.scene.position);
+    arrow.visible = Math.abs(spot.x) > 1 || Math.abs(spot.y) > 1; // le monstre est hors de l'image
     arrow.rotation.y = Math.atan2(-toBoss.z, toBoss.x);
-    arrow.position.copy(toBoss).setLength(3).add(hero.pos).setY(0.1);
-    Object.assign(camera, { left: -half, right: half, top: view / 3, bottom: -view / 3 });
-    camera.updateProjectionMatrix();
+    arrow.position.copy(toBoss).setLength(3).add(hero.seen).setY(0.1);
+    sight.visible = held() && hero.weapon !== BOW && hero.h.action !== 'dead';
+    sight.rotation.y = -view.ahead;
+    sight.position.set(Math.cos(view.ahead), 0, Math.sin(view.ahead)).multiplyScalar(2).add(hero.seen).setY(0.09);
     moveSun(sun, focus);
-    const tilt = THREE.MathUtils.degToRad(Number($('tilt').value));
-    camera.position.set(Math.sin(yaw) * Math.cos(tilt), Math.sin(tilt), Math.cos(yaw) * Math.cos(tilt)).multiplyScalar(70).add(focus);
-    camera.lookAt(focus);
-    camera.updateMatrixWorld();
     if (shake > 0 && !paused) camera.position.y += Math.sin(shake / 18) * shake / 1200; // secousse à l'impact
     scene.background = new THREE.Color(flash > 0 ? 0x5a1a14 : 0x1b1714);
+    effects.draw(camera);
     pixels.render(scene, camera, $('outline').checked);
-    const last = attack?.active.at(-1)?.[1] ?? 0;
+    const last = opening();
     $('clock').textContent = attack ? `${Math.round(time)} ms · ${window(time) >= 0 ? 'ça touche' : time < last ? 'préparation' : 'récupération : frappe !'}` : '';
     $('time').value = String(attack ? Math.round((time / attack.total) * 1000) : 0);
     $('score').textContent = `Touché ${hits} · Bloqué ${blocks} · Évité ${dodges} · ${FEATS[hero.weapon.id]} ${feats}${flash > 0 ? ' · TOUCHÉ !' : ''}`;
@@ -943,9 +1273,11 @@ async function start(): Promise<void> {
 
   // Chaque pixel du jeu couvre un nombre entier de pixels d'écran : ils restent tous carrés et égaux.
   const resize = () => {
-    const [w, h] = [canvas.clientWidth * devicePixelRatio, canvas.clientHeight * devicePixelRatio];
+    const [w, h] = [$('stage').clientWidth * devicePixelRatio, $('stage').clientHeight * devicePixelRatio];
     const zoom = Math.max(1, Math.round(h / ((Number($('res').value) * 2) / 3)));
-    pixels.resize(Math.max(1, Math.round(w / zoom)), Math.max(1, Math.round(h / zoom)));
+    const [columns, rows] = [w, h].map((v) => Math.max(1, Math.ceil(v / zoom)));
+    pixels.resize(columns, rows);
+    Object.assign(canvas.style, { width: `${(columns * zoom) / devicePixelRatio}px`, height: `${(rows * zoom) / devicePixelRatio}px` });
   };
   $('res').onchange = resize;
   addEventListener('resize', resize);
@@ -956,12 +1288,15 @@ async function start(): Promise<void> {
   let rest = 0;
   let shown = 0;
   let since = last;
+  /** Une image : les pas des règles dus, puis le dessin. */
+  function advance(ms: number): void {
+    if (freeze > 0) freeze -= ms;
+    else rest += Math.min(100, ms) * Number($('speed').value);
+    for (; rest >= TICK; rest -= TICK) step(TICK);
+    draw(ms);
+  }
   const frame = (now: number) => {
-    if (!stopped && (!halted || online())) {
-      if (freeze > 0) freeze -= now - last;
-      else rest += Math.min(100, now - last) * Number($('speed').value);
-      for (; rest >= TICK; rest -= TICK) step(TICK);
-    }
+    const ms = now - last;
     last = now;
     shown++;
     if (now - since > 500) {
@@ -969,7 +1304,8 @@ async function start(): Promise<void> {
       shown = 0;
       since = now;
     }
-    draw();
+    if (!stopped && (!halted || online())) advance(ms);
+    else draw(ms);
     requestAnimationFrame(frame);
   };
   requestAnimationFrame(frame);
@@ -988,22 +1324,29 @@ async function start(): Promise<void> {
   // Pour les captures et les mesures automatiques.
   const attackNamed = (id: string) => boss.foe.attacks.find((a) => a.id === id)!;
   Object.assign(globalThis, { maquette3d: {
+    view, advance: (ms: number) => { stopped = false; advance(ms); stopped = true; },
     step, keys, choose, pick, struck, sound,
     get hero() { return hero; },
     kill() { boss.sim.hp = 1; },
-    get allies() { return [...allies.list.values()].map((a) => ({ id: a.id, x: a.hero.pos.x, z: a.hero.pos.z, action: a.hero.h.action, move: a.hero.h.move, hp: a.hero.h.hp, down: a.down, lift: a.lift, seen: a.seen })); },
+    get allies() { return [...allies.list.values()].map((a) => ({ id: a.id, x: a.hero.pos.x, z: a.hero.pos.z, action: a.hero.h.action, shell: a.hero.h.shell, move: a.hero.h.move, hp: a.hero.h.hp, down: a.down, lift: a.lift, seen: a.seen })); },
     get sim() { return boss.sim; },
     get link() { return link; },
     play(input: Partial<SlayerInput> | null) { script = input; },
     stop() { stopped = true; $('menu').hidden = true; },
     begin: (id: string) => begin(attackNamed(id)),
     show(id: string, ms: number) { begin(attackNamed(id)); boss.sim.time = time = ms; paused = true; },
-    place(hx: number, hz: number, bx: number, bz: number, facing: number) { pushes = []; hero.pos.set(hx, 0, hz); hero.reset(); Object.assign(boss.sim, { x: bx, y: bz, facing }); boss.pos.set(bx, 0, bz); },
+    place(hx: number, hz: number, bx: number, bz: number, facing: number) { pushes = []; hero.pos.set(hx, 0, hz); hero.reset(); Object.assign(boss.sim, { x: bx, y: bz, facing, shots: [] }); boss.pos.set(bx, 0, bz); },
     boss: () => boss.pos,
-    /** Où est le chasseur dans l'image (0 à 1), et combien de pixels du jeu fait un mètre. */
-    onScreen() { const p = project(hero.pos.clone().setY(1.3)); return { x: (p.x + 1) / 2, y: (1 - p.y) / 2, scale: canvas.height / (camera.top - camera.bottom) }; },
-    parts() { boss.place(size()); boss.foe.model.scene.updateMatrixWorld(true); return boss.foe.parts(boss.foe.model.scene, size()); },
-    state: () => ({ halted, hp: boss.sim.hp, lives, over, active: attack?.active, total: attack?.total, hero: hero.h.hp, action: hero.h.action, attack: attack?.id, time, touched: [...touched], hits, dodges, blocks, feats, cooldown: boss.sim.cooldown, phase: slayerPhase(hero.h), level }),
+    /** Où est le chasseur dans l'image (0 à 1), et combien de pixels du jeu fait un mètre à sa distance. */
+    onScreen() {
+      const middle = hero.pos.clone().setY(1.3);
+      const p = project(middle);
+      const depth = middle.applyMatrix4(camera.matrixWorldInverse).z;
+      return { x: (p.x + 1) / 2, y: (1 - p.y) / 2, scale: canvas.height / (2 * -depth * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2))) };
+    },
+    parts() { boss.place(size()); boss.foe.model.scene.updateMatrixWorld(true); return boss.foe.parts(boss.foe.model.scene, size(), boss.broken); },
+    effects, targets, arrows, bowSight, get debris() { return debris; },
+    state: () => ({ halted, hp: boss.sim.hp, lives, over, active: attack && beats(attack), shoots: Boolean(attack?.shoots), shots: boss.sim.shots.map((s) => ({ ...s, now: shotAt(s) })), stun: boss.sim.stagger.left, stuns: boss.sim.stagger.stuns, gauge: gauge(boss.sim.stagger, boss.sim.rules), wear: { ...boss.sim.wear }, shown: [...boss.shown], burned: [...burned], total: attack?.total, hero: hero.h.hp, action: hero.h.action, attack: attack?.id, time, touched: [...touched], hits, dodges, blocks, feats, cooldown: boss.sim.cooldown, phase: slayerPhase(hero.h), level }),
   } });
 }
 

@@ -68,7 +68,13 @@ Deux dragons, silhouettes VALIDÉES par l'utilisateur (24/12/2026) :
     (plus sous les ailes) ; repousse de 7 m en 450 ms (`push` dans `foes.ts`). Rouler à travers garde au contact, ailes à plat
     jusqu'à 2100 = punition. Mesuré : 150 ms de marge ; courir après le signal ne suffit pas, partir dès 400 ms suffit.
     Contre une cible collée (moins de 4,5 m), il tente encore parfois le cleave (40 %), qui la rate : ouverture voulue.
-  - `idle`, `walk`, `death`.
+  - `embers` (crachat de braises, 12,5 à 65 m) : boules de feu à 950, 1550 et 2250 ms (éventail de 5), 17 m/s ; gueule ouverte 350 ms avant.
+    À plusieurs, chacun la sienne. Sous sa gueule, elles passent au-dessus.
+  - `breath` (souffle de feu, 8 à 26 m) : jet de 19 m qui balaie de sa gauche à sa droite de 1300 à 2700. Refuge sous le cou (moins de 9 m).
+    Ensuite tête basse jusqu'à 3600 = punition, tête à portée.
+  - `rain` (pluie de braises, partout) : 5 salves de 1000 à 2800, une braise sur chaque joueur et deux au hasard, qui tombent 1,3 s plus
+    tard ; l'ombre se remplit. Tête hors d'atteinte, corps sans défense.
+  - `idle`, `walk`, `stun`, `death`.
 - Long des marées (dragon chinois) : modèle fixe `long.py` (poses ondule, traverse). Prévu : traversées d'arène où seule la
   tête blesse, le corps fait mur ; perle = point faible.
 - `tools/blender/kit.py` : outils communs, dont `follow()` (quels os suit une pièce), `Rig` (squelette, poids, clés) et `track()`.
@@ -155,17 +161,106 @@ Comment travailler :
 - Écart au handover : saut écrasant annoncé 1 200 ms (et non 900) et rayon 100 px. À 900 ms, il restait 77 px de
   marche après réaction pour sortir d'une zone qui en demande 126.
 
+## Projectiles et cible (25/12/2026)
+- Demande de l'utilisateur : attaques à distance, plus de coups pour la Vouivre, cible qui change un peu au hasard.
+- `shared/src/shots.ts` : un projectile = son départ + son âge. Le serveur les tient (`Boss.shots`), chaque page juge si elle est touchée. Une
+  attaque à distance se décrit dans sa fiche (`shoots`). Dessin : `client/src/maquette3d/feu.ts` ; ce qu'on voit est ce qui brûle.
+- Cible : après chaque attaque, 30 % de chances d'en prendre une autre au hasard, même loin. Avant, un joueur à 24 m n'était JAMAIS
+  visé si un autre était au contact ; maintenant 23 à 29 % des attaques. Au-delà de 14 m, sa pause passe 2,5 fois plus vite.
+- Mesuré : tout reste évitable avec 250 ms de réaction (marge la plus courte : 117 ms, boule à 13 m, à bout portant). Combat du robot :
+  100 à 140 s. En coop à 200 ms de latence : mêmes boules à 0,3 m et 10 ms près chez les deux.
+- `node tools/coop.mjs 100 - feu` vérifie projectiles et étourdissement à deux.
+
+## Parties cassables de la Vouivre (25/12/2026)
+| Partie (zone) | À lui infliger | Une fois cassée |
+|---|---|---|
+| Cornes (`tête`) | 20 % des PV de départ | la tête encaisse x 1,75 au lieu de x 1,5 |
+| Ailes (`ailes`) | 10 % | plus de piqué (`dive`) |
+| Queue (`queue`) | 10 % | tranchée : son cleave ne porte plus qu'à 9,5 m au lieu de 14 ; le bout reste au sol |
+
+- Casser coupe son attaque et le fait chanceler 2,6 s (`BREAK_MS`), sans compter comme un étourdissement ; en vol, il ne tombe pas.
+- Une lame qui touche plusieurs zones compte pour la tête, sinon pour une partie encore à casser, sinon pour le corps : on casse ce qu'on vise.
+- Règles : `parts` et `broken` dans la fiche (`content/bosses.ts`), `Boss.wear` (`boss.ts`), tests dans `shared/test/parts.test.ts`. En coop, le
+  serveur tient l'usure (`PROTOCOL` = 3).
+- Modèle : `layer('queue')` et `layer('queue_casse')` dans `kit.py` font deux maillages ; la page montre l'un, puis l'autre (`breaks` dans
+  `foes.ts`). `breakOff` (`scene.ts`) fige les morceaux qui tombent.
+- Mesuré au robot (`node tools/duel.mjs vouivre lames 150 queue` : il vise la queue) : queue en 18 à 109 s, ailes en 28 à 150 s, cornes en 28 à
+  130 s. Sans viser, la queue casse presque toujours avant la fin (36 à 150 s), les cornes surtout à la lance. Toutes les attaques restent évitables, queue tranchée comprise.
+
+## Effets animés (25/12/2026)
+- Planches libres reprises du projet Commandants (CC0 et MIT) : `client/src/maquette3d/effets/`, licences dans `client/public/credits.txt` (lien
+  dans le menu ; la licence MIT oblige à la garder). Affichage : `effets.ts`, un pixel de planche = un pixel du jeu.
+- Restent faits en code : boules, braises, jet de feu et trace de la lame, car ce qu'on voit doit être exactement ce qui touche.
+- D'autres planches triées attendent dans Commandants (`client/public/vfx/`) : foudre, glace, poison, tourbillon de feu, sceaux… pour de futurs monstres.
+
+## Caméra libre à la souris (25/12/2026)
+- La souris fait tourner la vue autour du chasseur, de presque à la verticale (78°) jusqu'à regarder vers le ciel (-32°), en perspective.
+  Il avance et frappe par rapport à la vue. Molette : largeur vue de 14 à 84 m. Au départ : 24° et 42 m. Tab libère la souris, Échap ouvre
+  le menu. Menu : sensibilité, ou « Vue fixe, la souris vise » (l'ancienne visée ; W et X y tournent la caméra).
+- Elle ne passe pas sous le sol : en vue très basse elle se rapproche du chasseur au lieu de descendre (0,5 m de haut au moins).
+  Elle ne contourne pas les monstres : elle peut encore entrer dans leur corps.
+- Le navigateur « capture » la souris (Pointer Lock). S'il refuse, on vise au curseur ; un clic dans l'image redemande.
+- Fluidité (`camera.ts`) : mouvements amortis, et personnages dessinés entre deux pas des règles (`between`, `blend` dans `scene.ts`) :
+  affichage seulement, avec un retard d'un pas au plus (17 ms).
+- Décor (`buildHorizon`) : ciel, montagnes, tours, brume. Le dallage est une image et non plus des dalles en relief (elles scintilleraient de loin).
+- `node tools/camera.mjs` vérifie les commandes, les butées, le sol, et mesure l'à-coup du défilement en sprint (moins de 1,2 pixel à 60 Hz ;
+  6,3 avant la caméra à la souris).
+
+## Équipement : décisions (25/12/2026)
+- L'arme donne le style de jeu ; chaque pièce d'armure donne UN SORT (comme dans Albion) et peu de statistiques.
+- Butin : les parties cassées du monstre donnent des matériaux, sans hasard ; 2 ou 3 matériaux par pièce à fabriquer.
+- Sauvegarde dans le navigateur pour commencer.
+- Quatrième classe : archer. La Vouivre devra l'inquiéter : attaques à distance et charges plus fréquentes. On finit la Vouivre avant les autres.
+- Ordre : trois sorts (fait), caméra libre (fait), archer (fait), matériaux, fabrication, écran d'équipement.
+
+## Sorts (25/12/2026, chacun porte les trois pour l'instant)
+Valeurs dans `content/spells.ts`, règles dans `slayer.ts`, tests dans `spells.test.ts`.
+- **Casque, touche A, Rugissement** (40 s) : +25 % de jauge d'étourdissement à moins de 14 m, immobile 0,7 s. N'étourdit jamais seul.
+- **Plastron, touche E, Écailles** (25 s) : à tout moment, même en pleine charge ; pendant 4 s le prochain coup ne fait rien et n'interrompt pas.
+  Une garde qui tient ou qui est parfaite les économise.
+- **Bottes, touche R, Envol** (14 s) : bond de 8 m ; en l'air, on passe au-dessus de ce qui rase le sol (`low` : queue, battement d'ailes, poings
+  du Béhémoth ; et la pluie de braises), pas de la morsure, des boules, du souffle ni du piqué.
+- Les temps de recharge continuent à terre et après s'être relevé. À l'entraînement, 4 s au plus.
+- Coop (`PROTOCOL` 4) : le cri passe par le serveur, qui tient la jauge ; écailles et bond se voient chez les alliés.
+- Mesure au robot (grande épée, 60 s, `tools/duel.mjs vouivre epee 60 - sorts`) : aucun gain visible. Robot qui anticipe : 51 à 60 dégâts/s
+  avec sorts, 46 à 53 sans ; robot qui réagit : 32 à 36 avec, 42 à 43 sans. Étourdissements : 0 en 8 combats avec sorts, 2 en 4 sans
+  (peu de combats). Il vise peu la tête, donc une jauge plus pleine lui sert peu, et il ne se sert pas de l'Envol : à juger en jouant.
+
+## Archer et ruée de la Vouivre (25/12/2026, en attente d'avis)
+- Fiche : `content/bow.ts`. Clic gauche : tir, à bander jusqu'à 3 niveaux en marchant (use l'endurance), puis trois flèches. Clic droit : salve
+  en reculant, pour le contact ; pendant un enchaînement, trait perforant (jusqu'à 5 touches dans la longueur du corps). Après une roulade,
+  le tir est déjà à moitié bandé.
+- Bonne distance : 9 à 19 m, +30 % ; plus près −20 %, puis ça tombe jusqu'à 0,4 fois. Le viseur est doré quand la cible y est.
+- Règles : `shared/src/arrows.ts` (vol en 3D, contre les parties du monstre vues comme des boules). Chaque page calcule ses flèches ; celles des
+  alliés sont dessinées sans blesser. Dessin : `client/src/maquette3d/fleches.ts`. Modèle : `tools/blender/arc.py`.
+- Visée : ce que montre le milieu de l'écran (ou le curseur en vue fixe). S'il ne montre pas le monstre mais qu'il est droit devant, la flèche
+  cherche sa hauteur toute seule. `node tools/visee.mjs` tire avec la vraie souris et vérifie la partie touchée, aussi en vol.
+- Ruée (`charge`, champ `rush` d'une fiche d'attaque) : 13 à 42 m, crie, se ramasse, galope tout droit et finit 6 m derrière sa cible. Elle peut
+  faire demi-tour et recommencer, trois ruées au plus. Encore possible ailes brisées. Pendant la ruée son corps ne repousse pas : elle passe.
+- Mesuré : à 16 ou 22 m, 42 à 45 % de ses attaques sont des ruées ; au contact, 2 %. Marge pour rouler de côté : 200 ms à 14 m, plus au-delà.
+- Robot, 90 s : arc 28 à 49 dégâts/s et touché 4 à 9 fois ; sur 60 s, épée 40 à 53, lames 36 à 51, lance 39 à 51, touchées 0 à 3 fois. Le hasard
+  pèse lourd. Le robot bande peu à fond : à juger en jouant.
+- Coop (`PROTOCOL` 5, la pose porte la hauteur de visée) : ruée à 0,5 m près entre deux pages à 80 ms de latence, 0,9 m à 200 ms ; toutes les flèches d’un allié se voient (`relay`).
+
+## Affichage du combat (25/12/2026)
+- Aide aux combos en haut à droite : coup en cours, puis ce que feront clic gauche, clic droit et roulade, et la suite après eux. Une ligne
+  allumée = possible tout de suite. Elle lit les règles (`options` dans `slayer.ts`) ; un test vérifie que ce qu'elle annonce est ce qui part.
+- Points de vie et endurance centrés en bas : les barres se vident des deux bords vers le centre. Messages pressants juste au-dessus.
+
 ## Mécaniques Monster Hunter : plan (25/12/2026)
 Recherche et sources : `docs/MONSTER_HUNTER.md` (wikis Fextralife lus ; monsterhunterwiki.org bloqué par Cloudflare, Wilds non lu).
 Ordre retenu, un pas testable à la fois :
-1. **FAIT (règle pure)** : étourdissement en deux étapes (`shared/src/stagger.ts`, 6 tests). Une jauge se remplit sous
-   les dégâts, les coups dans le dos comptent 1,5 fois ; une fois pleine, seul un coup à la tête étourdit (7,5 s) ;
-   chaque étourdissement suivant demande +50 % de dégâts. Valeurs PROVISOIRES.
-   Reste à brancher : le monstre doit s'arrêter pendant l'étourdissement (`shared/src/boss.ts`, `endAttack`), le
-   serveur (`server/src/rooms.ts`, `hurtBoss`) et la maquette 3D (`client/src/maquette3d/main.ts`, `part.factor > 1` = tête).
+1. **FAIT, branché** : étourdissement en deux étapes (`shared/src/stagger.ts`). Une jauge se remplit sous
+   les dégâts, les coups dans le dos comptent 1,5 fois ; une fois pleine, seul un coup à la tête étourdit (5 s) ;
+   chaque étourdissement suivant demande +50 % de dégâts. Rien ne se dissipe avec le temps.
+   - Seuil = 15 % des PV de départ (donc plus haut à plusieurs). Mesuré au robot : 0 à 3 par combat contre la Vouivre, 2 contre le
+     Béhémoth. À 7,5 s comme dans Monster Hunter, le Béhémoth passait la moitié du combat au sol : d'où 5 s.
+   - Coupe l'attaque en cours, jamais en vol. Le dos est lu sur le modèle (`behind()` dans `main.ts`) : après un cleave, il le montre
+     vraiment. La page dit au serveur tête ou dos (`hit`), le serveur tient la jauge.
+   - Clip `stun` : chute 1 s, 2 s en boucle, relevée 1 s ; la durée se règle donc sans refaire le modèle.
 2. **Armure réelle** : le coup `tackle` de la grande épée (et ses équivalents) ne se fait pas interrompre, sans
    invulnérabilité. Déjà en partie (`armor: true`) ; à vérifier qu'il ne recule pas.
-3. **Parties cassables** : PV par zone ; une zone détruite provoque un stagger (2e étape de la jauge).
+3. **FAIT (Vouivre)** : parties cassables, voir la section suivante. Le Béhémoth n'en a pas.
 4. **Blessure ouverte** : frapper la même zone à répétition ouvre une fenêtre de punition.
 5. **Garde parfaite à compteur** : la riposte se fait de plus en plus rare si l'on abuse (type Power Clash).
 6. **Coups d'arme qui désaxent (offset)** : réservés à certaines armes.
@@ -175,8 +270,8 @@ Ordre retenu, un pas testable à la fois :
 Écarté : un knockback sur le monstre (Monster Hunter ne le fait pas : le knockback ne touche que le chasseur).
 
 ## Pas encore fait
-Phases, projectiles. Jauge de déséquilibre : règle faite (voir ci-dessus), pas encore branchée.
-Parties cassables : voir le plan Monster Hunter.
+Phases. Attaque à distance du Béhémoth (il n'a toujours qu'une attaque).
+Parties cassables du Béhémoth.
 Barricade a été effacé le 24/12/2026 (accord de l'utilisateur) : P0 est en ligne à sa place.
 
 Critère de sortie de P0 : « ça pèse et les coups reçus sont justes » (à juger en jouant).
@@ -217,6 +312,12 @@ lance 2,3 -> 2,95 ; lames et fer environ 1,5 fois plus larges, écu 1,14 fois pl
 - `node tools/allonge.mjs` : distance de la pointe pendant chaque frappe, contre `reach`. Avant, l'arme visible s'arrêtait 0,3 à 1,2 m avant la portée.
 - Maintenant l'épée DÉPASSE un peu sa portée : dégainée et entaille 0,3 m, vraie entaille 0,2 m, balayage et remontée moins de 0,1 m. Proposé pour la hitbox
   (étape suivante) : `reach` = ce qu'on voit, soit 3,1 -> 3,4 ; 3,4 -> 3,6 ; 2,9 -> 3 ; 3 -> 3,1. La ruée à la lance dépasse de 0,4 m ; ses estocs restent 0,4 m trop courts.
+
+FUSION de `main` (caméra en perspective, sorts, archer) et ARCHER REFAIT, EN ATTENTE d'avis :
+- Archer sur `body()` : manteau et cape violets, tête nue, cheveux roux, bandeau doré ; plus de chouette. Arc 1,2 fois plus grand, temps des clips inchangés.
+- Contour « autour » porté dans la vue en perspective : pente du sol retirée, trait dosé selon la distance de l'objet et non du fond.
+- Un modèle de chasseur vient toujours de son script : en cas de conflit sur un `.glb`, fusionner les `.py` puis régénérer.
+- `lisibilite.mjs` photographie aussi l'archer. L'arc n'a pas de `reach` : l'étape hitbox ne le concerne pas.
 
 Mesures faites (fichiers `.glb`, boîtes englobantes, en supposant 1 unité = 1 m, cohérent avec 12 m et 27 m ci-dessus) :
 - Chasseur : 2,44 m de haut, 1,55 m de large. Pas de mise à l'échelle du chasseur dans `main.ts`.

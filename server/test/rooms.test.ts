@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import type { AddressInfo } from 'node:net';
 import { test } from 'node:test';
 import { WebSocket } from 'ws';
+import { beginAttack, createBoss } from '../../shared/src/boss.ts';
+import { BOSSES } from '../../shared/src/content/bosses.ts';
 import { COOP } from '../../shared/src/coop.ts';
 import { GREATSWORD } from '../../shared/src/content/greatsword.ts';
 import { PROTOCOL, type ToClient, type World, pack } from '../../shared/src/protocol.ts';
@@ -59,6 +61,32 @@ test('salon : à plusieurs le monstre a plus de points de vie ; les coups de cha
   assert.deepEqual([a.last('end')!.won, room.boss, a.last('room')!.fighting], [true, null, false]);
   a.say({ t: 'start' });
   assert.ok(room.boss); // on peut recommencer
+});
+
+test('étourdissement et projectiles : le serveur les tient, tout le monde les reçoit', () => {
+  const { bots: [a, b], room, run } = fight();
+  const full = room.boss!.rules.threshold;
+  a.say({ t: 'hit', damage: Math.ceil(full / 3), part: 'corps', back: true, x: 0, y: 0, h: 1 }); // dans le dos : compte 1,5 fois
+  run(50);
+  assert.ok(Math.abs(b.last('world')!.boss[11] - 0.5) < 0.01);
+  a.say({ t: 'hit', damage: full, part: 'corps', x: 0, y: 0, h: 1 });
+  run(50);
+  assert.deepEqual(b.last('world')!.boss.slice(10), [0, 1, 0, []]);
+  b.say({ t: 'hit', damage: 20, part: 'tête', back: false, x: 0, y: 0, h: 1 });
+  run(50);
+  assert.ok(a.last('world')!.boss[10] > 4500 && b.last('world')!.boss[10] > 4500);
+
+  const other = fight();
+  other.bots[0].say({ t: 'choose', foe: 'vouivre' }); // ignoré en plein combat
+  const boss = createBoss(BOSSES.vouivre, 1, 2);
+  other.room.boss = boss;
+  beginAttack(boss, 'rain');
+  other.bots[0].say({ t: 'hit', damage: Math.ceil(boss.full * boss.sheet.parts[2].share) - 1, part: 'queue', back: false, x: 0, y: 0, h: 1 });
+  other.run(1100);
+  const wear = other.bots[1].last('world')!.boss[13];
+  assert.ok(wear[0] === 0 && wear[2] > 0.99 && wear[2] < 1, 'presque coupée : jamais arrondi à 1');
+  assert.equal(other.bots[1].last('world')!.shots.length, 4); // une par joueur, deux au hasard
+  assert.deepEqual(other.bots[0].last('world')!.shots, other.bots[1].last('world')!.shots);
 });
 
 test('à terre : un allié le relève sur place, sans perdre de vie', () => {

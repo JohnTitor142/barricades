@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import type { Weapon } from '../../../shared/src/content/weapon.ts';
 import { COOP } from '../../../shared/src/coop.ts';
 import { type Member, type World, unpack } from '../../../shared/src/protocol.ts';
+import { type Arrow, relay } from '../../../shared/src/arrows.ts';
 import { slayerPhase } from '../../../shared/src/slayer.ts';
 import { Chasseur } from './chasseur.ts';
 import { type Sound, heroSounds } from './sons.ts';
@@ -13,11 +14,13 @@ export interface Ally {
   id: number; name: string; color: string; weaponId: string; hero: Chasseur;
   down: number; lift: number; seen: boolean; // seen : on a reçu au moins une pose
   goal: { x: number; y: number }; move: { mx: number; my: number; sprint: boolean };
+  shot: boolean; // les flèches de ce coup sont parties
   listen: () => void; tag: HTMLElement; ring: THREE.Mesh; root: THREE.Object3D;
 }
 interface Stage {
   scene: THREE.Scene; hud: HTMLElement; sound: Sound;
   weapon: (id: string) => Weapon;
+  loosed: (arrows: Arrow[]) => void; // il vient de tirer
   copy: (weaponId: string) => { root: THREE.Object3D; animations: THREE.AnimationClip[] };
 }
 
@@ -50,7 +53,7 @@ export class Allies {
       tag.hidden = true;
       tag.innerHTML = '<span></span><div class="bar"><i></i></div>';
       hud.append(tag);
-      this.list.set(m.id, { id: m.id, name: m.name, color, weaponId: m.weapon, hero, down: 0, lift: 0, seen: false, goal: { x: 0, y: 0 }, move: { mx: 0, my: 0, sprint: false }, listen: heroSounds(sound, hero, 0.55), tag, ring, root });
+      this.list.set(m.id, { id: m.id, name: m.name, color, weaponId: m.weapon, hero, down: 0, lift: 0, seen: false, shot: false, goal: { x: 0, y: 0 }, move: { mx: 0, my: 0, sprint: false }, listen: heroSounds(sound, hero, 0.55), tag, ring, root });
     });
   }
   private remove(ally: Ally): void {
@@ -82,6 +85,7 @@ export class Allies {
 
   step(ms: number): void {
     for (const ally of this.list.values()) {
+      ally.hero.was.copy(ally.hero.pos);
       if (!ally.seen) continue;
       const { hero, goal } = ally;
       const phase = slayerPhase(hero.h);
@@ -93,6 +97,9 @@ export class Allies {
       hero.pos.z += (goal.y - hero.pos.z) * k;
       hero.mimic(ally.move.mx, ally.move.my, ally.move.sprint);
       ally.listen();
+      const { arrows, done } = relay(hero.h, ally.shot);
+      if (arrows.length) this.stage.loosed(arrows);
+      ally.shot = done;
     }
   }
 
@@ -112,8 +119,8 @@ export class Allies {
       if (!seen) continue;
       hero.place();
       ring.visible = true;
-      ring.position.copy(hero.pos).setY(0.06);
-      const p = project(hero.pos.clone().setY(2.9));
+      ring.position.copy(hero.seen).setY(0.06);
+      const p = project(hero.seen.clone().setY(2.9));
       const edge = (v: number, max: number) => Math.max(-max, Math.min(max, v)); // hors de l'image : l'étiquette reste au bord et dit où il est
       tag.hidden = false;
       tag.style.left = `${(edge(p.x, 0.94) + 1) * 50}%`;

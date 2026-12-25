@@ -1,0 +1,60 @@
+// La caméra : la souris la fait tourner librement autour du chasseur, du dessus jusqu'à regarder vers le ciel.
+// Tous ses mouvements sont amortis. Vue basse : elle glisserait sous le sol, alors elle se rapproche du chasseur.
+import * as THREE from 'three';
+
+const TILT = { min: -32, max: 78 }; // degrés : 78 presque à la verticale, 0 à l'horizontale, négatif vers le ciel
+const VIEW = { min: 14, max: 84 }; // largeur de sol visible à hauteur du chasseur (m)
+const TURN = 0.0028; // radians par pixel de souris
+const SOFT = { turn: 45, follow: 80, lean: 260, zoom: 120 }; // temps d'amorti (ms)
+const FOV = 45;
+const HALF = Math.tan(THREE.MathUtils.degToRad(FOV / 2));
+const PIVOT = 2.2; // elle tourne autour d'un point au-dessus de sa tête (m)
+const FLOOR = 0.5; // jamais plus bas que ça
+const RAISE = 0.13; // le chasseur est un peu sous le milieu de l'image : on voit devant lui
+const ease = (ms: number, soft: number) => 1 - Math.exp(-ms / soft);
+
+export class View {
+  readonly camera = new THREE.PerspectiveCamera(FOV, 1.5, 0.25, 1100);
+  /** Autour de quoi calculer les ombres. */
+  readonly focus = new THREE.Vector3();
+  readonly goal = { yaw: 0, tilt: 24, view: 42 };
+  readonly now = { ...this.goal };
+  private readonly anchor = new THREE.Vector3(); // le chasseur, suivi en douceur
+  private readonly lean = new THREE.Vector3(); // vue fixe : décalage vers le monstre
+
+  look(dx: number, dy: number, speed: number): void {
+    const cap = (v: number) => Math.max(-300, Math.min(300, v)); // certains navigateurs envoient parfois un saut absurde
+    this.goal.yaw -= cap(dx) * TURN * speed;
+    this.goal.tilt = Math.max(TILT.min, Math.min(TILT.max, this.goal.tilt + THREE.MathUtils.radToDeg(cap(dy) * TURN * speed) * 0.7));
+  }
+  zoom(way: number): void { this.goal.view = Math.max(VIEW.min, Math.min(VIEW.max, this.goal.view * 1.1 ** way)); }
+  /** Droit devant, en angle de shared/. */
+  get ahead(): number { return Math.atan2(-Math.cos(this.goal.yaw), -Math.sin(this.goal.yaw)); }
+  /** Regarder vers un point, en angle de shared/. */
+  face(angle: number): void { this.goal.yaw = this.now.yaw = Math.atan2(-Math.cos(angle), -Math.sin(angle)); }
+
+  /** lean : décalage voulu vers le monstre (vue fixe), ou null. */
+  follow(hero: THREE.Vector3, lean: THREE.Vector3 | null, ms: number, aspect: number): void {
+    const { now, goal, camera, focus, anchor } = this;
+    now.yaw += (goal.yaw - now.yaw) * ease(ms, SOFT.turn);
+    now.tilt += (goal.tilt - now.tilt) * ease(ms, SOFT.turn);
+    now.view += (goal.view - now.view) * ease(ms, SOFT.zoom);
+    if (anchor.distanceTo(hero) > 25) anchor.copy(hero); // nouveau combat
+    anchor.lerp(hero, ease(ms, SOFT.follow));
+    this.lean.lerp(lean ?? new THREE.Vector3(), lean ? ease(ms, SOFT.lean) : 1);
+
+    const tilt = THREE.MathUtils.degToRad(now.tilt);
+    const back = new THREE.Vector3(Math.sin(now.yaw) * Math.cos(tilt), Math.sin(tilt), Math.cos(now.yaw) * Math.cos(tilt));
+    const right = new THREE.Vector3(Math.cos(now.yaw), 0, -Math.sin(now.yaw));
+    const up = back.clone().cross(right);
+    const raise = lean ? 0 : RAISE;
+    const climb = back.y + raise * up.y; // hauteur gagnée par mètre de recul
+    const distance = Math.min(now.view / 3 / HALF, climb < 0 ? (PIVOT - FLOOR) / -climb : Infinity);
+    camera.position.copy(anchor).add(this.lean).setY(PIVOT).addScaledVector(back, distance).addScaledVector(up, distance * raise);
+    camera.aspect = aspect;
+    camera.updateProjectionMatrix();
+    camera.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(right, up, back));
+    camera.updateMatrixWorld();
+    focus.set(-Math.sin(now.yaw), 0, -Math.cos(now.yaw)).multiplyScalar(lean ? 0 : 14).add(anchor).add(this.lean);
+  }
+}

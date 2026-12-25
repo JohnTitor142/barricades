@@ -7,7 +7,7 @@ import { Rooms, type Seat } from './rooms.ts';
 const TICK = 1000 / 60;
 const MAX_PER_SECOND = 150; // une page en envoie environ 40
 
-export function createApp(commit: string): Server {
+export function createApp(commit: string): Server & { rooms: Rooms } {
   const server = createServer((req, res) => {
     const found = req.url?.split('?')[0] === '/health';
     res.writeHead(found ? 200 : 404, { 'content-type': 'application/json', 'cache-control': 'no-store' });
@@ -57,5 +57,5 @@ export function createApp(commit: string): Server {
   }, 8);
   loop.unref();
   server.on('close', () => { clearInterval(loop); sockets.close(); });
-  return server;
+  return Object.assign(server, { rooms }); // rooms : pour les essais (tools/coop.mjs)
 }

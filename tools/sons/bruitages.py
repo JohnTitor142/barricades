@@ -220,6 +220,15 @@ def monsters():
     save('pique', mix(0.9, (0, 0.8, whoosh(0.85, 200, 1700, 2400, 2.5, 0.9)), (0, 0.6, unit(sweep(noise(0.85), curve(0.85, (0, 2600), (1, 900)), 16)) * curve(0.85, (0, 0), (0.85, 1), (1, 0)))), -15, 0.3)
     save('envol', mix(1.2, (0, 1, thump(0.4, 100, 40, 0.13, 2)), (0, 1, whoosh(0.8, 60, 380, 70, 1, 0.3)), (0.02, 0.4, crackle(0.6, 30, 500, 3500))), -14, 0.3)
     save('ecrasement', quake(1.7, 30, 80), -9, 0.3, 1.1)
+    # Feu : l'air qui s'embrase d'un coup, un grondement grave, des crépitements.
+    for i in (1, 2):
+        save(f'feu_tir_{i}', mix(0.9, (0, 0.8, thump(0.3, 150 + 20 * i, 55, 0.08, 2)), (0, 1, whoosh(0.7, 180, 900 + 150 * i, 220, 1.1, 0.16)), (0.03, 0.4, crackle(0.6, 34, 900, 5500, 0.005, 1.2))), -16, 0.25)
+        save(f'feu_choc_{i}', mix(1.1, (0, 1.1, thump(0.5, 130 + 15 * i, 42, 0.13, 2.5)), (0, 0.9, band(noise(0.5), 250, 2200) * decay(0.5, 0.11)), (0.02, 0.6, crackle(0.8, 50, 700, 6000, 0.006, 1.5))), -15, 0.25)
+    save('inspire', unit(sweep(noise(1.05), curve(1.05, (0, 300), (1, 1500)), 2.2)) * curve(1.05, (0, 0), (0.75, 0.8), (0.95, 1), (1, 0)), -21, 0.2)
+    burn = curve(1.75, (0, 0), (0.05, 1), (0.8, 0.95), (1, 0))
+    save('flammes', mix(1.9, (0, 1, unit(band(noise(1.75), 180, 1300) * (1 + 0.4 * low(noise(1.75), 18) / 0.03).clip(0.3, 1.8)) * burn), (0, 0.45, unit(high(noise(1.75), 2200)) * burn ** 2),
+                        (0, 0.5, crackle(1.7, 120, 700, 6000, 0.006, 1)), (0, 0.8, thump(0.4, 120, 50, 0.12, 2))), -12, 0.25)
+    save('etourdi', mix(2.2, (0.45, 1.2, quake(1.5, 34, 60)), (0, 0.5, ring(1.6, [523, 784, 1175, 1760], 0.45, 0.6))), -10, 0.35, 1.2)
     # Béhémoth : tout dans la poitrine.
     save('behemoth_cri', roar(2.5, [(0, 62), (0.2, 98), (0.65, 88), (1, 48)], [(0, 0), (0.12, 0.8), (0.35, 1), (0.7, 0.9), (1, 0)], beast(1), 1, 0.45, 0.9), -10, 0.4, 1.4, 1800)
     for i, k in enumerate([1, 0.9], 1):
@@ -249,10 +258,38 @@ def interface():
     save('defaite', mix(3.8, *chord(0, [147, 220, 294], 0.9), *chord(0.85, [139, 208, 277], 0.9), *chord(1.7, [110, 165, 220, 262], 1.9), (0, 0.8, thump(0.8, 70, 36, 0.3)), (1.7, 1, thump(1, 62, 32, 0.4))), -15, 0.45, 1.6, 1500)
 
 
+def breaks():
+    """Une partie du monstre cède (Vouivre) : corne, membrane, queue."""
+    save('casse_cornes', mix(1.4, (0, 1, thump(0.3, 330, 90, 0.05, 3)), (0, 1.3, crackle(0.12, 16, 900, 7000, 0.006, 1)), (0.05, 0.7, ring(0.5, [690, 1130, 1840], 0.06)), (0.09, 0.9, crackle(1.0, 40, 700, 5000, 0.007, 2.2))), -11, 0.3)
+    save('casse_ailes', mix(1.3, (0, 1.2, unit(sweep(noise(0.75), curve(0.75, (0, 700), (0.7, 2600), (1, 1500)), 2) * (1 + 0.8 * np.sign(np.sin(2 * np.pi * 46 * T(0.75))))) * curve(0.75, (0, 0.4), (0.6, 1), (1, 0))),
+                             (0, 0.8, crackle(0.8, 90, 900, 6500, 0.004, 1)), (0, 0.5, thump(0.3, 150, 60, 0.08, 2))), -12, 0.25)
+    save('casse_queue', mix(1.9, (0, 0.8, whoosh(0.16, 500, 2400, 900, 2, 0.8)), (0.1, 1.2, thump(0.4, 200, 55, 0.1, 3)), (0.1, 1, low(noise(0.35), 1300) * decay(0.35, 0.07)), (0.1, 0.8, crackle(0.25, 26, 600, 4500, 0.008, 1.3)),
+                             (0.75, 0.8, quake(1.0, 42, 30))), -10, 0.3)
+
+
+def spells():
+    """Sorts des chasseurs (content/spells.ts)."""
+    throat = [([(0, 480), (0.3, 900), (1, 520)], 4, 1), ([(0, 1300), (0.3, 2100), (1, 1500)], 6, 0.7), ([(0, 2900), (1, 3300)], 5, 0.3)]
+    save('rugissement', mix(1.9, (0, 0.35, whoosh(0.35, 300, 1200, 1800, 2, 0.95)), (0.3, 1, roar(1.3, [(0, 150), (0.15, 235), (0.6, 205), (1, 95)], [(0, 0), (0.05, 1), (0.6, 0.9), (1, 0)], throat, 0.9, 0.4, 0.6)),
+                            (0.3, 0.6, thump(0.5, 130, 45, 0.16, 2)), (0.32, 0.35, whoosh(1.0, 200, 1100, 180, 1.1, 0.12))), -13, 0.4, 1.3)
+    save('ecailles', mix(1.0, (0, 0.8, crackle(0.4, 34, 1400, 7000, 0.004, 0.9)), (0.05, 0.5, ring(0.8, [587, 880, 1320, 1975], 0.22, 0.6)), (0.32, 0.6, thump(0.15, 230, 110, 0.04))), -20)
+    save('ecailles_choc', mix(1.3, (0, 1, thump(0.35, 210, 70, 0.09, 2)), (0, 1, crackle(0.7, 60, 1200, 8000, 0.005, 2)), (0, 0.6, ring(1.1, [880, 1320, 1975, 2640], 0.3, 0.7))), -14, 0.3)
+    save('bond', mix(1.1, (0, 0.6, thump(0.2, 150, 60, 0.05)), (0, 1, whoosh(0.45, 90, 520, 130, 1.2, 0.4)), (0.36, 0.7, whoosh(0.4, 90, 420, 110, 1.2, 0.4)), (0.76, 0.7, thump(0.2, 130, 58, 0.05)), (0.77, 0.3, crackle(0.2, 10, 900, 4000))), -19, 0.2)
+
+
+def bow():
+    """L'arc : le bois qui se tend, la corde qui claque, le trait lourd. Et le galop de la Vouivre."""
+    save('bande', mix(0.45, (0, 0.6, crackle(0.38, 26, 500, 2600, 0.006, 0.9)), (0, 0.5, unit(sweep(noise(0.4), curve(0.4, (0, 380), (1, 900)), 9)) * curve(0.4, (0, 0), (0.6, 0.8), (1, 0)))), -29)
+    for i, f in enumerate([172, 188, 160], 1):
+        save(f'corde_{i}', mix(0.55, (0, 0.9, thump(0.2, f * 1.9, f, 0.05, 2)), (0, 0.55, ring(0.35, [f * 2, f * 4.02, f * 6.1, f * 9], 0.06, 0.7)), (0, 0.6, high(noise(0.03), 1800) * decay(0.03, 0.006)), (0.01, 0.7, whoosh(0.3, 1900, 2600, 800, 2.4, 0.2, 0.2))), -20)
+    save('corde_lourde', mix(1.0, (0, 1.1, thump(0.4, 240, 74, 0.11, 2.5)), (0, 0.6, ring(0.6, [148, 297, 450, 742, 1190], 0.12, 0.8)), (0, 0.8, high(noise(0.05), 1500) * decay(0.05, 0.009)), (0.01, 1, whoosh(0.7, 1200, 2300, 300, 1.8, 0.15, 0.3))), -14, 0.3)
+    save('galop', mix(0.8, (0, 1, thump(0.45, 105, 36, 0.13, 2.5)), (0.07, 0.8, thump(0.4, 95, 34, 0.11, 2)), (0, 0.6, crackle(0.5, 30, 400, 3200, 0.009, 1.4)), (0, 0.4, low(noise(0.4), 700) * decay(0.4, 0.09))), -14, 0.25)
+
+
 if __name__ == '__main__':
     folder, only = Path(sys.argv[1]), sys.argv[2:]
     folder.mkdir(parents=True, exist_ok=True)
-    for group in (hunters, monsters, interface): group()
+    for group in (hunters, monsters, interface, breaks, spells, bow): group()
     for name, x in OUT.items():
         if only and name not in only: continue
         if not np.isfinite(x).all(): raise SystemExit(f'{name} : valeurs invalides')

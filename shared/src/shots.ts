@@ -1,0 +1,25 @@
+// Ce qu'un monstre lance : boules de feu qui filent droit, braises qui retombent. PUR.
+// Un projectile est entièrement décrit par son départ et son âge : serveur et pages le voient donc au même endroit.
+import type { BossAttack } from './content/bosses.ts';
+
+export const BALL = { speed: 17, r: 0.95, range: 60 }; // m/s, m, m
+export const DROP = { fallMs: 1300, r: 2.3, burnMs: 120 }; // l'ombre au sol prévient pendant toute la chute
+
+export interface Shot {
+  id: number;
+  from: BossAttack['id']; // attaque qui l'a lancé : elle donne les dégâts
+  kind: 'ball' | 'drop';
+  x: number; // départ (la gueule)
+  y: number;
+  tx: number; // ball : direction (longueur 1) ; drop : point de chute
+  ty: number;
+  age: number; // ms
+}
+
+/** Où il est, vu de dessus, et s'il blesse en ce moment. */
+export function shotAt(s: Shot): { x: number; y: number; r: number; live: boolean } {
+  if (s.kind === 'drop') return { x: s.tx, y: s.ty, r: DROP.r, live: s.age >= DROP.fallMs && s.age < DROP.fallMs + DROP.burnMs };
+  const d = (BALL.speed * s.age) / 1000;
+  return { x: s.x + s.tx * d, y: s.y + s.ty * d, r: BALL.r, live: d < BALL.range };
+}
+export const shotOver = (s: Shot): boolean => s.age >= (s.kind === 'drop' ? DROP.fallMs + DROP.burnMs : (BALL.range / BALL.speed) * 1000);

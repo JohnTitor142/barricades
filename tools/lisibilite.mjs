@@ -39,7 +39,7 @@ try {
     }, [weapon, facing, drawn]);
     await page.waitForTimeout(700); // au moins une image dessinée
   };
-  for (const weapon of ['epee', 'lames', 'lance']) {
+  for (const weapon of ['epee', 'lames', 'lance', 'arc']) {
     const poses = [[Math.PI / 2, false], [-Math.PI / 2, false], [Math.PI / 2, true], [0, true]];
     const shots = [];
     for (const [facing, drawn] of poses) {
@@ -55,7 +55,7 @@ try {
       }))));
     }
     const { scale, w, h } = shots[0];
-    console.log(`${weapon} : image ${w} x ${h}, ${scale.toFixed(1)} px/m, chasseur de 2,44 m = ${Math.round(2.44 * scale * Math.cos(38 * Math.PI / 180))} px de haut`);
+    console.log(`${weapon} : image ${w} x ${h}, ${scale.toFixed(1)} px/m, chasseur de 2,44 m = ${Math.round(2.44 * scale * Math.cos(24 * Math.PI / 180))} px de haut`);
     const sheet = await browser.newPage({ viewport: { width: 1920, height: 480 } });
     await sheet.setContent(`<body style="margin:0;display:flex">${shots.map((s) => `<img src="${s.url}" style="width:480px;image-rendering:pixelated">`).join('')}`);
     await sheet.screenshot({ path: `${out}/${weapon}.png` });

@@ -62,6 +62,17 @@ test('monstre : à plusieurs, il change de cible, préfère qui le frappe, et ig
   const calm = count(0);
   assert.ok(calm[1] > 100 && calm[2] > 100, `chacun son tour : ${JSON.stringify(calm)}`);
   assert.ok(count(600)[2] > calm[2] + 40);
+  // Un joueur au contact et qui frappe, un autre à 25 m : lui aussi doit être visé de temps en temps.
+  const far = createBoss(VOUIVRE, 3, 2);
+  let away = 0;
+  for (let k = 0; k < 400; k++) {
+    Object.assign(far, { x: 0, y: 0, shots: [] });
+    far.threat[1] = 500;
+    beginAttack(far, 'gust');
+    while (far.attack) tickAttack(far, T, [{ id: 1, x: 0, y: 4, alive: true }, { id: 2, x: 0, y: 25, alive: true }]);
+    if (far.target === 2) away++;
+  }
+  assert.ok(away > 60 && away < 180, `visé de loin ${away} fois sur 400`);
   const b = createBoss(VOUIVRE, 3, 2);
   b.target = 1;
   moveBoss(b, [{ id: 1, x: 8, y: 0, alive: false }, { id: 2, x: -8, y: 0, alive: true }], T);

@@ -1,28 +1,29 @@
 // Messages entre la page et le serveur, en JSON. Changer PROTOCOL à chaque changement incompatible : la page périmée est invitée à se recharger.
+import type { Shot } from './shots.ts';
 import type { Slayer } from './slayer.ts';
 
-export const PROTOCOL = 1;
+export const PROTOCOL = 5;
 
 /** Ce que les autres voient de mon chasseur, en tableau pour rester court (30 fois par seconde). */
 export type Pose = [x: number, y: number, facing: number, hp: number, stamina: number, drawn: number, action: number, t: number, move: string,
-  charge: number, flow: number, riposte: number, slide: number, dirX: number, dirY: number, mx: number, my: number, sprint: number, lifting: number];
-const ACTIONS: Slayer['action'][] = ['idle', 'roll', 'attack', 'guard', 'sheathe', 'hurt', 'dead'];
+  charge: number, flow: number, riposte: number, slide: number, dirX: number, dirY: number, mx: number, my: number, sprint: number, lifting: number, shell: number, pitch: number];
+const ACTIONS: Slayer['action'][] = ['idle', 'roll', 'attack', 'guard', 'sheathe', 'hurt', 'dead', 'cast', 'vault'];
 const round = (v: number) => Math.round(v * 100) / 100;
 
 /** lifting : identifiant de l'allié que je relève, 0 sinon. */
 export function pack(s: Slayer, mx: number, my: number, sprint: boolean, lifting: number): Pose {
   return [round(s.x), round(s.y), round(s.facing), s.hp, Math.round(s.stamina), Number(s.drawn), ACTIONS.indexOf(s.action), s.t, s.move ?? '',
-    s.charge, s.flow, s.riposte, s.slide, round(s.dirX), round(s.dirY), round(mx), round(my), Number(sprint), lifting];
+    s.charge, s.flow, s.riposte, s.slide, round(s.dirX), round(s.dirY), round(mx), round(my), Number(sprint), lifting, s.shell, round(s.pitch)];
 }
 export function unpack(s: Slayer, p: Pose): { mx: number; my: number; sprint: boolean } {
-  const [x, y, facing, hp, stamina, drawn, action, t, move, charge, flow, riposte, slide, dirX, dirY, mx, my, sprint] = p;
+  const [x, y, facing, hp, stamina, drawn, action, t, move, charge, flow, riposte, slide, dirX, dirY, mx, my, sprint, , shell, pitch] = p;
   const known = move in s.weapon.moves; // un coup d'une autre arme (changement en cours de route) est ignoré
-  Object.assign(s, { x, y, facing, hp, stamina, drawn: Boolean(drawn), action: ACTIONS[action] === 'attack' && !known ? 'idle' : ACTIONS[action], t, move: known ? move : null, charge, flow, riposte, slide, dirX, dirY });
+  Object.assign(s, { x, y, facing, hp, stamina, drawn: Boolean(drawn), action: ACTIONS[action] === 'attack' && !known ? 'idle' : ACTIONS[action], t, move: known ? move : null, charge, flow, riposte, slide, dirX, dirY, shell, pitch });
   return { mx, my, sprint: Boolean(sprint) };
 }
 export const isDown = (p: Pose): boolean => ACTIONS[p[6]] === 'dead';
 export function validPose(p: unknown): p is Pose {
-  return Array.isArray(p) && p.length === 19 && p.every((v, i) => (i === 8 ? typeof v === 'string' && v.length < 16 : Number.isFinite(v))) && p[6] in ACTIONS
+  return Array.isArray(p) && p.length === 21 && p.every((v, i) => (i === 8 ? typeof v === 'string' && v.length < 16 : Number.isFinite(v))) && p[6] in ACTIONS
     && Math.abs(p[0] as number) < 500 && Math.abs(p[1] as number) < 500;
 }
 
@@ -32,13 +33,21 @@ export type ToServer =
   | { t: 'choose'; weapon?: string; foe?: string }
   | { t: 'start' }
   | { t: 'pose'; p: Pose }
-  | { t: 'hit'; damage: number; part: string; x: number; y: number; h: number }
+  | { t: 'hit'; damage: number; part: string; back: boolean; x: number; y: number; h: number } // back : dans le dos
+  | { t: 'roar' }
   | { t: 'shove'; to: number; x: number; y: number } // déplacement en mètres
   | { t: 'ping'; at: number };
+/** Un projectile, en tableau lui aussi ; age à l'heure `clock`. */
+export type PackedShot = [id: number, from: string, drop: number, x: number, y: number, tx: number, ty: number, age: number];
+export const packShot = (s: Shot): PackedShot => [s.id, s.from, Number(s.kind === 'drop'), round(s.x), round(s.y), Math.round(s.tx * 1e4) / 1e4, Math.round(s.ty * 1e4) / 1e4, Math.round(s.age)];
+export const unpackShot = ([id, from, drop, x, y, tx, ty, age]: PackedShot, late: number): Shot => ({ id, from, kind: drop ? 'drop' : 'ball', x, y, tx, ty, age: age + late });
+
 export interface World {
   t: 'world';
   clock: number; // heure du combat (ms), pour caler les pages dessus
-  boss: [x: number, y: number, facing: number, hp: number, attack: string, serial: number, time: number, near: number, walking: number, target: number];
+  boss: [x: number, y: number, facing: number, hp: number, attack: string, serial: number, time: number, near: number, walking: number, target: number,
+    stun: number, gauge: number, whole: number, wear: number[]]; // stun : ms restantes sur whole ; gauge : de 0 à 1 ; wear : usure des parties, dans l'ordre de la fiche
+  shots: PackedShot[];
   players: [id: number, pose: Pose, down: number, lift: number][]; // down : ms restantes à terre ; lift : relevé de 0 à 1
   lives: number;
 }
@@ -47,6 +56,7 @@ export type ToClient =
   | { t: 'go'; foe: string; hp: number; x: number; y: number }
   | World
   | { t: 'hit'; by: number; damage: number; part: string; x: number; y: number; h: number }
+  | { t: 'roar'; by: number; heard: boolean } // heard : à portée du monstre
   | { t: 'shove'; by: number; x: number; y: number }
   | { t: 'up'; hp: number; x: number; y: number; lifted: boolean } // debout : relevé sur place, ou revenu à distance
   | { t: 'end'; won: boolean }

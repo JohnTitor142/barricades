@@ -6,6 +6,9 @@ import { BEHEMOTH, BITES, type BossAttack, type BossSheet, VOUIVRE } from '../..
 /** Zone qui touche, en mètres, vue de dessus. */
 export interface Disc { x: number; z: number; r: number; y?: number } // y = hauteur du centre (pour ce que l'épée peut atteindre)
 
+/** Dit si une partie du monstre est cassée. */
+export type Broken = (part: string) => boolean;
+
 /** Partie du monstre que l'épée peut toucher. */
 export interface Part { name: string; factor: number; discs: Disc[] }
 
@@ -16,7 +19,9 @@ interface Look {
   clips: [string] | [string, string]; // deux versions (loin, près) mélangées selon la distance de la cible
   shakes: number[];
   sounds: [number, string][]; // instant (ms) et bruitage : le signal d'une attaque s'entend toujours au même moment
-  discs: (root: THREE.Object3D, scale: number) => Disc[];
+  discs: (root: THREE.Object3D, scale: number, ms: number, broken: Broken) => Disc[]; // ce qui blesse, lu sur les os
+  jet?: boolean; // ses disques sont des flammes
+  heats?: number[]; // instants où le feu lui sort de la gueule : sa gorge s'allume avant
 }
 export type Attack = BossAttack & Look;
 
@@ -25,7 +30,15 @@ export interface Foe {
   name: string;
   model: GLTF;
   attacks: Attack[];
-  parts: (root: THREE.Object3D, scale: number) => Part[];
+  parts: (root: THREE.Object3D, scale: number, broken: Broken) => Part[];
+  breaks: Record<string, Break>;
+}
+/** Ce qu'on voit quand une partie casse : le maillage `layer` laisse la place à `layer_casse` (tools/blender/). */
+export interface Break {
+  layer: string;
+  cry: string; // affiché en grand
+  falls: boolean; // les morceaux tombent au sol et y restent
+  bone: string; // d'où part l'éclat
 }
 const dress = (sheet: BossSheet, looks: Record<string, Look>): Attack[] => sheet.attacks.map((a) => {
   if (!looks[a.id]) throw new Error(`attaque sans animation : ${sheet.id}/${a.id}`);
@@ -49,18 +62,42 @@ function along(root: THREE.Object3D, points: [string, number][], r: number, scal
   return out;
 }
 
+/** Le jet de flammes part du museau et s'allonge vite ; il descend vers le sol en s'élargissant. */
+const JET = { from: 1300, reach: 13.5, grow: 22 }; // reach, grow (par seconde) : à l'échelle du modèle
+function jet(root: THREE.Object3D, s: number, ms: number): Disc[] {
+  const head = root.getObjectByName('head')!;
+  const mouth = head.localToWorld(new THREE.Vector3(0, 2.1, 0));
+  const way = mouth.clone().sub(head.getWorldPosition(new THREE.Vector3())).setY(0).normalize();
+  const length = s * Math.min(JET.reach, (Math.max(0, ms - JET.from) / 1000) * JET.grow);
+  const out: Disc[] = [];
+  for (let d = 0; d <= length;) {
+    const k = d / (JET.reach * s);
+    const r = (0.5 + 0.75 * k) * s;
+    out.push({ x: mouth.x + way.x * d, y: 1 + (mouth.y - 1) * Math.max(0, 1 - 2 * k), z: mouth.z + way.z * d, r });
+    d += r * 0.9;
+  }
+  return out;
+}
+const TAIL_END: [string, number][] = [['tail5', 0], ['tail5', 2.6]];
+const NOTHING = (): Disc[] => []; // ce sont ses projectiles qui blessent
+
 export const vouivre = (model: GLTF): Foe => ({
   sheet: VOUIVRE,
   name: 'la Vouivre',
   model,
-  parts: (root, s) => [
-    { name: 'tête', factor: 1.5, discs: along(root, [['head', 0], ['head', 2.1]], 0.6, s) },
+  breaks: {
+    tête: { layer: 'cornes', cry: 'CORNES BRISÉES !', falls: true, bone: 'head' },
+    ailes: { layer: 'ailes', cry: 'AILES DÉCHIRÉES !', falls: false, bone: 'chest' },
+    queue: { layer: 'queue', cry: 'QUEUE TRANCHÉE !', falls: true, bone: 'tail4' },
+  },
+  parts: (root, s, broken) => [
+    { name: 'tête', factor: broken('tête') ? 1.75 : 1.5, discs: along(root, [['head', 0], ['head', 2.1]], 0.6, s) }, // sans ses cornes, le crâne est à nu
+    { name: 'queue', factor: 1, discs: along(root, [['tail1', 0], ['tail2', 0], ['tail3', 0], ['tail4', 0], ...(broken('queue') ? [] : TAIL_END)], 0.6, s) },
+    { name: 'ailes', factor: 1, discs: ['L', 'R'].flatMap((n) => along(root, [[`forearm_${n}`, 0], [`hand_${n}`, 0], [`finger1b_${n}`, 0]], 0.4, s)) },
     { name: 'corps', factor: 1, discs: [
       ...along(root, [['neck1', 0], ['neck2', 0], ['neck3', 0], ['neck4', 0], ['head', 0]], 0.55, s),
       ...along(root, [['hips', 0], ['spine', 0], ['chest', 0], ['neck1', 0]], 1.2, s),
-      ...along(root, [['tail1', 0], ['tail2', 0], ['tail3', 0], ['tail4', 0], ['tail5', 0], ['tail5', 2.6]], 0.6, s),
-      ...['L', 'R'].flatMap((n) => [...along(root, [[`thigh_${n}`, 0], [`shin_${n}`, 0], [`meta_${n}`, 0], [`toe_${n}`, 0]], 0.45, s),
-        ...along(root, [[`forearm_${n}`, 0], [`hand_${n}`, 0], [`finger1b_${n}`, 0]], 0.4, s)]),
+      ...['L', 'R'].flatMap((n) => along(root, [[`thigh_${n}`, 0], [`shin_${n}`, 0], [`meta_${n}`, 0], [`toe_${n}`, 0]], 0.45, s)),
     ] },
   ],
   attacks: dress(VOUIVRE, {
@@ -71,7 +108,8 @@ export const vouivre = (model: GLTF): Foe => ({
       shakes: [],
       sounds: [[0, 'vouivre_grogne'], [150, 'queue_arme'], [820, 'queue']],
       // Seul le bout fauche : la base de la queue ne blesse pas, pour qu'on puisse se réfugier contre ses pattes.
-      discs: (root, s) => [...along(root, [['tail4', 0], ['tail5', 0], ['tail5', 2.6]], 0.75, s), ...along(root, [['tail5', 2.4], ['tail5', 3]], 1.5, s)],
+      discs: (root, s, _, broken) => (broken('queue') ? along(root, [['tail3', 0.8], ['tail4', 0]], 0.85, s)
+        : [...along(root, [['tail4', 0], ...TAIL_END], 0.75, s), ...along(root, [['tail5', 2.4], ['tail5', 3]], 1.5, s)]),
     },
     bite: {
       name: 'Triple morsure',
@@ -99,6 +137,42 @@ export const vouivre = (model: GLTF): Foe => ({
       // Un couloir sous le corps, plus le choc là où la tête s'écrase.
       discs: (root, s) => [...along(root, [['chest', 0], ['neck1', 0], ['head', 0]], 1.2, s), ...along(root, [['head', 2], ['head', 2.5]], 2.3, s)],
     },
+    charge: {
+      name: 'Ruée',
+      tell: 'Loin d’elle, elle te charge. Elle crie, se ramasse, puis galope tout droit : roule sur le CÔTÉ au départ. Elle peut faire demi-tour et recommencer.',
+      clips: ['charge'],
+      shakes: [1000, 1400, 1800, 2200],
+      sounds: [[0, 'vouivre_cri'], [560, 'queue_arme'], [980, 'galop'], [1400, 'galop'], [1800, 'galop'], [2200, 'souffle']],
+      discs: (root, s) => along(root, [['hips', 0], ['chest', 0], ['neck1', 0], ['neck3', 0], ['head', 0], ['head', 2]], 1, s),
+    },
+    embers: {
+      name: 'Crachat de braises',
+      tell: 'Sa gorge s’allume, puis il crache : deux boules, et un éventail de cinq. Fais un pas de côté, roule à travers, ou cours sous sa gueule.',
+      clips: ['embers'],
+      shakes: [],
+      sounds: [[0, 'vouivre_grogne'], [950, 'feu_tir'], [1550, 'feu_tir'], [2250, 'feu_tir'], [2290, 'feu_tir']],
+      heats: [950, 1550, 2250],
+      discs: NOTHING,
+    },
+    breath: {
+      name: 'Souffle de feu',
+      tell: 'Il inspire, tête sur sa gauche, puis balaie devant lui. Roule à travers le jet, ou passe sous son cou. Après, il souffle, tête basse : vise-la.',
+      clips: ['breath'],
+      shakes: [],
+      sounds: [[100, 'inspire'], [1270, 'flammes']],
+      heats: [1300],
+      jet: true,
+      discs: jet,
+    },
+    rain: {
+      name: 'Pluie de braises',
+      tell: 'Il crache vers le ciel et le feu retombe là où tu étais : ne t’arrête jamais, évite les ombres. Son corps est sans défense.',
+      clips: ['rain'],
+      shakes: [],
+      sounds: [[0, 'vouivre_cri'], ...[1000, 1450, 1900, 2350, 2800].map((t): [number, string] => [t, 'feu_tir'])],
+      heats: [1000, 1450, 1900, 2350, 2800],
+      discs: NOTHING,
+    },
   }),
 });
 
@@ -106,6 +180,7 @@ export const behemoth = (model: GLTF): Foe => ({
   sheet: BEHEMOTH,
   name: 'le Béhémoth',
   model,
+  breaks: {},
   parts: (root, s) => [
     { name: 'tête', factor: 1.5, discs: along(root, [['neck', 0], ['head', 0], ['head', 1]], 0.55, s) },
     { name: 'corps', factor: 1, discs: [
