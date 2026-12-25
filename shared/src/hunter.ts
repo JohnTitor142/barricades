@@ -2,7 +2,7 @@
 import { BRUTE } from './content/brute.ts';
 import { COMBOS, HUNTER, MOVES, ROLL, type MoveId } from './content/hunter.ts';
 import { DT, msOf, ticks, turnToward } from './math.ts';
-import { type Shape, hits } from './shapes.ts';
+import { hits } from './shapes.ts';
 import { type GameEvent, type World, isAirborne } from './world.ts';
 
 /** Intentions du joueur pour un tick. roll / light / heavy = « vient d'être appuyé ». */
@@ -118,24 +118,15 @@ function consume(h: Hunter, input: Input, events: GameEvent[]): void {
   h.buffer = null;
 }
 
-/** Zone balayée par la lame du coup en cours. */
-export function bladeShape(h: Hunter): Shape {
-  const m = MOVES[h.move!];
-  return { kind: 'sector', x: h.x, y: h.y, r: m.reach, angle: h.facing, half: m.halfAngle };
-}
-
-export function strikeDamage(h: Hunter): number {
-  const m = MOVES[h.move!];
-  return Math.round(m.damage * (1 + (m.chargeBonus ?? 0) * chargeRatio(h)));
-}
-
 function strike(w: World, events: GameEvent[]): void {
   const h = w.hunter;
   const b = w.boss;
+  const m = MOVES[h.move!];
   if (h.struck || isAirborne(b)) return;
-  if (!hits(bladeShape(h), b.x, b.y, BRUTE.radius)) return;
+  const blade = { kind: 'sector' as const, x: h.x, y: h.y, r: m.reach, angle: h.facing, half: m.halfAngle };
+  if (!hits(blade, b.x, b.y, BRUTE.radius)) return;
   h.struck = true;
-  const damage = strikeDamage(h);
+  const damage = Math.round(m.damage * (1 + (m.chargeBonus ?? 0) * chargeRatio(h)));
   b.hp = Math.max(0, b.hp - damage);
   const a = Math.atan2(h.y - b.y, h.x - b.x);
   events.push({ type: 'bossHit', damage, heavy: h.move === 'heavy' || h.move === 'finisher', x: b.x + Math.cos(a) * BRUTE.radius, y: b.y + Math.sin(a) * BRUTE.radius });

@@ -3,25 +3,26 @@
 <head>
   <meta charset="utf-8">
   <title>Maquette 3D : Vouivre et Béhémoth</title>
-  <meta name="claude:search" content="Maquette 3D en pixel art : un chevalier affronte au choix une vouivre ailée (cleave de queue, triple morsure, piqué, battement d’ailes qui repousse) ou un béhémoth à cornes qui abat ses deux poings, dans une grande arène où un dragon chinois immobile donne l’échelle. Le chevalier frappe à l’épée lourde, la tête du monstre est son point faible, chacun a ses points de vie. On se déplace, on sprinte, on roule, on tourne la caméra et on ralentit les attaques.">
+  <meta name="claude:search" content="Maquette 3D en pixel art : un chasseur affronte au choix une vouivre ailée (cleave de queue, triple morsure, piqué, battement d’ailes qui repousse) ou un béhémoth à cornes qui abat ses deux poings, dans une grande arène où un dragon chinois immobile donne l’échelle. Le chasseur manie une grande épée : entailles chargées à trois niveaux, enchaînement en trois coups, charge d’épaule, arme rangée ou sortie. La tête du monstre est son point faible. On se déplace, on sprinte, on roule, on tourne la caméra et on ralentit les attaques.">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <style>
     body { margin: 0; background: #15120f; color: #e8ddc8; font: 14px system-ui, sans-serif; display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 10px; }
     .row { display: flex; flex-wrap: wrap; gap: 6px 12px; justify-content: center; align-items: center; }
     button, select { background: #2a241e; color: inherit; border: 1px solid #6b5a45; border-radius: 4px; padding: 6px 9px; font: inherit; cursor: pointer; }
-    #stage { position: relative; width: min(100%, 960px, calc((100vh - 230px) * 1.5)); aspect-ratio: 3 / 2; border: 2px solid #5a4a38; box-sizing: border-box; overflow: hidden; }
+    #stage { position: relative; width: min(100%, 960px, calc((100vh - 270px) * 1.5)); aspect-ratio: 3 / 2; border: 2px solid #5a4a38; box-sizing: border-box; overflow: hidden; }
     #view { width: 100%; height: 100%; display: block; image-rendering: pixelated; touch-action: none; cursor: crosshair; }
     #hud { position: absolute; inset: 0; pointer-events: none; text-shadow: 0 1px 2px #000, 0 0 4px #000; }
     .bar { position: relative; height: 12px; background: #1a1411cc; border: 1px solid #8a7452; }
     .bar.thin { height: 6px; margin-top: 3px; }
-    .bar.bare { background: none; border-color: transparent; }
     .bar i { position: absolute; inset: 0 auto 0 0; }
     #boss-bar { position: absolute; top: 10px; left: 18%; right: 18%; text-align: center; font-weight: 600; text-transform: capitalize; }
     #boss-hp { background: #b5332a; }
     #boss-lost { background: #e8c069; transition: width .7s .35s ease-out; } /* ce que le dernier coup a pris */
     #hero-bar { position: absolute; left: 12px; bottom: 12px; width: 26%; }
     #lives { color: #e0584a; letter-spacing: 2px; }
-    #hero-hp { background: #c2453a; } #stamina { background: #6fa052; } #charge { background: #ffe09a; }
+    #hero-hp { background: #c2453a; } #stamina { background: #6fa052; }
+    #moves { position: absolute; left: 34%; right: 12px; bottom: 12px; display: flex; flex-direction: column; } #move { font-size: 17px; }
+    .pop.pre { font-size: 20px; color: #8fe6ff; letter-spacing: 2px; }
     #banner { position: absolute; top: 34%; width: 100%; text-align: center; font: 700 44px Georgia, serif; letter-spacing: 6px; padding: 10px 0; }
     #banner:not(:empty) { background: linear-gradient(90deg, #0000, #000b 30%, #000b 70%, #0000); }
     #banner.won { color: #f1cf7a; } #banner.lost { color: #c8463a; }
@@ -29,7 +30,8 @@
     .pop.big { font-size: 24px; } .pop.weak { font-size: 24px; color: #ffcf4a; } .pop.hurt { color: #ff7a66; }
     @keyframes pop { to { transform: translate(-50%, -260%); opacity: 0; } }
     #phases, #time { width: min(100%, 900px); }
-    #phases { display: flex; height: 6px; }
+    #phases { display: flex; height: 8px; } #track { width: min(100%, 900px); height: 8px; margin-top: -6px; background: #221c17; }
+    .legend { margin: 0; color: #b4a58c; font-size: 12px; } .legend i { display: inline-block; width: 12px; height: 8px; }
     #help, #tell { color: #b4a58c; text-align: center; min-height: 1.2em; margin: 0; }
   </style>
 </head>
@@ -45,12 +47,15 @@
     <canvas id="view"></canvas>
     <div id="hud">
       <div id="boss-bar"><span id="boss-name"></span><div class="bar"><i id="boss-lost"></i><i id="boss-hp"></i></div></div>
-      <div id="hero-bar"><span id="lives"></span><div class="bar"><i id="hero-hp"></i></div><div class="bar thin"><i id="stamina"></i></div><div class="bar thin bare"><i id="charge"></i></div></div>
+      <div id="hero-bar"><span id="lives"></span><div class="bar"><i id="hero-hp"></i></div><div class="bar thin"><i id="stamina"></i></div></div>
+      <div id="moves"><b id="move"></b><small id="next"></small></div>
       <div id="banner"></div>
     </div>
   </div>
-  <p id="help">ZQSD ou flèches : courir · Souris : viser · Clic gauche : coup léger · Clic droit : coup lourd (maintenir pour charger) · Léger, léger, lourd : coup final · Espace : roulade · Maj : sprinter · A / E : tourner la caméra</p>
+  <p id="help">ZQSD : bouger · Souris : viser · Clic gauche : entaille, à maintenir pour charger (3 niveaux), puis à enchaîner · Clic droit : balayage ; pendant une charge, charge d’épaule · Espace : roulade · Maj : ranger l’arme et sprinter · A / E : tourner la caméra</p>
   <div id="phases"></div>
+  <canvas id="track" width="900" height="8" aria-label="Frise du chasseur"></canvas>
+  <p class="legend">En haut le monstre : <i style="background:#c98a2b"></i> prépare <i style="background:#d4402f"></i> touche <i style="background:#4d7896"></i> ouvert. En bas toi : <i style="background:#c98a2b"></i> prépare <i style="background:linear-gradient(90deg,#5adcff,#f4f0d0,#ffb638,#ff4a26)"></i> charge <i style="background:#c264ff"></i> frappe (trait jaune : touché) <i style="background:#4d5a66"></i> récupère <i style="background:#6fa052"></i> roule</p>
   <input id="time" type="range" min="0" max="1000" value="0" aria-label="Temps de l’attaque">
   <div class="row">
     <button id="pause">Pause / reprendre</button>

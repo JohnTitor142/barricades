@@ -1,16 +1,15 @@
 // Décor, modèles et rendu « pixel art » : image calculée petite puis agrandie, aplats de couleur, contours.
-// Chevalier : KayKit (CC0), voir assets/LICENSE-KayKit.txt. Monstres : les nôtres (tools/blender/).
+// Tous les modèles sont les nôtres (tools/blender/).
 import * as THREE from 'three';
 import { GLTFLoader, type GLTF } from 'three/addons/loaders/GLTFLoader.js';
-import knightUrl from './assets/knight.glb?inline';
+import { SLAYER } from '../../../shared/src/content/greatsword.ts';
+import chasseurUrl from './assets/chasseur.glb?inline';
 import behemothUrl from './assets/behemoth.glb?inline';
 import vouivreUrl from './assets/vouivre.glb?inline';
 import longUrl from './assets/long.glb?inline';
 
-// Vitesses du chevalier (m/s). Rayon de l'arène : la traverser en sprintant prend 20 secondes.
-export const RUN = 6.5;
-export const SPRINT = 9;
-export const ARENA = (SPRINT * 20) / 2 + 1;
+// Rayon de l'arène : la traverser en sprintant prend 20 secondes.
+export const ARENA = (SLAYER.sprint * 20) / 2 + 1;
 const SUN = new THREE.Vector3(-24, 48, 20);
 
 // Aplats : 4 niveaux de lumière au lieu d'un dégradé.
@@ -29,6 +28,7 @@ export function dress(root: THREE.Object3D): void {
     if (!(o instanceof THREE.Mesh)) return;
     const old = o.material as THREE.MeshStandardMaterial;
     const flat = toon(0xffffff, old.map);
+    flat.name = old.name;
     flat.color.copy(old.color);
     flat.emissive.copy(old.emissive); // les braises et les yeux brillent
     o.material = flat;
@@ -40,23 +40,18 @@ export function dress(root: THREE.Object3D): void {
 export async function loadActors() {
   // Une page publiée n'a pas le droit de « télécharger » les textures internes : on passe par des <img>.
   (window as { createImageBitmap?: unknown }).createImageBitmap = undefined;
-  const [knight, behemoth, vouivre, long] = await Promise.all([knightUrl, behemothUrl, vouivreUrl, longUrl].map(load));
-  // Le modèle du chevalier contient toutes ses armes : on garde l'épée lourde, à deux mains.
-  for (const name of ['1H_Sword', '1H_Sword_Offhand', 'Badge_Shield', 'Rectangle_Shield', 'Round_Shield', 'Spike_Shield']) {
-    const o = knight.scene.getObjectByName(name);
-    if (o) o.visible = false;
-  }
-  for (const model of [knight, behemoth, vouivre, long]) dress(model.scene);
-  return { knight, behemoth, vouivre, long: long.scene }; // le Long est encore immobile : il donne l'échelle
+  const [chasseur, behemoth, vouivre, long] = await Promise.all([chasseurUrl, behemothUrl, vouivreUrl, longUrl].map(load));
+  for (const model of [chasseur, behemoth, vouivre, long]) dress(model.scene);
+  return { chasseur, behemoth, vouivre, long: long.scene }; // le Long est encore immobile : il donne l'échelle
 }
 
-/** Copie violette du chevalier, dessinée seulement là où quelque chose le cache. */
+/** Copie violette du chasseur, dessinée seulement là où quelque chose le cache. */
 export function addGhost(root: THREE.Object3D): THREE.Mesh[] {
   const material = new THREE.MeshBasicMaterial({ color: 0x5fd4ff, depthFunc: THREE.GreaterDepth, depthWrite: false });
   const copies = copyMeshes(root, material);
   for (const copy of copies) {
     copy.renderOrder = 1; // après le décor et le monstre…
-    for (const mesh of copy.parent!.children) if (!copies.includes(mesh as THREE.Mesh)) mesh.renderOrder = 2; // …mais avant le chevalier, pour qu'il ne se « cache » pas lui-même
+    for (const mesh of copy.parent!.children) if (!copies.includes(mesh as THREE.Mesh)) mesh.renderOrder = 2; // …mais avant le chasseur, pour qu'il ne se « cache » pas lui-même
   }
   return copies;
 }

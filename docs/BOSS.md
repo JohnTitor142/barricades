@@ -20,10 +20,22 @@ Dernière version « zombies » : commit `914ad57` (`zombies-final`).
 ## REPRISE (24/12/2026)
 Avis de l'utilisateur sur le béhémoth animé : « c'est pas mal », on repart de cette base.
 
-Demandé pour la suite (pas commencé) :
-1. Quelques autres idées de monstres (« mobs »).
-2. Au moins un modèle de joueur fabriqué par nous aussi (Blender), avec quelques mouvements. Il remplacera le
-   chevalier KayKit.
+Demandé pour la suite : quelques autres idées de monstres (« mobs »).
+
+Chasseur à la grande épée (25/12/2026, EN ATTENTE d'avis), fait par nous, remplace le chevalier KayKit :
+- Demande : « attaques, mouvements et apparence d'un personnage jouable pour jauger les attaques », esprit Monster Hunter
+  (préparations, combos, preshot). Preshot = lancer sa charge avant l'ouverture pour que le coup tombe dedans.
+- Règles pures : `shared/src/slayer.ts`, valeurs (mètres, ms) dans `shared/src/content/greatsword.ts`, tests
+  `slayer.test.ts`. Le chasseur 2D de P0 (`hunter.ts`) n'est pas touché. Celui-ci a vocation à le remplacer (à décider).
+- Clic gauche : entaille -> puissante -> vraie entaille (2 frappes), chacune chargeable : 350 / 750 / 1200 ms = dégâts x 1,7 /
+  2,7 / 4 ; à 1900 ms elle part seule, au niveau 2. Clic droit : balayage -> remontée. Clic droit pendant une charge : charge
+  d'épaule, moitié des dégâts reçus, sans broncher, l'enchaînement avance. Pas de roulade pendant préparation ni charge.
+- Arme sortie 4,2 m/s, rangée 6,5, sprint 9 (Maj range l'arme en 450 ms). Les coups ne coûtent pas d'endurance.
+- Modèle, squelette (22 os), 17 animations : `<dossier>/bin/python tools/blender/chasseur.py
+  client/src/maquette3d/assets/chasseur.glb` (5 s). Branchement et étirement des clips : `chasseur.ts`.
+- Deux frises sous l'image (monstre, chasseur) à la même échelle ; trait jaune = coup placé ; « PRESHOT » si réussi.
+- Calculé, meilleur enchaînement avant le danger suivant : cleave 242 dégâts en réaction (250 ms), 344 en preshot (vraie entaille
+  de niveau 2) ; morsure 242 ; souffle 276 ; piqué et écrasement 344 sans preshot.
 
 Deux dragons, silhouettes VALIDÉES par l'utilisateur (24/12/2026) :
 - Vouivre de cendre : squelette (45 os) et animations faits, jouable dans la maquette, EN ATTENTE d'avis.
@@ -47,22 +59,20 @@ Deux dragons, silhouettes VALIDÉES par l'utilisateur (24/12/2026) :
 - `client/src/maquette3d/foes.ts` : attaques et temps par monstre ; les touches sont lues sur les os (ce qu'on voit touche).
 - `node tools/dodge.mjs [vouivre|behemoth]` (Playwright requis) : marge d'appui de la roulade après 250 ms de réaction, par
   attaque et par place. Mesuré : au moins 133 ms partout, 167 ms pour le béhémoth.
-- Combat de la maquette (24/12/2026, EN ATTENTE d'avis) : `knight.ts` branche le chevalier sur `shared/` (mêmes coups, combos,
-  charge, endurance, recul, 3 vies que P0 ; 1 m = 33,8 px). Épée lourde à deux mains, sans bouclier. Clic gauche léger, clic droit
-  lourd. Chaque animation est étirée pour que la lame touche pendant la phase active.
-  - Zones frappables lues sur les os (`parts` dans `foes.ts`), sous 3,2 m de haut ; tête = dégâts x 1,5 (nouveau, à valider).
-  - Points de vie : Vouivre 4000, béhémoth 2500 (provisoires). Dégâts : cleave 35, morsure 25, piqué 40, souffle 15, poings 35.
+- Combat de la maquette (EN ATTENTE d'avis) : 3 vies, 100 PV, roulade 500 ms (invincible de 40 à 290).
+  - Zones frappables lues sur les os (`parts` dans `foes.ts`), sous 3,4 m de haut ; tête = dégâts x 1,5 (nouveau, à valider).
+  - Points de vie : Vouivre 5500, béhémoth 3700 (provisoires). Dégâts : cleave 35, morsure 25, piqué 40, souffle 15, poings 35.
   - `node tools/duel.mjs [vouivre|behemoth] [secondes]` : robot qui esquive et frappe (très bon joueur, donc borne haute).
-    Mesuré : Vouivre battue en 2 min 15 à 2 min 35 ; coups placés par punition : piqué 3 à 4, cleave 3, souffle 1 à 1,5.
-    Environ la moitié de ses dégâts vient des 1,2 s de pause entre deux attaques. Béhémoth : 1 min.
-- `tools/planche.mjs` photographie un modèle dans le rendu du jeu, avec le chevalier pour l'échelle.
+    Mesuré : Vouivre battue en 1 min 35 à 1 min 40 par le joueur « preshot », 1 min 50 à 2 min par le joueur « réaction » ;
+    béhémoth 40 s pour les deux. La plupart des dégâts tombent dans la pause de 1,2 s entre deux attaques.
+- `tools/planche.mjs` photographie un modèle dans le rendu du jeu, avec le chasseur pour l'échelle.
 - Tailles DÉCIDÉES : on ne réduit pas les monstres (béhémoth 12 m, Vouivre 27 m, Long 41 m), on agrandit l'arène : au moins
   20 s de sprint en ligne droite sans toucher un mur.
 - Autres idées proposées, non retenues pour l'instant : Tarasque, Hydre, Loup-drake, Basilic fouisseur.
 
 Grande arène (maquette 3D seulement) : 182 m de diamètre, 20,1 s de sprint mesurées d'un bord à l'autre (180 m).
 - Le sprint (Maj, 9 m/s ; course 6,5 m/s) n'existait pas : vitesse à valider, l'arène en découle (`scene.ts`). Pas d'endurance.
-- Milieu vide, dallage clair en repère, flèche vers le monstre hors de l'image, caméra et ombres qui suivent le chevalier.
+- Milieu vide, dallage clair en repère, flèche vers le monstre hors de l'image, caméra et ombres qui suivent le chasseur.
 - Le Long y est posé, immobile. Les monstres accélèrent jusqu'à 6,5 m/s quand ils sont loin (provisoire).
 - P0 (`shared/`) garde sa petite arène. À revoir au passage en 3D : le boss y marche à 90 px/s contre 220 pour le joueur
   et n'attaque pas au-delà de 900 px ; l'assommer contre un mur sera rare ; prévoir de quoi punir la fuite.
@@ -80,9 +90,9 @@ Comment travailler :
 
 ## Maquette 3D et premier monstre (24/12/2026, en attente d'avis)
 - `client/maquette3d.html` + `client/src/maquette3d/` : Three.js, image calculée petite puis agrandie, contours,
-  silhouette du chevalier quand il est caché. `npm run maquette3d` = page unique. Pas reliée à `shared/`, pas en ligne.
-- Modèles du commerce écartés (rien de payant ; le gratuit ne convainc pas). Les monstres sont les nôtres, faits avec
-  Blender en Python ; le chevalier reste celui de KayKit (CC0, réduit par `tools/trim-models.mjs`).
+  silhouette du chasseur quand il est caché. `npm run maquette3d` = page unique. Pas en ligne sur le site du jeu.
+- Modèles du commerce écartés (rien de payant ; le gratuit ne convainc pas). Monstres et chasseur sont les nôtres, faits
+  avec Blender en Python.
 - Béhémoth : `tools/blender/behemoth.py` génère modèle, squelette (21 os) et animations `idle`, `walk`, `slam` dans
   `assets/behemoth.glb`. Écrasement : impact à 1350 ms, il cesse de viser à 900 ms.
 - Essai précédent (squelette KayKit agrandi) : ses animations préparaient à peine les coups.

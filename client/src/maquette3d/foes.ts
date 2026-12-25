@@ -60,7 +60,7 @@ export const vouivre = (model: GLTF): Foe => ({
   model,
   walkSpeed: 2.53,
   stopAt: 11,
-  hp: 4000,
+  hp: 5500,
   parts: (root, s) => [
     { name: 'tête', factor: 1.5, discs: along(root, [['head', 0], ['head', 2.1]], 0.6, s) },
     { name: 'corps', factor: 1, discs: [
@@ -138,7 +138,7 @@ export const behemoth = (model: GLTF): Foe => ({
   model,
   walkSpeed: 1.58,
   stopAt: 5.5,
-  hp: 2500,
+  hp: 3700,
   parts: (root, s) => [
     { name: 'tête', factor: 1.5, discs: along(root, [['neck', 0], ['head', 0], ['head', 1]], 0.55, s) },
     { name: 'corps', factor: 1, discs: [

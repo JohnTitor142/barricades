@@ -1,4 +1,4 @@
-// Mesure dans la maquette 3D : pour chaque attaque et chaque place du chevalier, combien de millisecondes a-t-on
+// Mesure dans la maquette 3D : pour chaque attaque et chaque place du chasseur, combien de millisecondes a-t-on
 // pour appuyer sur la roulade ? (le témoin « immobile » doit être touché)   node tools/dodge.mjs [monstre]
 import { createRequire } from 'node:module';
 import { createServer } from 'vite';

@@ -1,4 +1,4 @@
-// Image fixe d'un modèle dans le décor et le rendu de la maquette, avec le chevalier pour l'échelle.
+// Image fixe d'un modèle dans le décor et le rendu de la maquette, avec le chasseur pour l'échelle.
 // Pilotée par tools/planche.mjs, qui sert le modèle à l'adresse /modele.glb.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -11,17 +11,17 @@ const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x1b1714);
 buildArena(scene);
 for (const o of scene.children) if (o.position.y > 1 && o instanceof THREE.Mesh) o.visible = false; // les piliers cachent le modèle
-const { knight } = await loadActors();
+const { chasseur } = await loadActors();
 const model = await new GLTFLoader().loadAsync('/modele.glb');
 const monster = model.scene;
 const mixer = new THREE.AnimationMixer(monster);
 dress(monster);
 monster.scale.setScalar(SIZE);
-scene.add(monster, knight.scene);
+scene.add(monster, chasseur.scene);
 const middle = new THREE.Box3().setFromObject(monster).getCenter(new THREE.Vector3());
 monster.position.set(-middle.x, 0, -middle.z);
 
-/** yaw : tour de la caméra en degrés ; view : largeur visible en mètres ; (hx, hz) : place du chevalier.
+/** yaw : tour de la caméra en degrés ; view : largeur visible en mètres ; (hx, hz) : place du chasseur.
  *  clip, ms : instant d'une animation (facultatif). */
 function shoot(yaw: number, tilt: number, view: number, width: number, zoom: number, hx: number, hz: number, clip?: string, ms = 0): void {
   mixer.stopAllAction();
@@ -33,8 +33,8 @@ function shoot(yaw: number, tilt: number, view: number, width: number, zoom: num
   }
   pixels.resize(width);
   canvas.style.width = `${width * zoom}px`;
-  knight.scene.position.set(hx, 0, hz);
-  knight.scene.rotation.y = Math.atan2(-hx, -hz);
+  chasseur.scene.position.set(hx, 0, hz);
+  chasseur.scene.rotation.y = Math.atan2(-hx, -hz);
   const [a, e] = [THREE.MathUtils.degToRad(yaw), THREE.MathUtils.degToRad(tilt)];
   const camera = new THREE.OrthographicCamera(-view / 2, view / 2, view / 3, -view / 3, 1, 160);
   const focus = new THREE.Vector3(0, middle.y, 0);
