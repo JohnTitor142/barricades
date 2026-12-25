@@ -20,7 +20,8 @@ import { type Attack, type Disc, type Foe, type Part, behemoth, vouivre } from '
 import { Chasseur, LEVEL_COLORS } from './chasseur.ts';
 import { createSound, heroSounds } from './sons.ts';
 import { Effects } from './effets.ts';
-import { addDropShadow, addGhost, breakOff, buildArena, cloneActor, createPixelRenderer, layerOf, loadActors, moveSun } from './scene.ts';
+import { View } from './camera.ts';
+import { addDropShadow, addGhost, between, blend, breakOff, buildArena, cloneActor, createPixelRenderer, layerOf, loadActors, moveSun } from './scene.ts';
 
 const $ = <T extends HTMLElement = HTMLInputElement>(id: string) => document.getElementById(id) as T;
 const TICK = 1000 / 60;
@@ -34,6 +35,7 @@ const PUSH_MS = 450; // durée d'une poussée : le joueur ne contrôle plus son 
 class Actor {
   readonly foe: Foe;
   readonly pos = new THREE.Vector3();
+  readonly was = new THREE.Vector3(); // au pas précédent, pour l'affichage
   sim: Boss; // ses règles : place, orientation, points de vie, attaque
   private readonly mixer: THREE.AnimationMixer;
   private readonly actions = new Map<string, THREE.AnimationAction>();
@@ -142,7 +144,7 @@ class Actor {
 
   place(size: number): void {
     const root = this.foe.model.scene;
-    root.position.copy(this.pos.set(this.sim.x, 0, this.sim.y));
+    blend(root.position, this.was, this.pos.set(this.sim.x, 0, this.sim.y));
     root.rotation.y = this.sim.facing;
     root.scale.setScalar(size);
   }
@@ -206,7 +208,8 @@ async function start(): Promise<void> {
   let feats = 0; // preshots, esquives ou gardes parfaites selon l'arme
   let blocks = 0;
   const struck: { ms: number; attack: string | null; time: number; damage: number; part: string }[] = []; // pour les mesures
-  let yaw = 0;
+  const view = new View();
+  const { camera, focus } = view;
   // Le chasseur du modèle Blender mesure 0,72 fois celui affiché ici : 1,39 rend les mêmes proportions.
   const size = () => (Number($('size').value) / 32) * 1.39;
 
@@ -219,6 +222,8 @@ async function start(): Promise<void> {
   const zones = Array.from({ length: 40 }, () => flatDisc(new THREE.CircleGeometry(1, 24).rotateX(-Math.PI / 2), 0xff9a3c, 0.3));
   // Flèche au sol autour du chasseur : où est le monstre quand il est hors de l'image.
   const arrow = flatDisc(new THREE.CircleGeometry(0.9, 3).rotateX(-Math.PI / 2).scale(1.7, 1, 0.75), 0xff9a3c, 0.9);
+  // Petite marque devant lui : où il frappera, quand il n'y a pas de curseur.
+  const sight = flatDisc(new THREE.CircleGeometry(0.42, 3).rotateX(-Math.PI / 2), 0xfff2d0, 0.55);
 
   // Trace de la lame : dessinée exactement là où elle touche.
   const slash = flatDisc(new THREE.BufferGeometry(), 0xfff2d0, 0.6);
@@ -241,7 +246,8 @@ async function start(): Promise<void> {
   const beats = (a: Attack): [number, number][] => (a.shoots ? a.shoots.volleys.map(({ at }) => [at, at + 60]) : a.active);
   /** Moment où l'attaque du monstre ne peut plus toucher : son ouverture commence. */
   const opening = () => (attack ? beats(attack).at(-1)![1] : 0);
-  const project = (at: THREE.Vector3) => at.clone().project(camera);
+  const margin = { x: 1, y: 1 }; // l'image dépasse un peu de l'écran (voir resize)
+  const project = (at: THREE.Vector3) => { const p = at.clone().project(camera); p.x *= margin.x; p.y *= margin.y; return p; };
   /** Chiffre de dégâts qui monte au-dessus du point touché. */
   function popup(text: string, at: THREE.Vector3, kind: string): void {
     const p = project(at);
@@ -377,7 +383,7 @@ async function start(): Promise<void> {
     popup([label, training || !lost ? '' : `-${lost}`].filter(Boolean).join(' ') || 'touché', hero.pos.clone().setY(2.6), outcome === 'perfect' ? 'pre' : safe ? '' : 'hurt');
     if (safe) {
       blocks++;
-      const right = Math.cos(away) * Math.cos(yaw) - Math.sin(away) * Math.sin(yaw) < 0; // le monstre est à droite de l'image
+      const right = Math.cos(away) * Math.cos(view.now.yaw) - Math.sin(away) * Math.sin(view.now.yaw) < 0; // le monstre est à droite de l'image
       effects.play('bouclier', { x: hero.pos.x - Math.cos(away) * 0.9, y: 2.4, z: hero.pos.z - Math.sin(away) * 0.9 }, { size: outcome === 'perfect' ? 0.8 : 0.55, flip: !right, above: true });
     }
     else {
@@ -507,7 +513,7 @@ async function start(): Promise<void> {
     for (const card of document.querySelectorAll<HTMLButtonElement>(`#${group} button`)) card.setAttribute('aria-pressed', String(card.value === value));
   }
   function showControls(): void {
-    const lines = ['ZQSD ou flèches : bouger', 'Souris : viser', ...heroes[chosen('hunter')].weapon.help.split(' · '), 'Espace : roulade', 'Maj : ranger l’arme et sprinter', 'A / E : tourner la caméra', 'M : couper le son', 'F maintenu : relever un allié', 'Barre jaune sous ses PV : pleine, un coup à la tête l’étourdit', 'Cornes, ailes, queue de la Vouivre : frappe-les assez et elles cassent', 'Échap : pause'];
+    const lines = ['ZQSD ou flèches : bouger', ...(free() ? ['Souris : tourner la vue, tu frappes droit devant', 'Molette : reculer ou avancer la vue', 'Tab : libérer la souris'] : ['Souris : viser', 'Molette : reculer ou avancer la vue']), ...heroes[chosen('hunter')].weapon.help.split(' · '), 'Espace : roulade', 'Maj : ranger l’arme et sprinter', 'A / E : tourner la caméra', 'M : couper le son', 'F maintenu : relever un allié', 'Barre jaune sous ses PV : pleine, un coup à la tête l’étourdit', 'Cornes, ailes, queue de la Vouivre : frappe-les assez et elles cassent', 'Échap : pause'];
     $('controls').replaceChildren(...lines.map((line) => {
       const [key, ...what] = line.split(' : ');
       const [li, b] = [document.createElement('li'), document.createElement('b')];
@@ -525,6 +531,7 @@ async function start(): Promise<void> {
     showControls();
     choose(chosen('foe'));
   }
+  function faceFoe(): void { view.face(Math.atan2(boss.sim.y - hero.pos.z, boss.sim.x - hero.pos.x)); }
   function choose(id: string): void {
     if (attack) { attack = null; boss.end(); }
     press('foe', id);
@@ -554,6 +561,7 @@ async function start(): Promise<void> {
     sync();
     hero.pos.set(0, 0, 15);
     hero.reset();
+    faceFoe();
     $('boss-name').textContent = boss.foe.name.replace(/^l[ae] /, '');
     for (const other of Object.values(actors)) if (other !== boss) Object.assign(other.sim, { x: -34, y: 4, facing: 0, attack: null });
     $('attacks').replaceChildren(...boss.foe.attacks.map((a) => {
@@ -567,9 +575,12 @@ async function start(): Promise<void> {
   }
 
   let halted = true; // menu ouvert : le temps est arrêté
+  let openedAt = 0;
   let playing = false; // un combat est commencé et pas fini
   function openMenu(): void {
     halted = true;
+    openedAt = performance.now();
+    if (held()) document.exitPointerLock();
     sound.calm(true);
     playing &&= !over;
     $('title').textContent = !playing ? 'Boss coop' : online() ? 'Le combat continue !' : 'Pause';
@@ -585,6 +596,8 @@ async function start(): Promise<void> {
     halted = false;
     sound.calm(false);
     globalThis.focus(); // dans un cadre, le clavier ne vient qu'à la page active
+    loose = false;
+    grab();
   }
   function play(training: boolean): void {
     $('training').checked = training;
@@ -628,6 +641,30 @@ async function start(): Promise<void> {
     boss.sim.time = time = (Number($('time').value) / 1000) * attack.total;
   };
 
+  // La souris tourne la vue : le navigateur la « capture » (plus de curseur). Il la rend quand on appuie sur Échap.
+  // S'il refuse, on vise au curseur en attendant : cliquer dans l'image redemande.
+  let loose = false; // libérée exprès, pour cliquer dans les panneaux
+  const free = () => $('camera').value === 'libre';
+  const held = () => document.pointerLockElement === canvas;
+  function grab(again = true): void {
+    if (!free() || halted || stopped || loose || held()) return;
+    const refused = () => { if (again) setTimeout(() => grab(false), 1400); }; // juste après Échap, il refuse pendant une seconde
+    try { void (canvas.requestPointerLock() as Promise<void> | undefined)?.catch(refused); } catch { /* cadre sans ce droit */ }
+  }
+  function release(): void { loose = true; if (held()) document.exitPointerLock(); }
+  document.addEventListener('pointerlockchange', () => {
+    if (held() || halted || stopped || loose || over || !document.hasFocus()) return;
+    openMenu(); // Échap
+  });
+  document.addEventListener('mousemove', (e) => { if (held() && !halted) view.look(e.movementX, e.movementY, Number($('sensibilite').value) / 100); });
+  canvas.addEventListener('wheel', (e) => { e.preventDefault(); if (!halted) view.zoom(Math.sign(e.deltaY)); }, { passive: false });
+  for (const [id, first] of [['camera', 'libre'], ['sensibilite', '100']]) {
+    try { $(id).value = localStorage.getItem(id) ?? first; } catch { $(id).value = first; }
+    $(id).onchange = () => { try { localStorage.setItem(id, $(id).value); } catch { /* le réglage ne sera pas retenu */ } showControls(); $(id).blur(); };
+  }
+  $('tilt').oninput = () => { view.goal.tilt = Number($('tilt').value); };
+  $('view-width').oninput = () => { view.goal.view = Number($('view-width').value); };
+
   let stopped = false; // les mesures automatiques avancent le temps elles-mêmes
   const keys = new Set<string>();
   const pressed = { roll: false, left: false, right: false }; // appuis gardés jusqu'au prochain pas
@@ -639,19 +676,21 @@ async function start(): Promise<void> {
       e.preventDefault();
       $('lab').hidden = !$('lab').hidden;
       $('timeline').hidden = $('lab').hidden && $('trainer').hidden;
+      if (!$('lab').hidden) release();
     }
     if (e.code === 'Escape' && !e.repeat) {
       if (!halted) openMenu();
-      else if (playing) $('resume').click();
+      else if (playing && performance.now() - openedAt > 300) $('resume').click(); // pas si ce même appui vient d'ouvrir le menu
     }
     if (e.key.toLowerCase() === 'm' && !e.repeat) popup(sound.mute() ? 'son coupé' : 'son remis', hero.pos.clone().setY(2.6), '');
     if (halted) return; // le menu garde ses touches
-    if (e.code === 'Space' || e.code.startsWith('Arrow')) e.preventDefault();
+    if (e.code === 'Space' || e.code === 'Tab' || e.code.startsWith('Arrow')) e.preventDefault();
     keys.add(e.code);
     if (e.repeat) return;
     if (e.code === 'Space') pressed.roll = true;
-    if (e.code === 'KeyQ') yaw -= Math.PI / 4;
-    if (e.code === 'KeyE') yaw += Math.PI / 4;
+    if (e.code === 'KeyQ') view.goal.yaw -= Math.PI / 4;
+    if (e.code === 'KeyE') view.goal.yaw += Math.PI / 4;
+    if (e.code === 'Tab' && free()) { if (held()) release(); else { loose = false; grab(); } }
   });
   addEventListener('keyup', (e) => keys.delete(e.code));
   addEventListener('blur', () => { // sans clavier, on ne laisse pas le monstre frapper
@@ -660,13 +699,15 @@ async function start(): Promise<void> {
     if (!halted && !stopped && !over && !online()) openMenu();
   });
 
-  const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 160);
-  const focus = new THREE.Vector3();
   addEventListener('pointermove', (e) => Object.assign(mouse, { x: e.clientX, y: e.clientY, seen: true }));
   // « mousedown » et non « pointerdown » : ce dernier ne signale pas un 2e bouton appuyé pendant que le 1er est tenu.
   canvas.addEventListener('mousedown', (e) => {
     // Pas de preventDefault : dans un cadre, il empêcherait la page de recevoir le clavier.
     globalThis.focus();
+    const back = loose && free();
+    loose = false;
+    grab();
+    if (back) return; // ce clic ne sert qu'à reprendre la souris
     Object.assign(mouse, { x: e.clientX, y: e.clientY, seen: true });
     if (e.button === 0) pressed.left = mouse.left = true;
     if (e.button === 2) pressed.right = mouse.right = true;
@@ -674,8 +715,9 @@ async function start(): Promise<void> {
   addEventListener('mouseup', (e) => { if (e.button === 0) mouse.left = false; if (e.button === 2) mouse.right = false; });
   canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 
-  /** Direction de la souris au sol, vue du chasseur (angle de shared/). */
+  /** Où il frappe (angle de shared/) : droit devant la vue, ou vers le curseur. */
   function aim(): number {
+    if (held()) return view.ahead;
     const box = canvas.getBoundingClientRect();
     const ray = new THREE.Raycaster();
     ray.setFromCamera(new THREE.Vector2(((mouse.x - box.left) / box.width) * 2 - 1, 1 - ((mouse.y - box.top) / box.height) * 2), camera);
@@ -685,7 +727,7 @@ async function start(): Promise<void> {
   function read(): SlayerInput {
     const x = Number(keys.has('KeyD') || keys.has('ArrowRight')) - Number(keys.has('KeyA') || keys.has('ArrowLeft'));
     const z = Number(keys.has('KeyS') || keys.has('ArrowDown')) - Number(keys.has('KeyW') || keys.has('ArrowUp'));
-    const move = new THREE.Vector3(x, 0, z).applyAxisAngle(new THREE.Vector3(0, 1, 0), yaw); // relatif à la caméra
+    const move = new THREE.Vector3(x, 0, z).applyAxisAngle(new THREE.Vector3(0, 1, 0), view.goal.yaw); // relatif à la caméra
     let input: SlayerInput = { ...noInput(script ? hero.h.facing : aim()), mx: move.x, my: move.z, ...pressed, leftHeld: mouse.left, rightHeld: mouse.right, sprint: sprinting(), ...script };
     if (halted && !script) input = noInput(hero.h.facing); // menu ouvert en plein combat à plusieurs
     const friend = keys.has('KeyF') && hero.h.action === 'idle' && !input.roll ? allies.toLift(hero.pos) : null;
@@ -775,6 +817,7 @@ async function start(): Promise<void> {
       hero.pos.set(m.x, 0, m.y);
       hero.h.facing = Math.atan2(-4 - m.y, -m.x);
       hero.facing = Math.PI / 2 - hero.h.facing;
+      faceFoe();
       playing = true;
       closeMenu();
       sound.play(`${boss.foe.sheet.id}_cri`, { at: boss.pos });
@@ -860,6 +903,9 @@ async function start(): Promise<void> {
   function step(ms: number): void {
     const dt = ms / 1000;
     const before = hero.h.move;
+    between.k = 1;
+    hero.was.copy(hero.pos);
+    for (const actor of Object.values(actors)) actor.was.set(actor.sim.x, 0, actor.sim.y);
     if (hold > 0) hold -= ms; // à plusieurs, l'arrêt à l'impact ne fige que moi
     else hero.step(read());
     if (hero.h.action === 'attack' && (hero.h.move !== before || (hero.h.t <= 1 && !hero.h.charge))) early = Boolean(attack && time < opening());
@@ -978,7 +1024,8 @@ async function start(): Promise<void> {
     return [title, both(next.left, next.right)];
   }
 
-  function draw(): void {
+  function draw(ms: number): void {
+    between.k = stopped || halted ? 1 : rest / TICK;
     for (const actor of Object.values(actors)) actor.fly(actor === boss && flying());
     hero.place();
     boss.glow(0.16 * (glow / 90)); // discret : il revient à chaque coup
@@ -990,12 +1037,12 @@ async function start(): Promise<void> {
       slash.geometry.dispose(); // l'arc s'ouvre dans le sens du coup, puis s'efface
       slash.geometry = new THREE.RingGeometry(m.reach * 0.45, m.reach, 24, 1, -m.half, 2 * m.half * k + 0.01).rotateX(-Math.PI / 2);
       slash.material.color.set(LEVEL_COLORS[Math.max(1, hero.heat)]);
-      slash.position.copy(hero.pos).setY(1.3);
+      slash.position.copy(hero.seen).setY(1.3);
       slash.rotation.y = -hero.h.facing;
       slash.material.opacity = 0.65 * Math.max(0, 1 - slashAge / 200);
     }
     pulse.visible = pulseAge < 320;
-    pulse.position.copy(hero.pos).setY(0.12);
+    pulse.position.copy(hero.seen).setY(0.12);
     pulse.scale.setScalar(0.5 + (pulseAge / 320) * (1.2 + 0.5 * hero.heat));
     pulse.material.color.set(LEVEL_COLORS[hero.heat]);
     pulse.material.opacity = 0.9 * Math.max(0, 1 - pulseAge / 320);
@@ -1036,23 +1083,21 @@ async function start(): Promise<void> {
       mesh.scale.setScalar(d.r);
       mesh.material.color.set(window(time) >= 0 ? 0xff3a1c : 0xff9a3c);
     });
-    sound.listen({ x: hero.pos.x, z: hero.pos.z }, yaw);
-    // La caméra se décale vers le monstre, mais jamais au point de perdre le chasseur.
-    const view = Number($('view-width').value); // largeur de sol visible, en mètres
+    sound.listen({ x: hero.pos.x, z: hero.pos.z }, view.now.yaw);
     const toBoss = boss.pos.clone().sub(hero.pos);
     if (flying()) toBoss.multiplyScalar(0.6); // en vol, il est déjà plus haut dans l'image
-    focus.copy(toBoss).multiplyScalar(0.55).clampLength(0, view / 5).add(hero.pos).setY(2.2); // marge en haut quand il se dresse
-    const half = (view / 3) * (canvas.width / canvas.height); // hauteur visible fixe : un écran large voit plus sur les côtés
-    arrow.visible = toBoss.length() > Math.min(half, view * 0.6);
+    // Vue fixe : elle se décale vers le monstre, mais jamais au point de perdre le chasseur.
+    const lean = free() ? null : toBoss.clone().multiplyScalar(0.55).clampLength(0, view.now.view / 5);
+    view.follow(hero.seen, lean, ms, { width: canvas.width, height: canvas.height, screen });
+    canvas.style.transform = `translate(${view.slip.x * cell}px, ${view.slip.y * cell}px)`;
+    const spot = project(boss.foe.model.scene.position);
+    arrow.visible = Math.abs(spot.x) > 1 || Math.abs(spot.y) > 1; // le monstre est hors de l'image
     arrow.rotation.y = Math.atan2(-toBoss.z, toBoss.x);
-    arrow.position.copy(toBoss).setLength(3).add(hero.pos).setY(0.1);
-    Object.assign(camera, { left: -half, right: half, top: view / 3, bottom: -view / 3 });
-    camera.updateProjectionMatrix();
+    arrow.position.copy(toBoss).setLength(3).add(hero.seen).setY(0.1);
+    sight.visible = held() && hero.h.action !== 'dead';
+    sight.rotation.y = -view.ahead;
+    sight.position.set(Math.cos(view.ahead), 0, Math.sin(view.ahead)).multiplyScalar(2).add(hero.seen).setY(0.09);
     moveSun(sun, focus);
-    const tilt = THREE.MathUtils.degToRad(Number($('tilt').value));
-    camera.position.set(Math.sin(yaw) * Math.cos(tilt), Math.sin(tilt), Math.cos(yaw) * Math.cos(tilt)).multiplyScalar(70).add(focus);
-    camera.lookAt(focus);
-    camera.updateMatrixWorld();
     if (shake > 0 && !paused) camera.position.y += Math.sin(shake / 18) * shake / 1200; // secousse à l'impact
     scene.background = new THREE.Color(flash > 0 ? 0x5a1a14 : 0x1b1714);
     effects.draw(camera);
@@ -1064,10 +1109,17 @@ async function start(): Promise<void> {
   }
 
   // Chaque pixel du jeu couvre un nombre entier de pixels d'écran : ils restent tous carrés et égaux.
+  let screen = 1; // hauteur de l'écran, en pixels du jeu
+  let cell = 1; // taille d'un pixel du jeu, en pixels de la page
   const resize = () => {
-    const [w, h] = [canvas.clientWidth * devicePixelRatio, canvas.clientHeight * devicePixelRatio];
+    const [w, h] = [$('stage').clientWidth * devicePixelRatio, $('stage').clientHeight * devicePixelRatio];
     const zoom = Math.max(1, Math.round(h / ((Number($('res').value) * 2) / 3)));
-    pixels.resize(Math.max(1, Math.round(w / zoom)), Math.max(1, Math.round(h / zoom)));
+    screen = h / zoom;
+    cell = zoom / devicePixelRatio;
+    const [columns, rows] = [w, h].map((v) => 2 * Math.ceil(v / zoom / 2) + 2); // au moins un pixel de plus de chaque côté : l'image se décale sans découvrir le bord
+    pixels.resize(columns, rows);
+    Object.assign(canvas.style, { width: `${columns * cell}px`, height: `${rows * cell}px`, left: `${((w / zoom - columns) / 2) * cell}px`, top: `${((h / zoom - rows) / 2) * cell}px` });
+    Object.assign(margin, { x: columns / (w / zoom), y: rows / screen });
   };
   $('res').onchange = resize;
   addEventListener('resize', resize);
@@ -1078,12 +1130,15 @@ async function start(): Promise<void> {
   let rest = 0;
   let shown = 0;
   let since = last;
+  /** Une image : les pas des règles dus, puis le dessin. */
+  function advance(ms: number): void {
+    if (freeze > 0) freeze -= ms;
+    else rest += Math.min(100, ms) * Number($('speed').value);
+    for (; rest >= TICK; rest -= TICK) step(TICK);
+    draw(ms);
+  }
   const frame = (now: number) => {
-    if (!stopped && (!halted || online())) {
-      if (freeze > 0) freeze -= now - last;
-      else rest += Math.min(100, now - last) * Number($('speed').value);
-      for (; rest >= TICK; rest -= TICK) step(TICK);
-    }
+    const ms = now - last;
     last = now;
     shown++;
     if (now - since > 500) {
@@ -1091,7 +1146,8 @@ async function start(): Promise<void> {
       shown = 0;
       since = now;
     }
-    draw();
+    if (!stopped && (!halted || online())) advance(ms);
+    else draw(ms);
     requestAnimationFrame(frame);
   };
   requestAnimationFrame(frame);
@@ -1110,6 +1166,7 @@ async function start(): Promise<void> {
   // Pour les captures et les mesures automatiques.
   const attackNamed = (id: string) => boss.foe.attacks.find((a) => a.id === id)!;
   Object.assign(globalThis, { maquette3d: {
+    view, advance: (ms: number) => { stopped = false; advance(ms); stopped = true; },
     step, keys, choose, pick, struck, sound,
     get hero() { return hero; },
     kill() { boss.sim.hp = 1; },

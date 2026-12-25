@@ -1,4 +1,5 @@
 // Un chasseur de la maquette : règles de shared/src/slayer.ts, modèle et animations de tools/blender/ (voir hero.py).
+import { blend } from './scene.ts';
 import * as THREE from 'three';
 import { SLAYER, type Move, type Weapon } from '../../../shared/src/content/weapon.ts';
 import { TICK_RATE, msOf } from '../../../shared/src/math.ts';
@@ -69,6 +70,10 @@ export class Chasseur {
     return found;
   }
 
+  /** Sa place à l'image, entre deux pas des règles. */
+  readonly was = new THREE.Vector3();
+  get seen(): THREE.Vector3 { return this.root.position; }
+
   reset(): void { this.h = createSlayer(this.weapon, this.pos.x, this.pos.z, this.h.facing); }
   show(on: boolean): void { this.root.visible = on; }
 
@@ -136,7 +141,7 @@ export class Chasseur {
   }
 
   place(): void {
-    this.root.position.copy(this.pos);
+    blend(this.root.position, this.was, this.pos);
     this.root.rotation.y = this.facing;
     const level = this.heat;
     const heat = new THREE.Color(LEVEL_COLORS[level]);

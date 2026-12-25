@@ -82,6 +82,7 @@ export class Allies {
 
   step(ms: number): void {
     for (const ally of this.list.values()) {
+      ally.hero.was.copy(ally.hero.pos);
       if (!ally.seen) continue;
       const { hero, goal } = ally;
       const phase = slayerPhase(hero.h);
@@ -112,8 +113,8 @@ export class Allies {
       if (!seen) continue;
       hero.place();
       ring.visible = true;
-      ring.position.copy(hero.pos).setY(0.06);
-      const p = project(hero.pos.clone().setY(2.9));
+      ring.position.copy(hero.seen).setY(0.06);
+      const p = project(hero.seen.clone().setY(2.9));
       const edge = (v: number, max: number) => Math.max(-max, Math.min(max, v)); // hors de l'image : l'étiquette reste au bord et dit où il est
       tag.hidden = false;
       tag.style.left = `${(edge(p.x, 0.94) + 1) * 50}%`;

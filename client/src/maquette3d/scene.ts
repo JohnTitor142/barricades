@@ -198,6 +198,13 @@ export function moveSun(sun: THREE.DirectionalLight, at: THREE.Vector3): void {
   sun.position.copy(sun.target.position).add(SUN);
 }
 
+/** Les règles avancent par pas de 1/60 s, l'écran à son rythme : entre deux pas, on dessine une place intermédiaire.
+ *  k = 1 : la place exacte (toujours pour les règles). */
+export const between = { k: 1 };
+export function blend(out: THREE.Vector3, before: THREE.Vector3, now: THREE.Vector3): THREE.Vector3 {
+  return between.k < 1 && before.distanceToSquared(now) < 4 ? out.lerpVectors(before, now, between.k) : out.copy(now); // plus loin : il a été déplacé d'un coup
+}
+
 export function createPixelRenderer(canvas: HTMLCanvasElement) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: false });
   renderer.shadowMap.enabled = true;

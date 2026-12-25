@@ -193,6 +193,15 @@ Comment travailler :
 - Restent faits en code : boules, braises, jet de feu et trace de la lame, car ce qu'on voit doit être exactement ce qui touche.
 - D'autres planches triées attendent dans Commandants (`client/public/vfx/`) : foudre, glace, poison, tourbillon de feu, sceaux… pour de futurs monstres.
 
+## Caméra à la souris (25/12/2026)
+- La souris fait tourner la vue autour du chasseur et l'incline (26 à 70°) ; il avance et frappe par rapport à la vue. Molette : recul (32 à
+  62 m). Tab libère la souris, Échap ouvre le menu. Menu : sensibilité, ou « Vue fixe, la souris vise » (l'ancienne visée).
+- Le navigateur « capture » la souris (Pointer Lock). S'il refuse, on vise au curseur ; un clic dans l'image redemande.
+- Fluidité (`camera.ts`) : la caméra avance de pixel en pixel (pas de scintillement) et l'image entière est décalée du reste. Les personnages
+  sont dessinés entre deux pas des règles (`between`, `blend` dans `scene.ts`) : affichage seulement, avec un retard d'un pas au plus (17 ms).
+- `node tools/camera.mjs` vérifie les commandes et mesure l'à-coup du défilement en sprint : avant, 6,3 pixels d'écran d'une image à l'autre
+  à 60 Hz ; après, moins de 1.
+
 ## Mécaniques Monster Hunter : plan (25/12/2026)
 Recherche et sources : `docs/MONSTER_HUNTER.md` (wikis Fextralife lus ; monsterhunterwiki.org bloqué par Cloudflare, Wilds non lu).
 Ordre retenu, un pas testable à la fois :
