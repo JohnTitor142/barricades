@@ -14,6 +14,8 @@ const AWAY_MS = 2500; // sans nouvelles (onglet caché) : le monstre l'ignore
 const EMPTY_MS = 120_000; // un salon vide attend un peu : on peut recharger la page
 const MAX_ROOMS = 200;
 const TICK = 1000 / 60;
+/** Plus que le plus gros coup possible (vérifié dans rooms.test.ts) : au-delà, le message est faux. */
+export const MOST_DAMAGE = 1000;
 
 interface Player {
   id: number; name: string; weapon: string; send: (m: ToClient) => void;
@@ -99,7 +101,7 @@ export class Rooms {
       if (isDown(m.p) && !player.down && player.pose && room.boss) Object.assign(player, { down: COOP.downMs, lift: 0 });
       player.pose = m.p;
     } else if (m.t === 'hit' && room.boss && player.pose && finite(m.damage, m.x, m.y, m.h)) {
-      const damage = Math.max(0, Math.min(800, Math.round(m.damage as number)));
+      const damage = Math.max(0, Math.min(MOST_DAMAGE, Math.round(m.damage as number)));
       const part = m.part === 'tête' || room.boss.sheet.parts.some((p) => p.id === m.part) ? String(m.part) : 'corps';
       hurtBoss(room.boss, damage, player.id, { part, back: m.back === true });
       this.toAll(room, { t: 'hit', by: player.id, damage, part, x: m.x as number, y: m.y as number, h: m.h as number }, player);

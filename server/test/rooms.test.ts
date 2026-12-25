@@ -9,7 +9,10 @@ import { GREATSWORD } from '../../shared/src/content/greatsword.ts';
 import { PROTOCOL, type ToClient, type World, pack } from '../../shared/src/protocol.ts';
 import { createSlayer } from '../../shared/src/slayer.ts';
 import { createApp } from '../src/app.ts';
-import { Rooms, type Seat } from '../src/rooms.ts';
+import { SLAYER } from '../../shared/src/content/weapon.ts';
+import { WEAPONS } from '../../shared/src/content/weapons.ts';
+import { POWERS } from '../../shared/src/content/arsenal.ts';
+import { MOST_DAMAGE, Rooms, type Seat } from '../src/rooms.ts';
 
 const hello = (code = '', name = 'Ana') => ({ t: 'join', v: PROTOCOL, code, name, weapon: 'lames' });
 
@@ -36,6 +39,13 @@ function fight(n = 2) {
   run(50);
   return { rooms, bots, run, room: bots[0].seat.room };
 }
+
+test('le plafond de dégâts laisse passer le plus gros coup : arme de niveau 5, charge pleine, corne cassée, plaie ouverte', () => {
+  const most = Object.values(WEAPONS).flatMap((w) => Object.values(w.moves).flatMap((m) => m.hits.map((h) =>
+    SLAYER.power * m.damage * h.power * (m.charges ? Math.max(...w.charge!.power) : 1) * (w.flow?.power ?? 1))));
+  const wound = Math.max(...Object.values(BOSSES).map((b) => b.wound?.factor ?? 1));
+  assert.ok(Math.max(...most) * Math.max(...POWERS) * 1.75 * wound < MOST_DAMAGE); // 1,75 : tête aux cornes cassées (client, foes.ts)
+});
 
 test('on annonce le modèle de son arme ; un inconnu devient l’épée de départ', () => {
   const rooms = new Rooms(4);
