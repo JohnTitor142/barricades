@@ -92,7 +92,7 @@ async function flames(a, b, code) {
     const m = window.maquette3d;
     window.log = [];
     window.after = (rest) => { for (const s of m.state().shots) window.log.push([performance.timeOrigin + performance.now(), s.id, s.kind, s.age + rest, s.now.x, s.now.y, s.tx, s.ty]); };
-    window.each = () => { m.hero.h.hp = 100; m.hero.h.grace = 30; }; // ils restent plantés là, intouchables : on regarde, on ne joue pas
+    window.each = () => { m.hero.h.hp = 100; }; // ils restent plantés là : on regarde, on ne joue pas
   });
   const far = async () => { const s = await a.evaluate(() => ({ x: window.maquette3d.sim.x, y: window.maquette3d.sim.y })); await put(a, s.x, s.y + 26, 0); await put(b, s.x + 14, s.y + 24, 0); };
   const boss = [...game.rooms.all.values()][0].boss;
@@ -152,6 +152,8 @@ async function flames(a, b, code) {
   const red = await Promise.all([a, b].map((p) => p.evaluate(() => document.getElementById('boss-bar').classList.contains('rage'))));
   check('il enrage chez les deux', seen.every(([rage, id]) => rage && id === 'fury') && red.every(Boolean), JSON.stringify(seen));
   for (const p of [a, b]) await p.evaluate(() => { window.log = []; let last = -1; window.after = () => { const { sim } = window.maquette3d; if (sim.attack && sim.serial !== last) { last = sim.serial; window.log.push([performance.timeOrigin + performance.now() - sim.time, sim.attack.id, sim.attack.total]); } }; });
+  Object.assign(boss, { attack: null, cooldown: 1e9, eager: null });
+  for (const p of [a, b]) await p.evaluate(() => { window.each = () => { Object.assign(window.maquette3d.hero.h, { hp: 100, grace: 30 }); }; }); // touchés, ils seraient projetés hors de portée du second coup
   for (const [p, d] of [[a, 9], [b, 10]]) await put(p, boss.x + Math.sin(boss.facing) * d, boss.y + Math.cos(boss.facing) * d, 0);
   await sleep(lag + 200);
   do beginAttack(boss, 'cleave'); while (boss.keep); // jusqu'à tirer un enchaînement
@@ -159,6 +161,7 @@ async function flames(a, b, code) {
   const [ca, cb] = [await a.evaluate(() => window.log), await b.evaluate(() => window.log)];
   const pair = (log) => log.length === 2 && log.every((x) => x[1] === 'cleave') && log[0][2] === 2900 && Math.abs(log[1][0] - log[0][0] - 2900) < 80;
   check('le double coup de queue arrive au même moment chez les deux', pair(ca) && pair(cb) && ca.every((x, i) => Math.abs(x[0] - cb[i][0]) < 60), JSON.stringify([ca, cb].map((l) => l.map((x) => [Math.round(x[0] - ca[0][0]), x[1], x[2]]))));
+  for (const p of [a, b]) await p.evaluate(() => { window.each = () => { window.maquette3d.hero.h.hp = 100; }; });
   Object.assign(boss, { attack: null, cooldown: 1500 });
 
   // A tire : B voit la flèche, et le monstre perd les mêmes points chez les deux.
@@ -174,7 +177,7 @@ async function flames(a, b, code) {
     window.after = null;
     let n = 0;
     window.each = () => { // il se place à 13 m et vise la tête
-      const h = m.hero.h; h.hp = 100; n++;
+      const h = m.hero.h; h.hp = 100; h.grace = 30; n++; // renversé à l'instant du tir, B le verrait tomber avant de tirer
       const d = m.parts().find((p) => p.name === 'tête').discs[0];
       if (n === 1) { m.hero.pos.set(d.x + Math.sin(m.sim.facing) * 13, 0, d.z + Math.cos(m.sim.facing) * 13); h.action = 'idle'; }
       const [x, z] = [d.x - m.hero.pos.x, d.z - m.hero.pos.z];
