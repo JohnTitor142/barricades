@@ -155,8 +155,28 @@ Comment travailler :
 - Écart au handover : saut écrasant annoncé 1 200 ms (et non 900) et rayon 100 px. À 900 ms, il restait 77 px de
   marche après réaction pour sortir d'une zone qui en demande 126.
 
+## Mécaniques Monster Hunter : plan (25/12/2026)
+Recherche et sources : `docs/MONSTER_HUNTER.md` (wikis Fextralife lus ; monsterhunterwiki.org bloqué par Cloudflare, Wilds non lu).
+Ordre retenu, un pas testable à la fois :
+1. **FAIT (règle pure)** : étourdissement en deux étapes (`shared/src/stagger.ts`, 6 tests). Une jauge se remplit sous
+   les dégâts, les coups dans le dos comptent 1,5 fois ; une fois pleine, seul un coup à la tête étourdit (7,5 s) ;
+   chaque étourdissement suivant demande +50 % de dégâts. Valeurs PROVISOIRES.
+   Reste à brancher : le monstre doit s'arrêter pendant l'étourdissement (`shared/src/boss.ts`, `endAttack`), le
+   serveur (`server/src/rooms.ts`, `hurtBoss`) et la maquette 3D (`client/src/maquette3d/main.ts`, `part.factor > 1` = tête).
+2. **Armure réelle** : le coup `tackle` de la grande épée (et ses équivalents) ne se fait pas interrompre, sans
+   invulnérabilité. Déjà en partie (`armor: true`) ; à vérifier qu'il ne recule pas.
+3. **Parties cassables** : PV par zone ; une zone détruite provoque un stagger (2e étape de la jauge).
+4. **Blessure ouverte** : frapper la même zone à répétition ouvre une fenêtre de punition.
+5. **Garde parfaite à compteur** : la riposte se fait de plus en plus rare si l'on abuse (type Power Clash).
+6. **Coups d'arme qui désaxent (offset)** : réservés à certaines armes.
+7. **Piège qui immobilise** : avec immunités par monstre.
+8. **Capture** : jauge de capture avant la victoire. Coût élevé, plus tard.
+
+Écarté : un knockback sur le monstre (Monster Hunter ne le fait pas : le knockback ne touche que le chasseur).
+
 ## Pas encore fait
-Jauge de déséquilibre, parties cassables, phases, projectiles.
+Phases, projectiles. Jauge de déséquilibre : règle faite (voir ci-dessus), pas encore branchée.
+Parties cassables : voir le plan Monster Hunter.
 Barricade a été effacé le 24/12/2026 (accord de l'utilisateur) : P0 est en ligne à sa place.
 
 Critère de sortie de P0 : « ça pèse et les coups reçus sont justes » (à juger en jouant).

@@ -1,0 +1,43 @@
+// Étourdissement façon Monster Hunter (Rise et World). PUR : pas d'horloge, l'appelant donne les millisecondes.
+// Étape 1 : une jauge se remplit sous les dégâts, les coups dans le dos comptent davantage.
+// Étape 2 : une fois la jauge pleine, seul un coup à la tête déclenche l'étourdissement.
+// Chaque étourdissement suivant demande plus de dégâts. Rien ne se vide avec le temps (à décider en jouant).
+// Valeurs PROVISOIRES, à régler en jouant : voir docs/MONSTER_HUNTER.md.
+
+export interface StaggerRules {
+  threshold: number; // dégâts (après multiplicateurs) pour remplir la jauge la première fois
+  growth: number; // hausse de seuil par étourdissement déjà subi (0,5 = +50 %)
+  backFactor: number; // coup dans le dos : ce facteur, appliqué aux dégâts de la jauge
+  stunMs: number; // durée de l'étourdissement
+}
+
+export const STAGGER: StaggerRules = { threshold: 400, growth: 0.5, backFactor: 1.5, stunMs: 7500 };
+
+export interface Stagger {
+  buildup: number; // dégâts accumulés vers le prochain étourdissement
+  stuns: number; // étourdissements déjà subis
+  left: number; // ms d'étourdissement restantes, 0 = debout
+}
+
+export const createStagger = (): Stagger => ({ buildup: 0, stuns: 0, left: 0 });
+
+/** Dégâts nécessaires pour le prochain étourdissement. */
+export const needed = (s: Stagger, r: StaggerRules = STAGGER): number => r.threshold * (1 + r.growth * s.stuns);
+
+export const stunned = (s: Stagger): boolean => s.left > 0;
+
+/** Un coup touche le monstre. Renvoie vrai si cela le fait tomber étourdi. */
+export function hitStagger(s: Stagger, damage: number, hit: { head: boolean; back: boolean }, r: StaggerRules = STAGGER): boolean {
+  if (stunned(s)) return false; // déjà à terre : ni jauge ni nouvel étourdissement
+  s.buildup += damage * (hit.back ? r.backFactor : 1);
+  if (s.buildup < needed(s, r) || !hit.head) return false; // jauge pleine : il faut encore la tête
+  s.stuns += 1;
+  s.buildup = 0;
+  s.left = r.stunMs;
+  return true;
+}
+
+/** Fait passer le temps. */
+export function tickStagger(s: Stagger, ms: number): void {
+  s.left = Math.max(0, s.left - ms);
+}
