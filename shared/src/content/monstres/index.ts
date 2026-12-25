@@ -4,10 +4,12 @@ import { GRIFFON } from './griffon.ts';
 import { MEDUSE } from './meduse.ts';
 import { MINOTAURE } from './minotaure.ts';
 import { SCORPION } from './scorpion.ts';
+import { TREANT } from './treant.ts';
 
 export const MONSTRES: Monstre[] = [
   GRIFFON,
   MEDUSE,
   MINOTAURE,
   SCORPION,
+  TREANT,
 ];
