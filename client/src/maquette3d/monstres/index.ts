@@ -7,6 +7,7 @@ import { astre } from './astre.ts';
 import { basilic } from './basilic.ts';
 import { cocatrix } from './cocatrix.ts';
 import { golem } from './golem.ts';
+import { crapaud } from './crapaud.ts';
 import { griffon } from './griffon.ts';
 import { long } from './long.ts';
 import { mante } from './mante.ts';
@@ -15,6 +16,7 @@ import { meduse } from './meduse.ts';
 import { minotaure } from './minotaure.ts';
 import { scorpion } from './scorpion.ts';
 import { tisseuse } from './tisseuse.ts';
+import { tigre } from './tigre.ts';
 
 export const BETES: Record<string, Bete> = {
   astre,
@@ -33,6 +35,8 @@ export const BETES: Record<string, Bete> = {
   scorpion,
   tisseuse,
   treant,
+  crapaud,
+  tigre,
 };
 
 const files = import.meta.glob<string>('../assets/monstres/*.glb', { query: '?gz', import: 'default' });
