@@ -216,6 +216,7 @@ async function flames(a, b, code) {
   // Sorts : le cri de B monte la jauge chez les deux ; A voit B bondir sous ses écailles.
   const jauge = () => Promise.all([a, b].map((p) => p.evaluate(() => window.maquette3d.state().gauge)));
   const cast = (slot) => b.evaluate((slot) => { const { h } = window.maquette3d.hero; Object.assign(h, { action: 'idle', grace: 200, hp: 100 }); window.maquette3d.play({ cast: slot }); }, slot);
+  while (['charge', 'dive'].includes(boss.attack?.id)) await sleep(20); // lancé, il serait hors de portée (14 m) avant le cri
   await b.evaluate(() => { const m = window.maquette3d; m.hero.pos.set(m.sim.x + 5, 0, m.sim.y + 5); });
   await sleep(2 * lag + 200);
   const calm = await jauge();
@@ -253,7 +254,8 @@ async function flames(a, b, code) {
   check('une Rupture de trop vaut un coup ordinaire', hpWas - boss.hp === 20, `${hpWas - boss.hp} dégâts pour 120 annoncés`);
 
   // Garde parfaite de B : son attaque s'arrête chez les deux, il recule, et A voit l'éclat.
-  await a.waitForFunction(() => { const m = window.maquette3d; const s = m.state(); return !m.sim.reel && s.stun === 0 && s.active?.length && !s.shoots && !['dive', 'breath', 'fury'].includes(s.attack) && s.time < 700; }, null, { timeout: 40_000, polling: 16 });
+  // On attend que B, qui pare, voie l'attaque : A la voit parfois avant, et une parade contre la précédente ne compte pas.
+  await b.waitForFunction(() => { const m = window.maquette3d; const s = m.state(); return !m.sim.reel && s.stun === 0 && s.active?.length && !s.shoots && !['dive', 'breath', 'fury'].includes(s.attack) && s.time < 700; }, null, { timeout: 40_000, polling: 16 });
   const from = [boss.x, boss.y];
   await b.evaluate(() => { const m = window.maquette3d; m.link.send({ t: 'parry', serial: m.sim.serial }); });
   const parried = await Promise.all([a, b].map((p) => p.waitForFunction(() => { const m = window.maquette3d; return m.sim.reel && !m.state().attack && m.sim.reel.t > 400; }, null, { timeout: 3000, polling: 16 }).then(() => true, () => false)));
