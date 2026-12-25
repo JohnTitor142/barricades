@@ -29,7 +29,7 @@ try {
     return page.evaluate(({ foe, seconds, style, w, target, spells }) => {
       const m = window.maquette3d;
       const T = 1000 / 60;
-      const FIRST = foe === 'vouivre' ? 800 : 1350; // premier impact le plus rapide de ce monstre
+      const FIRST = foe === 'vouivre' ? 800 : 900; // premier impact le plus rapide de ce monstre
       const NEAR = { epee: 2.5, lames: 1.7, lance: 3.4, arc: 0 }[w.id];
       const at = w.charge?.at ?? [0];
       const power = w.charge?.power ?? [1];
@@ -123,7 +123,7 @@ try {
         })();
         if (bow) Object.assign(input, { aim: bow.aim, pitch: bow.pitch, mx: bow.walk[0], my: bow.walk[1] });
         // La ruée ne le touche qu'en arrivant sur lui.
-        const rush = s.attack === 'charge' && s.time < 2650 ? Math.max(0, 1000 - s.time) + ((Math.hypot(boss.x - pos.x, boss.z - pos.z) - 10) / (m.sim.dash || 17)) * 1000 : null;
+        const rush = s.attack === 'charge' && s.time < 2650 ? Math.max(0, (foe === 'vouivre' ? 1000 : 1100) - s.time) + ((Math.hypot(boss.x - pos.x, boss.z - pos.z) - (foe === 'vouivre' ? 10 : 14)) / (m.sim.dash || 17)) * 1000 : null;
         const busy = h.action === 'attack';
         const near = Math.min(5000, rush ?? danger);
         const open = (bow && s.time >= 250) || style === 'anticipe' || !s.attack || s.time >= s.active.at(-1)[1] + 250;

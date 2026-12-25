@@ -60,6 +60,8 @@ export const rushing = (b: Boss): boolean => Boolean(b.attack?.rush && b.time >=
 export const activePass = (b: Boss): number => b.attack?.active.findIndex(([from, to]) => b.time >= from && b.time < to) ?? -1;
 /** Distance en dessous de laquelle on est repoussé par son corps. */
 export const bodyRadius = (b: Boss): number => 1.7 * b.size;
+/** Son centre reste à cette distance du mur. */
+const margin = (b: Boss): number => Math.max(6, 3 * b.size);
 /** Où un chasseur arrive ou revient : hors de son museau, même devant un colosse. */
 export const safeDistance = (b: Boss): number => Math.max(16, 8 * b.size);
 
@@ -161,7 +163,7 @@ export function moveBoss(b: Boss, prey: Prey[], ms: number, auto = true): void {
       b.walking = b.dash * (b.time < to ? 1 : 1 - (b.time - to) / skid);
       b.x += Math.sin(b.facing) * b.walking * dt;
       b.y += Math.cos(b.facing) * b.walking * dt;
-      const k = Math.min(1, (ARENA - 6) / (Math.hypot(b.x, b.y) || 1)); // il longe le mur
+      const k = Math.min(1, (ARENA - margin(b)) / (Math.hypot(b.x, b.y) || 1)); // il longe le mur
       b.x *= k;
       b.y *= k;
     }
@@ -171,7 +173,7 @@ export function moveBoss(b: Boss, prey: Prey[], ms: number, auto = true): void {
       b.dash = clamp((distance + past) / ((to - from + skid / 2) / 1000), min, max);
     }
     const flight = flying(b) ? a.flight : undefined;
-    if (!flight || distance > 4) b.facing = turnToward(b.facing, want, 2.2 * dt); // presque à la verticale : il ne pivote plus
+    if (!flight || distance > 4) b.facing = turnToward(b.facing, want, 1.375 * b.sheet.turn * dt); // presque à la verticale : il ne pivote plus
     if (flight && b.time < flight.lock) {
       const gx = seen.x - Math.sin(b.facing) * flight.ahead * b.size - b.x;
       const gy = seen.y - Math.cos(b.facing) * flight.ahead * b.size - b.y;
@@ -197,9 +199,9 @@ export function moveBoss(b: Boss, prey: Prey[], ms: number, auto = true): void {
     b.y += (dy / distance) * b.walking * dt;
   }
   const far = Math.hypot(b.x, b.y);
-  const out = far - (ARENA - 6); // un piqué le long du mur peut finir trop près : il s'en écarte sans sauter
+  const out = far - (ARENA - margin(b)); // un piqué le long du mur peut finir trop près : il s'en écarte sans sauter
   if (out > 0) { const k = 1 - Math.min(out, 7 * dt) / far; b.x *= k; b.y *= k; }
-  b.cooldown -= ms * (distance > FAR ? 2.5 : 1); // la pause est là pour qu'on le frappe : de loin, il n'attend pas
+  b.cooldown -= ms * (distance > Math.max(FAR, b.sheet.stopAt + 3) ? 2.5 : 1); // la pause est là pour qu'on le frappe : de loin, il n'attend pas
   if (!auto || b.cooldown > 0 || !target) return;
   const angle = Math.abs(angleDiff(want, b.facing));
   const able = b.sheet.attacks.filter((x) => !x.broken || !isBroken(b, x.broken.part) || distance < x.broken.within);

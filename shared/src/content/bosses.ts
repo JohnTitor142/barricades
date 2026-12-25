@@ -111,6 +111,9 @@ export const VOUIVRE: BossSheet = {
   ],
 };
 
+/** Piétinement : poing gauche, poing droit, puis tout le corps. */
+export const STOMPS = [900, 1450, 2450];
+
 export const BEHEMOTH: BossSheet = {
   id: 'behemoth',
   hp: 3700,
@@ -121,7 +124,15 @@ export const BEHEMOTH: BossSheet = {
   stopAt: 16.5,
   parts: [],
   trophy: { cuir: 3 },
-  attacks: [{ id: 'slam', low: true, total: 3000, damage: 35, active: [[1350, 1370]], aims: (ms) => ms < 900, range: (d, a) => d < 21 && a < 0.5 }],
+  attacks: [ // chaque place autour de lui a sa réponse : devant, derrière, dessous, loin
+    { id: 'slam', low: true, total: 3000, damage: 35, active: [[1350, 1370]], aims: (ms) => ms < 900, range: (d, a) => d < 21 && a < 1 },
+    { id: 'tail', low: true, total: 3400, damage: 30, active: [[1060, 1560]], aims: () => false, range: (d, a) => d < 26 && a > 1.5, push: 5, weight: 1.5 },
+    { id: 'stomp', low: true, total: 3600, damage: 22, active: STOMPS.map((t) => [t, t + 30]), aims: () => false, range: (d) => d < 12.5, push: 4, weight: 0.7 },
+    { // seul l'avant blesse : on peut rouler entre ses poings et se retrouver sous son ventre
+      id: 'charge', total: 3900, damage: 35, active: [[1100, 2900]], aims: (ms) => ms < 750, range: (d, a) => d > 36 && d < 60 && a < 0.6, // au-delà du point d'arrivée (safeDistance, 33 m)
+      rush: { from: 1100, to: 2500, skid: 600, past: 10, min: 16, max: 32 }, push: 5,
+    },
+  ],
 };
 
 export const BOSSES: Record<string, BossSheet> = { vouivre: VOUIVRE, behemoth: BEHEMOTH };

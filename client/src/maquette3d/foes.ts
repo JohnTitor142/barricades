@@ -1,7 +1,7 @@
 // Les monstres vus par la page : ce qui touche, animations et sons. Temps, dégâts et comportement : shared/ (bosses.ts, boss.ts).
 import * as THREE from 'three';
 import type { GLTF } from 'three/addons/loaders/GLTFLoader.js';
-import { BEHEMOTH, BITES, type BossAttack, type BossSheet, VOUIVRE } from '../../../shared/src/content/bosses.ts';
+import { BEHEMOTH, BITES, STOMPS, type BossAttack, type BossSheet, VOUIVRE } from '../../../shared/src/content/bosses.ts';
 
 /** Zone qui touche, en mètres, vue de dessus. */
 export interface Disc { x: number; z: number; r: number; y?: number } // y = hauteur du centre (pour ce que l'épée peut atteindre)
@@ -201,6 +201,34 @@ export const behemoth = (model: GLTF): Foe => ({
         const p = root.localToWorld(new THREE.Vector3(0, 0, 2.9)); // là où tombent les poings, plus l'onde de choc
         return [{ x: p.x, z: p.z, r: 2.3 * s }];
       },
+    },
+    tail: {
+      name: 'Fauchage de queue',
+      tell: 'Tu es derrière lui : sa queue s’enroule sur un côté, puis fauche tout l’arrière. Roule à travers quand elle arrive, ou colle-toi à ses pattes.',
+      clips: ['tail'],
+      shakes: [],
+      sounds: [[0, 'behemoth_grogne'], [300, 'queue_arme'], [1030, 'queue']],
+      discs: (root, s) => [...along(root, [['tail2', 0.3], ['tail3', 0], ['tail3', 1]], 0.6, s), ...along(root, [['tail3', 1.2], ['tail3', 1.6]], 1, s)],
+    },
+    stomp: {
+      name: 'Piétinement',
+      tell: 'Tu es sous lui : un poing, puis l’autre, puis il se soulève et retombe de tout son poids. La dernière touche tout autour : garde ta roulade pour elle.',
+      clips: ['stomp'],
+      shakes: STOMPS,
+      sounds: [[0, 'behemoth_grogne'], [900, 'ecrasement'], [1450, 'ecrasement'], [1650, 'behemoth_arme'], [2450, 'poings']],
+      discs: (root, s, ms) => {
+        if (ms > (STOMPS[1] + STOMPS[2]) / 2) return [{ x: root.position.x, z: root.position.z, r: 3.1 * s }];
+        const fist = root.getObjectByName(ms < (STOMPS[0] + STOMPS[1]) / 2 ? 'hand_L' : 'hand_R')!.getWorldPosition(new THREE.Vector3());
+        return [{ x: fist.x, z: fist.z, r: 1.6 * s }];
+      },
+    },
+    charge: {
+      name: 'Charge',
+      tell: 'Tu es loin : il gratte le sol, cornes basses, puis il fonce. Il est trop large pour fuir sur le côté : roule VERS lui au dernier moment, tu passes sous son ventre.',
+      clips: ['charge'],
+      shakes: [1100, 1450, 1800, 2150, 2500],
+      sounds: [[0, 'behemoth_cri'], [1080, 'galop'], [1430, 'galop'], [1780, 'galop'], [2130, 'galop'], [2520, 'souffle']],
+      discs: (root, s) => [-2.3, -1.15, 0, 1.15, 2.3].map((x) => { const p = root.localToWorld(new THREE.Vector3(x, 0, 2.4)); return { x: p.x, z: p.z, r: 0.6 * s }; }), // le front : poings, tête et cornes
     },
   }),
 });

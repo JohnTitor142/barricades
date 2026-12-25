@@ -23,6 +23,7 @@ test('monstre : il s’approche, attaque, se repose, et reste dans l’arène', 
       const k = Math.max(-6.5, Math.min(6.5, (goal - d) * 5)) / 60 / d;
       p.x += (p.x - b.x) * k;
       p.y += (p.y - b.y) * k;
+      if (t % 48_000 > 12_000 && t % 48_000 < 36_000) { p.x += ((p.y - b.y) / d) * (6.5 / 60); p.y -= ((p.x - b.x) / d) * (6.5 / 60); } // de près, il lui tourne autour
       const wall = Math.min(1, (ARENA - 1) / Math.hypot(p.x, p.y));
       p.x *= wall;
       p.y *= wall;
@@ -158,20 +159,28 @@ test('codes de salon : quatre lettres sans I, L ni O', () => {
   assert.ok(codes.every((c) => /^[A-HJKMNP-Z]{4}$/.test(c)) && new Set(codes).size > 290);
 });
 
-test('un colosse : il frappe bien moins qui tourne autour de lui que qui reste devant', () => {
+test('un colosse : il frappe bien moins des poings qui tourne autour de lui ; à qui est derrière, la queue', () => {
   assert.ok(BOSSES.behemoth.size > 2 * BOSSES.vouivre.size, 'la Vouivre est l’un des plus petits');
   const slams = (around: boolean) => {
     const b = createBoss(BOSSES.behemoth, 4);
     const p = { id: 1, x: 0, y: safeDistance(b), alive: true };
-    let count = 0;
+    const count: Record<string, number> = { slam: 0, tail: 0, stomp: 0, charge: 0 };
     for (let t = 0, a = Math.PI; t < 60_000; t += T) {
       a += (SLAYER.sprint / 9) * (T / 1000); // en sprintant à 9 m de lui, au ras de ses pattes
-      if (around) Object.assign(p, { x: b.x + 9 * Math.sin(a), y: b.y + 9 * Math.cos(a) });
+      if (!around) Object.assign(p, { x: b.x + 15 * Math.sin(b.facing), y: b.y + 15 * Math.cos(b.facing) });
+      else Object.assign(p, { x: b.x + 9 * Math.sin(a), y: b.y + 9 * Math.cos(a) });
       moveBoss(b, [p], T);
-      count += Number(tickAttack(b, T, [p]));
+      const id = b.attack?.id;
+      if (tickAttack(b, T, [p])) count[id!]++;
     }
     return count;
   };
   const [front, circling] = [slams(false), slams(true)];
-  assert.ok(front >= 10 && circling < front * 0.8, `${front} coups devant, ${circling} en tournant`);
+  assert.ok(front.slam >= 10 && front.tail === 0, JSON.stringify(front));
+  assert.ok(circling.slam < front.slam / 2 && circling.tail + circling.stomp >= 5 && circling.tail > 0, JSON.stringify(circling));
+});
+
+test('un colosse : qui vient d’arriver ou de revenir n’est à portée d’aucune attaque', () => {
+  const b = createBoss(BOSSES.behemoth, 1);
+  for (const x of b.sheet.attacks) for (let a = 0; a <= Math.PI; a += 0.1) assert.ok(!x.range(safeDistance(b), a, () => 0), x.id);
 });

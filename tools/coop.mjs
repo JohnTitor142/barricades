@@ -63,8 +63,10 @@ try {
   check('le combat démarre chez les deux', true, `salon ${code}`);
   await drive(a);
   await drive(b);
-  if (part !== 'feu') { await put(a, 0, 78, 0); await put(b, 3, 78, Math.PI); } // sinon le monstre les frappe pendant l'attente
-  await sleep(7000); // le ping médian retombe à sa vraie valeur
+  for (const far of [78, -78, 78]) { // 7 s : le ping médian retombe à sa vraie valeur. Ils changent de bout, sinon le monstre s'approche et charge (60 m).
+    if (part !== 'feu') { await put(a, 0, far, 0); await put(b, 3, far, Math.PI); }
+    await sleep(2350);
+  }
   const ping = await a.evaluate(() => window.maquette3d.link.ping);
   check('latence proche de celle demandée', Math.abs(ping - lag) < 60, `${Math.round(ping)} ms`);
 
@@ -202,8 +204,19 @@ async function flames(a, b, code) {
 
 /** Se voir, se pousser, frapper, se relever, vaincre. */
 async function bodies(a, b) {
-  // Loin du monstre pour les essais : à l'autre bout de l'arène, un colosse frappe à 21 m et marche vite.
-  const away = () => a.evaluate(() => (window.maquette3d.sim.y > 0 ? -78 : 78));
+  // Loin du monstre pour les essais : à l'autre bout de l'arène, hors de portée de sa charge (60 m), et une fois son attaque finie.
+  const away = async () => {
+    for (let i = 0; i < 12; i++) {
+      const far = await a.evaluate(() => (window.maquette3d.sim.y > 0 ? -78 : 78));
+      await put(a, 0, far, 0);
+      await put(b, 6, far, Math.PI);
+      await sleep(lag + 300);
+      const calm = await a.evaluate((far) => { const s = window.maquette3d.sim; return !s.attack && Math.hypot(s.x, s.y - far) > 72; }, far);
+      if (calm) return far;
+      await sleep(500);
+    }
+    throw new Error('le monstre ne laisse jamais de calme à 72 m');
+  };
   let far = await away();
   await put(a, 0, far, 0);
   await sleep(lag + 300); // B doit d'abord voir A s'éloigner, sinon son écran le pousse
@@ -254,7 +267,7 @@ async function bodies(a, b) {
   await put(a, 0, 10, -Math.PI / 2);
   await a.evaluate(() => { window.each = () => { window.maquette3d.hero.h.grace = 30; }; }); // A ne fait que regarder : intouchable
   await put(b, 8, 10, -Math.PI / 2);
-  await b.evaluate(() => { // B esquive chaque écrasement au dernier moment, comme en solo
+  await b.evaluate(() => { // B esquive chaque coup au dernier moment, comme en solo
     const m = window.maquette3d;
     window.each = () => {
       const s = m.state();
@@ -262,9 +275,9 @@ async function bodies(a, b) {
       const [dx, dz] = [sim.x - hero.pos.x, sim.y - hero.pos.z];
       const len = Math.hypot(dx, dz);
       const aim = Math.atan2(dz, dx);
-      if (s.attack && s.time > 1230 && s.time < 1290) m.play({ roll: true, mx: dx / len, my: dz / len, aim });
+      if (s.attack && s.active.some(([from]) => s.time > from - 120 && s.time < from - 60)) m.play({ roll: true, mx: dx / len, my: dz / len, aim });
       else if (len > m.sim.size * 1.7 + 0.5) m.play({ mx: dx / len, my: dz / len, aim });
-      else m.play({ aim, ...(s.attack && s.time > 1500 && s.time < 2300 ? { left: true } : {}) });
+      else m.play({ aim, ...(s.attack && s.time > s.active.at(-1)[1] + 130 && s.time < s.active.at(-1)[1] + 930 ? { left: true } : {}) });
     };
   });
   await sleep(14_000);

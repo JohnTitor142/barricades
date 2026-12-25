@@ -230,6 +230,35 @@ action('slam', [
     (1350, hit), (1480, dict(hit, hips=(0,-0.35,-0.62))), (1650, stuck), (2400, stuck),                        # impact puis coincé
     (2750, dict(hips=(0,0,-0.25), pitch={'spine': -6}, hands=H(1.9,-2.0,1.4))), (3000, {})])
 
+# Queue : elle s'enroule à sa gauche au ras du sol (0 à 900), fauche tout l'arrière (1050 à 1550), puis revient.
+def lash(k, low=1.0, **more):  # k : -1 = tout d'un côté, 1 = de l'autre
+    return dict(dict(hips=(-0.12*k,-0.05,-0.3*low), pitch={'hips': 3*low, 'chest': 4, 'head': 4, 'jaw': 10, 'tail1': -15*low, 'tail2': -5*low}, yaw={'hips': 24*k, 'spine': -14*k, 'chest': -10*k, 'head': 22*k, 'tail1': 36*k, 'tail2': 30*k, 'tail3': 24*k}), **more)
+action('tail', [(0, {}), (450, lash(-0.6, 0.5)), (850, lash(-1)), (1050, lash(-1.06)), (1180, lash(-0.55)), (1300, lash(0.05)), (1420, lash(0.65)), (1550, lash(1)), (1750, lash(1.08)), (2500, lash(0.8, 0.8)), (3400, {})])
+
+# Piétinement : poing gauche (900), poing droit (1450), puis il se soulève et retombe de tout son poids (2450).
+def fists(l, r): return [V(BONES['hand_L'][0]) + V(l), V(BONES['hand_R'][0]) + V(r)]
+crash = dict(hips=(0,0,-0.75), pitch={'spine': 6, 'chest': 4, 'neck': 6, 'head': 8, 'jaw': 28, 'tail1': 10, 'tail2': 8}, hands=fists((0.3,0,-0.12), (-0.3,0,-0.12)), feet=[V((0.2,0,0)), V((-0.2,0,0))])
+rise = dict(hips=(0,0.1,0.3), pitch={'hips': -8, 'spine': -20, 'chest': -8, 'head': -12, 'jaw': 40, 'tail1': 12}, hands=fists((0.2,-0.2,2.3), (-0.2,-0.2,2.3)), hand_pitch=-25)
+action('stomp', [(0, {}), (300, dict(hips=(-0.2,0.05,-0.3), pitch={'chest': 6, 'head': 10}, yaw={'chest': -6})),
+    (650, dict(hips=(-0.35,0.1,-0.1), pitch={'spine': -10, 'head': 8, 'jaw': 16}, yaw={'spine': -8, 'chest': -10, 'head': 24}, hands=fists((0.4,-0.1,2.0), (0,0,0)))),
+    (780, dict(hips=(-0.35,0.1,-0.05), pitch={'spine': -12, 'head': 8, 'jaw': 20}, yaw={'spine': -8, 'chest': -10, 'head': 24}, hands=fists((0.4,-0.1,2.15), (0,0,0)))),
+    (900, dict(hips=(0.15,-0.05,-0.4), pitch={'spine': 5, 'chest': 5, 'head': 10}, yaw={'chest': 6, 'head': 14}, hands=fists((0.3,-0.1,-0.1), (0,0,0)))),
+    (1200, dict(hips=(0.35,0.1,-0.1), pitch={'spine': -10, 'head': 8, 'jaw': 16}, yaw={'spine': 8, 'chest': 10, 'head': -24}, hands=fists((0.2,-0.1,0), (-0.4,-0.1,2.0)))),
+    (1330, dict(hips=(0.35,0.1,-0.05), pitch={'spine': -12, 'head': 8, 'jaw': 20}, yaw={'spine': 8, 'chest': 10, 'head': -24}, hands=fists((0.2,-0.1,0), (-0.4,-0.1,2.15)))),
+    (1450, dict(hips=(-0.15,-0.05,-0.4), pitch={'spine': 5, 'chest': 5, 'head': 10}, yaw={'chest': -6, 'head': -14}, hands=fists((0.2,-0.1,0), (-0.3,-0.1,-0.1)))),
+    (1700, dict(hips=(0,0.05,-0.55), pitch={'spine': 6, 'head': 10})), (2150, rise), (2320, dict(rise, hips=(0,0.1,0.36), hands=fists((0.2,-0.2,2.45), (-0.2,-0.2,2.45)))),
+    (2450, crash), (2560, dict(crash, hips=(0,0,-0.62))), (2700, crash), (3150, crash), (3600, {})])
+
+# Charge : il gratte le sol et baisse les cornes (0 à 1100), galope (1100 à 2500), dérape (3100), souffle. Il avance dans les règles, pas ici.
+LOW = dict(hips=(0,0.1,-0.45), pitch={'spine': 12, 'chest': 8, 'neck': 8, 'head': 4, 'jaw': 10, 'tail1': 10})
+def bound(u):  # un bond : les poings se posent ensemble, puis les pattes
+    a = 2*math.pi*u; c, d = math.cos(a), math.sin(a)
+    return dict(hips=(0,0,-0.12+0.22*d), pitch={'hips': 7*c, 'spine': 6+5*c, 'chest': 6, 'neck': 8, 'head': 2-8*c, 'jaw': 22, 'tail1': 14-10*c, 'tail2': -8*c},
+        hands=fists((-0.3,-0.35-0.85*c,max(0,d)*0.9), (0.3,-0.35-0.85*c,max(0,d)*0.9)), feet=[V((0,0.85*c,max(0,-d)*0.6)), V((0,0.85*c,max(0,-d)*0.6))])
+skid = dict(hips=(0,0.45,-0.5), pitch={'hips': -4, 'spine': -8, 'head': 12, 'jaw': 26, 'tail1': 16}, hands=fists((0.25,-0.7,-0.05), (-0.25,-0.7,-0.05)), feet=[V((0.15,-0.5,0)), V((-0.15,-0.5,0))])
+action('charge', [(0, {}), (300, LOW), (450, dict(LOW, hands=fists((0,-0.3,0.7), (0,0,0)))), (600, dict(LOW, hands=fists((0,0.7,0.05), (0,0,0)))), (750, dict(LOW, hips=(0,0.4,-0.6), hands=fists((0,0.1,0), (0,0,0)))), (1050, dict(LOW, hips=(0,0.55,-0.65)))]
+    + [(1100 + 350*k/8, bound(0.05 + k/8)) for k in range(33)] + [(2640, skid), (3000, dict(skid, hips=(0,0.4,-0.6))), (3400, dict(skid, hips=(0,0.15,-0.4), pitch={'head': 10, 'jaw': 20})), (3900, {})])
+
 down = dict(hips=(0,-0.1,-1.15), pitch={'hips': 4, 'spine': 12, 'chest': 6, 'neck': 14, 'head': 10, 'jaw': 26, 'tail1': 4}, yaw={'neck': 14, 'head': 16}, hands=H(2.7,-2.1,0.45), feet=[V((0.35,0.3,0)), V((-0.35,0.3,0))])
 action('death', [(0, {}), (500, dict(hips=(0,0.3,0), pitch={'hips': -8, 'spine': -24, 'chest': -12, 'head': -20, 'jaw': 44, 'tail1': 14}, hands=H(2.2,-1.5,1.8))),
     (950, dict(hips=(0,0.3,-0.05), pitch={'hips': -8, 'spine': -20, 'chest': -10, 'head': -24, 'jaw': 48, 'tail1': 12}, hands=H(2.3,-1.5,1.9))),

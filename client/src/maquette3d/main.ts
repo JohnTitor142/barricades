@@ -34,6 +34,7 @@ import { addDropShadow, addGhost, between, blend, breakOff, buildArena, cloneAct
 const $ = <T extends HTMLElement = HTMLInputElement>(id: string) => document.getElementById(id) as T;
 const TICK = 1000 / 60;
 const HERO_RADIUS = 0.3;
+const EJECT = 25; // m/s : vitesse à laquelle le corps du monstre repousse
 const BLADE_TOP = 3.4; // hauteur (m) que l'épée atteint : une tête levée est hors de portée
 const LIVES = 3;
 const TRAINING_REST_MS = 4000; // à l'entraînement, les sorts reviennent vite
@@ -1065,7 +1066,7 @@ async function start(): Promise<void> {
     sim.size = size();
     const toHero = hero.pos.clone().sub(boss.pos).setY(0);
     const distance = toHero.length();
-    if (distance < bodyRadius(sim) && !flying() && !rushing(sim)) hero.pos.addScaledVector(toHero.normalize(), bodyRadius(sim) - distance);
+    if (distance < bodyRadius(sim) && !flying() && !rushing(sim)) hero.pos.addScaledVector(toHero.normalize(), Math.min(bodyRadius(sim) - distance, EJECT * dt)); // en glissant : un colosse le déplacerait de 7 m d'un coup
 
     if (over === 'won') boss.advance(dt);
     else {

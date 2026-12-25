@@ -360,7 +360,12 @@ ARC, DÉCIDÉ par l'utilisateur : tir tendu sans aucune chute (c'était déjà l
   moins vite (0,8 rad/s) : on peut passer dans son dos. Il ne frappe que devant lui, jusqu'à 21 m.
 - Où frapper : tête hors d'atteinte (plus de 8 m), sauf environ 1 s au sol après son coup de poings, et étourdi. Sinon les pattes. Arc : tout le corps.
 - Mesuré : roulade 167 ms de marge à toutes les places, garde parfaite 150 ms. Robot : lance 1 min 30, lames 2 min 06 à 2 min 43, arc 1 min, épée 4 min 28 (il ne va
-  pas chercher les pattes arrière : pessimiste). Avant : 34 à 40 s. Il n'a toujours qu'UNE attaque : c'est la prochaine lacune.
+  pas chercher les pattes arrière : pessimiste). Avant : 34 à 40 s. Taille validée par l'utilisateur.
+- Trois attaques ajoutées (à juger en jouant), une par place : queue (derrière, 30 dégâts ; refuge : collé à ses pattes arrière), piétinement (dessous, 3 x 22 : poing
+  gauche, poing droit, puis tout autour à 13 m), charge (de 36 à 60 m, 35 ; jamais sur qui vient d'arriver, à 33 m). La charge fait 25 m de front : fuir de côté ne marche pas, il faut rouler VERS lui.
+  Seul l'avant blesse, on passe sous son ventre. Marge de roulade après 250 ms de réaction : 150 à 217 ms selon l'attaque (meilleure direction).
+- Robot avec les quatre attaques : épée 1 min 46 à 2 min 11, lames 2 min à 2 min 40, lance environ 1 min 50, arc 1 min 10. Il ne passe jamais derrière : la queue
+  n'est jugée que par `dodge.mjs` et les tests.
 - Arène inchangée (182 m) : elle fait encore 4,7 fois sa longueur. Le Long n'a toujours pas de combat.
 
 Mesures faites (fichiers `.glb`, boîtes englobantes, en supposant 1 unité = 1 m, cohérent avec 12 m et 27 m ci-dessus) :
