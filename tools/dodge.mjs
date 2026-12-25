@@ -73,6 +73,7 @@ try {
         for (let t = 0; t < c.until + tick; t += tick) {
           if (press !== null && t >= press && t < press + tick) m.play({ roll: true, mx: dx, my: dz });
           else if (press !== null && t >= press + tick) m.play({});
+          if (c.pass && t < c.signal) m.hero.h.grace = 2; // les coups d'avant le renverseraient, et il serait intouchable pour celui qu'on mesure
           m.step(tick);
           if (c.shot) m.sim.shots = m.sim.shots.filter((s) => s.id >= base + c.shot - (c.fan ?? 0)); // sans les précédents : touché, on est intouchable un instant
         }
@@ -87,6 +88,7 @@ try {
         for (let t = 0; t < c.until + tick; t += tick) {
           m.play(t >= press ? { rightHeld: true, aim: Math.atan2(m.boss().z - m.hero.pos.z, m.boss().x - m.hero.pos.x) } : {});
           if (t >= press) before ??= m.state();
+          if (c.pass && t < c.signal) m.hero.h.grace = 2;
           m.step(tick);
         }
         return [m.state().hits > before.hits, m.state().feats > before.feats];

@@ -1,6 +1,6 @@
 // Le cerveau d'un monstre : à qui il s'en prend, comment il s'approche, quelle attaque il lance. PUR.
 // Seul, il tourne dans la page ; à plusieurs, sur le serveur. Il ne sait pas qui est touché : voir coop.ts.
-import { type BossAttack, type BossSheet, type Volley } from './content/bosses.ts';
+import { type BossAttack, type BossSheet, type Gait, type Volley } from './content/bosses.ts';
 import { SLAYER } from './content/weapon.ts';
 import { ROAR } from './content/spells.ts';
 import { type Shot, shotOver } from './shots.ts';
@@ -13,6 +13,7 @@ const REST_MS = 1200; // pause entre deux attaques
 const FIRST_MS = 1500;
 const FAR = 14; // au-delà (m), il attaque à distance sans attendre d'être arrivé
 const BREAK_MS = 2600; // il chancelle quand une partie casse
+const ASIDE = 0.7; // au-delà de cet angle, sa cible n'est plus devant lui
 const STRAY = 0.3; // chances de changer de cible au hasard après une attaque
 
 /** Un chasseur vu par le monstre. `y` = profondeur (z dans l'affichage 3D). */
@@ -44,13 +45,36 @@ export interface Boss {
   dash: number; // vitesse de la ruée (m/s)
   repeats: number; // ruées déjà enchaînées
   eager: string | null; // attaque qu'il va relancer dès qu'il fait face
+  pivot: Pivot | null; // à-coup en cours
+  still: number; // ms avant le prochain à-coup
+  held: number; // orientation autour de laquelle il corrige sa visée
 }
+/** Un à-coup : il part de `from` et tourne de `by`. */
+export interface Pivot { from: number; by: number; t: number; ms: number }
 
 export function createBoss(sheet: BossSheet, seed: number, players = 1, hpScale = 1): Boss {
   const hp = Math.round(sheet.hp * hpScale);
   return { sheet, x: 0, y: -4, facing: 0, hp, attack: null, serial: 0, time: 0, near: 0, cooldown: FIRST_MS + (players - 1) * 500,
     lastTwo: [], walking: 0, target: 0, threat: {}, size: sheet.size, seed, stagger: createStagger(), rules: staggerRules(hp),
-    full: hp, wear: Object.fromEntries(sheet.parts.map((p) => [p.id, 0])), shots: [], shotId: 0, dash: 0, repeats: 0, eager: null };
+    full: hp, wear: Object.fromEntries(sheet.parts.map((p) => [p.id, 0])), shots: [], shotId: 0, dash: 0, repeats: 0, eager: null, pivot: null, still: sheet.gait?.lookMs ?? 0, held: 0 };
+}
+
+/** Avancée (0 à 1) d'un geste de `ms`, doux au départ et à l'arrivée. */
+const smooth = (k: number): number => { const u = clamp(k, 0, 1); return u * u * (3 - 2 * u); };
+/** Où en est l'à-coup : la même courbe que les pattes de l'animation (tools/blender/vouivre.py, `ease`). */
+const pivoted = (p: Pivot): number => p.by * smooth((p.t / p.ms - 0.1) / 0.8);
+/** De combien le geste en cours l'a déjà fait tourner. À plusieurs, la page s'en sert pour rattraper la latence. */
+export function twist(b: Pick<Boss, 'attack' | 'time' | 'pivot'>): number {
+  const spin = b.attack?.spin;
+  return spin ? spin.by * smooth((b.time - spin.from) / (spin.to - spin.from)) : b.pivot ? pivoted(b.pivot) : 0;
+}
+/** Instant de l'animation à montrer : elle s'attarde pendant qu'il se remet de son coup. */
+export function clipTime(attack: BossAttack, time: number): number {
+  const rest = attack.rest;
+  if (!rest || time <= rest.at) return time;
+  const t = time - rest.at;
+  if (t >= rest.ms) return time - rest.ms;
+  return rest.at - rest.sway * (0.5 - 0.5 * Math.cos((2 * Math.PI * t) / rest.ms));
 }
 
 export const flying = (b: Boss): boolean => Boolean(b.attack?.flight && b.time >= b.attack.flight.from && b.time < b.attack.flight.to);
@@ -68,9 +92,9 @@ export const safeDistance = (b: Boss): number => Math.max(16, 8 * b.size);
 export function beginAttack(b: Boss, id: string): void {
   const attack = b.sheet.attacks.find((a) => a.id === id);
   if (!attack) throw new Error(`attaque inconnue : ${id}`);
-  Object.assign(b, { attack, time: 0, walking: 0, serial: b.serial + 1 });
+  Object.assign(b, { attack, time: 0, walking: 0, serial: b.serial + 1, pivot: null, held: b.facing });
 }
-export function endAttack(b: Boss): void { Object.assign(b, { attack: null, time: 0, cooldown: REST_MS }); }
+export function endAttack(b: Boss): void { Object.assign(b, { attack: null, time: 0, cooldown: REST_MS, pivot: null, still: b.sheet.gait?.lookMs ?? 0 }); }
 
 export const isBroken = (b: Boss, part: string): boolean => b.wear[part] >= 1;
 
@@ -173,7 +197,9 @@ export function moveBoss(b: Boss, prey: Prey[], ms: number, auto = true): void {
       b.dash = clamp((distance + past) / ((to - from + skid / 2) / 1000), min, max);
     }
     const flight = flying(b) ? a.flight : undefined;
-    if (!flight || distance > 4) b.facing = turnToward(b.facing, want, 1.375 * b.sheet.turn * dt); // presque à la verticale : il ne pivote plus
+    const cap = flight ? undefined : b.sheet.gait?.aim; // au sol, il ne peut pas suivre plus loin sans bouger les pattes
+    const aim = cap ? b.held + clamp(angleDiff(want, b.held), -cap, cap) : want;
+    if (!flight || distance > 4) b.facing = turnToward(b.facing, aim, 1.375 * b.sheet.turn * dt); // presque à la verticale : il ne pivote plus
     if (flight && b.time < flight.lock) {
       const gx = seen.x - Math.sin(b.facing) * flight.ahead * b.size - b.x;
       const gy = seen.y - Math.cos(b.facing) * flight.ahead * b.size - b.y;
@@ -184,26 +210,33 @@ export function moveBoss(b: Boss, prey: Prey[], ms: number, auto = true): void {
     b.near = clamp((11 * (b.size / b.sheet.size) - distance) / 2.3, 0, 1); // morsure : du museau à 11 m jusqu'à 8,7 m
     return;
   }
+  const { gait } = b.sheet;
   if (b.eager && target && auto) { // il pivote sur place et repart
-    b.facing = turnToward(b.facing, want, 4 * dt);
-    b.walking = 3;
-    if (Math.abs(angleDiff(want, b.facing)) > 0.3) return;
+    if (gait) shift(b, gait, want, ms, 0.6); // plus vif que d'habitude
+    else { b.facing = turnToward(b.facing, want, 4 * dt); b.walking = 3; }
+    if (b.pivot || Math.abs(angleDiff(want, b.facing)) > (gait ? gait.slack : 0.3)) return;
     beginAttack(b, b.eager);
     b.eager = null;
     return;
   }
-  b.facing = turnToward(b.facing, want, b.sheet.turn * dt);
-  if (distance > b.sheet.stopAt && target) { // loin de sa cible, il accélère : sinon il ne la rattrape jamais dans une si grande arène
+  const off = angleDiff(want, b.facing);
+  const goes = distance > b.sheet.stopAt && target && (!gait || (!b.pivot && Math.abs(off) < 1)); // une bête se met d'abord à peu près dans l'axe
+  if (!gait) b.facing = turnToward(b.facing, want, b.sheet.turn * dt);
+  else if (goes) { b.facing = turnToward(b.facing, want, gait.arc * dt); b.still = gait.lookMs; }
+  else shift(b, gait, want, ms);
+  if (goes) { // loin de sa cible, il accélère : sinon il ne la rattrape jamais dans une si grande arène
     b.walking = Math.min(6.5, Math.max(b.sheet.walkSpeed * b.size * b.sheet.pace, (distance - b.sheet.stopAt + 3) / 2));
-    b.x += (dx / distance) * b.walking * dt;
-    b.y += (dy / distance) * b.walking * dt;
+    const way = gait ? b.facing : want; // une bête ne marche pas en crabe
+    b.x += Math.sin(way) * b.walking * dt;
+    b.y += Math.cos(way) * b.walking * dt;
   }
   const far = Math.hypot(b.x, b.y);
   const out = far - (ARENA - margin(b)); // un piqué le long du mur peut finir trop près : il s'en écarte sans sauter
   if (out > 0) { const k = 1 - Math.min(out, 7 * dt) / far; b.x *= k; b.y *= k; }
   b.cooldown -= ms * (distance > Math.max(FAR, b.sheet.stopAt + 3) ? 2.5 : 1); // la pause est là pour qu'on le frappe : de loin, il n'attend pas
-  if (!auto || b.cooldown > 0 || !target) return;
+  if (!auto || b.cooldown > 0 || !target || b.pivot) return;
   const angle = Math.abs(angleDiff(want, b.facing));
+  if (gait && angle > ASIDE && nextRandom(b) < (distance > FAR - 1 ? 0.85 : 0.5)) { b.cooldown = 900; return; } // il se retourne plutôt que de frapper derrière lui, mais pas toujours
   const able = b.sheet.attacks.filter((x) => !x.broken || !isBroken(b, x.broken.part) || distance < x.broken.within);
   const options = able.filter((x) => x.range(distance, angle, () => nextRandom(b)));
   const fresh = options.filter((x) => b.lastTwo.length < 2 || b.lastTwo.some((id) => id !== x.id)); // pas trois fois de suite…
@@ -215,11 +248,37 @@ export function moveBoss(b: Boss, prey: Prey[], ms: number, auto = true): void {
   beginAttack(b, next.id);
 }
 
+/** Se tourner vers `want` patte après patte : un à-coup, un arrêt, un autre. */
+function shift(b: Boss, gait: Gait, want: number, ms: number, haste = 1): void {
+  if (b.pivot) {
+    b.pivot.t += ms;
+    b.facing = b.pivot.from + pivoted(b.pivot);
+    if (b.pivot.t < b.pivot.ms) return;
+    b.pivot = null;
+    b.still = haste * (gait.pause[0] + (gait.pause[1] - gait.pause[0]) * nextRandom(b) ** 2); // le plus souvent bref, parfois long
+    return;
+  }
+  const off = angleDiff(want, b.facing);
+  if (Math.abs(off) < gait.slack) { b.still = Math.max(b.still, haste * gait.lookMs); return; } // la tête suffit
+  if ((b.still -= ms) > 0) return;
+  const jerk = gait.jerk[0] + (gait.jerk[1] - gait.jerk[0]) * nextRandom(b);
+  b.pivot = { from: b.facing, by: clamp(off, -jerk, jerk), t: 0, ms: gait.jerkMs * haste };
+}
+
 /** Avance l'attaque en cours. Vrai quand elle vient de finir. */
 export function tickAttack(b: Boss, ms: number, prey: Prey[] = []): boolean {
   if (!b.attack) return false;
   const before = b.time;
+  const turned = twist(b);
   b.time += ms;
+  const turn = twist(b) - turned;
+  if (turn) {
+    const arm = b.attack.spin!.behind * b.size;
+    b.x += arm * (Math.sin(b.facing + turn) - Math.sin(b.facing));
+    b.y += arm * (Math.cos(b.facing + turn) - Math.cos(b.facing));
+    b.facing += turn;
+  }
+  if (b.attack.active.some(([, to]) => before < to && b.time >= to)) b.held = b.facing; // il se replace entre deux morsures
   for (const v of b.attack.shoots?.volleys ?? []) if (before < v.at && b.time >= v.at) launch(b, b.attack, v, prey);
   if (b.time < b.attack.total) return false;
   const { id, again } = b.attack;

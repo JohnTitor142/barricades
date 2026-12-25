@@ -46,7 +46,7 @@ export interface World {
   t: 'world';
   clock: number; // heure du combat (ms), pour caler les pages dessus
   boss: [x: number, y: number, facing: number, hp: number, attack: string, serial: number, time: number, near: number, walking: number, target: number,
-    stun: number, gauge: number, whole: number, wear: number[]]; // stun : ms restantes sur whole ; gauge : de 0 à 1 ; wear : usure des parties, dans l'ordre de la fiche
+    stun: number, gauge: number, whole: number, wear: number[], pivot: [by: number, t: number, ms: number] | 0]; // pivot : à-coup en cours ; stun : ms restantes sur whole ; gauge : de 0 à 1 ; wear : usure des parties, dans l'ordre de la fiche
   shots: PackedShot[];
   players: [id: number, pose: Pose, down: number, lift: number][]; // down : ms restantes à terre ; lift : relevé de 0 à 1
   lives: number;

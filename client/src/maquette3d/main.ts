@@ -8,9 +8,9 @@ import { BOW } from '../../../shared/src/content/bow.ts';
 import { SLAYER } from '../../../shared/src/content/weapon.ts';
 import { ROAR, SLOTS, SPELLS, type Slot } from '../../../shared/src/content/spells.ts';
 import { type SlayerInput, airborne, blade, canCast, chargeLevel, currentHit, grazeSlayer, hurtSlayer, moveOf, noInput, options, roars, canDrink, slayerInvincible, slayerPhase, sweep, weariness } from '../../../shared/src/slayer.ts';
-import { angleDiff, msOf, ticks } from '../../../shared/src/math.ts';
+import { angleDiff, clamp, msOf, ticks } from '../../../shared/src/math.ts';
 import { BOSS_SIZE } from '../../../shared/src/content/bosses.ts';
-import { ARENA, type Boss, beginAttack, bodyRadius, createBoss, flying as isFlying, hearRoar, hurtBoss, isBroken, moveBoss, rushing, safeDistance, tickAttack, tickShots } from '../../../shared/src/boss.ts';
+import { ARENA, type Boss, beginAttack, bodyRadius, clipTime, createBoss, flying as isFlying, hearRoar, hurtBoss, isBroken, moveBoss, rushing, safeDistance, tickAttack, tickShots, twist } from '../../../shared/src/boss.ts';
 import { COOP, bodyPush, shoveOf, shoveTaken } from '../../../shared/src/coop.ts';
 import { type Member, type ToClient, type World, pack, unpackShot } from '../../../shared/src/protocol.ts';
 import { DROP, shotAt, shotOver } from '../../../shared/src/shots.ts';
@@ -43,6 +43,9 @@ const TRAINING_REST_MS = 4000; // à l'entraînement, les sorts reviennent vite
 const LYING = 2000; // milieu du clip « stun », joué en boucle : il tombe avant, se relève après
 const PUSH_MS = 450; // durée d'une poussée : le joueur ne contrôle plus son chasseur
 
+const JERK = Math.PI / 4; // angle des clips turn_L et turn_R (PIVOT, tools/blender/vouivre.py)
+const UP = new THREE.Vector3(0, 1, 0);
+
 /** Un monstre, ses animations et sa place dans l'arène. */
 class Actor {
   readonly foe: Foe;
@@ -65,7 +68,12 @@ class Actor {
     this.shadows = addDropShadow(foe.model.scene);
     this.fly(false);
     for (const clip of foe.model.animations) this.actions.set(clip.name, this.mixer.clipAction(clip));
-    for (const name of ['idle', 'walk', 'death', 'stun', ...foe.attacks.flatMap((a) => a.clips)]) this.action(name);
+    this.spine = foe.sheet.gait ? ['neck1', 'neck2', 'neck3', 'neck4', 'head', 'tail1', 'tail2', 'tail3', 'tail4', 'tail5'].map((name) => {
+      const bone = foe.model.scene.getObjectByName(name);
+      if (!bone) throw new Error(`os absent : ${name}`);
+      return bone;
+    }) : [];
+    for (const name of ['idle', 'walk', ...(foe.sheet.gait ? ['turn_L', 'turn_R'] : []), 'death', 'stun', ...foe.attacks.flatMap((a) => a.clips)]) this.action(name);
   }
 
   private action(name: string): THREE.AnimationAction {
@@ -74,29 +82,74 @@ class Actor {
     return found;
   }
 
-  /** Vrai quand une patte se pose : deux fois par cycle de marche. */
-  loop(name: string, speed: number, dt: number): boolean {
-    const next = this.action(name);
-    const half = next.getClip().duration / 2;
-    const from = Math.floor(next.time / half);
-    if (next !== this.current) {
-      next.reset().setEffectiveWeight(1).play();
-      if (this.current) next.crossFadeFrom(this.current, 0.2, false);
-      this.current = next;
+  /** Hors attaque : il se tourne patte après patte, marche ou attend. Vrai quand une patte se pose. */
+  roam(dt: number): boolean {
+    const { pivot, walking, sheet, size } = this.sim;
+    const turn = pivot && (pivot.by > 0 ? 'turn_L' : 'turn_R');
+    const share = pivot ? Math.min(1, Math.abs(pivot.by) / JERK) : 0; // le clip tourne de 45° : un plus petit à-coup, de plus petits pas
+    const want: Record<string, number> = turn ? { [turn]: share, idle: 1 - share } : { [walking ? 'walk' : 'idle']: 1 };
+    const fresh = !this.moods.size; // rien ne jouait : pas de fondu
+    for (const name of Object.keys(want)) if (!this.moods.has(name)) { this.moods.set(name, 0); this.action(name).reset().play(); }
+    let sum = 0;
+    for (const [name, w] of this.moods) {
+      const to = want[name] ?? 0;
+      const now = fresh ? to : w + clamp(to - w, -dt / 0.15, dt / 0.15);
+      if (!now && !to) { this.action(name).stop(); this.moods.delete(name); } else { this.moods.set(name, now); sum += now; }
     }
-    next.setEffectiveTimeScale(speed);
+    for (const [name, w] of this.moods) this.action(name).setEffectiveWeight(w / (sum || 1)).setEffectiveTimeScale(name === 'walk' ? (walking || sheet.walkSpeed * size) / (sheet.walkSpeed * size) : name === 'idle' ? 1 : 0);
+    const walk = this.moods.has('walk') ? this.action('walk') : null;
+    const half = walk ? walk.getClip().duration / 2 : 1;
+    const from = Math.floor((walk?.time ?? 0) / half);
+    if (turn) { const a = this.action(turn); a.time = Math.min(pivot.t / pivot.ms, 0.999) * a.getClip().duration; }
     this.mixer.update(dt);
-    return name === 'walk' && Math.floor(next.time / half) !== from;
+    const step = turn ? Number(pivot.t > 0.35 * pivot.ms) + Number(pivot.t > 0.8 * pivot.ms) : 0; // deux paires de pattes
+    const landed = step > this.step || Boolean(walk && walking && Math.floor(walk.time / half) !== from);
+    this.step = step;
+    return landed;
   }
 
+  /** La tête cherche sa cible (angle par rapport au corps) avant que les pattes suivent, et la queue traîne derrière. */
+  gaze(target: number, dt: number): void {
+    if (!this.sim.sheet.gait) return;
+    const { attack, facing } = this.sim;
+    const spinning = angleDiff(facing, this.heading) / dt;
+    this.heading = facing;
+    const calm = !attack && !stunned(this.sim.stagger) && this.sim.hp > 0;
+    const look = calm ? clamp(target, -1.25, 1.25) : 0;
+    this.look += (look - this.look) * (1 - Math.exp(-dt / (calm ? 0.16 : 0.07)));
+    this.trail += ((calm ? clamp(-0.4 * spinning, -0.75, 0.75) : 0) - this.trail) * (1 - Math.exp(-dt / (calm ? 0.22 : 0.07)));
+    this.bent = this.spine.map((bone) => bone.quaternion.clone());
+    this.foe.model.scene.updateMatrixWorld(true);
+    this.spine.forEach((bone, i) => {
+      const angle = i < 5 ? this.look / 5 : this.trail / 5;
+      const parent = bone.parent!.getWorldQuaternion(new THREE.Quaternion());
+      const turned = parent.clone().multiply(bone.quaternion).premultiply(new THREE.Quaternion().setFromAxisAngle(UP, angle));
+      bone.quaternion.copy(parent.invert().multiply(turned));
+      bone.updateMatrixWorld(true);
+    });
+  }
+  /** Rend au squelette la pose de l'animation, avant de la faire avancer. */
+  private unbend(): void { this.bent.forEach((turn, i) => this.spine[i].quaternion.copy(turn)); this.bent = []; }
+  private readonly spine: THREE.Object3D[];
+  private bent: THREE.Quaternion[] = [];
+  private look = 0;
+  private trail = 0;
+  private heading = 0;
+  private step = 0;
+  private readonly moods = new Map<string, number>(); // animations hors attaque, et leur part
+
   begin(attack: Attack): void {
+    this.unbend();
     this.mixer.stopAllAction();
+    this.moods.clear();
     this.current = null;
     for (const clip of attack.clips) this.action(clip).reset().play();
   }
 
   /** near : 0 = version de loin, 1 = version de près. */
-  show(attack: Attack, ms: number, near: number): void {
+  show(attack: Attack, time: number, near: number): void {
+    this.unbend();
+    const ms = clipTime(attack, time);
     attack.clips.forEach((name, i) => {
       const action = this.action(name);
       action.time = Math.min(ms / 1000, action.getClip().duration - 1e-4);
@@ -107,6 +160,8 @@ class Actor {
 
   /** Étourdi depuis `ms`, sur `total` : il s'effondre depuis la pose où le coup l'a pris. */
   daze(ms: number, total: number, dt: number): void {
+    this.unbend();
+    this.moods.clear();
     const stun = this.action('stun');
     if (stun !== this.current) {
       for (const a of this.actions.values()) if (a !== stun && a.isRunning()) a.setEffectiveTimeScale(0).fadeOut(0.2);
@@ -135,7 +190,7 @@ class Actor {
     return breakOff(this.bodies.filter((m) => this.layers.get(m.geometry) === this.foe.breaks[part].layer));
   }
 
-  end(): void { this.mixer.stopAllAction(); this.current = null; }
+  end(): void { this.unbend(); this.mixer.stopAllAction(); this.moods.clear(); this.current = null; }
 
   die(): void {
     this.end();
@@ -720,7 +775,9 @@ async function start(): Promise<void> {
     if (!attack) begin(boss.foe.attacks[0]);
     if (!attack || online()) return;
     paused = true;
+    const turned = twist(boss.sim);
     boss.sim.time = time = (Number($('time').value) / 1000) * attack.total;
+    boss.sim.facing += twist(boss.sim) - turned;
   };
 
   // La souris tourne la vue : le navigateur la « capture » (plus de curseur). Il la rend quand on appuie sur Échap.
@@ -874,6 +931,7 @@ async function start(): Promise<void> {
   let sent = noInput();
   let poses = 0;
   let hold = 0;
+  let gesture = { name: '', turned: 0 }; // celui du dernier pas suivi, et de combien il avait tourné le monstre
   let downLeft = 0;
   function online(): boolean { return Boolean(link) && fighting && !over; }
   const allies = new Allies({
@@ -891,7 +949,7 @@ async function start(): Promise<void> {
   function follow(ms: number): void {
     if (!world) return;
     const { sim } = boss;
-    const [x, y, facing, hp, id, number, at, close, walking, target, stun, full, whole, wear] = world.boss;
+    const [x, y, facing, hp, id, number, at, close, walking, target, stun, full, whole, wear, jerk] = world.boss;
     // Le message le moins retardé donne l'heure juste ; les autres ont traîné en route.
     const late = performance.now() + Math.max(...offsets) + (link?.best ?? 0) / 2 - world.clock;
     const now = at + late;
@@ -911,7 +969,14 @@ async function start(): Promise<void> {
     sim.y += ry * ms;
     sim.x += (x + rx * late - sim.x) * k;
     sim.y += (y + ry * late - sim.y) * k;
-    sim.facing += Math.atan2(Math.sin(facing - sim.facing), Math.cos(facing - sim.facing)) * k;
+    // Le geste en cours (à-coup, coup qui le retourne) est rejoué à l'heure ; le reste de l'orientation suit en douceur.
+    sim.pivot = jerk ? { from: 0, by: jerk[0], t: Math.min(jerk[1] + late, jerk[2]), ms: jerk[2] } : null;
+    const doing = `${number}:${id}:${jerk ? jerk[0] : ''}`;
+    const base = facing - twist({ attack: sim.attack, time: at, pivot: jerk ? { from: 0, by: jerk[0], t: jerk[1], ms: jerk[2] } : null });
+    const turned = twist(sim);
+    const mine = sim.facing - (doing === gesture.name ? gesture.turned : turned);
+    sim.facing = mine + angleDiff(base, mine) * k + turned;
+    gesture = { name: doing, turned };
     Object.assign(sim, { hp, near: close, walking, target });
   }
 
@@ -1089,7 +1154,9 @@ async function start(): Promise<void> {
       sync();
       if (dazed) boss.daze(sim.stagger.whole - sim.stagger.left, sim.stagger.whole, dt);
       else if (attack) boss.show(attack, time, near);
-      else if (boss.loop(sim.walking ? 'walk' : 'idle', sim.walking ? sim.walking / (sim.sheet.walkSpeed * size()) : 1, dt)) sound.play('pas_monstre', { at: boss.pos });
+      else if (boss.roam(dt)) sound.play('pas_monstre', { at: boss.pos });
+      const seen = online() && sim.target !== me ? allies.list.get(sim.target)?.hero.pos ?? hero.pos : hero.pos;
+      boss.gaze(angleDiff(Math.atan2(seen.x - sim.x, seen.z - sim.y), sim.facing), dt);
     }
 
     strike();
@@ -1399,9 +1466,10 @@ async function start(): Promise<void> {
     play(input: Partial<SlayerInput> | null) { script = input; },
     stop() { stopped = true; $('menu').hidden = true; },
     begin: (id: string) => begin(attackNamed(id)),
-    show(id: string, ms: number) { begin(attackNamed(id)); boss.sim.time = time = ms; paused = true; },
-    place(hx: number, hz: number, bx: number, bz: number, facing: number) { pushes = []; hero.pos.set(hx, 0, hz); hero.reset(); Object.assign(boss.sim, { x: bx, y: bz, facing, shots: [] }); boss.pos.set(bx, 0, bz); },
+    show(id: string, ms: number) { begin(attackNamed(id)); boss.sim.time = time = ms; boss.sim.facing += twist(boss.sim); paused = true; },
+    place(hx: number, hz: number, bx: number, bz: number, facing: number) { pushes = []; hero.pos.set(hx, 0, hz); hero.reset(); Object.assign(boss.sim, { x: bx, y: bz, facing, shots: [], pivot: null }); boss.pos.set(bx, 0, bz); },
     boss: () => boss.pos,
+    actor: () => boss.foe.model.scene,
     /** Où est le chasseur dans l'image (0 à 1), et combien de pixels du jeu fait un mètre à sa distance. */
     onScreen() {
       const middle = hero.pos.clone().setY(1.3);

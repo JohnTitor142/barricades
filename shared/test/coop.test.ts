@@ -41,7 +41,7 @@ test('monstre : chaque passage d’une attaque touche à l’instant de la fiche
   const b = createBoss(VOUIVRE, 1);
   beginAttack(b, 'bite');
   const passes = new Set<number>();
-  for (let t = 0; t < 4300 + T; t += T) { if (b.attack) passes.add(activePass(b)); tickAttack(b, T); }
+  for (let t = 0; t < b.sheet.attacks.find((a) => a.id === 'bite')!.total + T; t += T) { if (b.attack) passes.add(activePass(b)); tickAttack(b, T); }
   assert.deepEqual([...passes].sort(), [-1, 0, 1, 2]);
   assert.equal(b.attack, null);
 });

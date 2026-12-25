@@ -57,7 +57,7 @@ Deux dragons, silhouettes VALIDÉES par l'utilisateur (24/12/2026) :
 - Vouivre de cendre : squelette (45 os) et animations faits, jouable dans la maquette, EN ATTENTE d'avis.
   `<dossier>/bin/python tools/blender/vouivre.py client/src/maquette3d/assets/vouivre.glb` (environ 20 s).
   - `cleave` : queue enroulée à sa gauche jusqu'à 1000 ms, demi-tour, elle blesse de 1050 à 1850 (devant lui vers 1700),
-    il finit de dos et se retourne jusqu'à 3400 = punition. Portée 14 m. Refuge : contre ses pattes (moins de 4 m).
+    il finit de dos et y reste (voir « La Vouivre bouge comme une bête ») = punition. Portée 14 m. Refuge : contre ses pattes (moins de 4 m).
   - `bite` + `bite_near` (mélangées selon la distance, choisies de 6 à 13,5 m) : impacts à 800, 1600, 2850 ms. La gueule s'ouvre 450 ms
     avant chaque impact et il cesse alors de viser : c'est le signal.
   - `dive` (envol et piqué, de 13,5 à 38 m, et parfois contre un joueur collé) : décolle à 700 ms, plane au-dessus de sa cible (16 m/s), ailes refermées et ombre
@@ -275,6 +275,22 @@ Demande de l'utilisateur : on pardonnait trop avec l'esquive ; un gros coup doit
   bloque. Robot sur 120 s : vies perdues comparables avant et après.
 - `PROTOCOL` 9 (gestes `stumble`, `winded`, `felled`). Animations dans `hero.py` (`downs`), sons `chute`, `faux_pas`, `essouffle`.
 
+## La Vouivre bouge comme une bête (25/12/2026, en attente d'avis)
+Demande de l'utilisateur : qu'elle tourne moins sur elle-même, reste en place après un coup, et se retourne par saccades, une patte après l'autre.
+- **Repos après un coup** (`rest` dans `bosses.ts`) : elle s'arrête à l'instant `at` pendant `ms`, en respirant, sans suivre personne : coup de queue et piqué
+  1,5 s, ruée 1,2 s, souffle 1 s, morsures 0,8 s, le reste 0,5 s. `total` compte ce repos ; `clipTime` donne l'instant du clip à montrer.
+- **Le coup de queue la retourne pour de bon** (`spin`) : elle finit de dos, le clip ne fait plus le second demi-tour.
+- **Allure** (`gait`, absente du Béhémoth, qui pivote toujours d'un bloc) : la tête regarde d'abord (260 ms), puis des à-coups de 30 à 45° séparés
+  d'arrêts inégaux (60 à 340 ms). En dessous de 24° d'écart, seule la tête bouge. Elle marche droit devant elle, en courbe, jamais de côté.
+- **Visée au sol** : 40° de correction au plus depuis le début du coup (depuis la morsure précédente pour les morsures).
+- **Cible dans son dos** : une fois sur deux elle se retourne, sinon elle frappe derrière elle. De loin, elle se retourne plus souvent (85 %), sinon la ruée disparaît.
+- Animations `turn_L` et `turn_R` (`vouivre.py`) : un à-coup de 45°, les pattes compensent la rotation faite par le jeu avec la MÊME courbe
+  (`ease` et `pivoted`) : changer l'une oblige à changer l'autre. Regard et traîne de la queue : `Actor.gaze`, sur la page.
+- Coop : l'à-coup en cours voyage avec le monstre (dernier champ de `World.boss`, `PROTOCOL` 9) et chaque page le rejoue à l'heure.
+- Mesuré : demi-tour en 3,5 s en médiane (2,7 à 3,9 ; 2 s avant), quart de tour en 1,5 s (1 s avant). Esquive à l'épée et à la lance : 72 cas sur 72.
+  Lames, arc, Béhémoth, duels du robot et coop : mesures en cours.
+- Tests : `shared/test/gait.test.ts`.
+
 ## Sorts (25/12/2026, un par pièce de monstre)
 Valeurs dans `content/spells.ts`, règles dans `slayer.ts`, tests dans `spells.test.ts`.
 - **Casque, touche A, Rugissement** (40 s) : +25 % de jauge d'étourdissement à moins de 14 m, immobile 0,7 s. N'étourdit jamais seul.
@@ -298,7 +314,7 @@ Valeurs dans `content/spells.ts`, règles dans `slayer.ts`, tests dans `spells.t
 - Visée : ce que montre le milieu de l'écran (ou le curseur en vue fixe). S'il ne montre pas le monstre mais qu'il est droit devant, la flèche
   cherche sa hauteur toute seule. `node tools/visee.mjs` tire avec la vraie souris et vérifie la partie touchée, aussi en vol.
 - Ruée (`charge`, champ `rush` d'une fiche d'attaque) : 13 à 42 m, crie, se ramasse, galope tout droit et finit 6 m derrière sa cible. Elle peut
-  faire demi-tour et recommencer, trois ruées au plus. Encore possible ailes brisées. Pendant la ruée son corps ne repousse pas : elle passe.
+  faire demi-tour (à-coups plus vifs) et recommencer, trois ruées au plus. Encore possible ailes brisées. Pendant la ruée son corps ne repousse pas : elle passe.
 - Mesuré : à 16 ou 22 m, 42 à 45 % de ses attaques sont des ruées ; au contact, 2 %. Marge pour rouler de côté : 200 ms à 14 m, plus au-delà.
 - Robot, 90 s : arc 28 à 49 dégâts/s et touché 4 à 9 fois ; sur 60 s, épée 40 à 53, lames 36 à 51, lance 39 à 51, touchées 0 à 3 fois. Le hasard
   pèse lourd. Le robot bande peu à fond : à juger en jouant.

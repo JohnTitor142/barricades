@@ -6,7 +6,11 @@ export const BOSS_SIZE = 1.39;
 
 export interface BossAttack {
   id: string;
-  total: number;
+  total: number; // repos compris
+  /** Il se remet de son coup : l'animation s'arrête à l'instant `at` pendant `ms`, en respirant sur ses `sway` dernières ms. */
+  rest?: { at: number; ms: number; sway: number };
+  /** Le coup le retourne : son corps pivote de `by` radians de `from` à `to`, autour d'un point à `behind` derrière son centre (modèle). */
+  spin?: { from: number; to: number; by: number; behind: number };
   damage: number;
   active: [number, number][]; // chaque passage ne touche qu'une fois
   aims: (ms: number) => boolean; // suit-il encore sa cible ?
@@ -45,8 +49,19 @@ export interface BossPart {
   share: number; // dégâts à lui infliger, en part de ses points de vie de départ
   gives: Record<string, number>; // matériaux gagnés en la cassant (materials.ts)
 }
+/** Allure de bête : la tête regarde d'abord, puis le corps tourne d'une patte à l'autre, et il marche droit devant lui, en courbe. Angles en radians. */
+export interface Gait {
+  jerk: [number, number]; // angle d'un à-coup, tiré entre les deux
+  jerkMs: number;
+  pause: [number, number]; // arrêt après chaque à-coup (ms)
+  lookMs: number; // la tête se tourne avant les pattes
+  slack: number; // en dessous de cet écart, il ne bouge que la tête
+  arc: number; // rad/s en marchant
+  aim: number; // correction possible pendant qu'il arme son coup
+}
 export interface BossSheet {
   id: string;
+  gait?: Gait; // absent : il pivote d'un bloc, à la vitesse `turn`
   hp: number; // pour un joueur seul, voir HP_SCALE
   size: number; // agrandissement du modèle ; les distances de la fiche sont en mètres, pour cette taille
   pace: number; // cadence de ses pas (1 = celle de l'animation) : un colosse marche lentement
@@ -71,6 +86,7 @@ export const VOUIVRE: BossSheet = {
   turn: 1.6,
   walkSpeed: 2.53,
   stopAt: 11,
+  gait: { jerk: [0.52, 0.79], jerkMs: 520, pause: [60, 340], lookMs: 260, slack: 0.42, arc: 0.65, aim: 0.7 },
   parts: [
     { id: 'tête', name: 'Cornes', share: 0.2, gives: { corne: 2 } },
     { id: 'ailes', name: 'Ailes', share: 0.1, gives: { membrane: 2 } },
@@ -79,35 +95,35 @@ export const VOUIVRE: BossSheet = {
   trophy: { ecaille: 3 },
   attacks: [
     {
-      id: 'cleave', low: true, fells: 7, total: 3400, damage: 35, active: [[1050, 1850]], aims: (ms) => ms < 900,
+      id: 'cleave', low: true, fells: 7, total: 4400, rest: { at: 2350, ms: 1500, sway: 350 }, spin: { from: 1000, to: 1800, by: Math.PI, behind: 1.2 }, damage: 35, active: [[1050, 1850]], aims: (ms) => ms < 900,
       // Collé à ses pattes, le cleave passe au-dessus : il le tente encore parfois, c'est une ouverture pour le joueur.
       range: (d, a, random) => (d > 4.5 || random() < 0.4) && d < 14 && (d < 8.5 || a > 0.7 || random() < 0.7),
       broken: { part: 'queue', within: 9.5 }, // tranchée, elle ne porte plus loin
     },
     {
-      id: 'bite', fells: 5, total: 4300, damage: 25, active: BITES.map((b) => [b - 50, b + 40]),
+      id: 'bite', fells: 5, total: 5100, rest: { at: 3650, ms: 800, sway: 500 }, damage: 25, active: BITES.map((b) => [b - 50, b + 40]),
       aims: (ms) => ms < 2850 && !BITES.some((b) => ms > b - 450 && ms < b + 180), // la gueule s'ouvre = il ne vise plus
       range: (d, a) => d >= 6 && d < 13.5 && a < 0.6,
     },
-    { id: 'gust', low: true, fells: 8, total: 3000, damage: 15, active: [[1190, 1240]], aims: (ms) => ms < 700, range: (d, _, random) => d < 5.5 && random() < 0.75, push: 7 },
+    { id: 'gust', low: true, fells: 8, total: 3500, rest: { at: 2050, ms: 500, sway: 250 }, damage: 15, active: [[1190, 1240]], aims: (ms) => ms < 700, range: (d, _, random) => d < 5.5 && random() < 0.75, push: 7 },
     {
-      id: 'dive', fells: 6, total: 6000, damage: 40, active: [[3600, 3700]], aims: (ms) => ms < 3000,
+      id: 'dive', fells: 6, total: 7500, rest: { at: 5000, ms: 1500, sway: 900 }, damage: 40, active: [[3600, 3700]], aims: (ms) => ms < 3000,
       range: (d, _, random) => (d > 13.5 && d < 38) || (d < 5.5 && random() < 0.4), // de loin ; parfois aussi pour se dégager d'un joueur collé
       broken: { part: 'ailes', within: 0 }, // déchirées, elles ne le portent plus
       flight: { from: 700, lock: 3000, to: 3650, speed: 16, ahead: 5.28 },
     },
     { // va chercher qui reste loin ; elle ne vise plus 350 ms avant de partir
-      id: 'charge', fells: 7, total: 3800, damage: 30, active: [[1000, 2450]], aims: (ms) => ms < 650, range: (d, a) => d > 13 && d < 42 && a < 0.7,
+      id: 'charge', fells: 7, total: 5000, rest: { at: 3450, ms: 1200, sway: 520 }, damage: 30, active: [[1000, 2450]], aims: (ms) => ms < 650, range: (d, a) => d > 13 && d < 42 && a < 0.7,
       rush: { from: 1000, to: 2200, skid: 450, past: 6, min: 17, max: 30 }, again: { max: 2, beyond: 9, chance: 0.6 }, weight: 2.5, push: 3,
     },
     // À plusieurs, chaque boule vise un joueur différent. Sous sa gueule, elles passent au-dessus : s'approcher est la réponse.
     {
-      id: 'embers', total: 3700, damage: 20, active: [], aims: (ms) => ms < 2150, range: (d, a) => d > 12.5 && d < 65 && a < 0.7,
+      id: 'embers', total: 4200, rest: { at: 2900, ms: 500, sway: 250 }, damage: 20, active: [], aims: (ms) => ms < 2150, range: (d, a) => d > 12.5 && d < 65 && a < 0.7,
       shoots: { muzzle: 8.05, volleys: [{ at: 950, kind: 'ball' }, { at: 1550, kind: 'ball' }, { at: 2250, kind: 'ball', fan: 5 }] },
     },
-    { id: 'breath', fells: 4, total: 4400, damage: 30, active: [[1300, 2700]], aims: (ms) => ms < 850, range: (d, a) => d > 8 && d < 26 && a < 0.5 },
+    { id: 'breath', fells: 4, total: 5400, rest: { at: 3600, ms: 1000, sway: 500 }, damage: 30, active: [[1300, 2700]], aims: (ms) => ms < 850, range: (d, a) => d > 8 && d < 26 && a < 0.5 },
     { // même contre un joueur collé : il doit frapper en bougeant
-      id: 'rain', total: 4700, damage: 20, active: [], aims: (ms) => ms < 700, range: (d, _, random) => random() < (d > 6 ? 0.5 : 0.35),
+      id: 'rain', total: 5200, rest: { at: 4050, ms: 500, sway: 250 }, damage: 20, active: [], aims: (ms) => ms < 700, range: (d, _, random) => random() < (d > 6 ? 0.5 : 0.35),
       shoots: { muzzle: 1.9, volleys: [1000, 1450, 1900, 2350, 2800].map((at) => ({ at, kind: 'drop', extra: 2 })) },
     },
   ],

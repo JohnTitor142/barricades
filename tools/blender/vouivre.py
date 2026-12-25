@@ -141,7 +141,7 @@ rig = Rig(BONES, IK); rig.skin()
 # Inclinaisons ABSOLUES (degrés au-dessus de l'horizontale) pour le cou, la tête et la queue : on dit où ils pointent,
 # quelle que soit la position du corps.
 STAND = dict(root=0, hips=(0,0,0), pitch=0, yaw=0, roll=0, chest=0, neck=[rig.slope(n) for n in NECKS], neck_yaw=0, head=-12, head_yaw=0, head_roll=0, gape=10,
-    tail=[rig.slope(n) for n in TAILS], tail_yaw=0, whip=0, hand_L=(0,0,0), hand_R=(0,0,0), open=0, glide=0, flap=0, up=0, forth=0, tilt=0, foot_L=(0,0,0), foot_R=(0,0,0), heel_L=0, heel_R=0)
+    tail=[rig.slope(n) for n in TAILS], tail_yaw=0, whip=0, hand_L=(0,0,0), hand_R=(0,0,0), open=0, glide=0, flap=0, up=0, forth=0, tilt=0, foot_L=(0,0,0), foot_R=(0,0,0), heel_L=0, heel_R=0, veer_foot_L=0, veer_foot_R=0, veer_hand_L=0, veer_hand_R=0)  # veer : la patte pivote sur elle-même
 LAG = [0.10, 0.17, 0.22, 0.25, 0.26]  # le bout de la queue plie plus que la base
 
 def pose(**changes):
@@ -158,11 +158,11 @@ def pose(**changes):
         d = want - rig.slope(n) - bent; bent += d; rig.turn(n, d, p['tail_yaw']*LAG[i] + p['whip']*math.sin(1.3*i))
     for n, s in (('L', 1), ('R', -1)):
         rig.move(f'ik_hand_{n}', V(p[f'hand_{n}'])); o = p['open']
-        rig.turn(f'ik_hand_{n}', -25*o, -62*s*o)                       # l'aile s'écarte du corps…
+        rig.turn(f'ik_hand_{n}', -25*o, -62*s*o + p[f'veer_hand_{n}'])                       # l'aile s'écarte du corps…
         g = p['glide']  # en vol : aile à plat, du premier doigt vers le côté au dernier vers l'arrière ; flap = battement
         for i, (fan, side) in enumerate(((38, 82), (8, 58), (-22, 34), (-52, 10))):               # …et les doigts en éventail
             rig.turn(f'finger{i}a_{n}', fan*o + (p['flap'] - (33, 28, 22, 19)[i])*g, -side*s*g); rig.turn(f'finger{i}b_{n}', (12-6*i)*o + p['flap']*0.4*g)
-        rig.move(f'ik_foot_{n}', V(p[f'foot_{n}'])); rig.turn(f'ik_foot_{n}', p[f'heel_{n}']); rig.turn(f'toe_{n}', -p[f'heel_{n}'])
+        rig.move(f'ik_foot_{n}', V(p[f'foot_{n}'])); rig.turn(f'ik_foot_{n}', p[f'heel_{n}'], p[f'veer_foot_{n}']); rig.turn(f'toe_{n}', -p[f'heel_{n}'])
 
 wave = lambda ms, period, shift=0.0: math.sin(2*math.pi*(ms/period - shift))
 REST = STAND['neck']
@@ -184,22 +184,42 @@ def walk(ms):
         tail_yaw=-30*wave(ms, WALK, 0.2), whip=7*wave(ms, WALK, 0.45), hand_L=hl, hand_R=hr, foot_L=fl, foot_R=fr, heel_L=kl, heel_R=kr)
 rig.action('walk', WALK, walk)
 
+# Tourner sur place, d'un à-coup de 45° : chaque patte reste plantée pendant que le corps pivote, puis se soulève et va se reposer.
+# Le jeu fait tourner le corps (pivotEase de shared/src/boss.ts, la même courbe) ; ici, les pattes compensent.
+PIVOT, JERK = 45, 520
+def ease(u): u = max(0, min(1, (u-0.1)/0.8)); return u*u*(3-2*u)
+LIFTS = {'hand_L': (0.0,0.36), 'foot_R': (0.18,0.52), 'hand_R': (0.44,0.82), 'foot_L': (0.62,0.98)}  # à gauche : la patte de gauche ouvre le pas
+def pivot(left):
+    def f(ms):
+        u = ms/JERK; e = ease(u); p = {}
+        for n, (a, b) in LIFTS.items():
+            side = n[-1] if left else {'L':'R','R':'L'}[n[-1]]; name = n[:-1]+side; home = V(BONES['ik_'+name][0]); home.z = 0
+            turned = lambda deg: Quaternion((0,0,1), math.radians(deg if left else -deg)) @ home - home
+            k = max(0, min(1, (u-a)/(b-a))); k = k*k*(3-2*k); before, after = turned(-PIVOT*e), turned(PIVOT*(1-e)); up = 4*k*(1-k)
+            way = (-PIVOT*e)*(1-k) + PIVOT*(1-e)*k; p['veer_'+name] = way if left else -way
+            o = before.lerp(after, k); p[name] = (o.x, o.y, (0.95 if 'hand' in n else 0.6)*up)
+            if 'foot' in n: p['heel_'+side] = 24*up
+        s = 1 if left else -1; m = math.sin(math.pi*u); early = math.sin(math.pi*min(1, u/0.7)); late = math.sin(math.pi*max(0, (u-0.3)/0.7))
+        pose(**p, hips=(0.22*s*(late-early), 0.12*m, -0.08-0.26*m), roll=5*s*(early-late), pitch=-2*m, chest=4*m, yaw=5*s*(early-late), neck=[a-7*m for a in REST], neck_yaw=1.6*(1-m), gape=11+3*m)
+    return f
+rig.action('turn_L', JERK, pivot(True)); rig.action('turn_R', JERK, pivot(False))
+
 # Cleave : la queue s'enroule sur sa gauche, il pivote, elle fait presque le tour et passe devant lui vers 1700 ms.
 # Il finit de dos et met plus d'une seconde à se retourner : c'est la fenêtre de punition.
 def cleave(ms):
     T = lambda *keys: track(keys, ms)
-    spin = T((950,0),(1150,1),(1700,1),(1950,0)); steps = T((1000,0),(1200,1),(1750,1),(1850,0),(2300,0),(2450,1),(3250,1),(3400,0))
+    spin = T((950,0),(1150,1),(1700,1),(1950,0)); steps = T((1000,0),(1200,1),(1750,1),(1850,0))
     hop = lambda shift: 0.4*max(0, wave(ms, 420, shift))*steps
     arm = T((0,0),(600,0.12),(950,0.15),(1250,1),(1700,1),(2050,0))
-    pose(root=T((0,0),(650,-18),(1000,-20),(1800,180),(2300,180),(3400,360)), tail_yaw=T((0,0),(700,-88),(1000,-92),(1400,-82),(1800,38),(2000,52),(2500,10),(3400,0)),
-        hips=T((0,(0,0,0)),(650,(0,0.1,-0.55)),(1000,(0,0.15,-0.62)),(1300,(0,0,-0.25)),(1800,(0,0,-0.5)),(2300,(0,0,-0.45)),(3400,(0,0,0))),
+    pose(root=T((0,0),(650,-18),(1000,-20),(1800,0)), tail_yaw=T((0,0),(700,-88),(1000,-92),(1400,-82),(1800,38),(2000,52),(2400,30),(2900,0)),
+        hips=T((0,(0,0,0)),(650,(0,0.1,-0.55)),(1000,(0,0.15,-0.62)),(1300,(0,0,-0.25)),(1800,(0,0,-0.5)),(2300,(0,0,-0.45)),(2900,(0,0,0))),
         roll=T((0,0),(700,-7),(1000,-8),(1350,9),(1800,4),(2200,0)), pitch=T((0,0),(700,-4),(1000,-5),(1400,2),(1900,0)),
-        neck=T((0,REST),(700,[25,30,20,5]),(1000,[20,25,15,0]),(1400,[15,15,5,0]),(1800,[20,30,25,5]),(2500,[25,40,35,5]),(3400,REST)),
-        neck_yaw=T((0,0),(700,30),(1000,32),(1300,50),(1800,20),(2100,-55),(2700,45),(3400,0)), head=T((0,-12),(700,-8),(1800,-5),(3400,-12)), gape=T((0,10),(700,14),(1000,16),(1250,42),(1800,38),(2300,12)),
-        tail=T((0,STAND['tail']),(700,[-14,-18,-14,-2,6]),(1000,[-14,-18,-14,-2,8]),(1400,[-14,-16,-10,-2,0]),(1850,[-14,-16,-10,-2,0]),(2400,[-16,-20,-14,-3,0]),(3400,STAND['tail'])),
+        neck=T((0,REST),(700,[25,30,20,5]),(1000,[20,25,15,0]),(1400,[15,15,5,0]),(1800,[20,30,25,5]),(2500,[25,40,35,5]),(2900,REST)),
+        neck_yaw=T((0,0),(700,30),(1000,32),(1300,50),(1800,20),(2100,-55),(2400,-48),(2900,0)), head=T((0,-12),(700,-8),(1800,-5),(2900,-12)), gape=T((0,10),(700,14),(1000,16),(1250,42),(1800,38),(2300,12)),
+        tail=T((0,STAND['tail']),(700,[-14,-18,-14,-2,6]),(1000,[-14,-18,-14,-2,8]),(1400,[-14,-16,-10,-2,0]),(1850,[-14,-16,-10,-2,0]),(2400,[-16,-20,-14,-3,0]),(2900,STAND['tail'])),
         hand_L=(1.5*arm,1.3*arm,3.4*arm+hop(0)*(1-spin)), hand_R=(-1.5*arm,1.3*arm,3.4*arm+hop(0.5)*(1-spin)), open=T((0,0),(1000,0.05),(1250,0.85),(1700,0.85),(2050,0)),
         foot_L=(0,0,hop(0.5)), foot_R=(0,0,hop(0)))
-rig.action('cleave', 3400, cleave)
+rig.action('cleave', 2900, cleave)
 
 # Triple morsure : le cou se replie en S avant chaque coup, la 3e est retenue. Impacts à 800, 1600 et 2850 ms.
 # Le signal : la gueule, fermée pendant qu'il vise, s'ouvre 450 ms avant l'impact ; à partir de là il ne suit plus sa cible.

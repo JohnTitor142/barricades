@@ -126,6 +126,22 @@ async function flames(a, b, code) {
   const ran = ra.length ? Math.hypot(ra.at(-1)[1] - ra[0][1], ra.at(-1)[2] - ra[0][2]) : 0;
   check('la ruée passe au même endroit chez les deux', off.length > 40 && ran > 15 && off[Math.floor(off.length * 0.95)] < 2, `${ran.toFixed(0)} m parcourus, ${off[Math.floor(off.length * 0.95)]?.toFixed(2)} m d'écart (95 %)`);
 
+  // Il se tourne par à-coups, puis le cleave le retourne : même orientation au même instant chez les deux.
+  for (const p of [a, b]) await p.evaluate(() => { window.log = []; window.after = () => { const m = window.maquette3d; window.log.push([performance.timeOrigin + performance.now(), m.sim.facing, m.sim.x, m.sim.y, m.sim.attack?.id ?? (m.sim.pivot ? 'à-coup' : '')]); }; });
+  Object.assign(boss, { attack: null, cooldown: 1e9, eager: null });
+  for (const p of [a, b]) { const s = await a.evaluate(() => ({ x: window.maquette3d.sim.x, y: window.maquette3d.sim.y, facing: window.maquette3d.sim.facing })); await put(p, s.x - Math.sin(s.facing) * 9, s.y - Math.cos(s.facing) * 9, 0); }
+  await sleep(4000);
+  beginAttack(boss, 'cleave');
+  await sleep(2600);
+  const [ta, tb] = [await a.evaluate(() => window.log), await b.evaluate(() => window.log)];
+  for (const [kind, name] of [['à-coup', 'il se tourne par à-coups'], ['cleave', 'le cleave le retourne']]) {
+    const seen = ta.filter((r) => r[4] === kind);
+    const gaps = seen.flatMap((r) => { const q = tb.reduce((best, x) => (Math.abs(x[0] - r[0]) < Math.abs((best?.[0] ?? 1e18) - r[0]) ? x : best), null); return q && Math.abs(q[0] - r[0]) < 8 ? [(Math.abs(Math.atan2(Math.sin(q[1] - r[1]), Math.cos(q[1] - r[1]))) * 180) / Math.PI] : []; }).sort((p, q) => p - q);
+    const worst = gaps[Math.floor(gaps.length * 0.95)];
+    check(`${name}, pareil chez les deux`, gaps.length > 30 && worst < 12, `${gaps.length} comparaisons, ${worst?.toFixed(1)}° d'écart (95 %)`);
+  }
+  boss.cooldown = 1500;
+
   // A tire : B voit la flèche, et le monstre perd les mêmes points chez les deux.
   for (const p of [a, b]) await p.evaluate(() => { // compte les flèches qui partent dans chaque page
     const { arrows } = window.maquette3d;
