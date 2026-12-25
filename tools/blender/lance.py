@@ -1,39 +1,52 @@
-# Le chasseur à la lance : un chevalier. Corps commun (hero.py) sous une armure de plaques, heaume à panache bleu, écu plus grand que son torse.
+# Lance : le rempart. Corps commun (hero.py) sous une armure-forteresse : plaques rivetées, énormes épaules et gantelets, cœur et yeux de braise, cape déchirée.
 # Usage : python tools/blender/lance.py client/src/maquette3d/assets/lance.glb     (temps des clips : voir hero.py)
 import sys, os; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from hero import *
 
-PLATE, SHADE, CLOTH, WHITE = mat('armure', (190,196,210)), mat('armure2', (128,134,154)), mat('bleu', (46,92,200)), mat('blanc', (238,232,220))
-BRASS, DARK, LEATHER = mat('laiton', (222,172,76)), mat('sombre', (44,44,56)), mat('cuir', (104,72,52))
-STEEL, EDGE, EYES, RUNE = mat('acier', (206,212,222)), mat('fil', (246,248,252)), mat('yeux', (255,214,120), 3), mat('rune', (120,190,255), 1)
+PLATE, SHADE, CLOTH, CORE = mat('armure', (240,230,212)), mat('armure2', (150,130,114)), mat('toile', (196,164,122)), mat('coeur', (255,206,60), 3)
+BRASS, DARK, LEATHER = mat('cuivre', (206,104,54)), mat('sombre', (58,50,54)), mat('cuir', (104,68,50))
+STEEL, EDGE, EYES, RUNE = mat('acier', (196,190,190)), mat('fil', (252,246,232)), mat('yeux', (255,224,80), 3), mat('rune', (255,190,70), 1)
 
 BONES, IK = skeleton()
-# les os d'écharpe portent le panache du heaume
-BONES |= {'scarf1': ((0,0.02,2.36), (0,0.24,2.46), 'head'), 'scarf2': ((0,0.24,2.46), (0,0.44,2.34), 'scarf1'), 'scarf3': ((0,0.44,2.34), (0,0.56,2.08), 'scarf2')}
 STOW = blade((0.24,0.42,1.0), -90, 62, 0); STOW_S = blade((0,0.24,1.36), 180, 0, 0)  # lance en travers, écu à plat dans le dos
 
 body(DARK, DARK, LEATHER, DARK, BRASS, coat=False)
-follow(['spine','chest']); F('plastron', [[((0,0,1.3),(0.215,0.175,0.1)), ((0,-0.01,1.5),(0.305,0.21,0.15)), ((0,0,1.64),(0.28,0.175,0.09))]], PLATE, tris=500)
-spike((0,-0.2,1.62), (0,-0.17,1.26), 0.05, BRASS, 4, (0,-0.06,0), thin=0.5, wide=(1,0,0))  # arête du plastron
-flap(-0.14, 0.14, -0.21, -0.1, 0.5, CLOTH, ['hips']); flap(-0.2, 0.2, 0.21, 0.12, 0.46, CLOTH, ['hips'])
+def rivets(pts, m=BRASS, r=0.026):
+    for p in pts: ball(p, r, m)
+follow(['chest'])  # poitrail en caisson, cœur de braise
+block((0,-0.03,1.54), (0.66,0.46,0.34), PLATE, tilt(-6), 0.07); block((0,-0.02,1.72), (0.5,0.4,0.1), SHADE, None, 0.04)
+ring((0,-0.275,1.53), (0,1,-0.1), 0.095, 0.028, BRASS, 10); F('coeur', [[((0,-0.255,1.53),(0.075,0.03,0.075))]], CORE, 0.02, 120)
+for s in (-1, 1): block((s*0.22,-0.26,1.56), (0.1,0.04,0.03), CORE, tilt(roll=s*18), 0.008)
+rivets([(s*0.28,-0.235,z) for s in (-1, 1) for z in (1.43, 1.65)])
+follow(['spine']); block((0,-0.01,1.29), (0.44,0.36,0.17), SHADE, None, 0.05)
+follow(['hips']); block((0,0.02,1.1), (0.52,0.42,0.13), PLATE, None, 0.04); block((0,-0.2,0.94), (0.2,0.09,0.3), PLATE, tilt(-8), 0.03, 1.15); rivets([(0,-0.255,1.02)], CORE, 0.035)
+flap(-0.2, 0.2, 0.22, 0.12, 0.42, CLOTH, ['hips'])
 for s, n in ((1,'L'), (-1,'R')):
-    follow(['hips', f'thigh_{n}'])
-    F('tassette', [[((s*0.19,0,1.0),(0.12,0.17,0.09)), ((s*0.22,-0.02,0.84),(0.12,0.16,0.09))]], PLATE, 0.035, 240)
-    follow([f'shin_{n}']); tube('jambiere', [(s*0.19,-0.04,0.54), (s*0.2,0.02,0.3), (s*0.2,0.05,0.1)], [0.135,0.128,0.118], PLATE, SHADE, 0.13, 0.08, 8)
-    ball((s*0.185,-0.12,0.56), 0.08, BRASS)
+    follow(['hips', f'thigh_{n}']); block((s*0.24,0.0,0.92), (0.19,0.36,0.3), PLATE, tilt(roll=-s*10), 0.05); rivets([(s*0.34,-0.1,0.86), (s*0.34,0.1,0.86)])
+    follow([f'shin_{n}']); block((s*0.2,0.0,0.32), (0.27,0.3,0.36), PLATE, None, 0.05, 1.12); block((s*0.19,-0.14,0.55), (0.2,0.12,0.18), BRASS, None, 0.04)
+    follow([f'foot_{n}']); block((s*0.21,-0.07,0.075), (0.27,0.42,0.15), SHADE, None, 0.04)
+    # épaule-bastion : une caisse, un disque de cuivre, une fente de braise
     follow([f'upperarm_{n}'])
-    for x, z, r, m in ((0.36,1.72,0.2,PLATE), (0.45,1.58,0.17,CLOTH), (0.52,1.45,0.14,PLATE)): F('spaliere', [[((s*x,0,z),(r,r*1.05,r*0.62))]], m, 0.03, 200)
-    bracer(n, PLATE, SHADE, 1.06)
-# heaume fermé : fente et crête
-follow(['chest','neck']); tube('gorgerin', [(0,0,1.7), (0,0,1.86)], [0.21,0.17], PLATE, SHADE, 0.12, 0.05, 10)
-follow(['head'])
-F('heaume', [[((0,0.01,2.12),(0.195,0.21,0.21)), ((0,-0.04,1.97),(0.175,0.2,0.13))], [((0,-0.19,2.1),0.06), ((0,-0.24,1.96),0.045)]], PLATE, 0.028, 620)
-F('fente', [[((-0.13,-0.165,2.09),0.04), ((0,-0.225,2.09),0.04), ((0.13,-0.165,2.09),0.04)]], DARK, 0.02, 120)
+    block((s*0.54,0,1.75), (0.46,0.58,0.4), PLATE, tilt(roll=s*14), 0.08); block((s*0.55,0,1.97), (0.34,0.42,0.09), SHADE, tilt(roll=s*14), 0.03)
+    ring((s*0.77,0,1.69), (1,0,-s*0.25), 0.125, 0.04, BRASS, 10); ball((s*0.76,0,1.69), 0.075, BRASS)
+    block((s*0.54,-0.295,1.72), (0.22,0.03,0.05), CORE, tilt(roll=s*14), 0.01); rivets([(s*0.38,-0.285,1.87), (s*0.7,-0.285,1.79)])
+    # gantelets de siège
+    axis = V((s*0.065,-0.12,-0.25)).normalized(); turn = V((0,0,-1)).rotation_difference(axis).to_matrix().to_4x4()
+    follow([f'forearm_{n}']); block((s*0.55,-0.02,1.13), (0.36,0.38,0.33), PLATE, turn, 0.06, 0.85); ring((s*0.515,0.045,1.27), axis, 0.15, 0.035, BRASS, 9); block((s*0.735,-0.03,1.12), (0.04,0.2,0.18), BRASS, turn, 0.015)
+    follow([f'hand_{n}']); block((s*0.592,-0.105,0.94), (0.28,0.28,0.2), SHADE, turn, 0.05)
+    for k in (-1, 0, 1): block((s*0.592 + k*0.088,-0.25,0.92), (0.078,0.09,0.18), PLATE, turn, 0.018)
+# heaume-tour : front fendu en deux créneaux, regard de braise
+follow(['neck']); tube('gorgerin', [(0,0,1.72), (0,0,1.92)], [0.2,0.15], DARK, SHADE, 0.1, 0.06, 9)
+follow(['head']); block((0,-0.01,2.09), (0.34,0.38,0.32), PLATE, None, 0.05, 0.92)
 for s in (-1, 1):
-    ball((s*0.075,-0.245,2.092), 0.028, EYES)
-spike((0,-0.16,2.26), (0,0.2,2.36), 0.05, BRASS, 5, (0,0,0.08), 6, 0.6, (0,1,0))
-follow(['scarf1','scarf2','scarf3'])
-F('panache', [[((0,0.02,2.36),0.06), ((0,0.14,2.47),0.1), ((0,0.3,2.45),0.125), ((0,0.45,2.32),0.115), ((0,0.55,2.12),0.06)]], CLOTH, 0.03, 420)
+    block((s*0.1,-0.02,2.27), (0.17,0.34,0.15), PLATE, tilt(-6, 0, s*16), 0.03, 0.72); block((s*0.18,-0.03,2.05), (0.07,0.26,0.26), SHADE, None, 0.02)
+    block((s*0.078,-0.195,2.1), (0.085,0.035,0.036), EYES, tilt(roll=-s*14), 0.008)
+block((0,-0.185,2.1), (0.3,0.03,0.085), DARK, None, 0.01); block((0,-0.19,1.98), (0.18,0.08,0.13), SHADE, None, 0.03); block((0,-0.06,2.25), (0.06,0.34,0.1), BRASS, None, 0.015)
+# toile déchirée jetée sur l'épaule gauche, cape en lambeaux
+follow(['chest']); F('toile', [[((-0.2,0.15,1.8),(0.14,0.12,0.06)), ((0,0.2,1.8),(0.16,0.09,0.09)), ((0.2,0.15,1.8),(0.14,0.12,0.06))]], CLOTH, 0.035, 240)
+follow(['chest','scarf1','scarf2','scarf3'])
+ribbon([(0,0.24,1.82),(0,0.32,1.6),(0,0.38,1.4),(0,0.43,1.2)], 0.24, 0.36, CLOTH)  # d'un seul tenant, puis trois lambeaux
+for x, low, tip in ((-0.23,0.72,-0.3), (0.01,0.88,0.04), (0.23,0.56,0.32)): spike((x,0.425,1.24), (tip,0.5,low), 0.135, CLOTH, 6, (0,0.01,0), 5, 0.16, (1,0,0))
 # lance : hampe, garde en cône, long fer
 follow(['lance']); BIG = STOW @ grow(0.16, 1.49, 1.6, 1.6); WALL_S = STOW_S @ Matrix.Diagonal((1.14, 1, 1.14, 1))  # pointe à 3,35 m ; écu un peu plus grand
 with place(BIG):
@@ -51,11 +64,12 @@ for z, w in ((-0.62,0.3), (-0.5,0.43), (-0.2,0.47), (0.12,0.42), (0.42,0.27), (0
 for p, q in zip(rows, rows[1:]):
     for j in range(4): bm.faces.new((p[j], p[j+1], q[j+1], q[j])).material_index = 1 if j in (1, 2) else 0
 bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
-o = obj('ecu', bm, CLOTH, WHITE); o.data.transform(WALL_S); k = o.modifiers.new('e', 'SOLIDIFY'); k.thickness = 0.07; k.offset = 0; bake(o)
+o = obj('ecu', bm, SHADE, PLATE); o.data.transform(WALL_S); k = o.modifiers.new('e', 'SOLIDIFY'); k.thickness = 0.07; k.offset = 0; bake(o)
 with place(WALL_S):
     rim = [(x*w, 0.2 - 0.17 - 0.05*(z/0.66)**2, z) for x in (-1, 1) for z, w in ((-0.62,0.3), (-0.5,0.43), (-0.2,0.47), (0.12,0.42), (0.42,0.27), (0.66,0.05))]
     tube('bord', rim[:6], [0.045]*6, BRASS, BRASS, 0.1, 0.06, 6); tube('bord', rim[6:], [0.045]*6, BRASS, BRASS, 0.1, 0.06, 6); tube('bord', [rim[0], (0,0.17,-0.66), rim[6]], [0.045]*3, BRASS, BRASS, 0.1, 0.06, 6)
-    ball((0,0.23,-0.08), 0.11, BRASS)
+    ring((0,0.225,-0.08), (0,1,0), 0.15, 0.035, BRASS, 6); block((0,0.225,-0.08), (0.15,0.06,0.15), CORE, tilt(roll=45), 0.02)
+    for x, z in ((-0.33,-0.45), (0.33,-0.45), (-0.34,0.05), (0.34,0.05)): ball((x,0.15,z), 0.035, BRASS)
     spike((0,0.215,0.08), (0,0.18,0.5), 0.06, RUNE, 4, thin=0.4, wide=(0,1,0))
     tube('poignee', [(-0.12,-0.02,0), (0.12,-0.02,0)], [0.03,0.03], LEATHER, LEATHER, 0.1, 0.1, 6)
 

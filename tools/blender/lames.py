@@ -1,41 +1,53 @@
-# Le chasseur aux lames jumelles : un éclaireur. Corps commun (hero.py), capuche verte, visage à demi masqué, foulard rouge, cuir et cuivre.
+# Lames jumelles : carré court à mèche claire, veste olive, grosses manchettes de cuir, foulard sarcelle, lames de bronze à anneau.
 # Usage : python tools/blender/lames.py client/src/maquette3d/assets/lames.glb     (temps des clips : voir hero.py)
 import sys, os; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from hero import *
 
-COAT, LINING, LEATHER, DARK = mat('manteau', (122,164,62)), mat('doublure', (64,94,46)), mat('cuir', (112,72,50)), mat('sombre', (52,46,58))
-SKIN, SCARF, COPPER = mat('peau', (226,172,132)), mat('foulard', (206,58,48)), mat('cuivre', (222,134,70))
-STEEL, EDGE, EYES, RUNE = mat('acier', (190,202,202)), mat('fil', (242,248,240)), mat('yeux', (40,34,40)), mat('rune', (170,255,110), 1)
+COAT, VEST, LEATHER, DARK = mat('manches', (74,58,72)), mat('veste', (88,108,70)), mat('cuir', (150,84,46)), mat('sombre', (44,40,58))
+SKIN, SCARF, COPPER = mat('peau', (240,196,164)), mat('foulard', (40,190,164)), mat('cuivre', (224,146,66))
+HAIR, STREAK, PALE = mat('cheveux', (112,58,42)), mat('meche', (236,196,150)), mat('gant', (226,214,204))
+STEEL, EDGE, EYES, RUNE = mat('acier', (208,150,96)), mat('fil', (250,236,206)), mat('yeux', (150,44,38)), mat('rune', (110,255,190), 1)
 
 BONES, IK = skeleton()
 STOW_R, STOW_L = blade((-0.3,0.25,1.2), 90, 46, 180), blade((0.3,0.32,1.2), -90, 46, 180)  # croisées dans le dos, poignées aux hanches
 
-body(COAT, LINING, LEATHER, DARK, COPPER)
-follow(['spine','chest']); tube('sangle', [(-0.24,-0.1,1.66), (0,-0.215,1.42), (0.21,-0.12,1.18)], [0.05]*3, LEATHER, LEATHER, 0.12, 0.05, 6)
+body(COAT, VEST, LEATHER, DARK, COPPER, coat=False)
+follow(['spine','chest'])  # veste courte sans manches, passepoil de cuivre
+F('veste', [[((0,0.01,1.27),(0.222,0.18,0.12)), ((0,0,1.48),(0.3,0.205,0.15)), ((0,0,1.64),(0.262,0.172,0.09))]], VEST, tris=460)
+tube('sangle', [(-0.24,-0.12,1.66), (0,-0.235,1.42), (0.21,-0.14,1.18)], [0.045]*3, LEATHER, LEATHER, 0.12, 0.05, 6)
+ring((0,-0.232,1.44), (0,1,0.1), 0.05, 0.018, COPPER, 8)
+follow(['hips'])  # short, pans de cuir, sacoches
+F('short', [[((-0.13,0.01,0.98),(0.15,0.17,0.13)), ((0.13,0.01,0.98),(0.15,0.17,0.13))]], VEST, tris=220)
 for s, n in ((1,'L'), (-1,'R')):
-    bracer(n, COPPER, LEATHER)
-    follow([f'upperarm_{n}']); F('epaule', [[((s*0.35,0,1.69),(0.16,0.17,0.1))]], LEATHER, 0.03, 160)
-# courte cape à pointes sur les épaules, foulard
-follow(['chest'])
-for k in range(12):
-    a = 2*math.pi*k/12; d = V((math.sin(a), -math.cos(a)*0.8, 0)); spike(V((0,0.02,1.78)) + d*0.12, V((0,0.03,1.46 - 0.07*(k % 2))) + d*0.42, 0.13, COAT if k % 2 else LINING, 5, d*0.12, 5, 0.45, V((d.y,-d.x,0)))
+    follow(['hips', f'thigh_{n}'])
+    block((s*0.27,0.0,0.94), (0.08,0.2,0.24), LEATHER, tilt(roll=-s*12)); block((s*0.315,-0.01,0.95), (0.03,0.12,0.07), COPPER, tilt(roll=-s*12))
+    flap(s*0.02, s*0.24, 0.2, 0.2, 0.6, SCARF, ['hips', f'thigh_{n}'])
+    follow([f'thigh_{n}']); ring((s*0.17,-0.03,0.72), (0,0.1,1), 0.108, 0.022, LEATHER, 9)
+    follow([f'shin_{n}'])
+    for z in (0.2, 0.34): ring((s*0.2,0.02,z), (0,0,1), 0.118, 0.02, COPPER, 9)
+    follow([f'upperarm_{n}']); F('epaule', [[((s*0.34,0,1.68),(0.15,0.17,0.1))]], LEATHER, 0.03, 160); ring((s*0.44,0.045,1.42), (s*0.2,0.07,-0.3), 0.1, 0.026, COPPER, 9)
+    # énorme manchette de cuir, cerclée de cuivre ; gants clairs
+    follow([f'forearm_{n}']); axis = (s*0.065,-0.12,-0.25)
+    tube('manchette', [(s*0.515,0.04,1.25), (s*0.55,-0.02,1.12), (s*0.575,-0.07,1.02)], [0.125,0.155,0.165], LEATHER, LEATHER, 0.12, 0.08, 9)
+    ring((s*0.578,-0.075,1.01), axis, 0.16, 0.028, COPPER, 10); ring((s*0.535,0.0,1.17), axis, 0.15, 0.02, COPPER, 10)
+    follow([f'hand_{n}']); F('gant', [[((s*0.587,-0.095,0.95),0.092), ((s*0.597,-0.125,0.88),0.084)]], PALE, tris=140)
 scarf(SCARF)
-# tête : visage humain dans une capuche ouverte, bas du visage pris dans le foulard
-follow(['head'])
-F('visage', [[((0,-0.07,2.07),(0.14,0.15,0.16))]], SKIN, 0.025, 300)
-F('capuche', [[((0,0.06,2.12),(0.2,0.2,0.21)), ((0,0.09,1.95),(0.19,0.17,0.13))], [((0,0.12,2.22),0.13), ((0,0.34,2.2),0.045)]], COAT, 0.03, 520)
-tube('ourlet', [(-0.15,-0.1,1.93), (-0.17,-0.13,2.12), (0,-0.17,2.29), (0.17,-0.13,2.12), (0.15,-0.1,1.93)], [0.045]*5, LINING, LINING, 0.12, 0.04, 6)
-F('masque', [[((-0.1,-0.13,1.98),(0.05,0.07,0.06)), ((0,-0.19,1.98),(0.07,0.06,0.07)), ((0.1,-0.13,1.98),(0.05,0.07,0.06))]], SCARF, 0.022, 200)
-for s in (-1, 1): ball((s*0.06,-0.215,2.09), 0.026, EYES)
+# carré court, une mèche claire sur le côté, barrette
+face(SKIN, EYES)
+F('cheveux', [[((0,0.02,2.19),(0.2,0.205,0.13)), ((0,0.08,2.06),(0.195,0.155,0.17)), ((0,0.09,1.95),(0.18,0.13,0.09))]], HAIR, 0.028, 420)
+locks([((x,-0.14,2.27), (x*1.2+0.02,-0.23,z), 0.07, (0,-0.05,0.03)) for x, z in ((-0.14,2.05), (-0.07,2.11), (0,2.13), (0.06,2.1))]
+    + [((-0.17,-0.05,2.17), (-0.2,-0.12,1.86), 0.065, (-0.03,0,0)), ((-0.17,0.08,2.0), (-0.24,0.06,1.82), 0.06, (0,0,0)), ((0,0.2,2.02), (0,0.28,1.84), 0.08, (0,0,0))], HAIR)
+locks([((0.12,-0.13,2.27), (0.17,-0.22,2.02), 0.075, (0,-0.05,0.03)), ((0.17,-0.06,2.18), (0.2,-0.14,1.8), 0.075, (0.04,0,0)), ((0.17,0.08,2.06), (0.25,0.06,1.82), 0.065, (0,0,0))], STREAK)
+spike((-0.165,-0.13,2.17), (-0.21,-0.165,2.18), 0.05, PALE, 3)
 # lames courbes en croissant, à un tranchant
 for n, stow in (('R', STOW_R), ('L', STOW_L)):
     follow([f'blade_{n}']); big = stow @ grow(0.12, 1.32, 1.5, 1.25)  # pointe à 1,55 m
     plate('lame', [(0.14,0.09,1), (0.4,0.14,1), (0.7,0.17,1), (0.95,0.12,1), (1.2,-0.05,1), (0.98,-0.05,0), (0.7,0.0,0), (0.4,-0.03,0), (0.14,-0.07,0)], 0.11, STEEL, EDGE, big, 0.07)
     with place(big):
         for y in (0.3, 0.5, 0.7): spike((0,y,0.02), (0,y+0.15,0.05), 0.045, RUNE, 4, thin=1.7, wide=(0,0,1))
-        spike((0,0.12,0), (0,0.1,0.2), 0.05, COPPER, 5); spike((0,0.12,0), (0,0.1,-0.17), 0.05, COPPER, 5)
+        spike((0,0.13,0), (0,0.26,0.2), 0.055, COPPER, 5, (0,-0.06,0)); spike((0,0.3,-0.03), (0,0.06,-0.2), 0.055, COPPER, 5, (0,0.05,0)); spike((0,0.72,0.0), (0,0.5,-0.13), 0.04, COPPER, 5)
     with place(stow):
-        tube('poignee', [(0,-0.13,0), (0,0.12,0)], [0.034,0.036], LEATHER, LEATHER, 0.09, 0.08, 6); ball((0,-0.15,0), 0.05, COPPER)
+        tube('poignee', [(0,-0.13,0), (0,0.12,0)], [0.034,0.036], LEATHER, LEATHER, 0.09, 0.08, 6); ring((0,-0.2,0), (1,0,0), 0.1, 0.026, COPPER, 11)  # grand anneau au bout de la poignée
 
 READY = dict(gripR=(-0.34,-0.32,-0.46), azR=26, elR=16, edgeR=0, gripL=(0.36,-0.24,-0.42), azL=-34, elL=24, edgeL=0)
 hero = Hero(BONES, IK, {'blade_R': ('R', STOW_R, {'R': 0}), 'blade_L': ('L', STOW_L, {'L': 0})}, {'blade_R': (1.55, 0.08), 'blade_L': (1.55, 0.08)}, **READY)
