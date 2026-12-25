@@ -38,16 +38,48 @@
     #reticle::after { content: ''; position: absolute; width: 4px; height: 4px; margin: -2px; background: currentColor; box-shadow: 0 0 0 1px #000a; } #reticle span { position: absolute; left: 26px; top: 10px; font-weight: 700; font-size: 14px; white-space: nowrap; }
     #loot { position: absolute; left: 20px; bottom: 90px; display: flex; flex-direction: column; gap: 6px; font-size: 17px; }
     #loot div { display: flex; align-items: center; gap: 8px; padding: 5px 14px 5px 8px; background: linear-gradient(90deg, #15120fe6 70%, #15120f00); animation: loot 5s forwards; } #loot b { color: #f1cf7a; }
-    #loot svg, #satchel svg { width: 30px; height: 30px; fill: #f1cf7a22; stroke: #f1cf7a; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+    #loot svg { width: 30px; height: 30px; fill: #f1cf7a22; stroke: #f1cf7a; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex: none; }
     @keyframes loot { from { opacity: 0; transform: translateX(-30px); } 6%, 85% { opacity: 1; transform: none; } to { opacity: 0; } }
-    #satchel { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 8px; } #satchel p { grid-column: 1 / -1; margin: 0; color: #ff8f7a; }
-    #satchel div { position: relative; display: flex; align-items: center; gap: 9px; padding: 7px 10px; background: #1e1913; border: 1px solid #4a3f30; border-radius: 5px; }
+    #satchel { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 10px; } #satchel svg { width: 34px; height: 34px; }
+    #satchel div { position: relative; display: flex; align-items: center; gap: 9px; padding: 11px 12px; background: #17130f; border: 1px solid #4a3f30; border-radius: 5px; }
     #satchel div b { font-size: 20px; min-width: 1.2em; text-align: center; } #satchel small { display: block; color: #cbbda4; font-size: 12.5px; } #satchel .none svg, #satchel .none b { opacity: .4; }
     #satchel em { position: absolute; right: 9px; bottom: 6px; font-style: normal; font-weight: 700; color: #9dffc0; }
-    #gear { grid-template-columns: repeat(3, 1fr); grid-template-rows: repeat(2, auto); grid-auto-flow: column; } #gear button { padding: 9px 12px; } #gear b { font-size: 16px; } #gear small { font-size: 13px; }
-    #gear button:disabled { opacity: 1; color: #a89a84; background: #17130f; } #gear .cost { display: flex; align-items: center; gap: 10px; margin-top: auto; font-size: 14px; } #gear .cost span { display: flex; align-items: center; gap: 2px; }
-    #gear svg { width: 20px; height: 20px; fill: #f1cf7a22; stroke: #f1cf7a; stroke-width: 2; stroke-linejoin: round; } #gear .short { color: #ff8f7a; } #gear em { margin-left: auto; font-style: normal; font-weight: 700; color: #f1cf7a; }
-    @media (max-width: 700px) { #gear { grid-template-columns: 1fr; grid-template-rows: none; grid-auto-flow: row; } }
+    /* Écran d'équipement : le chasseur à gauche, l'inventaire à droite */
+    #outfit { display: grid; grid-template-columns: 410px 1fr; gap: 14px; }
+    #doll, #stash { background: #1e1913; border: 1px solid #4a3f30; border-radius: 6px; padding: 12px; box-sizing: border-box; }
+    #doll { display: grid; grid-template: 1fr auto / 80px 1fr 80px; gap: 8px 4px; }
+    #doll.aimed { border-color: #c9a568; } #doll.over { border-color: #f1cf7a; background: #2a2218; }
+    .side { display: flex; flex-direction: column; justify-content: center; gap: 10px; }
+    .slot { position: relative; display: flex; flex-direction: column; align-items: center; gap: 3px; width: 80px; min-height: 84px; padding: 7px 4px; box-sizing: border-box; background: #14100c; border: 1px solid #6b5a45; border-radius: 5px; font-size: 12px; line-height: 1.2; text-align: center; }
+    .slot svg { width: 36px; height: 36px; } .slot em { display: block; font-style: normal; color: #8fe6ff; } .slot.trial { border: 1px dashed #8fe6ff; }
+    .slot.goal { border-color: #f1cf7a; box-shadow: 0 0 0 2px #f1cf7a88; }
+    div.slot { min-height: 0; } div.slot b { position: absolute; right: 7px; top: 5px; font-size: 14px; }
+    #preview { width: 100%; height: 300px; min-width: 0; align-self: center; border-radius: 4px; image-rendering: pixelated; cursor: grab; touch-action: none; } #preview:active { cursor: grabbing; }
+    #stats { grid-column: 1 / -1; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; margin: 0; font-size: 14px; } #stats div { display: flex; gap: 6px; white-space: nowrap; } #stats div:last-child { flex-basis: 100%; } #stats dt { color: #cbbda4; } #stats dd { margin: 0; font-weight: 600; }
+    #trial-note { grid-column: 1 / -1; margin: 0; color: #8fe6ff; font-size: 13px; } #trial-note[hidden] { display: block !important; visibility: hidden; }
+    body:has(#menu:not([hidden])) #hud { visibility: hidden; }
+    #tabs { display: flex; gap: 4px; margin: -12px -12px 12px; padding: 8px 12px 0; border-bottom: 1px solid #4a3f30; }
+    #tabs button { background: none; border: 0; border-bottom: 3px solid #0000; border-radius: 0; padding: 7px 12px 8px; color: #cbbda4; font-size: 16px; } #tabs button[aria-selected=true] { color: #f1e3c4; border-color: #f1cf7a; font-weight: 600; }
+    #tabs i { font-style: normal; font-weight: 600; font-size: 13px; color: #9dffc0; margin-left: 6px; } #tabs i:empty { display: none; }
+    #outfit svg, #carried svg { flex: none; fill: #f1cf7a22; stroke: #f1cf7a; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+    #gear { display: grid; grid-template: repeat(2, auto) / repeat(3, 1fr); grid-auto-flow: column; gap: 10px; }
+    .item { display: flex; flex-direction: column; border: 1px solid #6b5a45; border-radius: 5px; background: #2a241e; } .item.locked { background: #17130f; border-color: #4a3f30; }
+    .item:has([aria-pressed=true]) { border-color: #f1cf7a; background: #3b3022; } .item.locked:has([aria-pressed=true]) { border: 1px dashed #8fe6ff; background: #17130f; }
+    .item > button, #hunter button { display: grid; grid-template-columns: 38px 1fr; gap: 0 10px; align-content: start; text-align: left; touch-action: pan-y; cursor: grab; }
+    .item > button { flex: 1; background: none; border: 0; padding: 10px 11px; } .item > button svg, #hunter svg { width: 38px; height: 38px; grid-row: span 2; }
+    .item b, #hunter b { font-size: 15.5px; } .item em { font-style: normal; font-size: 13px; color: #f1cf7a; } .item.locked em { color: #a89a84; } .item.locked [aria-pressed=true] em { color: #8fe6ff; } .item.locked svg { opacity: .65; }
+    .item small { grid-column: 1 / -1; margin-top: 5px; color: #cbbda4; font-size: 13px; line-height: 1.35; }
+    .cost { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 9px; padding: 0 8px 8px 11px; font-size: 14px; } .cost span { display: flex; align-items: center; gap: 2px; } .cost svg { width: 19px; height: 19px; } .cost .short { color: #ff8f7a; }
+    .cost .make { margin-left: auto; padding: 4px 9px; background: #7c2a20; border-color: #d0694f; } .cost .make:disabled { background: none; border-color: #4a3f30; }
+    #try { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 11px 0 0; color: #cbbda4; font-size: 13.5px; } #try button { flex: none; }
+    #hunter { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; } #hunter button { padding: 12px 13px; } #hunter small { grid-column: 2; color: #cbbda4; font-size: 13.5px; line-height: 1.35; margin-top: 3px; } #hunter svg { grid-row: span 3; }
+    #hunter button[aria-pressed=true] { border-color: #f1cf7a; background: #3b3022; }
+    #carried { position: fixed; left: 0; top: 0; z-index: 5; display: flex; align-items: center; gap: 8px; padding: 5px 12px 5px 7px; background: #3b3022; border: 1px solid #f1cf7a; border-radius: 5px; font-weight: 600; pointer-events: none; box-shadow: 0 6px 16px #000a; } #carried svg { width: 30px; height: 30px; }
+    #unsaved { margin: 10px 0 0; color: #ff8f7a; }
+    #top { display: flex; align-items: center; justify-content: space-between; gap: 8px 20px; margin-bottom: 12px; }
+    #account { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px 10px; font-size: 14px; } #account form { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; } #account input { width: 130px; } #account small { flex-basis: 100%; text-align: right; color: #ffcf8a; }
+    #quest { display: flex; align-items: stretch; gap: 14px; margin-top: 14px; } #quest .cards { flex: 1; grid-template-columns: 1fr 1fr; } #quest .go { flex-direction: column; margin: 0; gap: 8px; } #quest .go button { flex: 1; padding: 8px 22px; }
+    @media (max-width: 860px) { #outfit, #gear, #hunter { grid-template: none / 1fr; grid-auto-flow: row; } #quest, #top { flex-direction: column; } #account { justify-content: flex-start; } }
     #hint { display: block; font-size: 17px; color: #ffe08a; }
     #hero-hp { background: #c2453a; } #stamina { background: #6fa052; } #hero-lost { background: #f0d9a8; transition: width .6s .3s ease-out; }
     #combo { position: absolute; right: 14px; top: 14px; width: min(260px, 26vw); box-sizing: border-box; padding: 8px 10px; background: #15120fb8; border-radius: 6px; font-size: 14px; }
@@ -86,8 +118,8 @@
     #lab { right: calc(min(260px, 26vw) + 24px); top: 20px; width: 230px; } #lab label { display: flex; justify-content: space-between; gap: 8px; } #lab input[type=range] { width: 110px; } #lab #time { width: 100%; }
 
     #menu { background: #0d0b0ac9; display: grid; place-items: center; overflow: auto; }
-    #sheet { width: min(980px, calc(100vw - 32px)); padding: 20px 0; box-sizing: border-box; }
-    h1 { font: 700 clamp(30px, 5vw, 50px) Georgia, serif; letter-spacing: 3px; margin: 0 0 14px; color: #f1cf7a; text-align: center; }
+    #sheet { width: min(1140px, calc(100vw - 32px)); padding: 14px 0 20px; box-sizing: border-box; }
+    h1 { font: 700 clamp(28px, 4vw, 38px) Georgia, serif; letter-spacing: 2px; margin: 0; color: #f1cf7a; }
     h2 { font-size: 15px; font-weight: 600; margin: 16px 0 7px; color: #cbbda4; }
     .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 10px; }
     .cards button { text-align: left; padding: 12px 14px; display: flex; flex-direction: column; gap: 4px; }
@@ -95,7 +127,7 @@
     .cards button[aria-pressed=true] { border-color: #f1cf7a; background: #3b3022; box-shadow: inset 0 0 0 1px #f1cf7a; }
     .go { display: flex; flex-wrap: wrap; gap: 10px; margin: 18px 0 4px; justify-content: center; }
     .go button { font-size: 18px; padding: 12px 26px; } #fight { background: #7c2a20; border-color: #d0694f; }
-    input[type=text] { background: #1a1510; color: inherit; border: 1px solid #6b5a45; border-radius: 4px; padding: 6px 9px; font: inherit; user-select: text; -webkit-user-select: text; } #code { text-transform: uppercase; }
+    input[type=text], input[type=password] { background: #1a1510; color: inherit; border: 1px solid #6b5a45; border-radius: 4px; padding: 6px 9px; font: inherit; user-select: text; -webkit-user-select: text; } #code { text-transform: uppercase; }
     .room { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; } #room-code { color: #f1cf7a; font-size: 22px; letter-spacing: 4px; }
     #members { display: flex; flex-wrap: wrap; gap: 2px 16px; margin: 0; padding: 0; list-style: none; flex: 1; }
     .tag { position: absolute; transform: translate(-50%, -100%); text-align: center; font-weight: 600; font-size: 14px; white-space: nowrap; }
@@ -167,28 +199,39 @@
 
   <div id="menu">
     <div id="sheet">
-      <h1 id="title">Boss coop</h1>
-      <h2>Ton chasseur</h2>
-      <div class="cards" id="hunter">
-        <button value="epee" aria-pressed="true"><b>Grande épée</b><small>Lente et brutale. Charge tes coups, encaisse d’un coup d’épaule.</small></button>
-        <button value="lames" aria-pressed="false"><b>Lames jumelles</b><small>Rapide, toujours en mouvement. Roule à travers les attaques.</small></button>
-        <button value="lance" aria-pressed="false"><b>Lance et bouclier</b><small>Solide, reste au contact. Tiens la garde de face, puis riposte.</small></button>
-        <button value="arc" aria-pressed="false"><b>Arc</b><small>De loin, à la bonne distance. Bande en marchant, vise la tête ou les ailes en plein vol.</small></button>
+      <div id="top"><h1 id="title">Boss coop</h1><div id="account"></div></div>
+      <div id="outfit">
+        <section id="doll" aria-label="Ton chasseur">
+          <div class="side"><button class="slot" data-slot="casque"></button><button class="slot" data-slot="plastron"></button><button class="slot" data-slot="bottes"></button></div>
+          <canvas id="preview" aria-label="Aperçu de ton chasseur, à faire tourner à la souris"></canvas>
+          <div class="side"><button class="slot" data-slot="arme"></button><div class="slot"><svg viewBox="0 0 34 34"><path class="juice" d="M9 20h16a8 8 0 1 1-16 0z"/><path d="M14 5h6M15 5v8a8.500 8.500 0 1 0 4 0V5"/></svg><b>10</b><span>Petite potion</span></div><div class="slot"><svg viewBox="0 0 34 34"><path class="juice gold" d="M6 17h22v8q0 5-5 5H11q-5 0-5-5z"/><path d="M13 3h8M14 3v6q-8 2-8 9v7q0 5 5 5h12q5 0 5-5v-7q0-7-8-9V3"/></svg><b>10</b><span>Grande potion</span></div></div>
+          <dl id="stats"></dl>
+          <p id="trial-note" hidden>À l’essai : pour l’entraînement, pas pour un vrai combat.</p>
+        </section>
+        <section id="stash" aria-label="Ton inventaire">
+          <div id="tabs" role="tablist"><button role="tab" data-tab="materiaux">Matériaux<i></i></button><button role="tab" data-tab="armure">Équipement<i></i></button><button role="tab" data-tab="armes">Armes<i></i></button></div>
+          <div role="tabpanel" id="tab-materiaux"><div id="satchel"></div></div>
+          <div role="tabpanel" id="tab-armure"><div id="gear"></div><p id="try"><span>Glisse une pièce sur ton chasseur. Celles à fabriquer peuvent être essayées à l’entraînement.</span><button id="try-all">Essayer les trois sorts</button></p></div>
+          <div role="tabpanel" id="tab-armes"><div id="hunter">
+          <button value="epee" aria-pressed="true"><b>Grande épée</b><small>Lente et brutale. Charge tes coups, encaisse d’un coup d’épaule.</small></button>
+          <button value="lames" aria-pressed="false"><b>Lames jumelles</b><small>Rapide, toujours en mouvement. Roule à travers les attaques.</small></button>
+          <button value="lance" aria-pressed="false"><b>Lance et bouclier</b><small>Solide, reste au contact. Tiens la garde de face, puis riposte.</small></button>
+          <button value="arc" aria-pressed="false"><b>Arc</b><small>De loin, à la bonne distance. Bande en marchant, vise la tête ou les ailes en plein vol.</small></button>
+        </div></div>
+          <p id="unsaved" hidden>Ton navigateur refuse d’enregistrer : tout sera perdu quand tu fermeras la page.</p>
+        </section>
       </div>
-      <h2>Le monstre</h2>
-      <div class="cards" id="foe">
-        <button value="behemoth" aria-pressed="true"><b>Béhémoth</b><small>Une seule attaque, bien annoncée. Parfait pour débuter.</small></button>
-        <button value="vouivre" aria-pressed="false"><b>Vouivre</b><small>Huit attaques, de près, de loin et des airs. Cornes, ailes et queue se cassent.</small></button>
+      <div id="quest">
+        <div class="cards" id="foe">
+          <button value="behemoth" aria-pressed="true"><b>Béhémoth</b><small>Une seule attaque, bien annoncée. Parfait pour débuter.</small></button>
+          <button value="vouivre" aria-pressed="false"><b>Vouivre</b><small>Huit attaques, de près, de loin et des airs. Cornes, ailes et queue se cassent.</small></button>
+        </div>
+        <div class="go">
+          <button id="resume" hidden>Reprendre</button>
+          <button id="fight" disabled>Chargement…</button>
+          <button id="train" disabled>S’entraîner sans dégâts</button>
+        </div>
       </div>
-      <div class="go">
-        <button id="resume" hidden>Reprendre</button>
-        <button id="fight" disabled>Chargement…</button>
-        <button id="train" disabled>S’entraîner sans dégâts</button>
-      </div>
-      <h2>Ton sac de matériaux</h2>
-      <div id="satchel"></div>
-      <h2>Ton armure (une pièce de monstre remplace le bonus du cuir par un sort ; vaut au prochain combat)</h2>
-      <div class="cards" id="gear"></div>
       <h2>À plusieurs (jusqu’à 4)</h2>
       <div class="room" id="lobby-out">
         <input type="text" id="pseudo" maxlength="16" placeholder="Ton nom" aria-label="Ton nom" autocomplete="off">

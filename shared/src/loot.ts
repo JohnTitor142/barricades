@@ -65,3 +65,9 @@ export function merge(base: Save, mine: Save, theirs: Save): Save {
   for (const slot of SLOTS) if (mine.worn[slot] !== base.worn[slot]) worn[slot] = mine.worn[slot];
   return { bag, made: [...new Set([...theirs.made, ...mine.made])], worn, weapon: mine.weapon !== base.weapon ? mine.weapon : theirs.weapon };
 }
+
+/** Mêmes contenus, quel que soit l'ordre dans lequel on les a gagnés. */
+export function same(a: Save, b: Save): boolean {
+  const flat = (s: Save) => JSON.stringify([Object.entries(s.bag).sort(([x], [y]) => (x < y ? -1 : 1)), [...s.made].sort(), SLOTS.map((slot) => s.worn[slot]), s.weapon]);
+  return flat(a) === flat(b);
+}

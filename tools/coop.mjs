@@ -12,7 +12,7 @@ const shots = process.argv[3] === '-' ? undefined : process.argv[3];
 const part = process.argv[4] ?? 'corps';
 const game = createApp('').listen(0);
 await new Promise((ok) => game.once('listening', ok));
-const web = await createServer({ root: 'client', configFile: 'client/vite.config.ts', logLevel: 'error', server: { port: 0, strictPort: false, proxy: { '/ws': { target: `ws://localhost:${game.address().port}`, ws: true } } } });
+const web = await createServer({ root: 'client', configFile: 'client/vite.config.ts', logLevel: 'error', server: { port: 0, strictPort: false, proxy: { '/api': `http://localhost:${game.address().port}`, '/ws': { target: `ws://localhost:${game.address().port}`, ws: true } } } });
 await web.listen();
 const base = web.resolvedUrls.local[0];
 const browser = await chromium.launch();
@@ -54,10 +54,11 @@ try {
   await b.keyboard.type('Bob'); // le lien d'invitation demande son nom
   await b.keyboard.press('Enter');
   await a.waitForFunction(() => document.getElementById('members').textContent.includes('Bob'));
+  await b.click('[data-tab=armes]');
   await b.click('#hunter [value=lames]');
   await a.waitForFunction(() => document.getElementById('members').textContent.includes('Lames'));
   if (shots) await a.screenshot({ path: `${shots}-salon.png` });
-  if (part === 'feu') { await a.click('#foe [value=vouivre]'); await a.click('#hunter [value=arc]'); }
+  if (part === 'feu') { await a.click('#foe [value=vouivre]'); await a.click('[data-tab=armes]'); await a.click('#hunter [value=arc]'); }
   await a.click('#fight');
   for (const p of [a, b]) await p.waitForFunction(() => document.getElementById('menu').hidden && window.maquette3d.allies[0]?.seen, null, { timeout: 8000 });
   check('le combat démarre chez les deux', true, `salon ${code}`);
