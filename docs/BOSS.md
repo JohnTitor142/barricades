@@ -128,6 +128,10 @@ Comment travailler :
   enregistrement : remplacer le fichier du même nom. Contrôlés par la mesure (volume, pic, graves), JAMAIS à l'oreille par Claude.
 - Pièges : un choc fait surtout de graves est muet sur un petit haut-parleur (le script limite la part sous 180 Hz) ; le pic doit tomber sur
   l'impact, d'où les départs en avance dans `sounds` (`foes.ts`) et le `skip` des armes (`sons.ts`).
+- **Lames et cheval refaits le 26/12/2026** (utilisateur : sabots « horribles », lames contondantes) : de vrais enregistrements CC0 (`tools/sons/sources/`), montés par `recorded()` ; `bruitages.py <dossier> recorded` ne refait qu'eux.
+  Mesuré : les coups d'épée avaient 87 % d'énergie sous 300 Hz, donc un choc de masse ; maintenant 5 %, et 78 % entre 2 et 6 kHz. Galop : « tacada » (0, 100, 190 ms), un par cycle de 0,46 s. Le sifflet est supprimé, le cheval hennit.
+- **Les monstres ne crient plus à chaque attaque** (même demande) : cri à l'entrée, à la rage, à la mort ; sinon un grognement toutes les 12 à 20 s au plus (`mutter` de `main.ts`), le tout à 60 % du volume. Une attaque sans autre signal
+  que sa voix garde une prise de souffle. Mesuré sur 8 monstres : 5 ou 6 voix pour environ 20 attaques en 2 min, contre une par attaque.
 - Sons des chasseurs déduits de leur état (`heroSounds`) : ils valent aussi pour un allié en réseau.
 - Musique : « Rising Sun March », de l'utilisateur (Suno). Déposer un fichier dans `client/src/maquette3d/musique/` suffit (le premier est
   joué) ; retirer d'abord ses métadonnées, le dépôt et le site sont publics.

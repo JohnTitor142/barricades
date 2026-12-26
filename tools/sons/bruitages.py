@@ -1,4 +1,4 @@
-"""Fabrique tous les bruitages du jeu (numpy + scipy + soundfile). Aucun enregistrement : tout est calculé.
+"""Fabrique tous les bruitages du jeu (numpy + scipy + soundfile). Tout est calculé, sauf les lames et le cheval : de vrais enregistrements CC0 (sources/).
 
     python tools/sons/bruitages.py client/src/maquette3d/sons [nom ...]
 
@@ -141,24 +141,8 @@ PLATE = [412, 655, 987, 1490, 2210, 3130, 4480]
 
 
 def hunters():
-    for i, (sec, f) in enumerate([(0.46, 620), (0.5, 560), (0.44, 690)], 1):  # large plaque de fer : grave et long
-        save(f'air_epee_{i}', whoosh(sec, 140, f, 170, 1.3, edge=0.12) + 0.5 * whoosh(sec, 70, 210, 80, 1.2), -21)
-    for i, (sec, f) in enumerate([(0.2, 2100), (0.18, 2500), (0.22, 1850)], 1):
-        save(f'air_lames_{i}', whoosh(sec, 700, f, 900, 2.2, edge=0.3), -25)
-    for i, (sec, f) in enumerate([(0.24, 1300), (0.22, 1550)], 1):  # estoc : sec, l'air se referme d'un coup
-        save(f'air_lance_{i}', whoosh(sec, 300, f, 1000, 2.6, peak=0.72, edge=0.2), -24)
     save('epaule', mix(0.5, (0, 0.6, whoosh(0.4, 110, 380, 120)), (0.1, 0.5, thump(0.25, 120, 55, 0.07)), (0.08, 0.25, crackle(0.3, 14, 900, 5000))), -19)
 
-    for i in (1, 2, 3):  # lame dans la chair et les écailles
-        save(f'touche_{i}', mix(0.4, (0, 0.9, thump(0.2, 210 + 25 * i, 70, 0.05)), (0, 0.8, band(noise(0.16), 500, 3800) * decay(0.16, 0.03)),
-                                (0.004, 0.45, crackle(0.2, 16, 1200, 6500)), (0, 0.16, ring(0.25, [f * (1 + 0.03 * i) for f in STEEL], 0.05))), -17)
-    for i in (1, 2):
-        save(f'touche_lourd_{i}', mix(0.9, (0, 1.2, thump(0.5, 150 + 20 * i, 38, 0.15, 2.5)), (0, 0.9, low(noise(0.3), 1700) * decay(0.3, 0.06)),
-                                      (0.006, 0.7, crackle(0.45, 42, 500, 5200, 0.009)), (0.05, 0.35, band(noise(0.4), 200, 900) * decay(0.4, 0.12, 0.03)),
-                                      (0, 0.2, ring(0.6, [f * 0.55 for f in STEEL], 0.12))), -12)
-    for i in (1, 2):  # estoc : court, creux
-        save(f'touche_pique_{i}', mix(0.4, (0, 1, thump(0.2, 260 + 30 * i, 85, 0.045)), (0, 0.7, band(noise(0.09), 900, 5200) * decay(0.09, 0.018)),
-                                      (0.02, 0.4, band(noise(0.16), 250, 1100) * decay(0.16, 0.04, 0.012))), -17)
     save('tete', mix(0.5, (0, 0.8, crackle(0.12, 12, 1800, 9000, 0.004, 1.3)), (0, 0.6, ring(0.4, [980, 1530, 2380, 3570], 0.07))), -20)  # corne fendue, ajouté au coup
 
     for i, f in enumerate([523, 698, 1047], 1):  # niveaux de charge : quinte, puis octave
@@ -321,18 +305,49 @@ def bow():
 
 
 
-def horse():
-    """La monture : on la siffle, elle s'ébroue, ses sabots ferrés sur la pierre."""
-    def note(sec, *points):
-        f = curve(sec, *points); air = band(noise(sec), 1500, 5000) * 0.12
-        return (np.sin(2 * np.pi * np.cumsum(f * (1 + 0.006 * np.sin(2 * np.pi * 7 * T(sec)))) / SR) + air) * curve(sec, (0, 0), (0.12, 1), (0.8, 0.85), (1, 0))
-    save('siffle', mix(0.9, (0, 0.8, note(0.17, (0, 1500), (1, 2350))), (0.21, 1, note(0.42, (0, 1750), (0.35, 2700), (1, 1900)))), -22, 0.3)
-    def flutter(sec): return unit(band(noise(sec), 220, 1500)) * (0.45 + 0.55 * np.sin(2 * np.pi * np.cumsum(curve(sec, (0, 27), (1, 19))) / SR)) * curve(sec, (0, 0), (0.12, 1), (0.6, 0.6), (1, 0))
-    save('hennit', mix(0.8, (0, 1, flutter(0.6)), (0, 0.4, low(noise(0.55), 420) * curve(0.55, (0, 0), (0.15, 1), (1, 0)))), -22, 0.2)
-    def hoof(p): return mix(0.16, (0, 1, thump(0.12, 210 * p, 88 * p, 0.03, 2)), (0, 0.5, ring(0.1, [980 * p, 1630 * p, 2710 * p], 0.018, 0.7)), (0, 0.4, crackle(0.08, 6, 900, 4200, 0.004, 1.4)))
-    for i, p in enumerate((1.0, 1.08, 0.94), 1):
-        save(f'sabots_trot_{i}', mix(0.24, (0, 1, hoof(p)), (0.018, 0.6, hoof(p * 1.12))), -23, 0.08)
-        save(f'sabots_galop_{i}', mix(0.36, (0, 0.7, hoof(p)), (0.075, 0.85, hoof(p * 1.1)), (0.15, 1, hoof(p * 0.92))), -21, 0.1)
+def rec(name, rate=1.0, start=0.0, sec=None):
+    """Un vrai enregistrement (tools/sons/sources). rate < 1 : plus grave et plus long. start, sec : l'extrait, en secondes d'origine."""
+    path = next((Path(__file__).parent / 'sources').glob(name + '.*'))
+    x, sr = sf.read(path)
+    x = x.mean(axis=1) if x.ndim > 1 else x
+    x = x[int(start * sr):None if sec is None else int((start + sec) * sr)]
+    x = np.interp(np.arange(0, len(x) - 1, rate * sr / SR), np.arange(len(x)), x)
+    edge = min(len(x) // 4, int(0.004 * SR))
+    x[-edge:] *= np.linspace(1, 0, edge)
+    return unit(x)
+
+
+def recorded():
+    """Lames et cheval : de vrais enregistrements. Une lame coupe par ses AIGUS (2 à 6 kHz) : un choc fait de graves sonne comme une masse."""
+    def soft(x): return low(x, 6500)  # les aigus extrêmes fatiguent l'oreille, coup après coup
+    # Lames dans le vide : un vrai couteau qui fend l'air. Le pic tombe à 0,25 s (épée), 0,10 (lames), 0,17 (lance) : voir SWING dans sons.ts.
+    for i, (name, peak, rate) in enumerate([('knifeSlice', 0.18, 0.62), ('knifeSlice2', 0.25, 0.66), ('knifeSlice', 0.18, 0.56)], 1):
+        cut = rec(name, rate, peak - 0.15 * rate)
+        save(f'air_epee_{i}', mix(0.75, (0.1, 1, cut), (0.1, 0.55, rec('whoosh-fast-hard', 0.6, 0.1 - 0.15 * 0.6 + 0.01))), -23, 0.1)
+    for i, (name, peak, rate) in enumerate([('knifeSlice', 0.18, 1.0), ('knifeSlice2', 0.25, 1.08), ('drawKnife1', 0.1, 0.95)], 1):
+        save(f'air_lames_{i}', soft(mix(0.4, (0.02, 1, rec(name, rate, max(0, peak - 0.08 * rate))))), -28, 0.08)
+    for i, (name, peak, rate) in enumerate([('knifeSlice2', 0.25, 0.95), ('drawKnife1', 0.1, 0.85)], 1):
+        save(f'air_lance_{i}', mix(0.5, (0.07, 1, rec(name, rate, peak - 0.1 * rate)), (0.07, 0.4, rec('whoosh-fast-medium', 1, 0))), -25, 0.08)
+    # Lame dans la chair : l'attaque franche du fil, la coupe, puis l'humide. Le choc sourd reste loin derrière.
+    clean = lambda x: high(x, 260)
+    for i, (cut, at, wet) in enumerate([('knifeSlice', 0.165, 'squish-3'), ('knifeSlice2', 0.235, 'squish-1'), ('knifeSlice', 0.15, 'squish-5')], 1):
+        save(f'touche_{i}', mix(0.45, (0, 1, soft(rec(cut, 0.8 + 0.06 * i, at))), (0, 0.55, clean(rec('chop_food-3', 1.1, 0.08))), (0.015, 0.4, clean(rec(wet, 1.05))),
+                                (0, 0.1, rec('impactMetal_light_001', 1.3)), (0, 0.14, thump(0.12, 210, 90, 0.03))), -19, 0.08)
+    for i, (cut, at, wet) in enumerate([('knifeSlice', 0.15, 'squish-1'), ('knifeSlice2', 0.22, 'squish-3')], 1):
+        save(f'touche_lourd_{i}', mix(0.8, (0, 1, rec(cut, 0.6, at)), (0, 0.7, clean(rec('chop_food-1', 0.8, 0.015))), (0.03, 0.55, clean(rec(wet, 0.75))),
+                                      (0, 0.14, rec('impactMetal_light_001', 0.9)), (0, 0.3, thump(0.25, 170, 70, 0.06))), -14, 0.12)
+    for i, wet in enumerate(['squish-4', 'squish-5'], 1):  # pointe : très court, puis la chair
+        save(f'touche_pique_{i}', mix(0.35, (0, 1, clean(rec('chop', 1.25 + 0.1 * i, 0.02))), (0, 0.8, soft(rec('knifeSlice', 1.2, 0.17, 0.1))), (0.02, 0.35, clean(rec(wet, 1.2, 0.08))),
+                                      (0, 0.12, thump(0.1, 240, 110, 0.025))), -19, 0.08)
+    # Le cheval : un vrai hennissement, et des sabots de bruiteur (bois et pierre). « Ta-ca-da », puis un silence : un cycle de galop dure 0,46 s.
+    save('hennit', rec('horse-1'), -25, 0.15)
+    woods, stones = ['impactWood_light_000', 'impactWood_light_002', 'impactWood_light_004'], ['footstep_concrete_001', 'footstep_concrete_002', 'footstep_concrete_004']
+    def hoof(k, p):
+        knock = rec(woods[k % 3], 1.9 * p)
+        return mix(0.13, (0, 1, high(knock * np.exp(-np.arange(len(knock)) / (0.03 * SR)), 300)), (0, 0.45, high(rec(stones[k % 3], 1.5 * p), 300)))
+    for i, p in enumerate((1.0, 1.06, 0.95), 1):
+        save(f'sabots_trot_{i}', mix(0.2, (0, 1, hoof(i, p)), (0.022, 0.4, hoof(i + 1, p * 1.12))), -29, 0.05)
+        save(f'sabots_galop_{i}', mix(0.42, (0, 0.65, hoof(i, p * 1.08)), (0.1, 0.75, hoof(i + 1, p * 1.16)), (0.19, 1, hoof(i + 2, p * 0.94))), -27, 0.05)
 
 
 def falls():
@@ -427,9 +442,11 @@ def voices():
 if __name__ == '__main__':
     folder, only = Path(sys.argv[1]), sys.argv[2:]
     folder.mkdir(parents=True, exist_ok=True)
-    for group in (hunters, monsters, interface, breaks, spells, bow, loot, potion, falls, wounds, voices, carving, horse): group()  # un nouveau groupe va à la fin : le hasard des autres ne change pas
+    groups = (hunters, monsters, interface, breaks, spells, bow, loot, potion, falls, wounds, voices, carving, recorded)
+    if only == ['recorded']: groups = (recorded,)  # les vrais enregistrements seuls : 2 s au lieu de 30
+    for group in groups: group()  # un nouveau groupe va à la fin : le hasard des autres ne change pas
     for name, x in OUT.items():
-        if only and name not in only: continue
+        if only and only != ['recorded'] and name not in only: continue
         if not np.isfinite(x).all(): raise SystemExit(f'{name} : valeurs invalides')
         sf.write(folder / f'{name}.ogg', x.astype(np.float32), SR, format='OGG', subtype='VORBIS')
     total = sum(f.stat().st_size for f in folder.glob('*.ogg'))

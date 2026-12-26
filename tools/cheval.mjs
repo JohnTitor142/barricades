@@ -47,7 +47,7 @@ async function fight() {
   }, [ms, input, press]);
   let s = await run(400, {}, { call: true });
   check('combat : appelé, il surgit de derrière', s.stage === 'come' && s.horse.z > 27, `à ${(s.horse?.z - s.z).toFixed(1)} m derrière`);
-  check('combat : on l’a sifflé', s.sounds.includes('siffle'));
+  check('combat : il hennit', s.sounds.includes('hennit'));
   await snap(page, 'arrive');
   s = await run(700);
   await snap(page, 'approche');
