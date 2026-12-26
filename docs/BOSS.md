@@ -800,3 +800,5 @@ Approuvé par l'utilisateur : pression continue, l'inverse de la grande épée. 
 - Coop : la pose porte `fury` à la place de l'Élan, `PROTOCOL` 22 ; les alliés voient les lames rouges.
 - **Règle ajoutée, testée pour toutes les armes** : `dodge.chain` >= `iframeTo`. Avec 230 ms, un clic trop tôt après une roulade de furie lui ôtait sa protection.
 - Le robot perd des vies contre le Béhémoth : il use ses roulades sur les deux premiers poings du Piétinement, qui ne l'atteignent pas. L'attaque reste évitable (`dodge.mjs`).
+- Règle des 250 ms avec la roulade de furie : 27 monstres mesurés, rien de moins bon qu'avec la roulade normale. **Défaut ancien, à corriger** : à 12 m du Cerbère, une seule roulade
+  ne suffit pas contre son Souffle (1,4 s de feu) avec les lames ni avec l'arc (`node tools/dodge.mjs cerbere lames souffle`). La grande épée passe, la lance garde.
