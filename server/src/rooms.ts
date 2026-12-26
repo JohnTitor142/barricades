@@ -12,6 +12,7 @@ import { gauge } from '../../shared/src/stagger.ts';
 import { COOP, roomCode } from '../../shared/src/coop.ts';
 import { ailingView } from '../../shared/src/ailments.ts';
 import { woundView } from '../../shared/src/wound.ts';
+import { type Tally, newTally, strike, takeOwn } from '../../shared/src/tally.ts';
 import { PROTOCOL, type Pose, type ToClient, isDown, packShot, validPose } from '../../shared/src/protocol.ts';
 
 const AWAY_MS = 2500; // sans nouvelles (onglet caché) : le monstre l'ignore
@@ -24,7 +25,7 @@ export const MOST_DAMAGE = 1300;
 interface Player {
   id: number; name: string; weapon: string; worn: Worn; send: (m: ToClient) => void;
   open: string[]; // monstres que son niveau lui ouvre : ceux du premier du salon valent pour tous
-  pose: Pose | null; silent: number; down: number; lift: number; rising: number;
+  pose: Pose | null; silent: number; down: number; lift: number; rising: number; tally: Tally;
 }
 interface Room {
   code: string; players: Player[]; foe: string; boss: Boss | null; harvest: { left: number; votes: Set<number> } | null; lives: number; nextId: number; empty: number; wiped: number; tick: number;
@@ -59,7 +60,7 @@ export class Rooms {
     }
     const id = room.nextId++;
     const name = String(m.name ?? '').replace(/\p{C}/gu, '').trim().slice(0, 16) || `Joueur ${id}`;
-    const player: Player = { id, name, weapon: Object.hasOwn(ARMS, String(m.weapon)) ? String(m.weapon) : 'epee', worn: armorOf(m.worn), open: openOf(m.open), send, pose: null, silent: 0, down: 0, lift: 0, rising: 0 };
+    const player: Player = { id, name, weapon: Object.hasOwn(ARMS, String(m.weapon)) ? String(m.weapon) : 'epee', worn: armorOf(m.worn), open: openOf(m.open), send, pose: null, silent: 0, down: 0, lift: 0, rising: 0, tally: newTally() };
     room.players.push(player);
     room.empty = 0;
     this.tell(room);
@@ -85,7 +86,7 @@ export class Rooms {
   private launch(room: Room, player: Player): void {
     const i = room.players.indexOf(player);
     const angle = Math.PI / 2 + (i - (room.players.length - 1) / 2) * 0.16; // côte à côte, face au monstre
-    Object.assign(player, { pose: null, silent: 0, down: 0, lift: 0, rising: 0 });
+    Object.assign(player, { pose: null, silent: 0, down: 0, lift: 0, rising: 0, tally: newTally() });
     player.send({ t: 'go', foe: room.foe, hp: room.boss!.hp, x: Math.cos(angle) * (safeDistance(room.boss!) - 1), y: Math.sin(angle) * (safeDistance(room.boss!) - 1) });
   }
 
@@ -111,8 +112,13 @@ export class Rooms {
     } else if (m.t === 'pose' && validPose(m.p)) {
       player.silent = 0;
       if (player.rising > 0) return; // message parti avant qu'il sache qu'il est debout
-      if (isDown(m.p) && !player.down && player.pose && room.boss) Object.assign(player, { down: COOP.downMs, lift: 0 });
+      if (isDown(m.p) && !player.down && player.pose && room.boss) {
+        Object.assign(player, { down: COOP.downMs, lift: 0 });
+        player.tally.falls++;
+      }
       player.pose = m.p;
+    } else if (m.t === 'own') {
+      if (room.boss) takeOwn(player.tally, m.own);
     } else if (m.t === 'done') {
       room.harvest?.votes.add(player.id);
     } else if (m.t === 'hit' && room.boss && player.pose && finite(m.damage, m.x, m.y, m.h)) {
@@ -121,7 +127,8 @@ export class Rooms {
       const burst = m.burst === true && wounds.open?.zone === part;
       const late = m.burst === true && !burst ? sheet.wound?.burst ?? 1 : 1; // un allié l'a fait éclater juste avant : ce n'est plus qu'un coup ordinaire
       const damage = Math.max(0, Math.min(MOST_DAMAGE, Math.round((m.damage as number) / late)));
-      hurtBoss(room.boss, damage, player.id, { part, back: m.back === true, burst, charge: ARMS[player.weapon].charge, sure: ARMS[player.weapon].kind === 'arc' });
+      const { boss } = room;
+      strike(player.tally, boss, part, burst, () => { hurtBoss(boss, damage, player.id, { part, back: m.back === true, burst, charge: ARMS[player.weapon].charge, sure: ARMS[player.weapon].kind === 'arc' }); });
       this.toAll(room, { t: 'hit', by: player.id, damage, part, x: m.x as number, y: m.y as number, h: m.h as number, burst }, player);
       if (room.boss.hp <= 0) this.end(room, true);
     } else if (m.t === 'parry' && room.boss && player.pose && !player.down) {
@@ -146,7 +153,7 @@ export class Rooms {
         Object.assign(p, { down: 0, lift: 0 });
       }
     }
-    this.toAll(room, { t: 'end', won });
+    this.toAll(room, { t: 'end', won, team: room.players.map(({ id, name, tally }) => ({ id, name, tally })) });
     this.tell(room);
   }
 

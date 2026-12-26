@@ -279,7 +279,13 @@ async function phone([name, { defaultBrowserType, ...device }]) {
   await touch(1, ...await middle('#harvest-done')); await run(30); await lift(1); await run(60);
   check('récolte : « Terminer » effleuré ne suffit pas', await page.evaluate(() => Boolean(window.maquette3d.gather)));
   await touch(1, ...await middle('#harvest-done')); await run(70); await lift(1);
-  check('récolte : « Terminer » tenu ramène au menu', await page.evaluate(() => !window.maquette3d.gather && !document.getElementById('menu').hidden));
+  await page.waitForTimeout(700);
+  check('récolte : « Terminer » tenu ouvre le bilan', await page.evaluate(() => !window.maquette3d.gather && !document.getElementById('report').hidden));
+  await shot('bilan');
+  check('bilan : cibles', !(await targets('#report')).length, (await targets('#report')).join(', '));
+  check('bilan : rien ne dépasse en largeur', await page.evaluate(() => { const b = document.getElementById('report-body'); return b.scrollWidth <= b.clientWidth; }));
+  await page.tap('#report-close');
+  check('bilan fermé : le menu', await page.evaluate(() => document.getElementById('report').hidden && !document.getElementById('menu').hidden));
 
   // ---- Téléphone debout : pause et consigne ----
   await load(page);

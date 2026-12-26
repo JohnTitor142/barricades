@@ -7,7 +7,7 @@ import { CHARMS, type Charms, FAMILIES, type Trinket } from '../../../shared/src
 import { ARMS } from '../../../shared/src/content/arsenal.ts';
 import { auraOf } from '../../../shared/src/content/elements.ts';
 import { WEAPONS } from '../../../shared/src/content/weapons.ts';
-import { type Bag, type Place, addLoot, canMake, comingSoon, costOf, make, owns, placeOf, takeOff, wear } from '../../../shared/src/loot.ts';
+import { type Bag, type Place, addLoot, canMake, comingSoon, costOf, make, owns, placeOf, sourceOf, takeOff, wear } from '../../../shared/src/loot.ts';
 import type { Look } from './armes.ts';
 import type { Vault } from './coffre.ts';
 import { icon } from './icones.ts';
@@ -68,6 +68,8 @@ export class Satchel {
         for (const el of find('stash').querySelectorAll<HTMLButtonElement>('.cell')) el.classList.toggle('picked', el.value === id);
         find('card').innerHTML = this.card();
       }
+      const prey = (e.target as HTMLElement).closest<HTMLElement>('#card [data-hunt]')?.dataset.hunt;
+      if (prey) this.hunt(prey);
       const act = (e.target as HTMLElement).closest<HTMLButtonElement>('#card [data-act]');
       if (act?.dataset.act === 'forge') this.forge(act.value);
       else if (act?.dataset.act === 'set') this.trySet(act.value);
@@ -147,6 +149,15 @@ export class Satchel {
     this.show();
   }
 
+  /** Il manque un matériau : on montre le monstre qui le laisse. */
+  private hunt(foe: string): void {
+    const page = find('pages').querySelector<HTMLElement>('[data-go=chasse]')!;
+    if (page.checkVisibility()) page.click();
+    const beast = find('foe').querySelector<HTMLElement>(`[value=${foe}]`)!;
+    beast.click();
+    beast.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  }
+
   /** L'objet choisi sous les yeux, sans faire défiler la page. */
   reveal(): void {
     const seen = find('shelves').firstElementChild!;
@@ -217,7 +228,7 @@ export class Satchel {
     const arm = ARMS[id];
     const what = this.about(id);
     if (mine) return `${what}<div class="acts"><button data-act="equip" value="${id}"${on || (arm && !this.mayArm()) ? ' disabled' : ''}>${on ? (arm ? 'En main' : 'Porté') : 'Équiper'}</button>${on && CHARMS[id] ? `<button data-act="off" value="${id}">Retirer</button>` : ''}</div>`;
-    const cost = Object.entries(costOf(id)!).map(([m, n]) => `<li class="${(save.bag[m] ?? 0) >= n ? '' : 'short'}">${icon(m)}<span>${nameOf(m)}<small>${MATERIALS[m].from}</small></span><b>${save.bag[m] ?? 0}/${n}</b></li>`).join('');
+    const cost = Object.entries(costOf(id)!).map(([m, n]) => `<li ${(save.bag[m] ?? 0) >= n ? '' : `class="short" data-hunt="${sourceOf(m)}" title="Choisir ce monstre"`}>${icon(m)}<span>${nameOf(m)}<small>${MATERIALS[m].from}</small></span><b>${save.bag[m] ?? 0}/${n}</b></li>`).join('');
     return `${what}<ul class="cost">${cost}</ul><div class="acts">${comingSoon(id) ? '' : `<button data-act="forge" value="${id}"${canMake(save, id) ? '' : ' disabled'}>Fabriquer</button>`}<button data-act="try" value="${id}">${on ? 'Finir l’essai' : 'Essayer'}</button></div>`;
   }
 

@@ -107,6 +107,8 @@ test('récolte : une minute au plus, plus tôt si tous ceux qui sont là ont vot
   };
   const { bots: [a, b], room, run } = win();
   assert.deepEqual([b.last('up')!.lifted, a.last('end')!.won], [true, true]);
+  const { team } = a.last('end')!;
+  assert.deepEqual(team.map((p) => [p.tally.dealt, p.tally.falls]), [[10, 0], [0, 1]]); // il ne lui restait que 10 points de vie
   run(1000);
   a.say({ t: 'done' });
   run(50);

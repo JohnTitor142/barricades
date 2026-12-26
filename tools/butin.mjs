@@ -41,7 +41,8 @@ try {
     same('un vrai coup le termine', await kill(page), 'won');
     same('victoire : les écailles en plus', await bag(page), { aiguillon: 1, corne: 2, ecaille: 3 });
     await page.evaluate(() => { const m = window.maquette3d; m.keys.add('KeyG'); for (let i = 0; i < 70; i++) m.step(1000 / 60); m.keys.delete('KeyG'); }); // rien à dépecer ici : tools/chasse.mjs s'en charge
-    await page.waitForFunction(() => !document.getElementById('menu').hidden, null, { timeout: 5000 });
+    await page.waitForFunction(() => !document.getElementById('report').hidden, null, { timeout: 8000 });
+    await page.click('#report-close');
     same('le menu montre ce que ce combat a donné', await page.evaluate(() => Object.fromEntries([...document.querySelectorAll('#satchel .cell')].filter((d) => d.querySelector('em')).map((d) => [d.value, d.querySelector('em').textContent]))), { corne: '+2', aiguillon: '+1', ecaille: '+3' });
     if (shots) await page.screenshot({ path: `${shots}-menu.png` });
 
@@ -62,7 +63,8 @@ try {
     const gear = () => page.evaluate(() => Object.fromEntries([...document.querySelectorAll('#gear .cell')].map((x) => [x.value, x.dataset.state])));
     const kit = () => page.evaluate(() => { const { h } = window.maquette3d.hero; return [...h.kit.spells, h.kit.stamina, [...document.querySelectorAll('#spells .spell')].filter((x) => !x.hidden).length]; });
     const reopen = async () => { await page.evaluate(() => { document.getElementById('menu').hidden = false; }); };
-    await page.waitForFunction(() => !document.getElementById('menu').hidden, null, { timeout: 5000 });
+    await page.waitForFunction(() => !document.getElementById('report').hidden, null, { timeout: 8000 });
+    await page.click('#report-close');
     same('ce qu’on peut fabriquer', await gear(), Object.fromEntries(['casque', 'plastron', 'bottes'].flatMap((s) => [[`cuir_${s}`, 'porté'], [`behemoth_${s}`, 'manque'], [`vouivre_${s}`, s === 'casque' ? 'à fabriquer' : 'manque'], [`long_${s}`, 'manque'], [`astre_${s}`, 'manque']])));
     await page.click('[data-tab=armure]');
     if (shots) { await page.locator('#gear').scrollIntoViewIfNeeded(); await page.screenshot({ path: `${shots}-armure.png` }); }

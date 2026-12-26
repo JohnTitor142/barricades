@@ -88,7 +88,11 @@ async function alone(page, id) {
     m.keys.add('KeyG');
     run(70);
     m.keys.delete('KeyG');
-    return { over, cut, left, sides, takes, queue, menu: !document.getElementById('menu').hidden };
+    const report = document.getElementById('report');
+    const said = { shown: !report.hidden, dealt: m.tally.dealt, loot: report.querySelectorAll('.haul h4').length };
+    document.getElementById('report-close').disabled = false;
+    document.getElementById('report-close').click();
+    return { over, cut, left, sides, takes, queue, said, menu: !document.getElementById('menu').hidden && report.hidden };
   }, { tail: BOSSES[id].parts.some((p) => p.id === 'queue'), body: CARVE.body });
   const tail = BOSSES[id].parts.some((p) => p.id === 'queue');
   const faults = [];
@@ -98,6 +102,7 @@ async function alone(page, id) {
   if (r.takes.join() !== '1,2,3,3') faults.push(`dépeçages ${r.takes}`);
   if (tail && (r.cut !== 1 || r.queue !== 1)) faults.push(`queue au sol ${r.cut}, dépecée ${r.queue}`);
   if (!r.menu) faults.push('G ne termine pas');
+  if (!r.said.shown || r.said.dealt !== 1 || r.said.loot < (tail ? 3 : 2)) faults.push(`bilan ${JSON.stringify(r.said)}`);
   check(`${id}${tail ? ' et sa queue' : ''}`, !faults.length, faults.join(' | '));
 }
 
@@ -148,6 +153,14 @@ async function together() {
   check('un seul vote ne suffit pas', (await both(() => Boolean(window.maquette3d.gather))).every(Boolean));
   await b.evaluate(() => window.maquette3d.keys.add('KeyG'));
   for (const p of [a, b]) await wait(p, () => !window.maquette3d.gather && !document.getElementById('menu').hidden, 'le second vote ramène au menu');
+  for (const [p, name, dealt] of [[a, 'A', 1], [b, 'B', 0]]) {
+    const rows = await p.evaluate(() => [...document.querySelectorAll('#report tr')].map((tr) => [...tr.children].map((c) => c.textContent)));
+    const of = (what) => rows.find((r) => r[0] === what)?.slice(1).map(Number);
+    check(`${name} : le bilan montre les deux joueurs`, rows[0].join() === ',Ana,Bob' && of('Dégâts')[0] >= dealt && of('Dégâts')[1] === 0 && of('Parties cassées')[0] === 1, `${of('Dégâts')} dégâts`);
+  }
+  await b.waitForTimeout(600);
+  await b.click('#again');
+  for (const p of [a, b]) await wait(p, () => document.getElementById('menu').hidden && document.getElementById('report').hidden && !window.maquette3d.state().over, '« Rejouer ensemble » relance chez les deux');
   check('A : la gemme remet son attente à zéro', !(await a.evaluate(() => window.maquette3d.vault.save.dry.vouivre)));
 }
 

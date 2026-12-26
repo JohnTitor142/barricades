@@ -27,6 +27,9 @@ export function claim(sheet: BossSheet, broken: (part: string) => boolean, dead:
   return loot;
 }
 
+/** Le monstre qui laisse ce matériau. */
+export const sourceOf = (material: string): string => Object.values(BOSSES).find((b) => gemOf(b.id) === material || [b.trophy, ...b.parts.map((p) => p.gives)].some((bag) => material in bag))!.id;
+
 export type Cut = 'corps' | 'queue';
 /** Ce que ce monstre laisse au couteau : le matériau principal, puis les autres. */
 export function meat(sheet: BossSheet, cut: Cut): { main: string; others: string[] } {

@@ -604,3 +604,8 @@ nécessaire une seule fois par set, arme comprise ; tutoriel contre la Vouivre ;
   Un joueur arrivé après la coupe n'a pas droit à la queue. Entraînement : rien à dépecer.
 - `tools/chasse.mjs` : 27 corps et 9 queues atteints à pied de quatre côtés, puis une chasse à deux.
 - **Piège** : `Rig.export` a `step=2` (30 images/s) ; les chasseurs doivent sortir en `step=1` (`Hero.export`), sinon les coups rapides perdent des images.
+
+### Lot 3 : bilan de chasse
+- `client/src/maquette3d/bilan.ts`, posé par-dessus le menu après la récolte ou une défaite (pas à l'entraînement) : durée et record, expérience, nouveaux monstres, tableau par joueur, butin séparé (sûr, corps, queue), ce qu'on peut maintenant fabriquer.
+- `shared/src/tally.ts` compte. À plusieurs, le serveur compte ce qui touche le monstre et les chutes ; chaque page lui envoie le reste (`own`) ; tout arrive dans le message `end`.
+- Fiche d'un équipement : toucher un matériau qui manque choisit le monstre qui le laisse (`sourceOf`).

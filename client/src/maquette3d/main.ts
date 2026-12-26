@@ -24,6 +24,9 @@ import { LEATHER, type Worn, kitOf } from '../../../shared/src/content/armor.ts'
 import { type Cut, carve, claim, lucky, owed } from '../../../shared/src/loot.ts';
 import { CARVE } from '../../../shared/src/content/harvest.ts';
 import { gemOf } from '../../../shared/src/content/materials.ts';
+import { type Spoils, closeReport, noSpoils, showReport } from './bilan.ts';
+import { type Hunter, newTally, ownOf, strike as count, takeOwn } from '../../../shared/src/tally.ts';
+import { addLoot } from '../../../shared/src/loot.ts';
 import { Harvest, nearestSkin, skinOf } from './recolte.ts';
 import { OPENS, openFoes, record } from '../../../shared/src/rank.ts';
 import { Fire } from './feu.ts';
@@ -344,6 +347,13 @@ async function start(): Promise<void> {
   const volumes = new Volumes(scene);
   let debris: { piece: THREE.Group; v: THREE.Vector3; spin: THREE.Vector3; floor: number; skin?: THREE.Vector3[] }[] = []; // morceaux tombés du monstre ; skin : il peut encore être dépecé
   let gather: Harvest | null = null; // la récolte est en cours
+  let tally = newTally(); // ce que j'ai fait dans ce combat
+  let team: Hunter[] = []; // à plusieurs, ce que chacun a fait, d'après le serveur
+  let posted = ''; // ce que j'en ai déjà dit au serveur
+  let sipped = 0; // potions restantes au tick d'avant
+  let spoils: Spoils = noSpoils(); // ce que ce combat m'a donné
+  let entered = vault.save; // mon compte quand il a commencé
+  let evaded = new Set<number>(); // passages traversés, comptés une fois
   let gemmed = false; // sa gemme est déjà tombée dans cette chasse
   let skinned: THREE.Vector3 | null = null; // ce qu'il est en train de dépecer
   let burned = new Set<number>(); // projectiles qui m'ont touché
@@ -565,7 +575,7 @@ async function start(): Promise<void> {
     const damage = Math.round(raw * part.factor * gash + magic);
     const seen = Math.round(damage * wakeFactor(boss.sim.ailing)); // endormi : le serveur, ou hurtBoss, double le coup
     const back = !head && behind();
-    if (!online()) hurtBoss(boss.sim, damage, 0, { part: part.name, back, burst, charge, sure: draw !== undefined }); // à plusieurs, c'est le serveur qui compte
+    if (!online()) count(tally, boss.sim, part.name, burst, () => { hurtBoss(boss.sim, damage, 0, { part: part.name, back, burst, charge, sure: draw !== undefined }); }); // à plusieurs, c'est le serveur qui compte
     struck.push({ ms: msOf(h.charge), attack: dazed ? 'étourdi' : attack?.id ?? null, time, damage, part: part.name, burst });
     glow = 90;
     impact(at, seen, part.factor > 1 ? 'weak' : '', gash > 1, armed);
@@ -616,6 +626,7 @@ async function start(): Promise<void> {
       volumes.sparks(hero.pos.clone().setY(1.6), 30, 9, 0.13, 0xfff0b0, 800);
     } else sound.play('butin');
     satchel.earn({ [id]: 1 });
+    spoils[meat.cut] = addLoot(spoils[meat.cut], { [id]: 1 });
   }
   function startHarvest(): void {
     gather = new Harvest();
@@ -628,13 +639,21 @@ async function start(): Promise<void> {
     if (!gather) return;
     gather = null;
     document.body.classList.remove('gather');
-    openMenu();
+    openReport();
   }
+  /** Le menu, et le bilan par-dessus. */
+  function openReport(): void {
+    openMenu();
+    const crew = team.length ? team.map((p) => ({ ...p, me: p.id === me, color: TEAM_COLORS[Math.max(0, members.findIndex((m) => m.id === p.id)) % 4] })) : [{ id: 0, name: '', tally, me: true }];
+    for (const p of crew) if (p.me) takeOwn(p.tally, ownOf(tally)); // mes derniers gestes n'étaient peut-être pas arrivés
+    showReport({ foe: boss.foe.sheet.id, won: over === 'won', ms: fought(), left: boss.sim.hp / full, before: entered, after: vault.save, spoils, team: crew });
+  }
+  const fought = () => (link && world ? world.clock : lasted);
 
   /** L'expérience et les records de cette chasse. */
   function remember(won: boolean): void {
     if (!earns) return;
-    vault.save = record(vault.save, { foe: boss.foe.sheet.id, won, share: 1 - boss.sim.hp / full, ms: online() && world ? world.clock : lasted, gem: gemmed });
+    vault.save = record(vault.save, { foe: boss.foe.sheet.id, won, share: 1 - boss.sim.hp / full, ms: fought(), gem: gemmed });
     showProgress();
   }
   function end(result: 'won' | 'lost'): void {
@@ -654,7 +673,7 @@ async function start(): Promise<void> {
     }
     const fresh = serial; // un autre combat a pu commencer entre-temps
     if (result === 'won' && earns) startHarvest();
-    else setTimeout(() => { if (over === result && serial === fresh) openMenu(); }, 2600);
+    else setTimeout(() => { if (over === result && serial === fresh) { if (earns) openReport(); else openMenu(); } }, 2600);
     $('banner').textContent = result === 'won' ? 'VICTOIRE' : 'VAINCU';
     $('banner').className = result;
     $('name').textContent = result === 'won' ? `Tu as terrassé ${boss.foe.name}` : `${boss.foe.name.replace(/^l/, 'L')} t’a vaincu`;
@@ -679,8 +698,11 @@ async function start(): Promise<void> {
     else {
       hits++;
       flash = 300;
+      tally.hits++;
+      tally.taken += training ? 0 : lost;
     }
     if (outcome === 'perfect') {
+      tally.perfect++;
       feats++;
       chain++;
       if (online()) hold = 100; else freeze = 170;
@@ -703,7 +725,14 @@ async function start(): Promise<void> {
     const pushed = (by.push ?? 0) * { armor: 0, perfect: 0, guard: 0.35, broken: 1, hurt: 1, dead: 1 }[outcome] - recoil;
     if (hero.h.action === 'felled') pushes = []; // sa chute, elle aussi dans shared/, l'emporte assez loin
     else if (pushed > 0) shove(Math.cos(away) * pushed, Math.sin(away) * pushed, PUSH_MS);
+    if (hero.h.action === 'dead') tally.falls++;
     if (hero.h.action === 'dead' && !online() && --lives <= 0) end('lost');
+  }
+  /** Une attaque traversée en roulant ou en bondissant. */
+  function evade(what: number): void {
+    if ((hero.h.action !== 'roll' && hero.h.action !== 'vault') || evaded.has(what)) return;
+    evaded.add(what);
+    tally.dodges++;
   }
 
   /** Projectiles en l'air : touchent-ils ? Celui qui m'a brûlé s'arrête sur moi. */
@@ -721,6 +750,7 @@ async function start(): Promise<void> {
       if (!p.live || burned.has(s.id) || over || hero.h.action === 'dead') continue;
       if (Math.hypot(hero.pos.x - p.x, hero.pos.z - p.y) >= p.r + HERO_RADIUS) continue;
       if (slayerInvincible(hero.h)) {
+        evade(-1 - s.id);
         if (grazeSlayer(hero.h)) { feats++; pulseAge = 0; popup('ÉLAN', hero.pos.clone().setY(2.6), 'pre'); }
         continue;
       }
@@ -804,6 +834,7 @@ async function start(): Promise<void> {
     arrived = true;
     if (!earns || late || !Object.keys(loot).length) return;
     satchel.earn(loot);
+    spoils.sure = addLoot(spoils.sure, loot);
     sound.play('butin');
   }
   /** Une partie casse : son maillage change, les morceaux volent. */
@@ -921,7 +952,15 @@ async function start(): Promise<void> {
     debris = [];
     gather = skinned = null;
     gemmed = false;
+    tally = newTally();
+    sipped = 0;
+    team = [];
+    posted = '';
+    spoils = noSpoils();
+    entered = vault.save;
+    evaded = new Set();
     document.body.classList.remove('gather');
+    closeReport();
     for (const actor of Object.values(actors)) actor.shown.clear();
     $('parts').replaceChildren(...boss.foe.sheet.parts.map((p) => {
       const chip = document.createElement('span');
@@ -1030,6 +1069,8 @@ async function start(): Promise<void> {
   for (const id of ['fight', 'train', 'resume', 'create', 'join']) $(id).addEventListener('click', () => { if (touch.on) void goWide(); });
   $('fight').onclick = () => { if (link) link.send({ t: 'start' }); else void play(false); };
   $('train').onclick = () => void play(true);
+  $('again').onclick = () => { closeReport(); $('fight').click(); };
+  $('report-close').onclick = () => closeReport();
   $('resume').onclick = () => { // les choix faits pendant la pause ne valent que pour un nouveau combat
     press('foe', Object.keys(actors).find((id) => actors[id] === boss)!);
     closeMenu();
@@ -1110,6 +1151,7 @@ async function start(): Promise<void> {
       if (!$('lab').hidden) release();
     }
     if (e.code === 'Escape' && !e.repeat) {
+      if (closeReport()) return;
       if (!halted) openMenu();
       else if (playing && performance.now() - openedAt > 300) $('resume').click(); // pas si ce même appui vient d'ouvrir le menu
     }
@@ -1400,6 +1442,7 @@ async function start(): Promise<void> {
     } else if (m.t === 'end') {
       if (world) boss.sim.wear = Object.fromEntries(boss.sim.sheet.parts.map((p, i) => [p.id, world!.boss[13][i]])); // le dernier coup a pu casser une partie
       if (m.won) boss.sim.hp = 0;
+      team = m.team;
       end(m.won ? 'won' : 'lost');
     }
   }
@@ -1480,6 +1523,9 @@ async function start(): Promise<void> {
     else {
       hero.step(read());
       if ($('training').checked) for (const slot of SLOTS) hero.h.rest[slot] = Math.min(hero.h.rest[slot], ticks(TRAINING_REST_MS));
+      const { flasks } = hero.h;
+      if (flasks.petite + flasks.grande < sipped) tally.potions++;
+      sipped = flasks.petite + flasks.grande;
       if (carves(hero.h)) takeMeat();
       if (roars(hero.h)) {
         if (online()) link!.send({ t: 'roar' });
@@ -1555,10 +1601,13 @@ async function start(): Promise<void> {
         if (!slayerInvincible(hero.h)) {
           touched.add(pass);
           hurt(attack, true);
-        } else if (grazeSlayer(hero.h)) {
-          feats++;
-          pulseAge = 0;
-          popup('ÉLAN', hero.pos.clone().setY(2.6), 'pre');
+        } else {
+          evade(sim.serial * 100 + pass);
+          if (grazeSlayer(hero.h)) {
+            feats++;
+            pulseAge = 0;
+            popup('ÉLAN', hero.pos.clone().setY(2.6), 'pre');
+          }
         }
       }
       const from = time;
@@ -1576,6 +1625,7 @@ async function start(): Promise<void> {
       sign(volumes, sim.sheet.id, attack, from, time, () => { const touches = discs(); return { root: boss.foe.model.scene, size: size(), discs: () => touches, broken: boss.broken }; });
       if (!sim.attack) finish();
     }
+    if (online() && poses % 10 === 0 && posted !== ownOf(tally).join()) { link!.send({ t: 'own', own: ownOf(tally) }); posted = ownOf(tally).join(); }
     if (joined() && ++poses % 2 === 0) link!.send({ t: 'pose', p: pack(hero.h, sent.mx, sent.my, sent.sprint, lifting) });
     shake = Math.max(0, shake - ms);
     flash = Math.max(0, flash - ms);
@@ -1899,7 +1949,7 @@ async function start(): Promise<void> {
     view, advance: (ms: number) => { stopped = false; advance(ms); stopped = true; },
     step, keys, choose, pick, summon, struck, sound,
     get hero() { return hero; },
-    get lasted() { return lasted; }, get gather() { return gather; }, meatNear,
+    get lasted() { return lasted; }, get tally() { return tally; }, get gather() { return gather; }, meatNear,
     kill() { boss.sim.hp = 1; },
     get allies() { return [...allies.list.values()].map((a) => ({ id: a.id, weaponId: a.weaponId, look: a.look, x: a.hero.pos.x, z: a.hero.pos.z, action: a.hero.h.action, shell: a.hero.h.shell, move: a.hero.h.move, hp: a.hero.h.hp, down: a.down, lift: a.lift, seen: a.seen })); },
     get sim() { return boss.sim; },
