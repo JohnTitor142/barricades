@@ -323,8 +323,8 @@ def recorded():
     for i, k in enumerate((1, 1.07, 0.94), 1):
         save(f'air_epee_{i}', mix(0.8, (0.25 - 0.07 / k, 1, high(blow(k), 900))), -26, 0.1)
         save(f'air_lames_{i}', mix(0.5, (0.1 - 0.07 / (1.45 * k), 1, high(blow(1.45 * k), 900))), -29, 0.08)
-    for i, (name, peak, rate) in enumerate([('knifeSlice2', 0.25, 0.95), ('drawKnife1', 0.1, 0.85)], 1):
-        save(f'air_lance_{i}', mix(0.5, (0.07, 1, rec(name, rate, peak - 0.1 * rate)), (0.07, 0.4, rec('whoosh-fast-medium', 1, 0))), -25, 0.08)
+    for i, k in enumerate((1, 1.07), 1):
+        save(f'air_lance_{i}', mix(0.6, (0.17 - 0.07 / (0.95 * k), 1, high(blow(0.95 * k), 900))), -27, 0.08)
     # Lame dans la chair : l'attaque franche du fil, la coupe, puis l'humide. Le choc sourd reste loin derrière.
     clean = lambda x: high(x, 260)
     hit = lambda rate: rec('sword-sound-2', rate, 0.15, 0.55)
@@ -333,6 +333,10 @@ def recorded():
         save(f'touche_lames_{i}', mix(0.4, (0, 1, hit(1.45 * k)), (0.015, 0.2, clean(rec(wet, 1.3)))), -20, 0.06)
     for i, (k, wet) in enumerate([(0.78, 'squish-1'), (0.72, 'squish-3')], 1):  # le gros coup : plus lent, plus grave, avec du poids
         save(f'touche_lourd_{i}', mix(0.9, (0, 1, hit(k)), (0.03, 0.4, clean(rec(wet, 0.75))), (0, 0.3, thump(0.25, 170, 70, 0.06))), -13, 0.12)
+    for i, k in enumerate((1, 1.07, 0.94), 1):  # lance (choix de l'utilisateur) : le même coup, bref et grave, avec du poids
+        stab = rec('sword-sound-2', 0.95 * k, 0.12, 0.4)
+        stab = stab * np.exp(-np.maximum(0, np.arange(len(stab)) / SR - 0.12) / 0.08)
+        save(f'touche_lance_{i}', mix(0.6, (0, 1, stab[int(0.03 * SR):]), (0.05, 0.6, clean(rec('chop', 0.84 * k, 0.02))), (0.05, 0.4, thump(0.2, 160, 75, 0.05))), -18, 0.08)
     for i, wet in enumerate(['squish-4', 'squish-5'], 1):  # pointe : très court, puis la chair
         save(f'touche_pique_{i}', mix(0.35, (0, 1, clean(rec('chop', 1.25 + 0.1 * i, 0.02))), (0, 0.8, soft(rec('knifeSlice', 1.2, 0.17, 0.1))), (0.02, 0.35, clean(rec(wet, 1.2, 0.08))),
                                       (0, 0.12, thump(0.1, 240, 110, 0.025))), -19, 0.08)
