@@ -1,5 +1,8 @@
 // Les autres joueurs au bourg : 20 places par seconde reçues du serveur, lissées ici à 60 images/s. Ils ne se gênent pas : on se croise partout.
 import * as THREE from 'three';
+import { BOURG } from '../../../shared/src/content/bourg.ts';
+import { unpackSteed } from '../../../shared/src/steed.ts';
+import { floorAt } from '../../../shared/src/ville.ts';
 import type { Member, Walk } from '../../../shared/src/protocol.ts';
 import { TEAM_COLORS } from '../maquette3d/allies.ts';
 import { type Look, keyOf } from '../maquette3d/armes.ts';
@@ -25,6 +28,7 @@ export class Mates {
       const m = members.find((x) => x.id === mate.id);
       if (m && m.id !== me && keyOf(m) === mate.look) continue;
       this.scene.remove(mate.root);
+      mate.hero.unhorse();
       mate.tag.remove();
       this.list.delete(mate.id);
     }
@@ -33,6 +37,7 @@ export class Mates {
       const known = this.list.get(m.id);
       if (!known) {
         const dressed = this.dress(m, false);
+        dressed.hero.remote = true;
         dressed.hero.show(false);
         this.scene.add(dressed.root);
         const tag = document.createElement('div');
@@ -62,13 +67,13 @@ export class Mates {
   step(): void {
     for (const { goal, hero, steps, ...mate } of this.list.values()) {
       if (!goal) continue;
-      const [x, z, y, facing, mx, my, sprint] = goal;
+      const [x, z, y, facing, mx, my, sprint, , seat, ...steed] = goal;
       hero.was.copy(hero.pos);
       const k = Math.hypot(x - hero.pos.x, z - hero.pos.z) > 5 ? 1 : 1 - Math.exp(-TICK_MS / 70);
       hero.pos.x += (x - hero.pos.x) * k;
       hero.pos.z += (z - hero.pos.z) * k;
       this.list.get(mate.id)!.y += (y - mate.y) * k;
-      hero.h.facing = facing;
+      Object.assign(hero.h, { x: hero.pos.x, y: hero.pos.z, facing, action: seat ? 'mount' : 'idle', t: seat, steed: unpackSteed(steed) });
       hero.mimic(mx, my, Boolean(sprint));
       steps();
     }
@@ -79,8 +84,7 @@ export class Mates {
       tag.hidden = !goal;
       if (!goal) continue;
       hero.place();
-      root.position.y += y;
-      root.scale.setScalar(scale);
+      hero.lift(y, scale, (x, z, h) => floorAt(BOURG, x, z, h)?.y ?? null);
       const p = root.position.clone().setY(root.position.y + 2.9).project(camera);
       if (p.z > 1) p.set(-p.x, -9, 0); // derrière la caméra
       const edge = (v: number, max: number) => Math.max(-max, Math.min(max, v)); // hors de l'image : l'étiquette reste au bord et dit où il est

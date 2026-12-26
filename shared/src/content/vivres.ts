@@ -1,5 +1,5 @@
 // Les vivres. Viandes : une à chaque coup de couteau, EN PLUS du matériau tiré au hasard (Save.food). Légumes et épices : achetés à l'échoppe
-// (Save.grocery ; plus tard, peut-être un potager). Un de chaque fait un plat (repas.ts). Rangés à part du sac, et chacun dans son champ :
+// (Save.grocery ; plus tard, cueillis à cheval dans une zone ouverte). Un de chaque fait un plat (repas.ts). Rangés à part du sac, et chacun dans son champ :
 // une page restée sur une ancienne version ne peut pas effacer ce qu'elle ne connaît pas.
 export type Kind = 'viande' | 'legume' | 'epice';
 /** Ce qu'un repas change (repas.ts). */

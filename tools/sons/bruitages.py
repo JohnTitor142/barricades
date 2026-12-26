@@ -321,6 +321,20 @@ def bow():
 
 
 
+def horse():
+    """La monture : on la siffle, elle s'ébroue, ses sabots ferrés sur la pierre."""
+    def note(sec, *points):
+        f = curve(sec, *points); air = band(noise(sec), 1500, 5000) * 0.12
+        return (np.sin(2 * np.pi * np.cumsum(f * (1 + 0.006 * np.sin(2 * np.pi * 7 * T(sec)))) / SR) + air) * curve(sec, (0, 0), (0.12, 1), (0.8, 0.85), (1, 0))
+    save('siffle', mix(0.9, (0, 0.8, note(0.17, (0, 1500), (1, 2350))), (0.21, 1, note(0.42, (0, 1750), (0.35, 2700), (1, 1900)))), -22, 0.3)
+    def flutter(sec): return unit(band(noise(sec), 220, 1500)) * (0.45 + 0.55 * np.sin(2 * np.pi * np.cumsum(curve(sec, (0, 27), (1, 19))) / SR)) * curve(sec, (0, 0), (0.12, 1), (0.6, 0.6), (1, 0))
+    save('hennit', mix(0.8, (0, 1, flutter(0.6)), (0, 0.4, low(noise(0.55), 420) * curve(0.55, (0, 0), (0.15, 1), (1, 0)))), -22, 0.2)
+    def hoof(p): return mix(0.16, (0, 1, thump(0.12, 210 * p, 88 * p, 0.03, 2)), (0, 0.5, ring(0.1, [980 * p, 1630 * p, 2710 * p], 0.018, 0.7)), (0, 0.4, crackle(0.08, 6, 900, 4200, 0.004, 1.4)))
+    for i, p in enumerate((1.0, 1.08, 0.94), 1):
+        save(f'sabots_trot_{i}', mix(0.24, (0, 1, hoof(p)), (0.018, 0.6, hoof(p * 1.12))), -23, 0.08)
+        save(f'sabots_galop_{i}', mix(0.36, (0, 0.7, hoof(p)), (0.075, 0.85, hoof(p * 1.1)), (0.15, 1, hoof(p * 0.92))), -21, 0.1)
+
+
 def falls():
     """Projeté puis à terre, faux pas, souffle court."""
     save('chute', mix(1.1, (0, 1.1, thump(0.45, 105, 40, 0.13, 2.4)), (0.13, 0.5, thump(0.3, 100, 46, 0.07)), (0, 0.5, low(noise(0.4), 900) * decay(0.4, 0.08)), (0.01, 0.45, crackle(0.6, 34, 700, 4200))), -15, 0.2)
@@ -413,7 +427,7 @@ def voices():
 if __name__ == '__main__':
     folder, only = Path(sys.argv[1]), sys.argv[2:]
     folder.mkdir(parents=True, exist_ok=True)
-    for group in (hunters, monsters, interface, breaks, spells, bow, loot, potion, falls, wounds, voices, carving): group()  # un nouveau groupe va à la fin : le hasard des autres ne change pas
+    for group in (hunters, monsters, interface, breaks, spells, bow, loot, potion, falls, wounds, voices, carving, horse): group()  # un nouveau groupe va à la fin : le hasard des autres ne change pas
     for name, x in OUT.items():
         if only and name not in only: continue
         if not np.isfinite(x).all(): raise SystemExit(f'{name} : valeurs invalides')

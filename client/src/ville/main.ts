@@ -1,6 +1,7 @@
 // Visite du bourg, seul et sans serveur : pour montrer et mesurer le plan. Le jeu ouvre le même bourg depuis maquette3d/main.ts.
 import { GREATSWORD } from '../../../shared/src/content/greatsword.ts';
 import { LEATHER } from '../../../shared/src/content/armor.ts';
+import { stable } from '../maquette3d/cheval.ts';
 import { Chasseur } from '../maquette3d/chasseur.ts';
 import { addGhost, between, createPixelRenderer, loadActors } from '../maquette3d/scene.ts';
 import { Tactile } from '../maquette3d/tactile.ts';
@@ -11,7 +12,8 @@ const TICK = 1000 / 60;
 const canvas = $('view') as HTMLCanvasElement;
 
 async function visit(): Promise<void> {
-  const { hunters } = await loadActors();
+  const { hunters, cheval } = await loadActors();
+  stable(cheval);
   const pixels = createPixelRenderer(canvas);
   const bourg = new Bourg($('town'), canvas, { weapon: 'epee', worn: LEATHER }, {
     dress: () => {

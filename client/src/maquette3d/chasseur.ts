@@ -2,12 +2,14 @@
 import { ROAR, VAULT } from '../../../shared/src/content/spells.ts';
 import { CARVE } from '../../../shared/src/content/harvest.ts';
 import { DRINK, type Flask } from '../../../shared/src/content/potions.ts';
+import { STEED } from '../../../shared/src/content/steed.ts';
+import { Cheval } from './cheval.ts';
 import { between, blend, toon } from './scene.ts';
 import * as THREE from 'three';
 import { FELLED, SLAYER, TIRED, type Move, type Weapon } from '../../../shared/src/content/weapon.ts';
-import { TICK_RATE, msOf } from '../../../shared/src/math.ts';
+import { TICK_RATE, msOf, ticks } from '../../../shared/src/math.ts';
 import { type Kit, LEATHER, kitOf } from '../../../shared/src/content/armor.ts';
-import { type Slayer, type SlayerInput, chargeLevel, createSlayer, heightOf, slayerPhase, stepSlayer } from '../../../shared/src/slayer.ts';
+import { type Slayer, type SlayerInput, chargeLevel, createSlayer, heightOf, riding, slayerPhase, stepSlayer } from '../../../shared/src/slayer.ts';
 
 /** Teinte de l'arme et des effets selon le niveau de charge. */
 export const LEVEL_COLORS = [0x5adcff, 0xf4f0d0, 0xffb638, 0xff4a26];
@@ -51,6 +53,12 @@ function skinner(): THREE.Group {
   return knife;
 }
 
+const SADDLE = 0.86; // m : de combien la selle le porte plus haut que le sol
+/** En selle, où pointent ses membres : à sa gauche, en haut, devant. En miroir de l'autre côté. */
+const SEATED = [
+  ['thigh', 'shin', [0.74, -0.42, 0.52]], ['shin', 'foot', [0.1, -1, -0.22]], ['upperarm', 'forearm', [0.3, -0.9, 0.3]], ['forearm', 'hand', [-0.28, 0.05, 1]],
+] as const;
+
 export class Chasseur {
   readonly weapon: Weapon;
   h: Slayer;
@@ -74,6 +82,10 @@ export class Chasseur {
   private sip = 0; // de 0 à 1 : main à la bouche
   private readonly bottle = new THREE.Mesh(BULB, GLASS.petite);
   private readonly knife = skinner();
+  private readonly joints: { bone: THREE.Object3D; next: THREE.Object3D; way: THREE.Vector3; turn: THREE.Quaternion }[];
+  private seat = { before: 0, now: 0 }; // 0 à pied, 1 en selle
+  horse: Cheval | null = null;
+  remote = false; // un autre joueur : sa place vient du serveur, par à-coups
 
   constructor(weapon: Weapon, root: THREE.Object3D, clips: THREE.AnimationClip[]) {
     this.weapon = weapon;
@@ -85,6 +97,10 @@ export class Chasseur {
       if (!bone) throw new Error(`os absent : ${name}`);
       return { bone, turn: new THREE.Quaternion() };
     });
+    this.joints = [1, -1].flatMap((side) => SEATED.map(([from, to, [x, y, z]]) => {
+      const [bone, next] = [from, to].map((name) => root.getObjectByName(`${name}_${side > 0 ? 'L' : 'R'}`)!);
+      return { bone, next, way: new THREE.Vector3(x * side, y, z).normalize(), turn: new THREE.Quaternion() };
+    }));
     this.bottle.add(new THREE.Mesh(NECK, this.bottle.material));
     this.bottle.visible = false;
     for (const m of [this.bottle, this.bottle.children[0]]) m.renderOrder = 2; // après la silhouette « cachée », comme lui
@@ -144,7 +160,9 @@ export class Chasseur {
     this.h = createSlayer(this.weapon, this.pos.x, this.pos.z, this.h.facing, this.kit);
     if (tired) Object.assign(this.h, { rest, flasks });
   }
-  show(on: boolean): void { this.root.visible = on; }
+  show(on: boolean): void { this.root.visible = on; if (!on) this.unhorse(); }
+  /** Son cheval disparaît d'un coup, avec lui. */
+  unhorse(): void { this.horse?.remove(); this.horse = null; }
   private veiled = false;
   /** La caméra est collée à lui : on ne le dessine plus, pour voir ce qu'il vise. Son ombre reste. */
   veil(on: boolean): void {
@@ -181,10 +199,15 @@ export class Chasseur {
     const h = this.h;
     this.tick++;
     this.rise = { before: this.rise.now, now: heightOf(h) };
-    this.moving = mx !== 0 || my !== 0;
+    const on = riding(h);
+    this.moving = !on && (mx !== 0 || my !== 0);
+    const seated = on ? 1 : h.action === 'mount' ? Math.min(1, h.t / ticks(STEED.mountMs)) : Math.max(0, this.seat.now - 1 / 9);
+    this.seat = { before: this.seat.now, now: seated };
+    if (h.steed && !this.horse && this.root.parent) this.horse = new Cheval(this.root.parent);
+    if (this.horse && !this.horse.step(h.steed, this.remote && !on)) this.unhorse();
     // En marchant il regarde où il va ; sinon, là où vise la souris (ou le coup).
     const walking = (h.action === 'idle' || h.action === 'sheathe' || h.action === 'drink' || h.action === 'winded') && this.moving;
-    const angle = walking ? Math.atan2(my, mx) : h.action === 'hurt' || h.action === 'felled' || h.action === 'dead' ? Math.atan2(-h.dirY, -h.dirX) : h.facing;
+    const angle = h.steed && (on || h.action === 'mount') ? h.steed.facing : walking ? Math.atan2(my, mx) : h.action === 'hurt' || h.action === 'felled' || h.action === 'dead' ? Math.atan2(-h.dirY, -h.dirX) : h.facing;
     const gap = Math.PI / 2 - angle - this.facing;
     this.facing += Math.max(-0.35, Math.min(0.35, Math.atan2(Math.sin(gap), Math.cos(gap))));
     this.animate(sprint);
@@ -194,7 +217,7 @@ export class Chasseur {
     const h = this.h;
     const suffix = h.drawn ? '_drawn' : '';
     const name = h.action === 'attack' ? h.move! : ['roll', 'hurt', 'cast', 'vault', 'stumble', 'winded', 'felled'].includes(h.action) ? h.action + suffix
-      : h.action === 'guard' ? (this.moving ? 'block_walk' : 'block') : h.action !== 'idle' ? h.action
+      : h.action === 'guard' ? (this.moving ? 'block_walk' : 'block') : h.action !== 'idle' && h.action !== 'mount' ? h.action
       : this.moving ? (h.drawn ? 'carry' : sprint ? 'sprint' : 'run') : h.drawn ? 'guard' : 'idle';
     const next = this.get(name);
     const fade = h.action === 'attack' || h.action === 'hurt' || h.action === 'felled' || h.action === 'guard' ? 0.07 : 0.13;
@@ -212,6 +235,7 @@ export class Chasseur {
     }
     if (this.sip) for (const { bone, turn } of this.arm) bone.quaternion.copy(turn);
     if (this.bent) for (const { bone, at, turn } of this.tilted) { bone.position.copy(at); bone.quaternion.copy(turn); }
+    if (this.seat.before) for (const { bone, turn } of this.joints) bone.quaternion.copy(turn);
     this.mixer.update(1 / TICK_RATE);
     const ms = msOf(h.t);
     const length = next.getClip().duration * 1000 - 1;
@@ -237,6 +261,7 @@ export class Chasseur {
       next.time = Math.max(0, Math.min(length, at)) / 1000;
       this.mixer.update(0);
     }
+    if (this.seat.now) this.sit(this.seat.now);
     const lean = this.weapon.moves[h.move ?? '']?.arrows && h.action === 'attack' ? Math.max(-0.5, Math.min(1, h.pitch)) : 0;
     this.bent += (lean - this.bent) * 0.3;
     if (Math.abs(this.bent) < 0.01) this.bent = 0;
@@ -257,6 +282,20 @@ export class Chasseur {
     }
     this.holdKnife(h.action === 'carve' && ms > 180 && ms < CARVE.ms - 200);
     this.raiseFlask(h.action === 'drink' ? Math.min(1, ms / 250, (DRINK.ms - ms) / 250) : 0);
+  }
+
+  /** À califourchon, les mains aux rênes (k de 0 à 1) : chaque os est tourné vers sa direction, le geste n'est pas dans le modèle. */
+  private sit(k: number): void {
+    this.root.updateMatrixWorld(true);
+    const world = this.root.getWorldQuaternion(new THREE.Quaternion());
+    for (const x of this.joints) x.turn.copy(x.bone.quaternion);
+    for (const { bone, next, way } of this.joints) {
+      const now = next.getWorldPosition(new THREE.Vector3()).sub(bone.getWorldPosition(new THREE.Vector3())).normalize();
+      const by = new THREE.Quaternion().slerp(new THREE.Quaternion().setFromUnitVectors(now, way.clone().applyQuaternion(world)), k);
+      const turned = bone.getWorldQuaternion(new THREE.Quaternion()).premultiply(by);
+      bone.quaternion.copy(bone.parent!.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(turned));
+      bone.updateMatrixWorld(true);
+    }
   }
 
   /** Le couteau suit la main droite, la pointe vers le bas et vers l'avant. */
@@ -305,10 +344,24 @@ export class Chasseur {
     this.bottle.rotation.set(-2.1 * this.sip, 0, 0); // le goulot vers la bouche
   }
 
+  /** Dans un lieu en relief : à la hauteur y ; ground : celle du sol sous son cheval, s'il est à côté. */
+  lift(y: number, scale: number, ground: (x: number, z: number, y: number) => number | null): void {
+    this.root.position.y = this.root.position.y * scale + y;
+    this.root.scale.setScalar(scale);
+    const { horse } = this;
+    if (!horse) return;
+    const { x, z } = horse.root.position;
+    horse.lift(riding(this.h) ? y : ground(x, z, horse.floor) ?? ground(x, z, y) ?? y);
+    horse.root.scale.setScalar(scale);
+  }
+
   place(): void {
     blend(this.root.position, this.was, this.pos);
     this.root.position.y = this.rise.before + (this.rise.now - this.rise.before) * between.k;
     this.root.rotation.y = this.facing;
+    const seat = this.seat.before + (this.seat.now - this.seat.before) * between.k;
+    this.horse?.place(riding(this.h) ? this.root : null);
+    if (seat) this.root.position.y += SADDLE * seat + (this.h.action === 'mount' ? 0.55 * Math.sin(Math.PI * seat) : 0) + (this.horse?.bob ?? 0) * seat;
     const { h } = this;
     const beat = Math.sin((msOf(h.t) / VAULT.toMs) * 3 * Math.PI);
     for (const w of this.wings) {

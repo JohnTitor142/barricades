@@ -10,7 +10,7 @@ import { type Look, wear } from './armes.ts';
 import { BOW } from '../../../shared/src/content/bow.ts';
 import { DEG, SLAYER } from '../../../shared/src/content/weapon.ts';
 import { ROAR, SLOTS, SPELLS, type Slot } from '../../../shared/src/content/spells.ts';
-import { type SlayerInput, airborne, blade, canCast, carves, chargeLevel, currentHit, feed, grazeSlayer, hurtSlayer, moveOf, noInput, options, roars, canDrink, slayerInvincible, slayerPhase, sweep, swinging, weariness } from '../../../shared/src/slayer.ts';
+import { type SlayerInput, airborne, blade, canCast, carves, chargeLevel, currentHit, feed, grazeSlayer, hurtSlayer, moveOf, noInput, options, riding, roars, canDrink, slayerInvincible, slayerPhase, sweep, swinging, weariness } from '../../../shared/src/slayer.ts';
 import { angleDiff, clamp, msOf, ticks } from '../../../shared/src/math.ts';
 import { ARENA, type Boss, beginAttack, bodyRadius, clipTime, createBoss, enrage, flying as isFlying, hearRoar, helpless, hurtBoss, isBroken, moveBoss, paced, parry, pauseOf, repels, rushing, safeDistance, tickAttack, tickShots, toughness, twist } from '../../../shared/src/boss.ts';
 import { type Ailing, ailingView, ailmentNeed, elementDamage, wakeFactor } from '../../../shared/src/ailments.ts';
@@ -43,6 +43,8 @@ import { mountAccount } from './compte.ts';
 import { MATERIALS } from '../../../shared/src/content/materials.ts';
 import { mountOrders, renew } from './primes.ts';
 import { ORDERS, pending, ready } from '../../../shared/src/primes.ts';
+import { stable } from './cheval.ts';
+import { STEED } from '../../../shared/src/content/steed.ts';
 import { mountTavern } from './taverne.ts';
 import { type Lieu, Satchel } from './sac.ts';
 import { Arrows, type Struck } from './fleches.ts';
@@ -309,6 +311,7 @@ async function start(): Promise<void> {
   const sun = buildArena(scene);
 
   const models = await loadActors();
+  stable(models.cheval);
   const { hunters, wardrobe } = models;
   const bestiary = mountBestiary($('foe'));
   const actors: Record<string, Actor> = { vouivre: new Actor(vouivre(models.vouivre)), behemoth: new Actor(behemoth(models.behemoth)) };
@@ -1006,7 +1009,7 @@ async function start(): Promise<void> {
   }
   function showControls(): void {
     const style = WEAPONS[ARMS[satchel.shown].kind].help.split(' · ');
-    const lines = touch.on ? TOUCH_HELP(style, SLOTS.filter((slot) => satchel.kit($('training').checked).spells.includes(slot)).map((slot) => `${SPELLS[slot].name} : ${SPELLS[slot].help}`)) : ['ZQSD ou flèches : bouger', ...(free() ? ['Souris : tourner la vue, tu frappes droit devant', 'Molette : reculer ou avancer la vue', 'Tab : libérer la souris'] : ['Souris : viser', 'Molette : reculer ou avancer la vue']), ...style, 'Espace : roulade ; d’affilée, elle protège moins, puis tu trébuches (1 s de repos suffit)', 'Un gros coup te renverse : intouchable, le temps de te relever', ...SLOTS.flatMap((slot, i) => (satchel.kit($('training').checked).spells.includes(slot) ? [`${'AER'[i]} : ${SPELLS[slot].name}. ${SPELLS[slot].help}`] : [])), '1 et 2 : boire une petite ou une grande potion (2 s, l’arme se range ; un coup reçu interrompt)', 'Maj : ranger l’arme et sprinter', ...(free() ? [] : ['W / X : tourner la caméra']), 'M : couper le son', 'F ou clic molette : Rupture. Sur une plaie ouverte, elle la fait éclater : énormes dégâts et le monstre chancelle ; sans plaie à portée et jauge pleine, c’est le coup ultime de l’arme', 'F maintenu : relever un allié', 'Barre jaune sous ses PV : pleine, un coup à la tête l’étourdit', 'Cornes, ailes, queue de la Vouivre : frappe-les assez et elles cassent, chacune donne ses matériaux', 'Échap : pause'];
+    const lines = touch.on ? TOUCH_HELP(style, SLOTS.filter((slot) => satchel.kit($('training').checked).spells.includes(slot)).map((slot) => `${SPELLS[slot].name} : ${SPELLS[slot].help}`)) : ['ZQSD ou flèches : bouger', ...(free() ? ['Souris : tourner la vue, tu frappes droit devant', 'Molette : reculer ou avancer la vue', 'Tab : libérer la souris'] : ['Souris : viser', 'Molette : reculer ou avancer la vue']), ...style, 'Espace : roulade ; d’affilée, elle protège moins, puis tu trébuches (1 s de repos suffit)', 'Un gros coup te renverse : intouchable, le temps de te relever', ...SLOTS.flatMap((slot, i) => (satchel.kit($('training').checked).spells.includes(slot) ? [`${'AER'[i]} : ${SPELLS[slot].name}. ${SPELLS[slot].help}`] : [])), '1 et 2 : boire une petite ou une grande potion (2 s, l’arme se range ; un coup reçu interrompt)', 'Maj : ranger l’arme et sprinter', 'C : appeler ton cheval ; il arrive en 1,5 s et tu montes. Maj pour galoper ; C, attaquer ou rouler fait descendre. On boit en selle, mais on y reste vulnérable', ...(free() ? [] : ['W / X : tourner la caméra']), 'M : couper le son', 'F ou clic molette : Rupture. Sur une plaie ouverte, elle la fait éclater : énormes dégâts et le monstre chancelle ; sans plaie à portée et jauge pleine, c’est le coup ultime de l’arme', 'F maintenu : relever un allié', 'Barre jaune sous ses PV : pleine, un coup à la tête l’étourdit', 'Cornes, ailes, queue de la Vouivre : frappe-les assez et elles cassent, chacune donne ses matériaux', 'Échap : pause'];
     $('controls').replaceChildren(...lines.map((line) => {
       const [key, ...what] = line.split(' : ');
       const [li, b] = [document.createElement('li'), document.createElement('b')];
@@ -1339,7 +1342,7 @@ async function start(): Promise<void> {
     }
     between.k = rest / TICK;
     const room = link ? `Salon ${$('room-code').textContent} · ${members.length} joueur${members.length > 1 ? 's' : ''} · ` : '';
-    town.note = `${room}Cible : ${quarry()} · ${purse()}${touch.on ? '' : ' — Maj : courir · P : plan · Échap : menu'}`;
+    town.note = `${room}Cible : ${quarry()} · ${purse()}${touch.on ? '' : ' — Maj : courir · C : cheval · P : plan · Échap : menu'}`;
     sound.listen({ x: town.hero.pos.x, z: town.hero.pos.z }, town.view.now.yaw);
     town.draw(ms, pixels, $('outline').checked);
   }
@@ -1517,7 +1520,7 @@ async function start(): Promise<void> {
 
   let stopped = false; // les mesures automatiques avancent le temps elles-mêmes
   const keys = new Set<string>();
-  const pressed: { roll: boolean; left: boolean; right: boolean; burst: boolean; cast: Slot | null; drink: Flask | null } = { roll: false, left: false, right: false, burst: false, cast: null, drink: null }; // appuis gardés jusqu'au prochain pas
+  const pressed: { roll: boolean; left: boolean; right: boolean; burst: boolean; call: boolean; cast: Slot | null; drink: Flask | null } = { roll: false, left: false, right: false, burst: false, call: false, cast: null, drink: null }; // appuis gardés jusqu'au prochain pas
   const mouse = { x: 0, y: 0, seen: false, left: false, right: false };
   let script: Partial<SlayerInput> | null = null; // les mesures automatiques jouent à la place du clavier
   function sip(flask: Flask): void {
@@ -1552,6 +1555,7 @@ async function start(): Promise<void> {
     if (strolling && e.code === 'KeyF') bourg!.act();
     if (strolling && e.code === 'KeyP') bourg!.showPlan(!bourg!.plan);
     if (e.code === 'Tab' && free()) { if (held()) release(); else { loose = false; grab(); } }
+    if (e.code === 'KeyC') { if (strolling) bourg!.call(); else pressed.call = true; }
     if (strolling) return; // ni coups, ni sorts, ni potions au bourg
     if (e.code === 'Space') pressed.roll = true;
     if (e.code === 'KeyN') pass();
@@ -1572,6 +1576,7 @@ async function start(): Promise<void> {
     $('harvest-done').addEventListener(type, () => { if (down) keys.add('KeyG'); else keys.delete('KeyG'); });
   [...$('spells').children].forEach((el, i) => el.addEventListener('pointerdown', () => { if (touch.on) pressed.cast = SLOTS[i]; }));
   [...$('flasks').children].forEach((el, i) => el.addEventListener('pointerdown', () => { if (touch.on) sip(FLASKS[i]); }));
+  $('steed').addEventListener('pointerdown', () => { if (touch.on) pressed.call = true; });
   $('pad-menu').onclick = () => openMenu();
   $('trainer-title').onclick = () => { $('trainer').classList.toggle('folded'); };
   const upright = matchMedia('(orientation: portrait)');
@@ -1660,7 +1665,10 @@ async function start(): Promise<void> {
     const move = new THREE.Vector3(x, 0, z).applyAxisAngle(new THREE.Vector3(0, 1, 0), view.goal.yaw); // relatif à la caméra
     let input: SlayerInput = { ...noInput(script ? hero.h.facing : aim()), ...(!script && hero.weapon === BOW ? bowSight() : {}), mx: move.x, my: move.z, ...pressed, leftHeld: mouse.left, rightHeld: mouse.right, sprint: sprinting(), ...script };
     if (halted && !script) input = noInput(hero.h.facing); // menu ouvert en plein combat à plusieurs
-    const friend = keys.has('KeyF') && hero.h.action === 'idle' && !input.roll ? allies.toLift(hero.pos) : null;
+    const mounted = riding(hero.h);
+    if (mounted && input.burst && online() && allies.toLift(hero.pos)) input = { ...input, burst: false, call: true }; // on ne relève personne du haut de sa selle
+    const friend = keys.has('KeyF') && hero.h.action === 'idle' && !mounted && !input.roll ? allies.toLift(hero.pos) : null;
+    if (friend && hero.h.steed) hero.h.steed.wants = false;
     lifting = friend?.id ?? 0;
     if (!friend && (input.burst || (gather && keys.has('KeyF') && hero.h.action === 'idle'))) { // après la victoire, on peut aussi la tenir ; près d'un morceau, la touche dépèce ; mais une plaie ouverte à portée passe d'abord
       const meat = meatNear();
@@ -1672,9 +1680,9 @@ async function start(): Promise<void> {
     if (input.burst && hero.h.meter >= 1 && !gashNear()) input = { ...input, burst: false, ultimate: true };
     if (friend) input = noInput(Math.atan2(friend.hero.pos.z - hero.pos.z, friend.hero.pos.x - hero.pos.x)); // penché sur lui, sans défense
     sent = input;
-    pressed.roll = pressed.left = pressed.right = pressed.burst = false;
+    pressed.roll = pressed.left = pressed.right = pressed.burst = pressed.call = false;
     pressed.cast = pressed.drink = null;
-    if (script) script = { ...script, cast: null, drink: null, roll: false, left: false, right: false, burst: false };
+    if (script) script = { ...script, cast: null, drink: null, roll: false, left: false, right: false, burst: false, call: false };
     return input;
   }
 
@@ -2096,7 +2104,7 @@ async function start(): Promise<void> {
       if (small.textContent !== more) small.textContent = more;
     };
     $('move').textContent = m ? m.name + (m.charges ? ` ${'◆'.repeat(level)}${'◇'.repeat(3 - level)}` : '')
-      : h.action === 'dead' ? 'À terre' : h.action === 'guard' ? 'Garde' : h.action === 'roll' ? (h.tired ? 'Roulade fatiguée' : 'Roulade') : h.action === 'stumble' ? 'Faux pas' : h.action === 'winded' ? 'À bout de souffle' : h.action === 'felled' ? 'Renversé' : h.action === 'cast' ? SPELLS.casque.name : h.action === 'vault' ? SPELLS.bottes.name : h.action === 'drink' ? `${POTIONS[h.thirst ?? 'petite'].name} · ${Math.ceil((DRINK.ms - msOf(h.t)) / 1000)} s` : h.drawn ? 'Arme sortie' : 'Arme rangée';
+      : riding(h) ? 'En selle' : h.action === 'mount' ? 'Il monte' : h.action === 'dead' ? 'À terre' : h.action === 'guard' ? 'Garde' : h.action === 'roll' ? (h.tired ? 'Roulade fatiguée' : 'Roulade') : h.action === 'stumble' ? 'Faux pas' : h.action === 'winded' ? 'À bout de souffle' : h.action === 'felled' ? 'Renversé' : h.action === 'cast' ? SPELLS.casque.name : h.action === 'vault' ? SPELLS.bottes.name : h.action === 'drink' ? `${POTIONS[h.thirst ?? 'petite'].name} · ${Math.ceil((DRINK.ms - msOf(h.t)) / 1000)} s` : h.drawn ? 'Arme sortie' : 'Arme rangée';
     $('move').style.color = `#${LEVEL_COLORS[hero.heat].toString(16).padStart(6, '0')}`;
     if (charging) row('way-left', true, 'Relâche pour frapper', level < 3 ? 'tiens encore : plus fort' : 'charge pleine !', level === 3);
     else if (left?.move) row('way-left', left.ready, name(left.move), then(left.move), left.move === w.guard?.counter);
@@ -2169,6 +2177,10 @@ async function start(): Promise<void> {
   }
   function showFlasks(): void {
     const { h } = hero;
+    const { steed } = h;
+    const el = $('steed');
+    el.className = `spell${riding(h) ? ' on' : ''}${h.action !== 'dead' && steed?.stage !== 'come' ? ' ready' : ''}`;
+    el.querySelector('i')!.style.height = `${steed?.stage === 'come' ? 100 * (1 - msOf(steed.t) / STEED.comeMs) : 0}%`;
     [...$('flasks').children].forEach((el, i) => {
       const flask = FLASKS[i];
       el.className = `spell${h.action === 'drink' && h.thirst === flask ? ' on' : ''}${canDrink(h, flask) ? ' ready' : ''}`;
@@ -2210,6 +2222,8 @@ async function start(): Promise<void> {
     if (h.action === 'carve' || h.knife) return 'Tu dépèces…';
     const meat = meatNear();
     if (meat) return `${touch.on ? 'Dépecer :' : 'F : dépecer'} ${meat.cut === 'queue' ? 'la queue' : 'le corps'}`;
+    const { steed } = h;
+    if (steed?.stage === 'wait' && !steed.wants && Math.hypot(steed.x - h.x, steed.y - h.y) < STEED.reach) return touch.on ? 'Ton cheval t’attend : fer à cheval pour monter' : 'Ton cheval t’attend : C pour monter';
     if (gather?.ready && gather.cuts) return 'Approche-toi du corps pour le dépecer';
     if (h.riposte > 0) return 'Garde parfaite : riposte !';
     if (boss.sim.wounds.open && !over) return touch.on ? 'Plaie ouverte : Rupture pour la faire éclater' : 'Plaie ouverte : F pour la faire éclater';
@@ -2400,6 +2414,7 @@ async function start(): Promise<void> {
     get lasted() { return lasted; }, get gather() { return gather; }, meatNear,
     kill() { boss.sim.hp = 1; },
     get allies() { return [...allies.list.values()].map((a) => ({ id: a.id, weaponId: a.weaponId, look: a.look, x: a.hero.pos.x, z: a.hero.pos.z, action: a.hero.h.action, shell: a.hero.h.shell, move: a.hero.h.move, hp: a.hero.h.hp, down: a.down, lift: a.lift, seen: a.seen })); },
+    get riders() { return [...allies.list.values()].map(({ hero: { h, horse } }) => ({ stage: h.steed?.stage, seen: Boolean(horse?.root.visible) })); },
     get sim() { return boss.sim; },
     get link() { return link; },
     play(input: Partial<SlayerInput> | null) { script = input; },

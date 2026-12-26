@@ -114,10 +114,11 @@ export type Sound = ReturnType<typeof createSound>;
 
 const SWING: Record<string, [string, number]> = { epee: ['air_epee', 0.17], lames: ['air_lames', 0.05], lance: ['air_lance', 0.1], arc: ['corde', 0] };
 const STRIDE = 1.9; // mètres entre deux pas
+const HOOVES = [2.8, 3.45]; // m : un battement de trot, une foulée de demi-galop
 
 /** Les sons d'un chasseur, déduits de ce qui a changé dans son état : valable pour soi comme pour un allié. */
 export function heroSounds(sound: Sound, hero: Chasseur, volume = 1): () => void {
-  let before = { ...hero.h, hit: -1, level: 0 };
+  let before = { ...hero.h, hit: -1, level: 0, stage: hero.h.steed?.stage };
   let walked = 0;
   return () => {
     const h = hero.h;
@@ -154,9 +155,14 @@ export function heroSounds(sound: Sound, hero: Chasseur, volume = 1): () => void
     else if ((h.action === 'hurt' || h.action === 'felled') && (began || h.t < before.t)) say(hero.weapon.guard && h.stamina <= 0 ? 'brisee' : 'blesse');
     else if (h.slide > before.slide) say('bloque');
     else if (h.hp < before.hp && h.action === 'attack') say(hero.weapon.guard ? 'bloque' : 'encaisse');
+    const stage = h.steed?.stage;
+    if (stage === 'come' && before.stage !== 'come') say('siffle');
+    if (stage === 'wait' && before.stage === 'come') say('hennit', { gain: 0.7 });
+    const on = stage === 'ride';
     const moved = Math.hypot(h.x - before.x, h.y - before.y);
     if ((h.action === 'idle' || h.action === 'sheathe' || h.action === 'guard' || h.action === 'drink') && moved < 1) walked += moved;
-    if (walked > STRIDE) { walked = 0; say('pas'); }
-    before = { ...h, hit, level };
+    const quick = on && h.steed!.speed > 12;
+    if (walked > (on ? HOOVES[Number(quick)] : STRIDE)) { walked = 0; say(on ? (quick ? 'sabots_galop' : 'sabots_trot') : 'pas'); }
+    before = { ...h, hit, level, stage };
   };
 }

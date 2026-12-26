@@ -6,8 +6,10 @@ import { type Kit, LEATHER, kitOf } from './content/armor.ts';
 import { CARVE } from './content/harvest.ts';
 import { DRINK, type Flask, POTIONS } from './content/potions.ts';
 import { ROAR, SCALES, SLOTS, SPELLS, type Slot, VAULT } from './content/spells.ts';
+import { STEED } from './content/steed.ts';
 import { DT, msOf, ticks, turnToward } from './math.ts';
 import type { Shape } from './shapes.ts';
+import { type Steed, comeBack, comeTo, release, steer, stepLoose } from './steed.ts';
 
 /** roll / left / right = « vient d'être appuyé ». */
 export interface SlayerInput {
@@ -25,6 +27,7 @@ export interface SlayerInput {
   drink?: Flask | null; // potion demandée, vient d'être appuyée
   burst?: boolean; // Rupture, vient d'être appuyée
   ultimate?: boolean; // coup ultime, même touche : la page choisit, elle sait s'il y a une plaie à portée
+  call?: boolean; // appeler sa monture, ou en descendre ; vient d'être appuyé
   carve?: boolean; // dépecer, vient d'être appuyé : la page a vérifié qu'il y a de quoi
 }
 export const noInput = (aim = 0): SlayerInput => ({ mx: 0, my: 0, aim, roll: false, left: false, right: false, leftHeld: false, rightHeld: false, sprint: false });
@@ -43,7 +46,7 @@ export interface Slayer {
   stamina: number;
   staminaWait: number;
   drawn: boolean;
-  action: 'idle' | 'roll' | 'attack' | 'guard' | 'sheathe' | 'hurt' | 'dead' | 'cast' | 'vault' | 'drink' | 'stumble' | 'winded' | 'felled' | 'carve';
+  action: 'idle' | 'roll' | 'attack' | 'guard' | 'sheathe' | 'hurt' | 'dead' | 'cast' | 'vault' | 'drink' | 'stumble' | 'winded' | 'felled' | 'carve' | 'mount';
   t: number; // ticks dans l'action (la charge n'y compte pas)
   move: string | null;
   charge: number; // ticks de charge
@@ -70,13 +73,14 @@ export interface Slayer {
   calm: number; // ticks sans rouler avant d'être de nouveau frais
   tired: boolean; // la roulade en cours est la deuxième d'affilée
   fling: number; // mètres dont le coup le projette
+  steed: Steed | null; // sa monture, si elle est là
   buffer: { press: Press; left: number } | null;
 }
 
 export function createSlayer(weapon: Weapon, x: number, y: number, facing = 0, kit: Kit = kitOf(LEATHER)): Slayer {
   return { weapon, kit, x, y, facing, pitch: 0, hp: SLAYER.hp, stamina: kit.stamina, staminaWait: 0, drawn: false, action: 'idle', t: 0, move: null, charge: 0,
     after: '', struck: [], dirX: 1, dirY: 0, grace: 0, guardRest: 0, parried: false, slide: 0, riposte: 0, flow: 0, meter: 0, primed: 0, clashed: false, shell: 0,
-    rest: { casque: 0, plastron: 0, bottes: 0 }, flasks: { petite: POTIONS.petite.count, grande: POTIONS.grande.count }, thirst: null, knife: false, grazed: false, rolls: 0, calm: 0, tired: false, fling: 0, buffer: null };
+    rest: { casque: 0, plastron: 0, bottes: 0 }, flasks: { petite: POTIONS.petite.count, grande: POTIONS.grande.count }, thirst: null, knife: false, grazed: false, rolls: 0, calm: 0, tired: false, fling: 0, steed: null, buffer: null };
 }
 
 export type SlayerPhase = 'windup' | 'charge' | 'strike' | 'recovery';
@@ -223,7 +227,7 @@ const inDodge = (s: Slayer): boolean => s.action === 'roll' || s.action === 'vau
 const dodged = (s: Slayer): boolean => (s.action === 'roll' ? s.stamina > 0 && msOf(s.t) >= s.weapon.dodge.chain + (s.tired ? TIRED.slowMs : 0) : s.action === 'vault' && msOf(s.t) >= VAULT.chainMs);
 const canGuard = (s: Slayer): boolean => free(s) || dodged(s);
 const canLeave = (s: Slayer): boolean => free(s) || Boolean(moveOf(s)?.cancel && slayerPhase(s) === 'windup');
-const canRoll = (s: Slayer): boolean => s.stamina > 0 && (canLeave(s) || s.action === 'drink' || s.action === 'carve'); // on peut toujours fuir : la potion est perdue, le morceau reste
+const canRoll = (s: Slayer): boolean => s.stamina > 0 && (canLeave(s) || s.action === 'drink' || s.action === 'carve' || s.action === 'mount'); // on peut toujours fuir : la potion est perdue, le morceau reste
 /** Ce que donnerait la prochaine roulade : 0 entière, 1 moins protégée, 2 faux pas. */
 export const weariness = (s: Slayer): number => Math.min(2, s.rolls);
 /** Ce sort peut-il partir maintenant ? */
@@ -274,11 +278,46 @@ function head(s: Slayer, input: SlayerInput): void {
   s.facing = Math.atan2(s.dirY, s.dirX);
 }
 
+// ---- La monture ----
+export const riding = (s: Slayer): boolean => s.steed?.stage === 'ride';
+const gap = (s: Slayer): number => Math.hypot(s.steed!.x - s.x, s.steed!.y - s.y);
+/** Il quitte la selle ; elle s'en va. */
+export function dismount(s: Slayer): void { if (riding(s)) release(s.steed!); }
+/** Il a mieux à faire que monter : elle l'attend. */
+function forget(s: Slayer): void { dismount(s); if (s.steed) s.steed.wants = false; }
+/** L'appelle ; à côté d'elle, monte ; en selle, descend. from, aside : là où la place manque (le bourg). */
+export function whistle(s: Slayer, aim: number, from?: number, aside?: number): void {
+  const { steed } = s;
+  if (s.action === 'dead' || s.action === 'mount') return;
+  if (riding(s)) dismount(s);
+  else if (!steed || steed.stage === 'leave') s.steed = comeTo(s.x, s.y, aim, from, aside);
+  else if (steed.stage === 'wait' && gap(s) > STEED.reach) comeBack(steed, s.x, s.y);
+  else steed.wants = true;
+}
+/** Un tick de sa monture tant qu'il est à pied, et le saut en selle. */
+export function stepSteed(s: Slayer): void {
+  const { steed } = s;
+  if (!steed || riding(s)) return;
+  if (s.thirst || s.knife || s.action === 'drink') steed.wants = false; // la potion passe d'abord
+  if (s.action === 'mount') {
+    const left = ticks(STEED.mountMs) - s.t;
+    s.x += (steed.x - s.x) / left;
+    s.y += (steed.y - s.y) / left;
+    if (++s.t < ticks(STEED.mountMs)) return;
+    Object.assign(steed, { stage: 'ride', t: 0, speed: 0 });
+    Object.assign(s, { action: 'idle', t: 0 });
+    return;
+  }
+  if (!stepLoose(steed, s.x, s.y)) { s.steed = null; return; }
+  if (steed.stage === 'wait' && steed.wants && (s.action === 'idle' || s.action === 'sheathe') && gap(s) <= STEED.reach) Object.assign(s, { action: 'mount', t: 0, drawn: false });
+}
+
 function consume(s: Slayer, input: SlayerInput): void {
   const press = s.buffer?.press;
   if (!press) return;
   if (press === 'roll') {
     if (!canRoll(s)) return;
+    dismount(s); // il plonge de sa selle
     head(s, input);
     spend(s, s.weapon.dodge.stamina);
     leaveGuard(s);
@@ -289,14 +328,17 @@ function consume(s: Slayer, input: SlayerInput): void {
     drink(s, press);
   } else if (press === 'carve') {
     if (!free(s) && !dodged(s)) return;
+    forget(s);
     s.facing = input.aim;
     skin(s);
   } else if (press !== 'left' && press !== 'right' && press !== 'burst' && press !== 'ultimate') {
     if (!canCast(s, press)) return;
+    if (press !== 'plastron') forget(s);
     cast(s, press, input);
   } else {
     const id = answer(s, press);
     if (!id) return;
+    forget(s);
     start(s, id, input.aim);
   }
   s.buffer = null;
@@ -320,10 +362,16 @@ function slideOn(s: Slayer, metres: number, ms: number): void {
   s.y += s.dirY * step;
 }
 
+/** Un tick à boire. */
+function sip(s: Slayer): void {
+  s.hp = Math.min(SLAYER.hp, s.hp + drunk(s.thirst!, s.t + 1, s.kit.heal) - drunk(s.thirst!, s.t, s.kit.heal));
+  if (++s.t >= ticks(DRINK.ms)) Object.assign(s, { action: 'idle', t: 0, thirst: null });
+}
+
 /** Un tick de 1/60 s. */
 export function stepSlayer(s: Slayer, input: SlayerInput): void {
   for (const slot of SLOTS) if (s.rest[slot] > 0) s.rest[slot]--; // même à terre
-  if (s.action === 'dead') { s.t++; return; }
+  if (s.action === 'dead') { s.t++; if (s.steed && !stepLoose(s.steed, s.x, s.y)) s.steed = null; return; }
   const w = s.weapon;
   if (s.buffer && --s.buffer.left < 0) s.buffer = null;
   const press: Press | null = input.cast ?? input.drink ?? (input.roll ? 'roll' : input.carve ? 'carve' : input.ultimate ? 'ultimate' : input.burst ? 'burst' : input.right && !w.guard ? 'right' : input.left ? 'left' : null);
@@ -336,13 +384,18 @@ export function stepSlayer(s: Slayer, input: SlayerInput): void {
   if (s.action !== 'sheathe' && s.action !== 'drink') s.thirst = null; // un autre geste : il ne boira plus
   if (s.action !== 'sheathe') s.knife = false;
   if (s.action !== 'attack') s.primed = 0;
+  if (input.call) whistle(s, input.aim);
   if (s.calm > 0 && s.action !== 'roll' && s.action !== 'stumble' && s.action !== 'winded' && --s.calm === 0) s.rolls = 0;
   if (s.staminaWait > 0) s.staminaWait--;
   else if (s.action !== 'roll' && s.action !== 'stumble' && s.action !== 'guard') s.stamina = Math.min(s.kit.stamina, s.stamina + SLAYER.staminaRegen * s.kit.recover * DT);
 
   consume(s, input);
+  const seated = s.action === 'mount';
+  stepSteed(s);
+  if (seated || s.action === 'mount') return;
 
   if (w.guard && input.rightHeld && s.action !== 'guard' && canGuard(s)) {
+    forget(s);
     Object.assign(s, { action: 'guard', t: s.guardRest > 0 ? ticks(w.guard.perfectMs) : 0, move: null, charge: 0, drawn: true, slide: 0, parried: false, facing: input.aim });
   }
   if (s.action === 'guard') {
@@ -355,6 +408,16 @@ export function stepSlayer(s: Slayer, input: SlayerInput): void {
       s.t++;
       return;
     }
+  }
+  if (riding(s) && (s.action === 'idle' || s.action === 'drink')) { // boire ne la ralentit pas
+    const steed = s.steed!;
+    steer(steed, input.mx, input.my, input.sprint);
+    s.x += Math.cos(steed.facing) * steed.speed * DT;
+    s.y += Math.sin(steed.facing) * steed.speed * DT;
+    Object.assign(steed, { x: s.x, y: s.y });
+    s.facing = steed.facing;
+    if (s.action === 'drink') sip(s);
+    return;
   }
   if (s.action === 'idle') {
     const sprint = input.sprint && (input.mx !== 0 || input.my !== 0);
@@ -375,8 +438,7 @@ export function stepSlayer(s: Slayer, input: SlayerInput): void {
   if (s.action === 'drink') {
     walk(s, input, DRINK.speed);
     s.facing = input.aim;
-    s.hp = Math.min(SLAYER.hp, s.hp + drunk(s.thirst!, s.t + 1, s.kit.heal) - drunk(s.thirst!, s.t, s.kit.heal));
-    if (++s.t >= ticks(DRINK.ms)) Object.assign(s, { action: 'idle', t: 0, thirst: null });
+    sip(s);
     return;
   }
   if (s.action === 'carve') {
@@ -508,6 +570,7 @@ export function hurtSlayer(s: Slayer, blow: number, away: number, fells = 0, sol
   }
   if (s.hp > 0) lose(damage * factor);
   leaveGuard(s);
+  if (s.hp > 0) dismount(s); else if (s.steed) release(s.steed); // le coup le jette à bas
   Object.assign(s, { action: s.hp <= 0 ? 'dead' : fells ? 'felled' : 'hurt', fling: fells, t: 0, move: null, charge: 0, buffer: null, riposte: 0, dirX: Math.cos(away), dirY: Math.sin(away) });
   return { outcome: s.hp > 0 ? outcome : 'dead', lost: before - s.hp };
 }

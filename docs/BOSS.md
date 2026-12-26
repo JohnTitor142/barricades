@@ -585,7 +585,7 @@ distincts et animés, dont les parties cassées servent à fabriquer des armes p
 - Contrôle : `node tools/tactile.mjs`, vrais appuis à plusieurs doigts sur 568×320 et 863×360 (cibles de 40 px au moins, rien de caché ni de chevauché).
 - Pas mesuré : un VRAI téléphone (fluidité, chaleur, Safari, encoche, taille ressentie des boutons), et la coop au doigt.
 
-## BOURG, la ville où se retrouvent les joueurs (26/12/2026, 2e VERSION EN ATTENTE d'avis, PAS en ligne)
+## BOURG, la ville où se retrouvent les joueurs (26/12/2026, EN LIGNE)
 Demandé : un comptoir de quête pour lancer les chasses, une forge, un endroit pour stocker plus tard accessoires et consommables (potions,
 pièges, munitions, comme Monster Hunter ; on n'y dépose pas armes, armures ni matériaux). Puis, après une première visite : plus grand, pour
 s'y balader ; des maisons d'habitation « inutiles », pour la crédibilité ; quelques habitants qui regardent et saluent, rien de plus ; pas de
@@ -638,7 +638,7 @@ lignes droites : un village le long d'une rivière, un pont, de quoi faire sur l
 - 36 plats, 30 écus d'ingrédients : le prix d'un repas de la carte, donc la règle des primes tient. Testé : un plat bat toujours le repas de la carte du même effet, attaque +10 % au plus.
 - Sauvegarde : `grocery` (légumes et épices), à part de `food` (viandes) pour qu'une page d'avant ne les efface pas ; le plat est dans `meal`, « rouge+chou+piment ». Une page d'avant qui enregistre perd seulement le plat déjà cuisiné.
 
-### Panneau des primes : commandes personnelles (demandé et fait le 26/12/2026, EN ATTENTE d'avis, PAS en ligne)
+### Panneau des primes : commandes personnelles (demandé et fait le 26/12/2026, EN LIGNE)
 - Demandé : des quêtes personnelles, où l'on rapporte des parties d'un monstre pour les revendre au panneau.
 - Six commandes par joueur (`shared/src/primes.ts`), monstres ouverts seulement, aussi variés que possible. Quantité : une de plus que ce que le monstre donne d'un coup (2 à 4). Prix : 80 % de la prime d'une victoire pour une partie à casser (100, 140, 210, 290), 50 % pour son trophée (60, 90, 130, 180). Jamais une gemme.
 - Rien à accepter : ce qu'on a déjà compte. Règle voulue : une commande livrée ne revient qu'au renouvellement du jour, à minuit, heure du joueur. Ce jour-là les six sont neuves, même celles qui n'étaient pas livrées (MON choix).
@@ -648,7 +648,7 @@ lignes droites : un village le long d'une rivière, un pont, de quoi faire sur l
 - `LATER` (`loot.ts`) : un nouveau champ de sauvegarde s'ajoute à cette liste, le serveur ET la page protègent alors les anciennes versions tout seuls.
 
 #### Idées de l'utilisateur pour plus tard, RIEN n'est fait
-- Un potager : une parcelle privée par joueur, où planter ses légumes.
+- Potager : ABANDONNÉ le 26/12/2026 (utilisateur) : ni parcelle privée, ni rendez-vous quotidien. À la place, plus tard : une zone semi-ouverte où cueillir les plantes sans descendre de cheval, d'un regard et d'un clic (Monster Hunter Wilds).
 
 ## BOUCLE DE CHASSE (demandée le 26/12/2026 ; par lots ; lots 1 à 3 EN LIGNE le 26, EN ATTENTE d’avis ; lots 4 et 5 mis en ligne le 26 aussi, EN ATTENTE d’avis)
 Décidé avec l'utilisateur : 8 à 10 min par monstre à équipement équivalent, par étapes (5 à 6 min d'abord) ; gemme à 17 % par dépeçage, sûre à la 5e chasse,
@@ -697,6 +697,16 @@ nécessaire une seule fois par set, arme comprise ; tutoriel contre la Vouivre ;
 - Première visite, décidé avec l'utilisateur : le tutoriel est proposé, puis, fait ou refusé, on ARRIVE AU BOURG avec l'arme apprise et un mot d'accueil (`arrive()` de `main.ts`). « J'ai déjà un compte » va au menu. Lancé depuis le bourg, le tutoriel y ramène. Les visites suivantes s'ouvrent sur le menu. `?bourg=non` : pas d'arrivée au bourg (outils d'essai).
 - Petit téléphone (720 px au plus) : « Tutoriel » est sur la page Réglages, la barre du haut est pleine.
 - `PROTOCOL` 17 (fatigue du monstre, lot 4) ; 16 était celui du bourg.
+
+## LA MONTURE (EN LIGNE le 26/12/2026, EN ATTENTE d'avis)
+Demandé le 26/12/2026 : un cheval pour aller plus vite au bourg et au combat, et se sortir d'un mauvais pas. Règles : `shared/src/steed.ts` et `slayer.ts` ; chiffres : `shared/src/content/steed.ts`.
+- **Décidé par l'utilisateur** : il arrive de derrière, en fondu, en 1 à 2 s ; la potion passe avant la montée ; on boit en selle ; le cavalier reste vulnérable, le cheval est invincible ; au bourg, on l'appelle sans condition.
+- **Choisi ici, à valider** : C (ou le fer à cheval, au doigt) appelle, monte, descend. Arrivée 1,5 s, montée 0,35 s et on monte tout seul. Trot 10 m/s, galop 15 avec Maj (à pied : 6,5 et 9). Aucune attente entre deux appels.
+  Attaquer, garder, rouler ou lancer un sort (sauf Écailles) fait descendre aussitôt. Un coup reçu jette à bas et le cheval s'en va. Si l'on agit pendant qu'il arrive, il attend 8 s à côté : C pour monter. On ne relève pas un ami du haut de sa selle.
+- **Affichage** : `cheval.ts` (allures, fondu par pixels) ; `chasseur.ts` l'assoit en tournant ses os (`SEATED`), rien n'est dans le modèle du chasseur. Modèle : `tools/blender/cheval.py` ; robe et crinière sont des matériaux à part, pour de futures robes au choix.
+- **Bourg** : là où la place manque derrière le joueur, il surgit de plus près. Un mur l'arrête.
+- `PROTOCOL` 19 : la pose et la marche portent le cheval. Rien de nouveau dans la sauvegarde.
+- `node tools/cheval.mjs [captures] [combat|bourg|doigt|deux]` : tout cela dans le vrai jeu.
 
 ## REVUE DES MONSTRES, UN PAR UN
 Demandé le 26/12/2026 : des monstres couchés sur l'horizontale (on peut frapper partout), plus rapides, qui enchaînent ; une annonce d'environ 1 s convient, mais la frappe doit être foudroyante.
@@ -747,7 +757,7 @@ Demandé : « la plupart des dégâts se font dans les attaques chargées », pr
 - **Jauge et Brise-montagne** (`ultimate`) : barre orange sous l'endurance ; une charge donne 5 / 11 / 20 %, un preshot 8 % de plus, un duel 25 %. Pleine : F, deux frappes, 528 dégâts, il encaisse sans broncher.
   Avec une plaie ouverte à portée, F reste la Rupture. Sans plaie, la Rupture ne vaut plus que 45 % (elle dépassait tous les coups secs).
 - **Durée des combats** (robot, 24 monstres) : 138 s avant, 132 s après : les points de vie n'ont pas bougé. Un robot qui cherche les duels gagne en 97 à 142 s contre la Vouivre.
-- Coop : le duel passe par le message `parry` (`clash` = niveau de charge), `PROTOCOL` 19. Plafond de dégâts d'un coup au serveur : 3000. Bilan : « Gardes parfaites et duels ».
+- Coop : le duel passe par le message `parry` (`clash` = niveau de charge), `PROTOCOL` 20 (19 : la monture). Plafond de dégâts d'un coup au serveur : 3000. Bilan : « Gardes parfaites et duels ».
 - Tutoriel : deux leçons de plus (`epee-duel`, `epee-ultime`). Robot : `node tools/duel.mjs vouivre epee 400 - - rang duels`.
 - **Trouvé en chemin, corrigé** : collé de face à la Mante, à la Tisseuse ou au Ver des sables, on n'était JAMAIS attaqué (aucune attaque à cette distance). Au bout de 1,8 s ils se dégagent (`CRAMPED_MS` dans `boss.ts`), et un test
   le vérifie pour les 27. Coup de queue du Ver : zone active de 220 à 160 ms, pour rester évitable de près (marge minimale 33 -> 100 ms).

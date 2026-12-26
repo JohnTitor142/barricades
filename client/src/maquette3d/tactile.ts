@@ -181,6 +181,7 @@ export const TOUCH_HELP = (weapon: string[], spells: string[]): string[] => [
   'Rupture : sur une plaie ouverte, énormes dégâts et le monstre chancelle. Sans plaie à portée et jauge pleine, il devient le coup ultime de l’arme. Près d’un allié à terre, le bouton devient « Relever » : tiens-le',
   'Monstre vaincu : approche-toi, le bouton Rupture devient « Dépecer » (3 fois). Une queue tranchée se dépèce aussi, même en plein combat',
   ...spells,
+  'Fer à cheval, en haut à gauche : ton cheval arrive en 1,5 s et tu montes. Joystick à fond pour galoper ; attaquer ou rouler fait descendre',
   'Potions, en haut à gauche : 2 s, l’arme se range ; un coup reçu interrompt',
   'Un gros coup te renverse : intouchable, le temps de te relever',
   'Barre jaune sous ses PV : pleine, un coup à la tête l’étourdit',

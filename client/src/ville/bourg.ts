@@ -2,9 +2,12 @@
 // Le chasseur est une COPIE de celui du combat : rien de ce qui se passe ici ne touche au combat.
 import * as THREE from 'three';
 import { BOURG } from '../../../shared/src/content/bourg.ts';
+import { STEED } from '../../../shared/src/content/steed.ts';
 import { SLAYER } from '../../../shared/src/content/weapon.ts';
+import { riding, stepSteed, whistle } from '../../../shared/src/slayer.ts';
+import { steer } from '../../../shared/src/steed.ts';
 import { type Walk, packWalk } from '../../../shared/src/protocol.ts';
-import { type Place, type Station, atGate, arrival, buried, spawn, stationNear, walkIn } from '../../../shared/src/ville.ts';
+import { type Place, type Station, atGate, arrival, buried, floorAt, spawn, stand, stationNear, walkIn } from '../../../shared/src/ville.ts';
 import { type Look, keyOf } from '../maquette3d/armes.ts';
 import { View } from '../maquette3d/camera.ts';
 import type { Chasseur } from '../maquette3d/chasseur.ts';
@@ -24,6 +27,7 @@ const CSS = `
   .town-where { position: absolute; left: max(16px, env(safe-area-inset-left)); top: 14px; max-width: calc(100vw - 230px); font-size: 13px; line-height: 1.45; text-shadow: 0 1px 2px #000, 0 0 4px #000; }
   .town-where b { display: block; font-size: 18px; } .town-where span { display: block; }
   .town-plan { position: absolute; right: 16px; top: 14px; min-height: 40px; pointer-events: auto; background: #2a241e; color: inherit; border: 1px solid #6b5a45; border-radius: 4px; padding: 6px 12px; font: inherit; cursor: pointer; }
+  .town .town-horse { top: 62px; } .town.plan .town-horse { display: none; }
   body.touch.town-open .town-where { left: calc(var(--l, 10px) + 60px); }
   body.touch.town-open .town-plan { right: var(--r, 10px); }
   .town-card { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); max-width: calc(100vw - 32px); box-sizing: border-box; display: flex; align-items: center; gap: 18px; padding: 8px 12px 8px 16px; background: #1e1913e6; border: 1px solid #c9a568; border-radius: 6px; } /* basse : elle ne doit pas cacher le chasseur */
@@ -80,8 +84,9 @@ export class Bourg {
     style.textContent = CSS;
     document.head.append(style);
     box.className = 'town';
-    box.innerHTML = '<div></div><div class="town-me"></div><div class="town-where"><b></b><span></span></div><button class="town-plan" type="button" tabindex="-1">Voir le plan</button><div class="town-news" role="status" hidden></div><div class="town-card" hidden><div><b></b><span></span></div><button type="button" tabindex="-1"></button></div>';
+    box.innerHTML = '<div></div><div class="town-me"></div><div class="town-where"><b></b><span></span></div><button class="town-plan" type="button" tabindex="-1">Voir le plan</button><button class="town-plan town-horse" type="button" tabindex="-1">Cheval</button><div class="town-news" role="status" hidden></div><div class="town-card" hidden><div><b></b><span></span></div><button type="button" tabindex="-1"></button></div>';
     this.find('.town-plan').onclick = () => this.showPlan(!this.plan);
+    this.find('.town-horse').onclick = () => this.call();
     this.find('.town-card button').onclick = () => this.act();
 
     buildHorizon(this.scene);
@@ -115,10 +120,12 @@ export class Bourg {
     this.me = this.wires.dress(look, true);
     if (before) {
       this.scene.remove(before.root);
+      before.hero.unhorse();
       this.hero.pos.copy(before.hero.pos);
       this.hero.was.copy(before.hero.pos);
       Object.assign(this.hero, { facing: before.hero.facing });
-      this.hero.h.facing = before.hero.h.facing;
+      const { facing, x, y, action, t, steed } = before.hero.h;
+      Object.assign(this.hero.h, { facing, x, y, action, t, steed });
     }
     this.scene.add(this.body);
   }
@@ -131,6 +138,8 @@ export class Bourg {
     this.hero.h.facing = this.view.ahead;
     this.hero.facing = Math.PI / 2 - this.view.ahead;
     this.ready = false;
+    Object.assign(this.hero.h, { action: 'idle', t: 0, steed: null });
+    this.hero.unhorse();
   }
   go(x: number, z: number, y: number): void {
     this.place = this.was = { ...this.place, x, z, y };
@@ -139,8 +148,22 @@ export class Bourg {
     this.climb = y;
   }
   /** Ce que les autres doivent savoir de moi. */
-  walk(): Walk { const { mx, my, sprint } = this.going; return packWalk(this.place, this.hero.h.facing, mx, my, sprint, this.ready); }
+  walk(): Walk { const { mx, my, sprint } = this.going; const { h } = this.hero; return packWalk(this.place, h.facing, mx, my, sprint, this.ready, h.action === 'mount' ? h.t : 0, h.steed); }
   act(): void { if (this.near && !this.plan && this.wires.offer(this.near).act) this.wires.act(this.near); }
+  /** Appelle son cheval, ou en descend. Là où la place manque derrière lui, le cheval surgit de plus près. */
+  call(): void {
+    if (this.plan) return;
+    const { place, view: { ahead } } = this;
+    const [c, s] = [Math.cos(ahead), Math.sin(ahead)];
+    let from = 0;
+    for (let y = place.y; from < STEED.from; from += 0.5) {
+      const spot = stand(BOURG, place.x - c * (from + 0.5), place.z - s * (from + 0.5), y);
+      if (!spot) break;
+      ({ y } = spot);
+    }
+    const aside = [STEED.aside, -STEED.aside].find((a) => stand(BOURG, place.x - s * a, place.z + c * a, place.y)) ?? 0.2;
+    whistle(this.hero.h, ahead, Math.max(3, from), aside);
+  }
   showPlan(on: boolean): void {
     if (on === this.plan) return;
     this.plan = on;
@@ -155,14 +178,24 @@ export class Bourg {
     const len = Math.hypot(x, y);
     const yaw = this.plan ? 0 : this.view.goal.yaw;
     const [mx, my] = len ? [(x * Math.cos(yaw) + y * Math.sin(yaw)) / len, (y * Math.cos(yaw) - x * Math.sin(yaw)) / len] : [0, 0];
-    const speed = (sprint ? SLAYER.sprint : SLAYER.run) / 60;
+    const { h } = hero;
+    Object.assign(h, { x: this.place.x, y: this.place.z });
+    stepSteed(h);
+    const on = riding(h);
+    if (on) steer(h.steed!, mx, my, sprint);
+    const speed = (on ? h.steed!.speed : sprint ? SLAYER.sprint : SLAYER.run) / 60;
+    const [dx, dz] = on ? [Math.cos(h.steed!.facing) * speed, Math.sin(h.steed!.facing) * speed] : h.action === 'mount' ? [h.x - this.place.x, h.y - this.place.z] : [mx * speed, my * speed];
     this.was = this.place;
     hero.was.copy(hero.pos);
-    this.place = walkIn(BOURG, this.place, mx * speed, my * speed);
+    this.place = walkIn(BOURG, this.place, dx, dz);
     const { place, was } = this;
     hero.pos.set(place.x, 0, place.z);
-    if (len) hero.h.facing = Math.atan2(my, mx);
-    const stuck = Math.hypot(place.x - was.x, place.z - was.z) < speed * 0.1; // contre un mur, il ne court pas sur place
+    const moved = Math.hypot(place.x - was.x, place.z - was.z);
+    Object.assign(h, { x: place.x, y: place.z });
+    if (on) Object.assign(h.steed!, { x: place.x, y: place.z, speed: Math.min(h.steed!.speed, moved * 60 + 1) }); // un mur l'arrête
+    if (on) h.facing = h.steed!.facing;
+    else if (len) h.facing = Math.atan2(my, mx);
+    const stuck = moved < speed * 0.1; // contre un mur, il ne court pas sur place
     this.going = stuck ? { mx: 0, my: 0, sprint: false } : { mx, my, sprint };
     hero.mimic(this.going.mx, this.going.my, sprint);
     this.me.steps();
@@ -176,8 +209,7 @@ export class Bourg {
     const { hero, place, was, view, canvas, point } = this;
     hero.place();
     const lift = was.y + (place.y - was.y) * between.k;
-    hero.seen.y += lift;
-    this.body.scale.setScalar(this.plan ? 2.4 : 1);
+    hero.lift(lift, this.plan ? 2.4 : 1, (x, z, y) => floorAt(BOURG, x, z, y)?.y ?? null);
     this.climb += (lift - this.climb) * (1 - Math.exp(-ms / 110));
     const aspect = canvas.width / canvas.height;
     const flat = point.copy(hero.seen).setY(0);
