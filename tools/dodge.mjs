@@ -4,7 +4,7 @@
 // Avec la lance, mesure aussi la garde : tenue 250 ms après le signal, bloque-t-elle ? et combien de ms pour la garde parfaite ?
 import { createRequire } from 'node:module';
 import { createServer } from 'vite';
-import { BOSSES } from '../shared/src/content/bosses.ts';
+import { BITES, BOSSES } from '../shared/src/content/bosses.ts';
 import { BALL } from '../shared/src/shots.ts';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
@@ -12,27 +12,32 @@ const REACTION = 250;
 // signal = instant où l'attaque se reconnaît et ne change plus ; pass = numéro du passage qui touche
 const CASES = {
   vouivre: [
-    ...[5, 8, 11, 14].map((d) => ({ id: 'cleave', label: `devant, ${d} m`, x: 0, z: d, pass: 0, signal: 400, until: 1850 })),
-    ...[-9, 9].map((x) => ({ id: 'cleave', label: `côté ${x < 0 ? 'droit' : 'gauche'}, 9 m`, x, z: 0, pass: 0, signal: 400, until: 1850, face: true })),
-    // En rage, la queue balaie juste après une ruée ou un premier coup de queue : le chasseur est alors dans son dos.
-    ...[6, 9, 12].map((d) => ({ id: 'cleave', label: `derrière, ${d} m`, x: 0, z: -d, pass: 0, signal: 400, until: 1850, face: true })),
-    { id: 'cleave', label: 'collé aux pattes, 3 m', x: 0, z: 3, pass: 0, signal: 400, until: 1850 },
-    ...[[0, 5], [0, 7], [0, 9], [7, 0], [-7, 0], [0, 3]].map(([x, z]) => ({ id: 'cleave', label: `queue tranchée (${x}, ${z})`, x, z, pass: 0, signal: 400, until: 1850, broken: 'queue' })),
-    ...[800, 1600, 2850].flatMap((b, pass) => [6.5, 9, 11].map((d) => ({ id: 'bite', label: `morsure ${pass + 1}, ${d} m`, x: 0, z: d, pass, signal: b - 450, until: b + 40 }))),
-    ...[[0, 2.5], [0, 5], [3, 0], [-3, 0], [0, -3], [9, 0], [-9, 0], [0, 8]].map(([x, z]) => ({ id: 'gust', label: `souffle, place (${x}, ${z})`, x, z, pass: 0, signal: 780, until: 1240 })),
-    ...[3, 14, 20, 30].map((d) => ({ id: 'dive', label: `piqué, ${d} m`, x: 0, z: d, pass: 0, signal: 3000, until: 3700 })),
+    ...[6, 8, 10, 12].map((d) => ({ id: 'snap', label: `croc, ${d} m`, x: 0, z: d, pass: 0, signal: 200, until: 730 })),
+    ...[5, 8, 11, 14].map((d) => ({ id: 'cleave', label: `devant, ${d} m`, x: 0, z: d, pass: 0, signal: 520, until: 1370 })),
+    ...[-9, 9].map((x) => ({ id: 'cleave', label: `côté ${x < 0 ? 'droit' : 'gauche'}, 9 m`, x, z: 0, pass: 0, signal: 520, until: 1370, face: true })),
+    // La queue balaie aussi juste après une ruée ou une morsure : le chasseur est alors dans son dos.
+    ...[6, 9, 12].map((d) => ({ id: 'cleave', label: `derrière, ${d} m`, x: 0, z: -d, pass: 0, signal: 520, until: 1370, face: true })),
+    { id: 'cleave', label: 'collé aux pattes, 3 m', x: 0, z: 3, pass: 0, signal: 520, until: 1370 },
+    ...[[0, 5], [0, 7], [0, 9], [7, 0], [-7, 0], [0, 3]].map(([x, z]) => ({ id: 'cleave', label: `queue tranchée (${x}, ${z})`, x, z, pass: 0, signal: 520, until: 1370, broken: 'queue' })),
+    ...[[0, -6], [0, -9], [0, -12], [9, 0], [-9, 0], [0, 9], [0, -3]].map(([x, z]) => ({ id: 'lash', label: `retour, place (${x}, ${z})`, x, z, pass: 0, signal: 190, until: 1020 })),
+    ...BITES.flatMap((b, pass) => [6.5, 9, 11].map((d) => ({ id: 'bite', label: `morsure ${pass + 1}, ${d} m`, x: 0, z: d, pass, signal: b - 450, until: b + 40 }))),
+    ...[[0, 2.5], [0, 5], [3, 0], [-3, 0], [0, -3], [9, 0], [-9, 0], [0, 8]].map(([x, z]) => ({ id: 'gust', label: `souffle, place (${x}, ${z})`, x, z, pass: 0, signal: 540, until: 1030 })),
+    // Bond : elle ne vise plus à 300 ms et décolle à 740.
+    ...[9, 12, 15, 18, 21].map((d) => ({ id: 'pounce', label: `bond, ${d} m`, x: 0, z: d, pass: 0, signal: 300, until: 1080 })),
+    ...[4, 6, 8, 10, 12, 14].map((d) => ({ id: 'flip', label: `volte, ${d} m`, x: 0, z: d, pass: 0, signal: 540, until: 1190 })),
+    ...[3, 14, 20, 30].map((d) => ({ id: 'dive', label: `piqué, ${d} m`, x: 0, z: d, pass: 0, signal: 1900, until: 2490 })),
     // Projectiles : `shot` = rang du projectile mesuré dans l'attaque (la gueule est à 11,2 m, une boule fait 17 m/s, une braise tombe en 1,3 s).
-    ...[[950, 1], [1550, 2], [2250, 5]].flatMap(([at, shot], i) => [13, 16, 24, 40].map((d) => ({ id: 'embers', label: `boule ${i + 1}${i === 2 ? ' (éventail)' : ''}, ${d} m`, x: 0, z: d, shot, fan: i === 2 ? 2 : 0, signal: at - 350, until: at + ((d - 11.2) / 17) * 1000 + 120 }))),
-    { id: 'embers', label: 'boule 1, sous sa gueule', x: 0, z: 6, shot: 1, signal: 600, until: 1500 },
-    ...[[0, 5], [0, 9], [0, 13], [0, 18], [0, 26], [10, 10], [-10, 10]].map(([x, z]) => ({ id: 'breath', label: `jet, place (${x}, ${z})`, x, z, pass: 0, signal: 1000, until: 2700, stay: true })),
-    ...[8, 20].map((d) => ({ id: 'rain', label: `braise, ${d} m`, x: 0, z: d, shot: 1, signal: 1000, until: 2450 })),
-    // Ruée : elle ne vise plus à 650 ms et part à 1000 ; il faut s'écarter avant qu'elle arrive.
-    ...[14, 18, 24, 32, 40].map((d) => ({ id: 'charge', label: `ruée, ${d} m`, x: 0, z: d, pass: 0, signal: 650, until: 2450 })),
-    { id: 'charge', label: 'ruée, fuite en course', x: 0, z: 18, pass: 0, signal: 650, until: 2450, run: 'course' },
-    ...[6.5, 9, 11].map((d) => ({ id: 'bite', label: `les 3 morsures de suite, ${d} m`, x: 0, z: d, series: [800, 1600, 2850], until: 3000 })),
-    ...[16, 24].map((d) => ({ id: 'embers', label: `les 3 salves de suite, ${d} m`, x: 0, z: d, series: [950, 1550, 2250].map((at) => at + ((d - 11.2) / 17) * 1000), until: 3700 })),
-    ...[8, 20].map((d) => ({ id: 'rain', label: `les 5 braises de suite, ${d} m`, x: 0, z: d, series: [1000, 1450, 1900, 2350, 2800].map((at) => at + 1300), until: 4500 })),
-    ...['course', 'sprint'].map((run) => ({ id: 'dive', label: `piqué, fuite en ${run}`, x: 0, z: 15, pass: 0, signal: 3000, until: 3700, run })),
+    ...[[750, 1], [1250, 2], [1950, 5]].flatMap(([at, shot], i) => [13, 16, 24, 40].map((d) => ({ id: 'embers', label: `boule ${i + 1}${i === 2 ? ' (éventail)' : ''}, ${d} m`, x: 0, z: d, shot, fan: i === 2 ? 2 : 0, signal: at - 350, until: at + ((d - 11.2) / 17) * 1000 + 120 }))),
+    { id: 'embers', label: 'boule 1, sous sa gueule', x: 0, z: 6, shot: 1, signal: 400, until: 1300 },
+    ...[[0, 5], [0, 9], [0, 13], [0, 18], [0, 26], [10, 10], [-10, 10]].map(([x, z]) => ({ id: 'breath', label: `jet, place (${x}, ${z})`, x, z, pass: 0, signal: 700, until: 2090, stay: true })),
+    ...[8, 20].map((d) => ({ id: 'rain', label: `braise, ${d} m`, x: 0, z: d, shot: 1, signal: 900, until: 2350 })),
+    // Ruée : elle ne vise plus à 500 ms et part à 800 ; il faut s'écarter avant qu'elle arrive.
+    ...[14, 18, 24, 32, 40].map((d) => ({ id: 'charge', label: `ruée, ${d} m`, x: 0, z: d, pass: 0, signal: 500, until: 2040 })),
+    { id: 'charge', label: 'ruée, fuite en course', x: 0, z: 18, pass: 0, signal: 500, until: 2040, run: 'course' },
+    ...[6.5, 9, 11].map((d) => ({ id: 'bite', label: `les 3 morsures de suite, ${d} m`, x: 0, z: d, series: BITES, until: 2350 })),
+    ...[16, 24].map((d) => ({ id: 'embers', label: `les 3 salves de suite, ${d} m`, x: 0, z: d, series: [750, 1250, 1950].map((at) => at + ((d - 11.2) / 17) * 1000), until: 3350 })),
+    ...[8, 20].map((d) => ({ id: 'rain', label: `les 5 braises de suite, ${d} m`, x: 0, z: d, series: [900, 1250, 1600, 1950, 2300].map((at) => at + 1300), until: 4000 })),
+    ...['course', 'sprint'].map((run) => ({ id: 'dive', label: `piqué, fuite en ${run}`, x: 0, z: 15, pass: 0, signal: 1900, until: 2490, run })),
   ],
   behemoth: [[0, 8], [0, 12], [0, 16.5], [0, 21], [7, 12], [-7, 12]].map(([x, z]) => ({ id: 'slam', label: `poings, place (${x}, ${z})`, x, z, pass: 0, signal: 900, until: 1370 })).concat(
     [[0, -9], [0, -14], [0, -20], [12, -12], [-12, -12]].map(([x, z]) => ({ id: 'tail', label: `queue, place (${x}, ${z})`, x, z, pass: 0, signal: 450, until: 1560 })),

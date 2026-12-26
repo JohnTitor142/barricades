@@ -17,7 +17,7 @@ test('monstre : il s’approche, attaque, se repose, et reste dans l’arène', 
     const b = createBoss(sheet, 5);
     const seen = new Set<string>();
     const p = { id: 1, x: 0, y: 15, alive: true };
-    for (let t = 0; t < 240_000; t += T) { // un joueur qui court à 6,5 m/s et se tient plus ou moins loin, parfois contre le mur
+    for (let t = 0; t < 300_000; t += T) { // un joueur qui court à 6,5 m/s et se tient plus ou moins loin, parfois contre le mur
       if (t < 180_000 && t + T >= 180_000) hurtBoss(b, 0.6 * b.hp, 1); // il enrage, s'il en est capable
       const goal = [3, 8, 12, 60][Math.floor(t / 12_000) % 4];
       const d = Math.hypot(p.x - b.x, p.y - b.y) || 1;

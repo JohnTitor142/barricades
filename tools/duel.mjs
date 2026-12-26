@@ -26,7 +26,8 @@ const seconds = Number(process.argv[4] ?? 300);
 // Ce que le robot sait des attaques, lu dans la fiche.
 const loreOf = (foe) => { const sheet = BOSSES[foe]; return {
   first: Math.min(...sheet.attacks.flatMap((a) => (a.active.length ? [a.active[0][0]] : []))), // premier impact le plus rapide de ce monstre
-  rush: Object.fromEntries(sheet.attacks.filter((a) => a.rush).map((a) => [a.id, a.rush.from])),
+  spin: Object.fromEntries(sheet.attacks.filter((a) => a.spin).map((a) => [a.id, a.spin])), // la queue fait le tour : elle n'arrive pas partout en même temps
+  rush: Object.fromEntries(sheet.attacks.filter((a) => a.rush && a.active[0][0] < a.rush.from + 60).map((a) => [a.id, a.rush.from])),
   falls: sheet.attacks.filter((a) => a.shoots?.volleys.some((v) => v.kind === 'drop')).map((a) => a.id),
   mouth: Math.max(0, ...sheet.attacks.map((a) => (a.shoots?.muzzle ?? 0) * sheet.size)), // la gueule, en mètres devant le centre
   nose: { vouivre: 10, behemoth: 14 }[foe] ?? 3.6 * sheet.size, // l'avant de ce qui blesse quand il fonce
@@ -97,6 +98,7 @@ try {
       let reeling = 0;
       const moods = { rages: 0, calm: 0, rage: 0, tired: 0 };
       let was = false;
+      let swept = { id: null, time: 0, facing: 0 };
       let bold = true; // il ose frapper pendant cette attaque-ci
       let turn = -1;
       if (spells) m.equip({ casque: 'vouivre_casque', plastron: 'vouivre_plastron', bottes: 'vouivre_bottes' });
@@ -138,8 +140,19 @@ try {
         if (reel) reeling += T;
         const melee = s.stun > 0 ? s.stun + 1200 + FIRST : reel ? reel.ms - reel.t + Math.max(0, s.cooldown) + FIRST : (s.shoots ? undefined : s.active?.map(([a]) => a - s.time).find((x) => x > -60)) ?? after;
         const danger = Math.min(melee, ...flights, ...next);
+        if (s.attack !== swept.id || s.time < swept.time) swept = { id: s.attack, time: s.time, facing: m.sim.facing };
+        swept.time = s.time;
+        const spin = lore.spin[s.attack];
+        if (spin && s.time < spin.from) swept.facing = m.sim.facing;
         // Quand rouler : le coup doit tomber au milieu de l'invincibilité (un coup long demande de partir plus tard).
-        const blow = s.shoots ? undefined : s.active?.find(([a]) => a - s.time > -60);
+        let blow = s.shoots ? undefined : s.active?.find(([a]) => a - s.time > -60);
+        let tail = null;
+        if (spin && s.time < s.active[0][1]) {
+          const around = (Math.sign(spin.by) * (Math.atan2(pos.x - m.boss().x, pos.z - m.boss().z) - swept.facing - Math.PI) + 40 * Math.PI) % (2 * Math.PI);
+          const share = around / Math.abs(spin.by);
+          tail = share > 1.15 ? (share > 1.85 ? s.active[0][0] - s.time : null) : s.active[0][0] + 20 + Math.min(1, share) * (spin.to - spin.from) - 30 - s.time;
+          blow = [0, 60];
+        }
         const press = Math.max(70, Math.min(175, w.dodge.iframeTo - 25 - (blow ? blow[1] - blow[0] : 0)));
         // Un colosse ne baisse la tête qu'après avoir frappé : le reste du temps, les pattes. Un coup trop chargé retomberait dans le vide.
         const colossus = foe === 'behemoth';
@@ -172,12 +185,12 @@ try {
         // La ruée ne le touche qu'en arrivant sur lui.
         const rush = lore.rush[s.attack] && s.time < (s.active.at(-1)?.[1] ?? 0) + 250 ? Math.max(0, lore.rush[s.attack] - s.time) + ((Math.hypot(boss.x - pos.x, boss.z - pos.z) - lore.nose) / (m.sim.dash || 17)) * 1000 : null;
         const busy = h.action === 'attack';
-        const near = Math.min(5000, rush ?? danger);
+        const near = Math.min(5000, rush ?? tail ?? danger);
         const open = (bow && s.time >= 250) || style === 'anticipe' || !s.attack || s.time >= (s.active.at(-1)?.[1] ?? 0) + 250;
         const shield = w.guard && ((!s.shoots && s.active?.some(([a, b]) => s.time > a - 160 && s.time < b + 20)) || flights.some((x) => x < 160));
         if (w.guard && h.riposte > 0 && (h.action === 'guard' || h.action === 'idle')) Object.assign(input, { left: true, rightHeld: h.action === 'guard', aim: Math.atan2(boss.z - pos.z, boss.x - pos.x) }); // droit sur le monstre : la gueule qu'il vient de parer est peut-être déjà derrière lui
         else if (shield) Object.assign(input, { rightHeld: true, aim: Math.atan2(boss.z - pos.z, boss.x - pos.x) });
-        else if (bow && near < 175 && near > (rush === null ? 60 : -400) && h.action !== 'roll') Object.assign(input, { roll: true, mx: bow.side[0], my: bow.side[1] });
+        else if (bow && near < (rush === null ? press : 175) && near > (rush === null ? -60 : -400) && h.action !== 'roll') Object.assign(input, { roll: true, mx: bow.side[0], my: bow.side[1] });
         else if ((bow ? bow.sore : best?.sore && best.gap < NEAR + 0.6) && open && near > BURST + 200 && h.action !== 'roll' && h.action !== 'hurt' && (!busy || (s.phase !== 'windup' && s.phase !== 'charge'))) input.burst = true;
         else if (bow && !busy) {
           const { seq } = plan(Math.max(0, near - 200), h.drawn ? 'sorti' : 'rangé');

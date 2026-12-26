@@ -1,4 +1,5 @@
-# La Vouivre de cendre : modèle, squelette et animations (idle, walk, cleave, bite, bite_near, dive, gust, embers, breath, rain, stun, death).
+# La Vouivre de cendre : modèle, squelette et animations. Au repos elle est COUCHÉE sur l'horizontale, tête à hauteur d'homme : c'est quand elle se
+# dresse qu'elle prévient. Les temps des coups sont ceux de shared/src/content/bosses.ts.
 # Usage : python tools/blender/vouivre.py client/src/maquette3d/assets/vouivre.glb
 import sys, os; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from kit import *
@@ -140,12 +141,26 @@ rig = Rig(BONES, IK); rig.skin()
 # ---------------------------------------------------------------- animations
 # Inclinaisons ABSOLUES (degrés au-dessus de l'horizontale) pour le cou, la tête et la queue : on dit où ils pointent,
 # quelle que soit la position du corps.
-STAND = dict(root=0, hips=(0,0,0), pitch=0, yaw=0, roll=0, chest=0, neck=[rig.slope(n) for n in NECKS], neck_yaw=0, head=-12, head_yaw=0, head_roll=0, gape=10,
-    tail=[rig.slope(n) for n in TAILS], tail_yaw=0, whip=0, hand_L=(0,0,0), hand_R=(0,0,0), open=0, glide=0, flap=0, up=0, forth=0, tilt=0, foot_L=(0,0,0), foot_R=(0,0,0), heel_L=0, heel_R=0, veer_foot_L=0, veer_foot_R=0, veer_hand_L=0, veer_hand_R=0)  # veer : la patte pivote sur elle-même
+STAND = dict(root=0, hips=(0,0,0), pitch=0, yaw=0, roll=0, chest=0, neck=[8,-14,-27,-18], neck_yaw=0, head=-8, head_yaw=0, head_roll=0, gape=10,
+    tail=[-3,-9,-8,-1,8], tail_yaw=0, whip=0, hand_L=(0,0,0), hand_R=(0,0,0), open=0, glide=0, flap=0, up=0, forth=0, tilt=0, foot_L=(0,0,0), foot_R=(0,0,0), heel_L=0, heel_R=0, veer_foot_L=0, veer_foot_R=0, veer_hand_L=0, veer_hand_R=0)  # veer : la patte pivote sur elle-même
 LAG = [0.10, 0.17, 0.22, 0.25, 0.26]  # le bout de la queue plie plus que la base
 
+CROUCH, FLAT = 0.6, 9  # au repos : de combien le corps descend, et de combien il s'aplatit (le modèle est construit poitrail relevé)
+def low(z):
+    """Hauteur des hanches voulue -> réelle : 0 devient ramassé, un corps dressé (0,4 et plus) ou couché (-1 et moins) ne change pas."""
+    for (a, x), (b, y) in zip(((-9,-9),(-1.05,-1.05),(0,-CROUCH),(0.4,0.4)), ((-1.05,-1.05),(0,-CROUCH),(0.4,0.4),(9,9))):
+        if z <= b: return x+(y-x)*(z-a)/(b-a)
+MIRROR = False
+SIDES = ('hand', 'foot', 'heel', 'veer_foot', 'veer_hand')
+def mirrored(p):
+    q = {**p, **{k: -p[k] for k in ('root', 'yaw', 'roll', 'neck_yaw', 'head_yaw', 'head_roll', 'tail_yaw', 'whip')}, 'hips': (-p['hips'][0], *p['hips'][1:])}
+    for n in SIDES:
+        for a, b in (('L', 'R'), ('R', 'L')): v = p[f'{n}_{b}']; q[f'{n}_{a}'] = (-v[0], *v[1:]) if hasattr(v, '__len__') else -v if n.startswith('veer') else v
+    return q
 def pose(**changes):
     p = {**STAND, **changes}
+    if MIRROR: p = mirrored(p)
+    p['hips'] = (*p['hips'][:2], low(p['hips'][2])); p['pitch'] += FLAT*max(0, min(1, 1+p['pitch']/12))
     rig.turn('root', p['tilt'], p['root']); rig.move('root', (0, p['forth'], p['up']));  # tilt : tout le corps pique du nez
     rig.move('hips', p['hips'])
     rig.turn('hips', p['pitch'], p['yaw'], p['roll']); rig.turn('spine', p['chest']*0.4, p['yaw']*-0.5); rig.turn('chest', p['chest']*0.6, p['yaw']*-0.5)
@@ -167,9 +182,16 @@ def pose(**changes):
 wave = lambda ms, period, shift=0.0: math.sin(2*math.pi*(ms/period - shift))
 REST = STAND['neck']
 
+def retimed(f, pairs, flip=False):
+    """La même animation à d'autres instants : [(nouveau, ancien)…]. flip : en miroir, gauche et droite échangées."""
+    def g(ms):
+        global MIRROR
+        (a, x), (b, y) = next(((p, q) for p, q in zip(pairs, pairs[1:]) if ms <= q[0]), pairs[-2:])
+        MIRROR = flip; f(x+(y-x)*min(1, (ms-a)/(b-a))); MIRROR = False
+    return g
 def idle(ms):
     b = wave(ms, 3000)
-    pose(hips=(0,0,-0.08+0.07*b), chest=2*b, neck=[a+2*b for a in REST], neck_yaw=8*wave(ms,3000,0.2), head=-12-2*b, gape=11+4*wave(ms,1500), tail_yaw=26*wave(ms,3000,0.1), whip=5*wave(ms,3000,0.35))
+    pose(hips=(0,0,-0.08+0.07*b), chest=2*b, neck=[a+2*b for a in REST], neck_yaw=8*wave(ms,3000,0.2), head=STAND['head']-2*b, gape=11+4*wave(ms,1500), tail_yaw=26*wave(ms,3000,0.1), whip=5*wave(ms,3000,0.35))
 rig.action('idle', 3000, idle, 4)
 
 STRIDE, WALK = 0.95, 1500  # appui : le pied recule à vitesse constante, sinon il glisse sur le sol
@@ -180,7 +202,7 @@ def foot(ms, shift):
 def walk(ms):
     (hl, _), (hr, _), (fl, kl), (fr, kr) = foot(ms, 0), foot(ms, 0.5), foot(ms, 0.6), foot(ms, 0.1)
     s = wave(ms, WALK, 0.1)
-    pose(hips=(0.12*s,0,-0.12+0.08*wave(ms, WALK/2)), yaw=5*s, roll=3*s, chest=2*wave(ms, WALK/2, 0.2), neck=[a-8+3*wave(ms, WALK/2, 0.1) for a in REST], neck_yaw=-9*s, head_yaw=4*s, gape=12,
+    pose(hips=(0.12*s,0,-0.12+0.08*wave(ms, WALK/2)), yaw=5*s, roll=3*s, chest=2*wave(ms, WALK/2, 0.2), neck=[a-2+3*wave(ms, WALK/2, 0.1) for a in REST], neck_yaw=-9*s, head_yaw=4*s, gape=12,
         tail_yaw=-30*wave(ms, WALK, 0.2), whip=7*wave(ms, WALK, 0.45), hand_L=hl, hand_R=hr, foot_L=fl, foot_R=fr, heel_L=kl, heel_R=kr)
 rig.action('walk', WALK, walk)
 
@@ -200,7 +222,7 @@ def pivot(left):
             o = before.lerp(after, k); p[name] = (o.x, o.y, (0.95 if 'hand' in n else 0.6)*up)
             if 'foot' in n: p['heel_'+side] = 24*up
         s = 1 if left else -1; m = math.sin(math.pi*u); early = math.sin(math.pi*min(1, u/0.7)); late = math.sin(math.pi*max(0, (u-0.3)/0.7))
-        pose(**p, hips=(0.22*s*(late-early), 0.12*m, -0.08-0.26*m), roll=5*s*(early-late), pitch=-2*m, chest=4*m, yaw=5*s*(early-late), neck=[a-7*m for a in REST], neck_yaw=1.6*(1-m), gape=11+3*m)
+        pose(**p, hips=(0.22*s*(late-early), 0.12*m, -0.08-0.26*m), roll=5*s*(early-late), pitch=-2*m, chest=4*m, yaw=5*s*(early-late), neck=[a-3*m for a in REST], neck_yaw=1.6*(1-m), gape=11+3*m)
     return f
 rig.action('turn_L', JERK, pivot(True)); rig.action('turn_R', JERK, pivot(False))
 
@@ -219,24 +241,70 @@ def cleave(ms):
         tail=T((0,STAND['tail']),(700,[-14,-18,-14,-2,6]),(1000,[-14,-18,-14,-2,8]),(1400,[-14,-16,-10,-2,0]),(1850,[-14,-16,-10,-2,0]),(2400,[-16,-20,-14,-3,0]),(2900,STAND['tail'])),
         hand_L=(1.5*arm,1.3*arm,3.4*arm+hop(0)*(1-spin)), hand_R=(-1.5*arm,1.3*arm,3.4*arm+hop(0.5)*(1-spin)), open=T((0,0),(1000,0.05),(1250,0.85),(1700,0.85),(2050,0)),
         foot_L=(0,0,hop(0.5)), foot_R=(0,0,hop(0)))
-rig.action('cleave', 2900, cleave)
+SWEEP = [(0,0),(550,700),(930,1000),(970,1060),(1300,1800),(1700,2350),(2100,2900)]  # la frappe : 0,35 s
+rig.action('cleave', 2100, retimed(cleave, SWEEP))
+rig.action('lash', 1800, retimed(cleave, [(0,300),(400,700),(600,1000),(640,1060),(950,1800),(1370,2350),(1800,2900)], True))  # le retour, dans l'autre sens
 
 # Triple morsure : le cou se replie en S avant chaque coup, la 3e est retenue. Impacts à 800, 1600 et 2850 ms.
 # Le signal : la gueule, fermée pendant qu'il vise, s'ouvre 450 ms avant l'impact ; à partir de là il ne suit plus sa cible.
 # Deux versions, au loin et au pied de la bête : le jeu les mélange selon la distance de la cible.
-BITES = (800, 1600, 2850)
+BITES = (750, 1250, 2200)
 def bite(near):
-    coil = dict(neck=[88,128,84,18], head=-14, hips=(0,0.8,-0.3), chest=-15)
+    coil = dict(neck=[62,104,66,2], head=-14, hips=(0,0.9,-0.35), chest=-12)
     hit = dict(neck=[40,5,-35,-55] if near else [2,-10,-22,-30], head=-50 if near else -30, hips=(0,-0.35,-0.75) if near else (0,-0.95,-0.7), chest=12 if near else 8)
     def f(ms):
-        keys = lambda k: [(0, {**STAND, 'chest': 0}[k])] + [x for i, b in enumerate(BITES) for x in ((b-(120 if i < 2 else 130)-(60 if i < 2 else 700), coil[k]), (b-(110 if i < 2 else 120), coil[k]),
-            (b-30, hit[k]), (b+(170 if i < 2 else 850), hit[k]))] + [(4300, STAND[k])]
+        keys = lambda k: [(0, STAND[k])] + [x for b, back, hold in zip(BITES, (420, 200, 720), (130, 170, 720)) for x in ((b-back, coil[k]), (b-100, coil[k]), (b-20, hit[k]), (b+hold, hit[k]))] + [(3500, STAND[k])]
         T = lambda k: track([(a, list(v) if hasattr(v, '__len__') else v) for a, v in keys(k)], ms)
-        side = track([(0,0),(600,10),(800,-4),(1400,-14),(1600,4),(2100,12),(2700,14),(2850,0),(4300,0)], ms)
-        jaw = track([(0,10)] + [x for b in BITES for x in ((b-450,6), (b-320,46), (b-40,50), (b,4))] + [(4300,10)], ms)
+        side = track([(0,0),(550,10),(750,-4),(1100,-12),(1250,4),(1700,14),(2080,16),(2200,0),(3500,0)], ms)
+        jaw = track([(0,10)] + [x for b in BITES for x in ((b-450,6), (b-320,46), (b-40,52), (b,4))] + [(3500,10)], ms)
         pose(**{**{k: T(k) for k in coil}, 'gape': jaw}, neck_yaw=side, head_roll=side*1.5, tail_yaw=-2*side, whip=4*wave(ms, 1400))
     return f
-rig.action('bite', 4300, bite(False)); rig.action('bite_near', 4300, bite(True))
+rig.action('bite', 3500, bite(False)); rig.action('bite_near', 3500, bite(True))
+
+# Coup de croc : la tête part sur le côté, gueule ouverte, et claque à 650 ms. Le coup de tous les jours.
+def snap(ms):
+    T = lambda *keys: track(keys, ms)
+    hit = [2,-16,-26,-22]
+    pose(neck=T((0,REST),(300,[34,66,46,2]),(450,[36,70,48,2]),(540,hit),(780,hit),(1300,REST)), neck_yaw=T((0,0),(300,38),(450,42),(540,-14),(780,-16),(1300,0)), head_yaw=T((0,0),(300,14),(450,16),(540,-10),(1300,0)),
+        head=T((0,-8),(300,-6),(540,-22),(800,-20),(1300,-8)), head_roll=T((0,0),(300,-24),(450,-26),(540,18),(800,12),(1300,0)), gape=T((0,10),(160,16),(400,50),(500,52),(545,3),(800,5),(1300,10)),
+        hips=T((0,(0,0,0)),(300,(0,0.6,-0.2)),(450,(0,0.65,-0.25)),(540,(0,-0.95,-0.6)),(780,(0,-0.85,-0.6)),(1300,(0,0,0))), yaw=T((0,0),(300,10),(450,11),(540,-6),(1300,0)), chest=T((0,0),(400,-8),(540,8),(800,6),(1300,0)),
+        tail_yaw=T((0,0),(400,-34),(560,30),(900,18),(1300,0)), whip=5*wave(ms,700), hand_L=(0,-0.9*T((430,0),(520,1),(900,1),(1200,0)),0.9*T((430,0),(480,1),(530,0))))
+rig.action('snap', 1400, retimed(snap, [(0,0),(260,260),(560,450),(650,540),(1400,1300)]))
+
+# Bond : elle se tasse, la croupe haute, puis tout le corps part ; les griffes des ailes s'abattent à 1000. Le jeu la fait avancer de 740 à 1000.
+def pounce(ms):
+    T = lambda *keys: track(keys, ms); mix = lambda a, b, k: [x+(y-x)*k for x, y in zip(a, b)]
+    crouch = T((0,0),(380,1),(570,1.1),(640,0)); air = T((590,0),(690,1),(790,0.9),(860,0)); land = T((800,0),(870,1),(1250,1),(1700,0)); wing = T((420,0),(620,0.3),(690,1),(880,0.75),(1300,0.3),(1700,0))
+    shiver = wave(ms, 80)*T((420,0),(480,1),(570,1),(590,0))
+    claw = lambda s: (s*(0.9*wing), 0.7*crouch-1.7*T((590,0),(690,0.8),(860,1),(1250,1),(1700,0)), 3.4*air)
+    pose(up=1.3*air, hips=(0, 0.95*crouch-0.8*land, -0.75*crouch-0.75*land+0.5*air), pitch=7*crouch-13*air+3*land, chest=9*crouch-14*air+9*land, roll=1.2*shiver,
+        neck=mix(mix(mix(REST, [-6,-20,-16,4], min(1, crouch)), [20,8,-6,-14], air), [8,-18,-30,-26], land), head=-8+8*crouch-4*air-10*land, gape=10+6*crouch+40*T((560,0),(660,1),(840,1),(890,0.1),(1700,0)),
+        tail=mix(mix(STAND['tail'], [14,18,16,12,6], min(1, crouch)), [-6,2,8,12,14], air), tail_yaw=16*wave(ms,240)*min(1, crouch)*(ms < 600), whip=6*wave(ms,600)*land,
+        glide=0.75*wing, flap=30*air-6*land, hand_L=claw(1), hand_R=claw(-1), foot_L=(0,1.5*air,0.9*air), foot_R=(0,1.6*air,0.8*air), heel_L=36*air, heel_R=36*air)
+rig.action('pounce', 1800, retimed(pounce, [(0,0),(280,360),(715,575),(740,600),(1000,860),(1800,1700)]))
+
+# Recul : un bond en arrière d'un coup d'ailes. Le jeu la fait reculer de 200 à 560. Elle retombe tassée, prête à repartir.
+def hop(ms):
+    T = lambda *keys: track(keys, ms); mix = lambda a, b, k: [x+(y-x)*k for x, y in zip(a, b)]
+    dip = T((0,0),(170,1),(240,0)); air = T((180,0),(300,1),(440,1),(560,0)); land = T((520,0),(580,1),(1000,0)); wing = T((60,0),(230,1),(330,0.9),(560,0.6),(900,0))
+    pose(up=1.5*air, hips=(0, -0.3*dip+0.5*land, -0.7*dip-0.8*land+0.4*air), pitch=6*dip-14*air+4*land, chest=5*dip-10*air+5*land, neck=mix(mix(REST, [24,8,-10,-16], air), [-2,-20,-20,-4], land), head=-8-4*air+4*land, gape=10+30*T((160,0),(280,1),(520,0.8),(1000,0)),
+        tail=mix(STAND['tail'], [8,10,8,4,2], air), whip=8*wave(ms,500)*air, glide=wing, flap=36*T((100,0),(230,1),(360,-0.6),(560,0)), hand_L=(2.2*wing,-0.9*air,4.2*air), hand_R=(-2.2*wing,-0.9*air,4.2*air),
+        foot_L=(0,-0.9*air,1.0*air), foot_R=(0,-1.0*air,0.9*air), heel_L=30*air, heel_R=30*air)
+rig.action('hop', 1000, hop)
+
+# Volte de queue : deux pas en arrière, tête basse, queue dressée, ailes qui s'ouvrent (le signal) ; puis tout le corps tourne sur lui-même par
+# l'arrière de 900 à 1300. La queue, repliée sous le ventre, fouette devant elle à hauteur d'homme vers 1050, et remonte.
+CORE = V((0,-0.7,3.0))  # le milieu du corps, vu de l'os racine : c'est autour de lui qu'elle tourne
+def flip(ms):
+    T = lambda *keys: track(keys, ms); mix = lambda a, b, k: [x+(y-x)*k for x, y in zip(a, b)]
+    back = T((0,0),(520,1),(800,1.1),(900,0)); step = lambda t: math.sin(math.pi*max(0, min(1, (ms-t)/200))); ready = T((560,0),(720,1),(880,1),(900,1)); spin = T((890,0),(950,0.09),(1250,0.95),(1310,1)); high = T((790,0),(915,1.25),(1060,1.1),(1330,0.7),(1600,0.25),(1760,0))
+    curl = T((830,0),(945,1),(1060,0.85),(1220,0)); air = T((880,0),(960,1),(1500,1),(1740,0)); land = T((1700,0),(1790,1),(2100,0.8),(2500,0)); hover = T((1250,0),(1350,1),(1650,1),(1780,0)); wing = T((560,0),(720,0.75),(900,0.9),(1000,0.35),(1200,0.35),(1330,1),(1650,1),(2100,0))
+    turn = -360*spin; gone = CORE - Quaternion((1,0,0), math.radians(turn)) @ CORE
+    pose(tilt=turn, forth=gone.y, up=gone.z + 3.4*high, hips=(0, 1.0*min(1, back), -0.75*min(1, back)-0.7*land), pitch=5*back+3*land, chest=6*back-10*spin*(1-spin)*4, neck=mix(mix(REST, [-10,-26,-22,-8], min(1, back)), [10,2,-4,-8], air), head=-8+6*back,
+        gape=10+30*ready*(1-land), tail=mix(mix(STAND['tail'], [18,26,30,30,24], min(1, back)), [-50,-100,-125,-135,-140], curl), tail_yaw=10*wave(ms,300)*ready*(ms < 880), whip=4*wave(ms,500)*land,
+        glide=wing, flap=24*ready*(1-spin)+hover*26*wave(ms,300), hand_L=(2.2*wing,1.4*air*(1-hover),4.4*wing), hand_R=(-2.2*wing,1.4*air*(1-hover),4.4*wing),
+        foot_L=(0,0.7*back+0.8*air,0.5*step(60)+0.8*air), foot_R=(0,0.7*back+0.8*air,0.5*step(280)+0.8*air), heel_L=38*air, heel_R=38*air)
+rig.action('flip', 2500, flip)
 
 # Envol et piqué. Le jeu déplace la bête au-dessus de sa cible jusqu'à 3000 ms ; le clip ne fait que la hauteur.
 # 3000 : les ailes se referment, elle ne suit plus. 3650 : impact. Ses cornes restent plantées jusqu'à 5200.
@@ -270,7 +338,7 @@ def dive(ms):
     p = {n: mix(mix(p[n], pop[n], out), STAND[n], back) for n in STAND}
     p['hips'] = (p['hips'][0], p['hips'][1]+0.55*tug, p['hips'][2]+0.25*tug); p['chest'] -= 9*tug; p['tail_yaw'] = 26*math.sin((ms-IMPACT)/190)*k*(1-back); p['yaw'] = 5*tug*math.sin(ms/45)
     p['glide'] = max(p['glide'], 0.35*tug); pose(**p)
-rig.action('dive', 6000, dive)
+rig.action('dive', 4400, retimed(dive, [(0,0),(500,700),(1900,3000),(2400,3650),(3600,5200),(4400,6000)]))  # la chute : 0,3 s
 
 # Ruée : elle se dresse et crie, se ramasse en grattant le sol (elle ne vise plus dès 650), puis galope tête basse de 1000 à 2200.
 # Le jeu la fait avancer. Elle dérape jusqu'à 2650, puis souffle, tête basse : punition.
@@ -284,7 +352,7 @@ def charge(ms):
     pose(pitch=-14*cry + 9*bound*run - 12*skid, hips=(0, 0.5*cry + 0.6*T((560,0),(880,1),(1010,0)) + 0.5*skid, 0.3*cry - 0.62*low + 0.42*run + 0.28*reach*run - 0.3*skid), chest=-10*cry + 6*low - 5*bound*run + 1.5*pant,
         neck=mix(mix(REST, [70,90,74,34], cry), [6,-6,-14,-16], low), head=-12+30*cry*(1-low)+4*run+2*pant, neck_yaw=5*bound*run, gape=10+34*cry+26*run+10*skid+5*pant,
         tail=mix(STAND['tail'], [-4,2,6,6,4], max(run, skid)), tail_yaw=14*wave(ms,800)*run, whip=5*wave(ms,700), open=0.55*wing, hand_L=fore(1), hand_R=fore(-1), foot_L=hind(1), foot_R=hind(-1), heel_L=24*max(0,-bound)*run, heel_R=24*max(0,-bound)*run)
-rig.action('charge', 3800, charge)
+rig.action('charge', 2900, retimed(charge, [(0,0),(560,720),(800,1000),(1750,2200),(2100,2650),(2900,3800)]))
 
 # Battement d'ailes : contre ceux qui restent collés à ses pattes. Il se cabre, ailes dressées (800 à 1060 = signal), puis les
 # abat : souffle à 1200. Les ailes restent à plat jusqu'à 2100 : punition pour qui a roulé à travers le souffle.
@@ -298,7 +366,7 @@ def gust(ms):
         head=T((0,-12),(300,-4),(800,4),(1060,8),(1210,-16),(2100,-18),(2900,-12)), gape=T((0,10),(700,14),(1060,18),(1200,48),(1500,40),(1900,18),(2900,10)),
         tail=T((0,STAND['tail']),(800,[6,2,-2,-4,-2]),(1060,[6,2,-2,-4,-2]),(1250,[-16,-20,-10,2,10]),(2900,STAND['tail'])), whip=6*wave(ms,900)*flat,
         glide=wing, flap=wing*(34*high - 4*flat) + shiver, hand_L=(2.6*wing,0.6*wing,6.6*high+0.05*flat), hand_R=(-2.6*wing,0.6*wing,6.6*high+0.05*flat))
-rig.action('gust', 3000, gust)
+rig.action('gust', 2300, retimed(gust, [(0,0),(620,780),(850,1080),(950,1200),(1650,2100),(2300,3000)]))
 
 # Crachat de braises : trois boules de feu. Le cou se replie, la gueule s'ouvre 350 ms avant chaque départ, puis il se détend.
 SPITS = (950, 1550, 2250)
@@ -308,7 +376,7 @@ def embers(ms):
     def T(k): return track([(0, STAND[k])] + [x for i, b in enumerate(SPITS) for x in ((b-(330 if i < 2 else 420), coil[k]), (b-110, coil[k]), (b, spit[k]), (b+(110 if i < 2 else 700), spit[k]))] + [(3700, STAND[k])], ms)
     jaw = track([(0,10)] + [x for b in SPITS for x in ((b-350,5), (b-230,30), (b-20,54), (b+110,44), (b+190,8))] + [(3700,10)], ms)
     pose(**{k: T(k) for k in coil}, gape=jaw, tail_yaw=22*wave(ms,1300), whip=5*wave(ms,1300,0.3))
-rig.action('embers', 3700, embers)
+rig.action('embers', 3050, retimed(embers, [(0,0),(750,950),(1250,1550),(1950,2250),(3050,3700)]))
 
 # Souffle de feu : il inspire, tête sur sa gauche, puis balaie devant lui jusqu'à sa droite. Flammes de FIRE[0] à FIRE[1].
 # Après, il reste la tête basse, essoufflé : punition, et la tête est à portée.
@@ -320,7 +388,7 @@ def breath(ms):
     pose(root=22*side, neck_yaw=44*side, head_roll=-10*side, hips=T((0,(0,0,0)),(800,(0,0.8,-0.2)),(1250,(0,-0.3,-0.75)),(3600,(0,-0.2,-0.7)),(4400,(0,0,0))), chest=T((0,0),(800,-16),(1250,7),(3600,6),(4400,0))+1.5*pant,
         neck=[a+(b-a)*low for a, b in zip(T((0,REST),(800,[80,104,70,26]),(4400,REST)), [16,4,-8,-14])], head=T((0,-12),(800,2),(1250,-10),(2700,-10),(3000,-32),(3600,-30),(4400,-12))+3*pant,
         gape=T((0,10),(700,4),(1000,6),(1250,50),(2700,50),(2850,24),(3700,18),(4400,10))+5*pant, tail_yaw=-30*side, whip=5*wave(ms,1100), tail=T((0,STAND['tail']),(1250,[-14,-18,-12,0,8]),(4400,STAND['tail'])))
-rig.action('breath', 4400, breath)
+rig.action('breath', 3300, retimed(breath, [(0,0),(700,850),(1050,1300),(2050,2700),(2800,3600),(3300,4400)]))
 
 # Pluie de braises : dressé, ailes entrouvertes, il crache vers le ciel. Le feu retombe plus tard sur chacun (voir bosses.ts).
 BURSTS = (1000, 1450, 1900, 2350, 2800)
@@ -332,7 +400,7 @@ def rain(ms):
     pose(pitch=-20*up, hips=(0, 0.6*up, 0.35*up-0.5*tired-0.14*kick), chest=-12*up+5*tired+1.5*pant-3*kick, neck=mix(mix(REST, [70,84,82,72], up), [8,-6,-14,-18], tired), head=-12+(76+5*kick)*up-16*tired,
         gape=T((0,10),(700,6),(900,26),(2950,26),(3450,20),(4700,10))+26*kick, tail=mix(STAND['tail'], [2,-2,-4,-4,0], up), whip=5*wave(ms,1200),
         glide=wing, flap=wing*(22+8*wave(ms,900)), hand_L=(2.4*wing,0.6*wing,6.2*wing), hand_R=(-2.4*wing,0.6*wing,6.2*wing))
-rig.action('rain', 4700, rain)
+rig.action('rain', 3800, retimed(rain, [(0,0),(900,1000),(2300,2800),(3800,4700)]))
 
 def fury(ms):
     """Cri de rage : il se ramasse, puis se dresse d'un coup, ailes grandes ouvertes, et hurle au ciel en balançant la tête. Ne blesse pas."""
@@ -348,7 +416,7 @@ rig.action('fury', 2600, fury)
 def reel(ms):
     T = lambda *keys: track(keys, ms); mix = lambda a, b, k: [x+(y-x)*k for x, y in zip(a, b)]
     hit = T((0,0),(130,1),(330,0.85),(700,0)); sag = T((250,0),(480,1),(1150,0.95),(1400,0)); shake = T((600,0),(760,1),(1050,1),(1300,0)); wing = T((0,0),(160,1),(480,0.75),(1100,0))
-    pose(pitch=-3*hit+4*sag, hips=(0.3*hit, 0.5*hit+0.15*sag, -0.25*hit-0.55*sag), roll=9*hit-4*sag, chest=-4*hit+6*sag, neck=mix(mix(REST, [16,2,-10,-14], hit), [6,-8,-16,-18], sag), head=-12+22*hit-8*sag,
+    pose(pitch=-3*hit+4*sag, hips=(0.3*hit, 0.5*hit+0.15*sag, -0.25*hit-0.55*sag), roll=9*hit-4*sag, chest=-4*hit+6*sag, neck=mix(mix(REST, [84,72,48,16], hit), [62,56,34,2], sag), head=-8+22*hit-6*sag,  # repoussée, elle garde la tête haute : on frappe le corps
         neck_yaw=26*hit+15*wave(ms, 300)*shake, head_roll=34*hit+10*wave(ms, 300, 0.25)*shake, gape=10+30*hit+8*sag, tail=mix(STAND['tail'], [10,12,8,4,0], hit), tail_yaw=-24*hit+10*sag, whip=8*wave(ms, 520)*wing,
         glide=0.8*wing, flap=24*hit-4*sag, hand_L=(2.0*wing,0.9*wing,3.4*hit), hand_R=(-2.0*wing,0.9*wing,2.4*hit), foot_L=(0.3*sag,0.5*T((60,0),(300,1),(900,1),(1300,0)),0.5*T((60,0),(180,1),(300,0))), foot_R=(-0.3*sag,0.3*T((200,0),(440,1),(900,1),(1350,0)),0.4*T((200,0),(320,1),(440,0))))
 rig.action('reel', 1400, reel)
@@ -375,8 +443,9 @@ def death(ms):
         glide=wing, flap=26*cry-6*fall, hand_L=(2.3*wing,0.4*wing,3.2*cry*wing), hand_R=(-2.3*wing,0.4*wing,3.2*cry*wing), foot_L=(0.5*fall,0.5*fall,0), foot_R=(-0.5*fall,0.5*fall,0))
 rig.action('death', 3000, death)
 
-for clip in ('bite', 'bite_near'): rig.show(clip, 800); print(clip, 'museau', rig.where('head', True), 'mâchoire', rig.where('jaw', True))
-for ms in (1000, 1400, 1600, 1700, 1800): rig.show('cleave', ms); print('cleave', ms, 'bout de queue', rig.where('tail5', True))
-for clip, times in (('charge', (900, 1100, 1300, 1600)), ('embers', SPITS), ('breath', (1300, 2000, 2700, 3200)), ('rain', BURSTS), ('stun', (1000, 2000, 3000))):
+for clip, at_ms in (('bite', 750), ('bite_near', 750), ('snap', 650), ('pounce', 1000), ('idle', 0)): rig.show(clip, at_ms); print(clip, 'museau', rig.where('head', True), 'mâchoire', rig.where('jaw', True))
+for clip, times in (('cleave', (950, 1050, 1150, 1250, 1300)), ('lash', (620, 800, 950)), ('flip', (850, 950, 1000, 1050, 1100, 1150, 1200, 1300, 1750))):
+    for ms in times: rig.show(clip, ms); print(clip, ms, 'bout de queue', rig.where('tail5', True), 'milieu', rig.where('tail3', True))
+for clip, times in (('charge', (700, 900, 1100, 1300)), ('embers', (750, 1250, 1950)), ('breath', (1050, 1550, 2050, 2500)), ('rain', (900, 1600, 2300)), ('stun', (1000, 2000, 3000))):
     for ms in times: rig.show(clip, ms); print(clip, ms, 'museau', rig.where('head', True), 'base', rig.where('head'))
 rig.export(sys.argv[1])

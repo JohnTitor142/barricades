@@ -691,8 +691,28 @@ nécessaire une seule fois par set, arme comprise ; tutoriel contre la Vouivre ;
 - Contre une Vouivre docile : elle ne bouge que si la leçon parle de ses morsures. Ni dégât, ni butin, ni expérience.
 - Proposé à la première visite seulement (compte invité sans expérience, matériau ni objet) ; ensuite, bouton « Tutoriel » du menu (pas en salon). Échap : pause, changer d'arme (ce qui est appris n'est pas à refaire) ou quitter. N, ou « Passer » : leçon suivante ; une leçon passée n'est pas comptée comme apprise.
 - Compte : `taught` = `vu` (proposé une fois), `commun` (les bases), `epee`, `lames`, `lance`, `arc`. Déjà là depuis le lot 1 : rien à changer côté serveur.
-- Au repos, la tête de la Vouivre est à 7 m : hors de portée d'une lame. La leçon « Étourdir » la fait donc mordre, et le dit.
+- Depuis la revue de la Vouivre, sa tête est à hauteur de lame au repos : la leçon « Étourdir » le dit, et la plaie de la leçon « Rupture » s'ouvre sur la tête.
 - `node tools/lecons.mjs [arme|page]` : un robot finit les quatre armes, de vrais clics vérifient la première visite, la pause, le changement d'arme et le téléphone. Les outils qui partent d'un compte neuf ferment d'abord la fenêtre (« Plus tard »).
 - Première visite, décidé avec l'utilisateur : le tutoriel est proposé, puis, fait ou refusé, on ARRIVE AU BOURG avec l'arme apprise et un mot d'accueil (`arrive()` de `main.ts`). « J'ai déjà un compte » va au menu. Lancé depuis le bourg, le tutoriel y ramène. Les visites suivantes s'ouvrent sur le menu. `?bourg=non` : pas d'arrivée au bourg (outils d'essai).
 - Petit téléphone (720 px au plus) : « Tutoriel » est sur la page Réglages, la barre du haut est pleine.
 - `PROTOCOL` 17 (fatigue du monstre, lot 4) ; 16 était celui du bourg.
+
+## REVUE DES MONSTRES, UN PAR UN
+Demandé le 26/12/2026 : des monstres couchés sur l'horizontale (on peut frapper partout), plus rapides, qui enchaînent ; une annonce d'environ 1 s convient, mais la frappe doit être foudroyante.
+La Vouivre est le MODÈLE des autres : posture, temps et suites sont à reprendre pour les suivants (Mammouth, Salamandre, Béhémoth d'abord).
+
+### La Vouivre (EN LIGNE le 26/12/2026, EN ATTENTE d'avis)
+- **Ce qu'on reprend de Monster Hunter** (les idées, pas les chiffres : aucune page lue ne donne de durées) : corps horizontal, tête accessible mais dangereuse ; annonce claire puis coup très court ; charges répétées avec une
+  nouvelle visée ; balayage de queue qui revient dans l'autre sens ; recul qui cache la suite ; coup de queue retourné, annoncé par un pas en arrière ; l'ouverture vient À LA FIN d'une suite.
+- **Posture** : `STAND`, `CROUCH` et `FLAT` de `tools/blender/vouivre.py`. Tête, queue et ailes à portée d'épée au repos (avant : la tête était à 6,3 m, la lame monte à 3,4). Elle se DRESSE pour prévenir. Repoussée, elle garde
+  la tête haute : sinon la lance, qui pare de face, gagnait en 92 s.
+- **Frappes** : queue 0,36 s (avant 0,8), piqué 0,5 s (0,65), jet balayé 1 s (1,4), ruée de 20 à 38 m/s (17 à 30), morsures à 750, 1250 et 2200 ms. Pause entre deux coups 750 ms (1200), à-coups 400 ms (520), course 9,5 m/s (6,5).
+- **Nouvelles attaques** : `snap` (coup de croc, le coup courant), `pounce` (bond sur la cible), `lash` (retour de queue, en suite seulement), `hop` (recul sans dégât), `flip` (Volte de queue : après la 1re rage, plus jamais une fois la queue tranchée).
+- **Suites** : `combos` de la fiche. `max` : trois coups au calme, quatre en rage. `after` : pour chaque coup, ceux qui peuvent suivre, avec chances, distance et angle. `flow` : l'instant où le geste est coupé pour enchaîner.
+  Cible hors de portée à cet instant : elle finit son geste et laisse toute son ouverture. Un monstre sans `combos` garde l'ancienne règle (`rage.chains`). La page fond chaque pose dans la suivante en 180 ms.
+- **Mesuré** (simulation, 48 min de combat) : 17 coups par minute au lieu de 10. Esquive : 96 cas sur 96, marge de 100 ms au moins, avec les quatre armes. Points de vie inchangés (7400) ; les coups fréquents font un peu moins mal.
+  Robot, équipement du rang d'avant : épée 142 à 168 s, lames 139 à 163, lance 136 à 146, arc 163 à 192 (arc avant : 153 à 184, avec le même robot).
+- `duel.mjs` : le robot sait maintenant quand la queue arrive à SA place (un balayage n'arrive pas partout au même moment).
+- `PROTOCOL` 18 : les messages n'ont pas changé, mais une page restée ouverte ne connaîtrait pas les nouvelles attaques.
+- **Défaut ancien, non corrigé** : une flèche visée sur le bord d'une aile rate souvent, avant comme après cette revue (membrane fine et mobile).
+- **Reste** pour 8 à 10 min : phases plus marquées, sa zone, son décor. À décider après essai.

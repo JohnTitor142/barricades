@@ -12,7 +12,7 @@ const at = (d: number, angle: number) => ({ id: 0, x: d * Math.sin(angle), y: d 
 /** Au centre de l'arène, face à +y, sans envie d'attaquer. */
 const calm = (seed: number): Boss => Object.assign(createBoss(VOUIVRE, seed), { x: 0, y: 0, cooldown: 1e9 });
 
-test('se retourner : la tête d’abord, puis des à-coups de 30 à 45° séparés d’arrêts inégaux, 3 à 4 s en tout', () => {
+test('se retourner : la tête d’abord, puis des à-coups de 30 à 45° séparés d’arrêts inégaux, environ 2 s en tout', () => {
   const times: number[] = [];
   for (let seed = 1; seed <= 60; seed++) {
     const b = calm(seed * 7);
@@ -26,7 +26,7 @@ test('se retourner : la tête d’abord, puis des à-coups de 30 à 45° sépar�
       t += T;
       if (b.pivot && fresh) { jerks++; stops.push(still); still = 0; assert.ok(Math.abs(b.pivot.by) <= GAIT.jerk[1] + 1e-9); }
       if (!b.pivot) still += T;
-      assert.ok(Math.abs(angleDiff(b.facing, before)) < 0.06, 'aucun saut');
+      assert.ok(Math.abs(angleDiff(b.facing, before)) < 0.09, 'aucun saut');
       assert.deepEqual([b.x, b.y], [0, 0]);
     }
     assert.ok(stops[0] >= GAIT.lookMs - T, 'elle regarde avant de bouger');
@@ -35,7 +35,7 @@ test('se retourner : la tête d’abord, puis des à-coups de 30 à 45° sépar�
     times.push(t);
   }
   times.sort((p, q) => p - q);
-  assert.ok(times[30] > 2800 && times[30] < 3900, `médiane ${Math.round(times[30])} ms`);
+  assert.ok(times[30] > 1500 && times[30] < 2500, `médiane ${Math.round(times[30])} ms`);
 });
 
 test('petit écart : seule la tête bouge', () => {
@@ -79,13 +79,15 @@ test('après son dernier coup elle reste exposée, sans suivre sa cible', () => 
   for (const attack of BLOWS) {
     const b = calm(1);
     beginAttack(b, attack.id);
+    Object.assign(b, { attack, keep: 1 }); // seul, sans rien enchaîner
     const danger = attack.active.at(-1)?.[1] ?? attack.shoots!.volleys.at(-1)!.at;
     assert.ok(attack.rest && attack.rest.at - attack.rest.sway >= danger, `${attack.id} : elle ne souffle qu'une fois le coup passé`);
     while (b.time < attack.rest.at) { moveBoss(b, [at(9, 0)], T); tickAttack(b, T, [at(9, 0)]); }
     const place = [b.x, b.y, b.facing];
     while (b.time < attack.rest.at + attack.rest.ms) { moveBoss(b, [at(9, 2)], T); tickAttack(b, T, [at(9, 2)]); }
     assert.deepEqual([b.x, b.y, b.facing], place, attack.id);
-    assert.ok(attack.total - danger > 1900, `${attack.id} : ${attack.total - danger} ms d'ouverture`);
+    const quick = ['snap', 'pounce', 'gust', 'embers'].includes(attack.id); // les petits coups, qui s'enchaînent
+    assert.ok(attack.total - danger > (quick ? 1100 : 1900), `${attack.id} : ${attack.total - danger} ms d'ouverture`);
   }
 });
 
