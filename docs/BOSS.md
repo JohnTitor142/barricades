@@ -717,3 +717,14 @@ La Vouivre est le MODÈLE des autres : posture, temps et suites sont à reprendr
 - `PROTOCOL` 18 : les messages n'ont pas changé, mais une page restée ouverte ne connaîtrait pas les nouvelles attaques.
 - **Défaut ancien, non corrigé** : une flèche visée sur le bord d'une aile rate souvent, avant comme après cette revue (membrane fine et mobile).
 - **Reste** pour 8 à 10 min : phases plus marquées, sa zone, son décor. À décider après essai.
+
+## CARNET DE CHASSE (26/12/2026, EN ATTENTE d'avis, PAS en ligne)
+Demandé : dans le jeu, tout ce que fait chaque monstre, illustré, ouvert une fois qu'on l'a vaincu ; et de quoi voir lesquels demandent le plus de travail.
+- Dans la fiche d'un monstre, bouton « Carnet : ses attaques » dès la première victoire du compte (`kills`). Chaque attaque : un film en boucle à la vraie vitesse (ou au ralenti), une frise (annonce, coups, ouverture), le conseil, les chiffres, les suites.
+- **Vue de revue** : ajouter `?carnet=tout` à l'adresse. Tous les carnets sont ouverts, et un tableau compare les 27 monstres au modèle (la Vouivre revue). Elle ne donne rien d'autre : ni victoire, ni objet.
+- Les chiffres viennent des fiches (`shared/src/notes.ts`) : rien à recopier. Les films sont tournés dans le vrai jeu par `node tools/carnet.mjs [monstre]` (3 min pour tous, 15 Mo, un seul monstre téléchargé à la fois).
+  Un test échoue si les temps d'une attaque changent sans refaire son film ; il ne voit PAS un changement du seul modèle ou des seuls effets.
+- Contrôle : `node tools/feuilleter.mjs`.
+- Ce que montre la revue : à part la Vouivre, aucun monstre n'a de vraies suites, d'attaque réservée à la rage, ni plus de 6 attaques ; 17 sur 27 ont au moins une partie hors d'épée au repos.
+
+## ARMES : recherche et proposition dans [ARMES.md](ARMES.md) (26/12/2026, EN ATTENTE du choix)

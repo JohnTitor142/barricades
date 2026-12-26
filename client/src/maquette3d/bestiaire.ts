@@ -7,14 +7,15 @@ import { MATERIALS, gemOf } from '../../../shared/src/content/materials.ts';
 import { type Save, meat } from '../../../shared/src/loot.ts';
 import { ORDERS, pending } from '../../../shared/src/primes.ts';
 import { LEVEL_XP, OPENS, gainOf, levelOf, openFoes, payOf, rankAt } from '../../../shared/src/rank.ts';
+import { REVIEW, openNotes } from './carnet.ts';
 import { portrait } from './icones.ts';
 import { BETES } from './monstres/index.ts';
 
 const FIRST: Record<string, { name: string; blurb: string }> = {
   behemoth: { name: 'le Béhémoth', blurb: 'Un colosse lent : quatre attaques bien annoncées, une pour chaque place autour de lui. Parfait pour débuter.' },
-  vouivre: { name: 'la Vouivre', blurb: 'Huit attaques, de près, de loin et des airs. Cornes, ailes et queue se cassent.' },
+  vouivre: { name: 'la Vouivre', blurb: 'Couchée sur l’horizontale, elle prévient puis frappe d’un éclair, et enchaîne. Cornes, ailes et queue se cassent.' },
 };
-const ALL = { ...FIRST, ...BETES };
+export const ALL = { ...FIRST, ...BETES };
 export const bare = (name: string) => name.replace(/^(l[ae] |l’)/, '').replace(/^./, (c) => c.toUpperCase());
 export const foeName = (id: string): string => bare(ALL[id].name);
 /** « 4 min 05 ». */
@@ -39,6 +40,12 @@ export function mountBestiary(root: HTMLElement): Bestiary {
   let save: Save;
   let allowed: string[] = [];
   let looked = '';
+  const noted = (id: string) => REVIEW || (save?.kills[id] ?? 0) > 0;
+  find('#beast').onclick = (e) => {
+    if (!(e.target as HTMLElement).closest('[data-notes]')) return;
+    e.stopPropagation(); // la page prendrait ce bouton pour le choix d'un monstre
+    openNotes(looked, ids.filter(noted));
+  };
   const show = (id: string) => {
     looked = id;
     const { weak, frail, parts, trophy, rank } = BOSSES[id];
@@ -48,10 +55,11 @@ export function mountBestiary(root: HTMLElement): Bestiary {
     const sure = CARVE.sure - (save?.dry[id] ?? 0);
     const knife = `<b>Au couteau</b>, 3 fois${parts.some((p) => p.id === 'queue') ? ' et sur la queue tranchée' : ''} : au hasard ${[...new Set([main, ...others])].map((m) => MATERIALS[m].name).join(', ')} ou <b class="gem">${MATERIALS[gemOf(id)].name}</b> (${100 * CARVE.gem} %, sûre ${sure > 1 ? `dans ${sure} victoires au plus` : 'à la prochaine victoire'})${FLESH[id] ? `, et chaque fois 1 <b>${FOODS[FLESH[id]!].name}</b>` : ' ; rien ne s’y mange'}`;
     const past = save?.kills[id] ? `Vaincu ${save.kills[id]} fois · record ${clock(save.best[id])}` : 'Jamais vaincu';
-    find('#beast').innerHTML = `<h3>${foeName(id)}</h3><p class="kind">Rang ${rank} · prime ${payOf({ foe: id, won: true, share: 1 })} écus · ${past}</p>${allowed.includes(id) ? '' : `<p class="shut">S’ouvre au niveau ${OPENS[rank - 1]}. L’entraînement, lui, est libre.</p>`}<p>${ALL[id].blurb}</p>${(save ? pending(save) : []).filter((m) => ORDERS[m].foe === id).map((m) => `<p class="wanted">Commande : ${MATERIALS[m].name} ${save.bag[m] ?? 0}/${ORDERS[m].n}, ${ORDERS[m].pay} écus</p>`).join('')}
+    find('#beast').innerHTML = `<h3>${foeName(id)}</h3><p class="kind">Rang ${rank} · prime ${payOf({ foe: id, won: true, share: 1 })} écus · ${past}</p>${allowed.includes(id) ? '' : `<p class="shut">S’ouvre au niveau ${OPENS[rank - 1]}. L’entraînement, lui, est libre.</p>`}<p>${ALL[id].blurb}</p>${noted(id) ? '<button data-notes>Carnet : ses attaques</button>' : '<p class="kind">Carnet fermé : vaincs-le une fois pour revoir toutes ses attaques.</p>'}${(save ? pending(save) : []).filter((m) => ORDERS[m].foe === id).map((m) => `<p class="wanted">Commande : ${MATERIALS[m].name} ${save.bag[m] ?? 0}/${ORDERS[m].n}, ${ORDERS[m].pay} écus</p>`).join('')}
       <ul class="chips" aria-label="Éléments">${chips(ELEMENTS, weak)}</ul><ul class="chips" aria-label="Altérations">${chips(AILMENTS, frail)}</ul>
       <p class="kind">${[...parts.map((p) => `<b>${p.name}</b> : ${gives(p.gives)}`), `<b>Vaincu</b> : ${gives(trophy)}`].join(' · ')}</p><p class="kind">${knife}</p>`;
   };
+  if (REVIEW) openNotes('', ids);
   return {
     show,
     has: (id) => allowed.includes(id),

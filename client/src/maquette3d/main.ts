@@ -27,6 +27,7 @@ import { gemOf } from '../../../shared/src/content/materials.ts';
 import { mealOf } from '../../../shared/src/content/repas.ts';
 import { BOURG } from '../../../shared/src/content/bourg.ts';
 import { Bourg } from '../ville/bourg.ts';
+import { closeNotes } from './carnet.ts';
 import { type Spoils, closeReport, noSpoils, showReport } from './bilan.ts';
 import { type Hunter, newTally, ownOf, strike as count, takeOwn } from '../../../shared/src/tally.ts';
 import { addLoot } from '../../../shared/src/loot.ts';
@@ -1462,7 +1463,7 @@ async function start(): Promise<void> {
       if (!$('lab').hidden) release();
     }
     if (e.code === 'Escape' && !e.repeat) {
-      if (shutReport()) return;
+      if (closeNotes() || shutReport()) return;
       if (!$('teach').hidden && !course) { $('teach-close').click(); return; }
       if (!halted) openMenu();
       else if (course) { if (performance.now() - openedAt > 300) $('teach-go').click(); }
