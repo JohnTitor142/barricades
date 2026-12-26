@@ -632,7 +632,7 @@ lignes droites : un village le long d'une rivière, un pont, de quoi faire sur l
 - Quatre sortes, `shared/src/content/vivres.ts` : rouge, volaille, reptile, carapace. Pas de poisson : aucun monstre n'en est un (une pêche au ponton, un jour ?). Rien sur Tréant, Golem, Méduse, Spectre, Cyclope, Astre.
 - Rangées dans `Save.food`, à part du sac : une page restée sur l'ancienne version ne les efface pas. Visibles dans l'onglet Matériaux (menu et coffre), le bilan, la fiche du monstre.
 
-### Cuisine et échoppe (faites le 26/12/2026, EN ATTENTE d'avis, PAS en ligne)
+### Cuisine et échoppe (EN LIGNE le 26/12/2026, EN ATTENTE d'avis)
 - Échoppe : 3 légumes à 10 écus, 3 épices à 20. Taverne, onglet « Cuisiner » : une viande + un légume + une épice = un plat, qui prend la place du repas.
 - La viande donne l'effet principal (rouge +6 % d'attaque, volaille +18 d'endurance, reptile 10 % de dégâts en moins, carapace potions +24 %), le légume un petit (carotte +8 d'endurance, chou 4 % de dégâts en moins, champignon sorts 8 % plus vite),
   l'épice renforce : piment viande x1,5 ; thym légume x2 ; sel gris viande x1,25 et légume x1,5. Valeurs dans `content/vivres.ts` (MON choix, à régler à l'usage).
