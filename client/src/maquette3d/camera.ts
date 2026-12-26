@@ -1,11 +1,12 @@
 // La caméra : la souris la fait tourner librement autour du chasseur, du dessus jusqu'à regarder vers le ciel.
 // Tous ses mouvements sont amortis. Vue basse : elle glisserait sous le sol, alors elle se rapproche du chasseur.
 import * as THREE from 'three';
+import { angleDiff } from '../../../shared/src/math.ts';
 
 const TILT = { min: -62, max: 78 }; // degrés : 78 presque à la verticale, 0 à l'horizontale, négatif vers le ciel
 const VIEW = { min: 14, max: 84 }; // largeur de sol visible à hauteur du chasseur (m)
 const TURN = 0.0028; // radians par pixel de souris
-const SOFT = { turn: 45, follow: 80, lean: 260, zoom: 120 }; // temps d'amorti (ms)
+const SOFT = { turn: 45, follow: 80, lean: 260, zoom: 120, track: 240 }; // temps d'amorti (ms)
 const FOV = 45;
 const HALF = Math.tan(THREE.MathUtils.degToRad(FOV / 2));
 const PIVOT = 2.2; // elle tourne autour d'un point au-dessus de sa tête (m)
@@ -27,7 +28,13 @@ export class View {
     this.goal.yaw -= cap(dx) * TURN * speed;
     this.goal.tilt = Math.max(TILT.min, Math.min(TILT.max, this.goal.tilt + THREE.MathUtils.radToDeg(cap(dy) * TURN * speed) * 0.7));
   }
-  zoom(way: number): void { this.goal.view = Math.max(VIEW.min, Math.min(VIEW.max, this.goal.view * 1.1 ** way)); }
+  zoom(way: number): void { this.scale(1.1 ** way); }
+  scale(times: number): void { this.goal.view = Math.max(VIEW.min, Math.min(VIEW.max, this.goal.view * times)); }
+  /** Au doigt : se remet en douceur face à cet angle (de shared/), à `slack` radians près. */
+  track(angle: number, slack: number, ms: number): void {
+    const off = angleDiff(angle, this.ahead);
+    this.goal.yaw -= Math.sign(off) * Math.max(0, Math.abs(off) - slack) * ease(ms, SOFT.track);
+  }
   /** Droit devant, en angle de shared/. */
   get ahead(): number { return Math.atan2(-Math.cos(this.goal.yaw), -Math.sin(this.goal.yaw)); }
   /** Regarder vers un point, en angle de shared/. */

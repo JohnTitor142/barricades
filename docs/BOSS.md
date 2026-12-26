@@ -548,7 +548,7 @@ Demandé : des armures dans les mêmes matériaux que les armes, comme Monster H
   les a. Emplacements et fiche ont une taille fixe ; `tools/equipement.mjs` parcourt toutes les fiches et vérifie que rien ne bouge.
 - Pas mesuré : l'effet sur la durée et la difficulté des combats. Équipement maximal céleste : 1,27 fois plus d'attaque, à arme égale.
 
-## ÉLÉMENTS, 25 ARMES, 25 MONSTRES (nuit du 25 au 26/12/2026, EN ATTENTE d'avis, PAS en ligne)
+## ÉLÉMENTS, 25 ARMES, 25 MONSTRES (nuit du 25 au 26/12/2026, EN LIGNE le 26, EN ATTENTE d'avis)
 Demandé : éléments et altérations sur les armes comme dans Monster Hunter, environ 25 armes hors de la grille des niveaux, jusqu'à 25 monstres
 distincts et animés, dont les parties cassées servent à fabriquer des armes précises.
 - **Éléments** (feu, eau, foudre, glace, dragon) et **altérations** (poison, paralysie, sommeil, explosion) : `shared/src/content/elements.ts` (chiffres) et
@@ -567,3 +567,19 @@ distincts et animés, dont les parties cassées servent à fabriquer des armes p
   maintenant après deux de leurs attaques (`b.bows` dans leur script Blender). Contrôle : `node tools/portee.mjs`.
 - À deux joueurs, `node tools/meute.mjs` ouvre le combat contre chacun des 25, casse toutes les parties, empoisonne, gagne et compte le butin des deux.
 - Pas mesuré : la difficulté pour un humain, les combats avec les armes à élément, l'esquive avec une autre arme que l'épée (l'invincibilité de la roulade est la même pour toutes).
+
+## TÉLÉPHONE (26/12/2026, EN ATTENTE d'avis, PAS en ligne)
+- **Détection** : le DOIGT, pas la taille de l'écran. `pointer: coarse` au chargement, puis le dernier appui décide (toucher = boutons, clic de souris = clavier et souris) : tablettes et PC
+  tactiles compris. La TAILLE (moins de 560 px de haut) ne change que la mise en page du menu. Tout est dans `client/src/maquette3d/tactile.ts` et la fin du CSS de `index.html`.
+- **Main gauche** : joystick flottant, posé où le pouce touche (42 % gauche de l'écran). Poussé à plus de 92 px pendant 0,18 s : course, arme rangée (loin exprès, pour ne pas ranger l'arme par accident).
+- **Main droite** : gros bouton = clic gauche, petit = clic droit, plus roulade, Rupture (qui devient « Relever » près d'un allié) et les sorts en arc. Maintenir / relâcher : la charge de l'épée comme de
+  l'arc, un anneau montre où elle en est. Garde de la lance : petit bouton tenu. Les boutons portent le nom du prochain coup.
+- **Viser** : pas de souris, donc au corps à corps le coup part vers la partie la plus proche, de préférence vers où pousse le joystick (un triangle au sol la montre). À l'arc, on vise au milieu de l'écran :
+  glisser depuis le gros bouton tourne la vue sans lâcher la corde.
+- **Vue** : glisser à droite, pincer pour reculer ou avancer. « Suivre » (allumé au départ) garde le monstre devant ; un doigt sur la vue l'interrompt 0,7 s.
+- **Menu couché** : quatre pages (Monstres, Équipement, Salon, Réglages) au lieu d'une longue. Cases de 48 à 56 px, « Combattre » toujours visible.
+- **Glisser-déposer** : partir de côté, ou poser le doigt 0,22 s, prend la carte ; partir vers le haut ou le bas fait défiler. La carte flotte au-dessus du doigt. « Équiper » / « Essayer » marchent aussi.
+- **Paysage** : debout, une consigne et la pause. Android : plein écran et blocage couché en lançant un combat. iPhone : Safari l'interdit aux pages, il faut « Sur l'écran d'accueil » (manifeste et icônes fournis).
+- Sous 32 images/s pendant 2,5 s, les pixels grossissent d'un cran.
+- Contrôle : `node tools/tactile.mjs`, vrais appuis à plusieurs doigts sur 568×320 et 863×360 (cibles de 40 px au moins, rien de caché ni de chevauché).
+- Pas mesuré : un VRAI téléphone (fluidité, chaleur, Safari, encoche, taille ressentie des boutons), et la coop au doigt.

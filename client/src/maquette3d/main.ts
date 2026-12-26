@@ -39,15 +39,18 @@ import { Shocks } from './choc.ts';
 import { type WoundView, seenWounds, woundFactor, woundView } from '../../../shared/src/wound.ts';
 import { createSound, heroSounds } from './sons.ts';
 import { Effects } from './effets.ts';
+import { icon } from './icones.ts';
 import { sign, swing } from './signatures.ts';
 import { Volumes } from './volumes.ts';
 import { View } from './camera.ts';
+import { TOUCH_HELP, Tactile, goWide } from './tactile.ts';
 import { addDropShadow, addGhost, between, blend, breakOff, buildArena, cloneActor, createPixelRenderer, layerOf, loadActors, loadModel, moveSun } from './scene.ts';
 
 const $ = <T extends HTMLElement = HTMLInputElement>(id: string) => document.getElementById(id) as T;
 const TICK = 1000 / 60;
 const HERO_RADIUS = 0.3;
 const EJECT = 25; // m/s : vitesse à laquelle le corps du monstre repousse
+const AIM_NEAR = 11; // m : au doigt, plus loin que ça le coup part vers le monstre en général
 const BLADE_TOP = 3.4; // hauteur (m) que l'épée atteint : une tête levée est hors de portée
 const LIVES = 3;
 const TRAINING_REST_MS = 4000; // à l'entraînement, les sorts reviennent vite
@@ -788,7 +791,8 @@ async function start(): Promise<void> {
     for (const card of document.querySelectorAll<HTMLButtonElement>(`#${group} button`)) card.setAttribute('aria-pressed', String(card.value === value));
   }
   function showControls(): void {
-    const lines = ['ZQSD ou flèches : bouger', ...(free() ? ['Souris : tourner la vue, tu frappes droit devant', 'Molette : reculer ou avancer la vue', 'Tab : libérer la souris'] : ['Souris : viser', 'Molette : reculer ou avancer la vue']), ...WEAPONS[ARMS[satchel.shown].kind].help.split(' · '), 'Espace : roulade ; d’affilée, elle protège moins, puis tu trébuches (1 s de repos suffit)', 'Un gros coup te renverse : intouchable, le temps de te relever', ...SLOTS.flatMap((slot, i) => (satchel.kit($('training').checked).spells.includes(slot) ? [`${'AER'[i]} : ${SPELLS[slot].name}. ${SPELLS[slot].help}`] : [])), '1 et 2 : boire une petite ou une grande potion (2 s, l’arme se range ; un coup reçu interrompt)', 'Maj : ranger l’arme et sprinter', ...(free() ? [] : ['W / X : tourner la caméra']), 'M : couper le son', 'F ou clic molette : Rupture. Sur une plaie ouverte, elle la fait éclater : énormes dégâts et le monstre chancelle', 'F maintenu : relever un allié', 'Barre jaune sous ses PV : pleine, un coup à la tête l’étourdit', 'Cornes, ailes, queue de la Vouivre : frappe-les assez et elles cassent, chacune donne ses matériaux', 'Échap : pause'];
+    const style = WEAPONS[ARMS[satchel.shown].kind].help.split(' · ');
+    const lines = touch.on ? TOUCH_HELP(style, SLOTS.filter((slot) => satchel.kit($('training').checked).spells.includes(slot)).map((slot) => `${SPELLS[slot].name} : ${SPELLS[slot].help}`)) : ['ZQSD ou flèches : bouger', ...(free() ? ['Souris : tourner la vue, tu frappes droit devant', 'Molette : reculer ou avancer la vue', 'Tab : libérer la souris'] : ['Souris : viser', 'Molette : reculer ou avancer la vue']), ...style, 'Espace : roulade ; d’affilée, elle protège moins, puis tu trébuches (1 s de repos suffit)', 'Un gros coup te renverse : intouchable, le temps de te relever', ...SLOTS.flatMap((slot, i) => (satchel.kit($('training').checked).spells.includes(slot) ? [`${'AER'[i]} : ${SPELLS[slot].name}. ${SPELLS[slot].help}`] : [])), '1 et 2 : boire une petite ou une grande potion (2 s, l’arme se range ; un coup reçu interrompt)', 'Maj : ranger l’arme et sprinter', ...(free() ? [] : ['W / X : tourner la caméra']), 'M : couper le son', 'F ou clic molette : Rupture. Sur une plaie ouverte, elle la fait éclater : énormes dégâts et le monstre chancelle', 'F maintenu : relever un allié', 'Barre jaune sous ses PV : pleine, un coup à la tête l’étourdit', 'Cornes, ailes, queue de la Vouivre : frappe-les assez et elles cassent, chacune donne ses matériaux', 'Échap : pause'];
     $('controls').replaceChildren(...lines.map((line) => {
       const [key, ...what] = line.split(' : ');
       const [li, b] = [document.createElement('li'), document.createElement('b')];
@@ -878,6 +882,7 @@ async function start(): Promise<void> {
     halted = true;
     openedAt = performance.now();
     if (held()) document.exitPointerLock();
+    touch.reset();
     sound.calm(true);
     playing &&= !over;
     $('title').textContent = !playing ? 'Boss coop' : online() ? 'Le combat continue !' : 'Pause';
@@ -889,6 +894,7 @@ async function start(): Promise<void> {
   function closeMenu(): void {
     keys.clear();
     pressed.roll = pressed.left = pressed.right = pressed.burst = mouse.left = mouse.right = false;
+    touch.reset();
     $('menu').hidden = true;
     halted = false;
     sound.calm(false);
@@ -926,6 +932,12 @@ async function start(): Promise<void> {
       $('fight').disabled = $('train').disabled = false;
     }
   }
+  /** Petit écran : le menu montre une page à la fois (sur un grand, tout est visible et ceci ne change rien). */
+  function turnTo(page: string): void {
+    $('menu').dataset.page = page;
+    for (const b of $('pages').querySelectorAll<HTMLElement>('button')) { if (b.dataset.go === page) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); }
+  }
+  $('pages').onclick = (e) => { const page = (e.target as HTMLElement).closest('button')?.dataset.go; if (page) { turnTo(page); satchel.reveal(); } };
   const ahead = (foe: string) => { summon(foe).catch(() => {}); }; // en avance ; une erreur sera dite au départ du combat
   $('foe').onclick = (e) => {
     const card = (e.target as HTMLElement).closest('button');
@@ -935,6 +947,7 @@ async function start(): Promise<void> {
     sound.play('clic');
     link?.send({ t: 'choose', foe: card.value });
   };
+  for (const id of ['fight', 'train', 'resume', 'create', 'join']) $(id).addEventListener('click', () => { if (touch.on) void goWide(); });
   $('fight').onclick = () => { if (link) link.send({ t: 'start' }); else void play(false); };
   $('train').onclick = () => void play(true);
   $('resume').onclick = () => { // les choix faits pendant la pause ne valent que pour un nouveau combat
@@ -959,13 +972,26 @@ async function start(): Promise<void> {
     boss.sim.facing += twist(boss.sim) - turned;
   };
 
+  // ---- Au doigt : les mêmes appuis, venus des boutons de l'écran (tactile.ts) ----
+  const touch: Tactile = new Tactile(canvas, {
+    press: (what, down) => {
+      if (what === 'left' || what === 'right') mouse[what] = down;
+      if (what === 'burst') { if (down) keys.add('KeyF'); else keys.delete('KeyF'); } // tenu près d'un allié à terre : il le relève
+      if (down) pressed[what] = true;
+    },
+    look: (dx, dy) => { if (!halted) view.look(dx, dy, Number($('sensibilite').value) / 100); },
+    zoom: (times) => { if (!halted) view.scale(times); },
+    changed: () => queueMicrotask(() => { mouse.seen = false; if (touch.on && held()) document.exitPointerLock(); showControls(); }),
+  });
+  const padButtons = Object.fromEntries([...$('pad').querySelectorAll<HTMLElement>('[data-press]')].map((el) => [el.dataset.press!, el]));
+
   // La souris tourne la vue : le navigateur la « capture » (plus de curseur). Il la rend quand on appuie sur Échap.
   // S'il refuse, on vise au curseur en attendant : cliquer dans l'image redemande.
   let loose = false; // libérée exprès, pour cliquer dans les panneaux
-  const free = () => $('camera').value === 'libre';
+  const free = () => touch.on || $('camera').value === 'libre';
   const held = () => document.pointerLockElement === canvas;
   function grab(again = true): void {
-    if (!free() || halted || stopped || loose || held()) return;
+    if (touch.on || !free() || halted || stopped || loose || held()) return;
     const refused = () => { if (again) setTimeout(() => grab(false), 1400); }; // juste après Échap, il refuse pendant une seconde
     try { void (canvas.requestPointerLock() as Promise<void> | undefined)?.catch(refused); } catch { /* cadre sans ce droit */ }
   }
@@ -989,6 +1015,12 @@ async function start(): Promise<void> {
   const pressed: { roll: boolean; left: boolean; right: boolean; burst: boolean; cast: Slot | null; drink: Flask | null } = { roll: false, left: false, right: false, burst: false, cast: null, drink: null }; // appuis gardés jusqu'au prochain pas
   const mouse = { x: 0, y: 0, seen: false, left: false, right: false };
   let script: Partial<SlayerInput> | null = null; // les mesures automatiques jouent à la place du clavier
+  function sip(flask: Flask): void {
+    const { h } = hero;
+    if (!h.flasks[flask]) popup('plus de potion', hero.pos.clone().setY(2.6), '');
+    else if (h.hp >= SLAYER.hp) popup('tu es en pleine forme', hero.pos.clone().setY(2.6), '');
+    else pressed.drink = flask;
+  }
   addEventListener('keydown', (e) => {
     if (e.target instanceof HTMLInputElement && ['text', 'password'].includes(e.target.type)) return; // il écrit son nom
     if (e.code === 'F2') {
@@ -1011,12 +1043,7 @@ async function start(): Promise<void> {
     const spell = ['KeyQ', 'KeyE', 'KeyR'].indexOf(e.code); // A, E, R sur un clavier français
     if (spell >= 0) pressed.cast = SLOTS[spell];
     const flask = ['Digit1', 'Digit2'].indexOf(e.code); // sans Maj, même sur un clavier français
-    if (flask >= 0) {
-      const { h } = hero;
-      if (!h.flasks[FLASKS[flask]]) popup('plus de potion', hero.pos.clone().setY(2.6), '');
-      else if (h.hp >= SLAYER.hp) popup('tu es en pleine forme', hero.pos.clone().setY(2.6), '');
-      else pressed.drink = FLASKS[flask];
-    }
+    if (flask >= 0) sip(FLASKS[flask]);
     if (e.code === 'KeyZ' && !free()) view.goal.yaw -= Math.PI / 4;
     if (e.code === 'KeyX' && !free()) view.goal.yaw += Math.PI / 4;
     if (e.code === 'Tab' && free()) { if (held()) release(); else { loose = false; grab(); } }
@@ -1028,7 +1055,17 @@ async function start(): Promise<void> {
     if (!halted && !stopped && !over && !online()) openMenu();
   });
 
-  addEventListener('pointermove', (e) => Object.assign(mouse, { x: e.clientX, y: e.clientY, seen: true }));
+  [...$('spells').children].forEach((el, i) => el.addEventListener('pointerdown', () => { if (touch.on) pressed.cast = SLOTS[i]; }));
+  [...$('flasks').children].forEach((el, i) => el.addEventListener('pointerdown', () => { if (touch.on) sip(FLASKS[i]); }));
+  $('pad-menu').onclick = () => openMenu();
+  $('trainer-title').onclick = () => { $('trainer').classList.toggle('folded'); };
+  const upright = matchMedia('(orientation: portrait)');
+  const interrupted = () => { if (touch.on && !halted && !stopped && !over && !online()) openMenu(); };
+  upright.addEventListener('change', () => { if (upright.matches) interrupted(); });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) { touch.reset(); interrupted(); } }); // un appel, un autre onglet
+  document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement) interrupted(); }); // le geste « retour » d'Android
+
+  addEventListener('pointermove', (e) => { if (e.pointerType !== 'touch') Object.assign(mouse, { x: e.clientX, y: e.clientY, seen: true }); });
   // « mousedown » et non « pointerdown » : ce dernier ne signale pas un 2e bouton appuyé pendant que le 1er est tenu.
   canvas.addEventListener('mousedown', (e) => {
     if (e.button === 1) e.preventDefault(); // sinon le navigateur se met à faire défiler
@@ -1048,6 +1085,7 @@ async function start(): Promise<void> {
 
   /** Où il frappe (angle de shared/) : droit devant la vue, ou vers le curseur. */
   function aim(): number {
+    if (touch.on) return hero.weapon === BOW ? view.ahead : nearestAim();
     if (held()) return view.ahead;
     const box = canvas.getBoundingClientRect();
     const ray = new THREE.Raycaster();
@@ -1055,10 +1093,25 @@ async function start(): Promise<void> {
     const at = mouse.seen ? ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), -1), new THREE.Vector3()) : null;
     return at ? Math.atan2(at.z - hero.pos.z, at.x - hero.pos.x) : hero.h.facing;
   }
+  /** Au doigt, on ne vise pas au degré près : le coup part vers la partie du monstre la plus proche, de préférence là où pousse le joystick. */
+  function nearestAim(): number {
+    const { stick } = touch;
+    const wanted = stick.x || stick.y ? Math.atan2(stick.y, stick.x) - view.goal.yaw : view.ahead;
+    let best = AIM_NEAR;
+    let found: number | null = null;
+    for (const b of over ? [] : targets().balls) {
+      if (b.h - b.r >= BLADE_TOP) continue;
+      const [x, z] = [b.x - hero.pos.x, b.y - hero.pos.z];
+      const way = Math.atan2(z, x);
+      const cost = Math.max(0, Math.hypot(x, z) - b.r) + 1.5 * Math.abs(angleDiff(way, wanted));
+      if (cost < best) { best = cost; found = way; }
+    }
+    return found ?? (touch.track ? Math.atan2(boss.sim.y - hero.pos.z, boss.sim.x - hero.pos.x) : view.ahead);
+  }
   /** Visée de l'arc : ce que montre le viseur (milieu de l'écran, ou curseur). S'il ne montre rien, la flèche cherche le monstre en hauteur. */
   function bowSight(): { aim: number; pitch: number; metres: number | null } {
     const box = canvas.getBoundingClientRect();
-    const spot = held() || !mouse.seen ? new THREE.Vector2(0, 0) : new THREE.Vector2(((mouse.x - box.left) / box.width) * 2 - 1, 1 - ((mouse.y - box.top) / box.height) * 2);
+    const spot = touch.on || held() || !mouse.seen ? new THREE.Vector2(0, 0) : new THREE.Vector2(((mouse.x - box.left) / box.width) * 2 - 1, 1 - ((mouse.y - box.top) / box.height) * 2);
     const caster = new THREE.Raycaster();
     caster.setFromCamera(spot, camera);
     const { origin, direction: way } = caster.ray;
@@ -1085,8 +1138,9 @@ async function start(): Promise<void> {
     return { aim: ahead, pitch: Math.max(0, Math.asin(way.y)), metres: null };
   }
   function read(): SlayerInput {
-    const x = Number(keys.has('KeyD') || keys.has('ArrowRight')) - Number(keys.has('KeyA') || keys.has('ArrowLeft'));
-    const z = Number(keys.has('KeyS') || keys.has('ArrowDown')) - Number(keys.has('KeyW') || keys.has('ArrowUp'));
+    touch.tick();
+    const x = touch.stick.x + Number(keys.has('KeyD') || keys.has('ArrowRight')) - Number(keys.has('KeyA') || keys.has('ArrowLeft'));
+    const z = touch.stick.y + Number(keys.has('KeyS') || keys.has('ArrowDown')) - Number(keys.has('KeyW') || keys.has('ArrowUp'));
     const move = new THREE.Vector3(x, 0, z).applyAxisAngle(new THREE.Vector3(0, 1, 0), view.goal.yaw); // relatif à la caméra
     let input: SlayerInput = { ...noInput(script ? hero.h.facing : aim()), ...(!script && hero.weapon === BOW ? bowSight() : {}), mx: move.x, my: move.z, ...pressed, leftHeld: mouse.left, rightHeld: mouse.right, sprint: sprinting(), ...script };
     if (halted && !script) input = noInput(hero.h.facing); // menu ouvert en plein combat à plusieurs
@@ -1100,7 +1154,7 @@ async function start(): Promise<void> {
     return input;
   }
 
-  const sprinting = () => keys.has('ShiftLeft') || keys.has('ShiftRight');
+  const sprinting = () => touch.sprint || keys.has('ShiftLeft') || keys.has('ShiftRight');
 
   // ---- À plusieurs ----
   let link: Link | null = null;
@@ -1450,7 +1504,30 @@ async function start(): Promise<void> {
     const gash = boss.sim.wounds.open;
     row('way-burst', Boolean(burst?.ready), 'Rupture', gash ? 'frappe la plaie : elle éclate !' : 'garde-la pour une plaie ouverte', Boolean(gash));
     const worn = weariness(h);
+    if (touch.on) showPad(charging);
     row('way-roll', roll, ['Roulade', 'Roulade fatiguée', 'Faux pas'][worn], ['traverser une attaque ne fatigue pas' + (w.flow ? ' et donne l’Élan' : ''), 'moins protégée : attends 1 s', 'aucune protection : attends 1 s'][worn], worn === 2);
+  }
+
+  /** Les boutons du pouce droit : le nom du prochain coup, allumé quand il peut partir, et la charge en anneau. */
+  function showPad(charging: boolean): void {
+    const { h, weapon: w } = hero;
+    const { left, right, burst, roll } = options(h);
+    const friend = online() && allies.toLift(hero.pos);
+    const set = (what: string, on: boolean, text: string, more = '') => {
+      const el = padButtons[what];
+      const look = `${on ? 'ready' : ''}${el.classList.contains('down') ? ' down' : ''}${more}`;
+      if (el.className !== look) el.className = look;
+      const b = el.querySelector('b')!;
+      if (b.textContent !== text) b.textContent = text;
+    };
+    set('left', charging || Boolean(left?.ready), charging ? (level < 3 ? 'Relâche' : 'Relâche !') : left?.move ? w.moves[left.move].name : 'Attaque', charging && level === 3 ? ' hot' : '');
+    padButtons.left.style.setProperty('--full', charging && w.charge ? String(Math.min(1, msOf(h.charge) / w.charge.at[3])) : '0');
+    padButtons.left.style.setProperty('--heat', `#${LEVEL_COLORS[charging ? level : 0].toString(16).padStart(6, '0')}`);
+    set('right', h.action === 'guard' || Boolean(right?.ready), w.guard ? 'Garde' : right?.move ? w.moves[right.move].name : '…', w.guard ? ' shield' : '');
+    set('burst', Boolean(friend) || Boolean(burst?.ready), friend ? 'Relever' : 'Rupture', friend || boss.sim.wounds.open ? ' hot' : '');
+    set('roll', roll, ['Roulade', 'Fatigué', 'Faux pas'][weariness(h)]);
+    const arm = padButtons.left.querySelector<HTMLElement>('.arm')!;
+    if (arm.dataset.id !== armed) { arm.dataset.id = armed; arm.innerHTML = icon(armed); }
   }
 
   /** Les trois sorts : prêt, pas maintenant, ou combien de secondes à attendre. */
@@ -1478,7 +1555,7 @@ async function start(): Promise<void> {
     el.hidden = !rules || !(open || sore > 0.2);
     if (el.hidden) return;
     const name = boss.foe.sores[zone]?.name ?? zone;
-    const text = open ? `Plaie ouverte : ${name} · F : Rupture` : `Entamé : ${name}`;
+    const text = open ? `Plaie ouverte : ${name}${touch.on ? '' : ' · F : Rupture'}` : `Entamé : ${name}`;
     const [span, bar] = [el.querySelector('span')!, el.querySelector('i')!];
     if (span.textContent !== text) span.textContent = text;
     bar.style.width = `${100 * (open ? Math.min(left / rules!.openMs, sore) : Math.min(1, sore))}%`;
@@ -1500,7 +1577,7 @@ async function start(): Promise<void> {
     el.hidden = weapon !== BOW || h.action === 'dead' || halted;
     if (el.hidden) return;
     const box = canvas.getBoundingClientRect();
-    const cursor = !held() && mouse.seen;
+    const cursor = !touch.on && !held() && mouse.seen;
     el.style.left = cursor ? `${mouse.x - box.left}px` : '50%';
     el.style.top = cursor ? `${mouse.y - box.top}px` : '50%';
     const { metres } = bowSight();
@@ -1522,9 +1599,9 @@ async function start(): Promise<void> {
     const { h } = hero;
     if (h.action === 'dead') return online() ? `Un allié peut te relever · ${Math.ceil(downLeft / 1000)} s` : '';
     const friend = online() ? allies.toLift(hero.pos) : null;
-    if (friend) return lifting ? `Tu relèves ${friend.name} · ${Math.round(friend.lift * 100)} %` : `${friend.name} est à terre : tiens F pour relever`;
+    if (friend) return lifting ? `Tu relèves ${friend.name} · ${Math.round(friend.lift * 100)} %` : `${friend.name} est à terre : ${touch.on ? 'tiens « Relever »' : 'tiens F pour relever'}`;
     if (h.riposte > 0) return 'Garde parfaite : riposte !';
-    if (boss.sim.wounds.open && !over) return 'Plaie ouverte : F pour la faire éclater';
+    if (boss.sim.wounds.open && !over) return touch.on ? 'Plaie ouverte : Rupture pour la faire éclater' : 'Plaie ouverte : F pour la faire éclater';
     return h.flow > 0 ? `Élan · ${Math.ceil(msOf(h.flow) / 1000)} s` : '';
   }
 
@@ -1563,7 +1640,7 @@ async function start(): Promise<void> {
     showFlasks();
     $('hint').textContent = hint();
     allies.draw(project);
-    $('keys').textContent = link ? `${Math.round(link.ping)} ms · Échap : menu` : 'Échap : menu et commandes';
+    $('keys').textContent = touch.on ? (link ? `${Math.round(link.ping)} ms` : '') : link ? `${Math.round(link.ping)} ms · Échap : menu` : 'Échap : menu et commandes';
     $('lives').textContent = '♥'.repeat(lives) + '♡'.repeat(LIVES - lives);
     for (const actor of Object.values(actors)) actor.place(size(actor));
     for (const g of ghosts) g.visible = $('ghost').checked;
@@ -1592,15 +1669,18 @@ async function start(): Promise<void> {
     const toBoss = boss.pos.clone().sub(hero.pos);
     if (flying()) toBoss.multiplyScalar(0.6); // en vol, il est déjà plus haut dans l'image
     // Vue fixe : elle se décale vers le monstre, mais jamais au point de perdre le chasseur.
+    if (touch.on && touch.track && !touch.aiming && !halted && !over && hero.h.action !== 'dead') // de près, il occupe tout l'écran : elle bouge moins
+      view.track(Math.atan2(toBoss.z, toBoss.x), 0.1 + Math.atan2(boss.sim.size, toBoss.length()), ms);
     const lean = free() ? null : toBoss.clone().multiplyScalar(0.55).clampLength(0, view.now.view / 5);
     view.follow(hero.seen, lean, ms, canvas.width / canvas.height);
     const spot = project(boss.foe.model.scene.position);
     arrow.visible = Math.abs(spot.x) > 1 || Math.abs(spot.y) > 1; // le monstre est hors de l'image
     arrow.rotation.y = Math.atan2(-toBoss.z, toBoss.x);
     arrow.position.copy(toBoss).setLength(3).add(hero.seen).setY(0.1);
-    sight.visible = held() && hero.weapon !== BOW && hero.h.action !== 'dead';
-    sight.rotation.y = -view.ahead;
-    sight.position.set(Math.cos(view.ahead), 0, Math.sin(view.ahead)).multiplyScalar(2).add(hero.seen).setY(0.09);
+    sight.visible = (touch.on || held()) && hero.weapon !== BOW && hero.h.action !== 'dead';
+    const way = touch.on ? sent.aim : view.ahead;
+    sight.rotation.y = -way;
+    sight.position.set(Math.cos(way), 0, Math.sin(way)).multiplyScalar(2).add(hero.seen).setY(0.09);
     hero.veil(camera.position.distanceTo(hero.seen.clone().setY(1.3)) < 3);
     moveSun(sun, focus);
     if (shake > 0 && !paused) camera.position.y += Math.sin(shake / 18) * shake / 1200; // secousse à l'impact
@@ -1640,6 +1720,7 @@ async function start(): Promise<void> {
   let rest = 0;
   let shown = 0;
   let since = last;
+  let slow = 0; // demi-secondes d'affilée sous 32 images/s
   /** Une image : les pas des règles dus, puis le dessin. */
   function advance(ms: number): void {
     if (freeze > 0) freeze -= ms;
@@ -1652,11 +1733,18 @@ async function start(): Promise<void> {
     last = now;
     shown++;
     if (now - since > 500) {
-      $('fps').textContent = `${Math.round((shown * 1000) / (now - since))} images/s`;
+      const rate = (shown * 1000) / (now - since);
+      $('fps').textContent = `${Math.round(rate)} images/s`;
+      slow = touch.on && !halted && !stopped && !document.hidden && rate < 32 ? slow + 1 : 0;
+      if (slow >= 5 && $<HTMLSelectElement>('res').selectedIndex > 0) { // un téléphone qui peine : de plus gros pixels, plutôt que des saccades
+        $<HTMLSelectElement>('res').selectedIndex--;
+        slow = 0;
+        resize();
+      }
       shown = 0;
       since = now;
     }
-    if (!$('menu').hidden) preview.draw(satchel.look(true), ms);
+    if (!$('menu').hidden && $('preview').clientWidth) preview.draw(satchel.look(true), ms);
     if (!stopped && (!halted || online())) advance(ms);
     else draw(ms);
     requestAnimationFrame(frame);
@@ -1667,6 +1755,7 @@ async function start(): Promise<void> {
   const invited = new URLSearchParams(location.search).get('salon');
   if (invited) {
     $('code').value = invited;
+    turnTo('salon');
     if ($('pseudo').value) enterRoom(invited);
     else {
       $('error').textContent = `Tu es invité dans le salon ${invited.slice(0, 4).toUpperCase()} : écris ton nom, puis « Rejoindre ».`;

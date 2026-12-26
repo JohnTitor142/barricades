@@ -4,7 +4,15 @@
   <meta charset="utf-8">
   <title>Boss coop</title>
   <meta name="claude:search" content="Jeu de boss en 3D rendu en pixel art, jouable à la souris et au clavier. Quatre chasseurs au choix : grande épée (entailles chargées à trois niveaux, charge d’épaule), lames jumelles (rapides, bond, danse des lames, esquive parfaite), lance et bouclier (garde de face, garde parfaite, riposte), arc (tir bandé en marchant, bonne distance, trait perforant). Vingt-sept monstres, chacun avec ses attaques, ses faiblesses et ses parties cassables : on en tire des matériaux pour fabriquer armes, armures et accessoires. Cinq éléments (feu, eau, foudre, glace, dragon) et quatre altérations (poison, paralysie, sommeil, explosion). Coop jusqu’à quatre. Mode combat ou entraînement sans dégâts.">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <!-- Ajouté à l'écran d'accueil, le jeu s'ouvre en plein écran, couché -->
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" href="/icone-192.png">
+  <link rel="apple-touch-icon" href="/icone-192.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="theme-color" content="#15120f">
   <style>
     html, body { margin: 0; height: 100%; overflow: hidden; background: #15120f; color: #e8ddc8; font: 15px system-ui, sans-serif; user-select: none; -webkit-user-select: none; }
     button, select { background: #2a241e; color: inherit; border: 1px solid #6b5a45; border-radius: 4px; padding: 6px 9px; font: inherit; cursor: pointer; }
@@ -163,6 +171,63 @@
     #controls b { color: #f1cf7a; font-weight: 600; }
     a { color: #cbbda4; }
     #error { color: #ff8f7a; text-align: center; margin: 8px 0 0; } #error:empty { display: none; }
+    /* ---- Au doigt (body.touch, posé par tactile.ts) : tout est en multiples de --u, soit 1 px sur un téléphone de 390 px de haut ---- */
+    html, body { overscroll-behavior: none; -webkit-text-size-adjust: 100%; } body { --u: clamp(.86px, 100vh / 390, 1.3px); --l: max(10px, env(safe-area-inset-left)); --r: max(10px, env(safe-area-inset-right)); --b: max(8px, env(safe-area-inset-bottom)); --t: max(8px, env(safe-area-inset-top)); }
+    body.touch { touch-action: manipulation; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; } #stage { touch-action: none; }
+    #pad, #stick, #turn { display: none; }
+    body.touch #pad { display: block; position: absolute; inset: 0; pointer-events: none; } body:has(#menu:not([hidden])) :is(#pad, #stick) { visibility: hidden; }
+    #pad button { position: absolute; display: grid; place-items: center; padding: 0; box-sizing: border-box; pointer-events: auto; touch-action: none; border: 2px solid #8a7452; border-radius: 50%; background: #15120fa8; color: #f1e3c4; text-shadow: 0 1px 2px #000, 0 0 3px #000; right: calc(var(--r) + var(--x) * var(--u)); bottom: calc(var(--b) + var(--y) * var(--u)); width: calc(var(--d) * var(--u)); height: calc(var(--d) * var(--u)); }
+    #pad button::before { content: ''; position: absolute; inset: calc(-6 * var(--u)); border-radius: 50%; } /* la cible du doigt dépasse le dessin */
+    #pad svg { width: 52%; height: 52%; margin-top: -16%; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+    #pad [data-press] { opacity: .62; } #pad [data-press].ready { opacity: 1; border-color: #f1cf7a; } #pad .down { background: #5b4322d9; transform: scale(.94); } #pad .hot { border-color: #ff9a3c !important; color: #ffcf4a; box-shadow: 0 0 14px #ff7a2c; }
+    #pad [data-press] b { position: absolute; bottom: 13%; left: 4%; right: 4%; text-align: center; font-size: calc(10.5 * var(--u)); line-height: 1.05; font-weight: 700; }
+    #pad [data-press=left] { --d: 104; --x: 14; --y: 10; border-width: 3px; } #pad [data-press=left] b { font-size: calc(12.5 * var(--u)); bottom: 14%; left: 10%; right: 10%; } #pad .arm { --s: calc(58 * var(--u)); margin-top: -18%; pointer-events: none; }
+    #pad [data-press=left]::after { content: ''; position: absolute; inset: calc(-7 * var(--u)); border-radius: 50%; pointer-events: none; background: conic-gradient(var(--heat) calc(var(--full, 0) * 360deg), #0000 0); -webkit-mask: radial-gradient(closest-side, #0000 calc(100% - 6px), #000 calc(100% - 5px)); mask: radial-gradient(closest-side, #0000 calc(100% - 6px), #000 calc(100% - 5px)); }
+    #pad [data-press=roll] { --d: 70; --x: 134; --y: 6; } #pad [data-press=right] { --d: 68; --x: 114; --y: 86; } #pad [data-press=burst] { --d: 58; --x: 36; --y: 130; }
+    #pad [data-press=right] .guard, #pad [data-press=right].shield .slash { display: none; } #pad [data-press=right].shield .guard { display: inline; }
+    #pad #pad-menu { --d: 42; right: auto; bottom: auto; left: var(--l); top: var(--t); border-width: 1px; border-radius: 8px; } #pad #pad-menu svg { margin: 0; width: 70%; height: 70%; }
+    #pad #pad-track { --d: 48; bottom: auto; top: var(--t); --x: 0; border-width: 1px; border-radius: 8px; opacity: .6; } #pad #pad-track b { position: absolute; bottom: 3px; font-size: calc(10 * var(--u)); } #pad #pad-track[aria-pressed=true] { opacity: 1; border-color: #9dffc0; color: #9dffc0; }
+    body.touch #stick { display: block; position: absolute; left: 0; top: 0; width: 0; height: 0; pointer-events: none; transform: translate(calc(var(--l) + 92 * var(--u)), calc(100dvh - var(--b) - 84 * var(--u))); opacity: .35; }
+    #stick::before, #stick i { content: ''; position: absolute; border-radius: 50%; border: 2px solid #f1e3c4; background: #15120f66; width: 112px; height: 112px; margin: -58px; } #stick i { width: 50px; height: 50px; margin: -27px; background: #e8ddc866; }
+    body.touch #stick.held { opacity: .85; } #stick.sprint::before { border-color: #f1cf7a; box-shadow: 0 0 14px #f1cf7a; }
+    body.touch #turn { place-items: center; position: fixed; inset: 0; z-index: 20; background: #15120f; text-align: center; } #turn b { font: 700 24px Georgia, serif; color: #f1cf7a; } #turn b { display: block; } #turn svg { display: block; margin: 0 auto 12px; width: 110px; fill: none; stroke: #f1cf7a; stroke-width: 2.5; stroke-linecap: round; }
+    @media (orientation: portrait) and (max-width: 700px) { body.touch #turn { display: grid; } }
+    /* L'affichage : la vie en haut à gauche, hors du pouce ; les sorts en arc autour des boutons ; plus de rappel des touches */
+    body.touch :is(#combo, .spell kbd, #timeline, #trainer .legend, .mouse) { display: none; }
+    body.touch #hero-bar { position: static; transform: none; width: auto; } body.touch #vitals { position: absolute; left: calc(var(--l) + 50 * var(--u)); top: var(--t); width: 21vw; text-align: left; } body.touch #boss-bar { top: var(--t); left: calc(var(--l) + 62 * var(--u) + 21vw); right: calc(var(--r) + 60 * var(--u)); width: auto; transform: none; } body.touch #lives { font-size: 15px; line-height: 1; display: block; }
+    body.touch #hint { position: absolute; left: 50%; bottom: calc(var(--b) + 4px); transform: translateX(-50%); white-space: nowrap; font-size: 15px; }
+    body.touch .spell { pointer-events: auto; touch-action: none; --w: calc(46 * var(--u)); width: var(--w); height: var(--w); } body.touch .spell b { line-height: var(--w); } body.touch .spell svg { inset: 12%; width: 76%; height: 76%; }
+    body.touch #flasks { right: auto; bottom: auto; left: var(--l); top: calc(var(--t) + 52 * var(--u)); gap: 10px; } body.touch #flasks .ico { --s: calc(42 * var(--u)); } body.touch #flasks b { line-height: 1.2; }
+    body.touch #spells { position: static; } body.touch #spells .spell { position: absolute; border-radius: 50%; right: calc(var(--r) + var(--x) * var(--u)); bottom: calc(var(--b) + var(--y) * var(--u)); } #spells :nth-child(1) { --x: 196; --y: 78; } #spells :nth-child(2) { --x: 160; --y: 150; } #spells :nth-child(3) { --x: 98; --y: 176; }
+    body.touch #keys { right: var(--r); top: calc(var(--t) + 54 * var(--u)); bottom: auto; } body.touch #loot { left: var(--l); bottom: calc(var(--b) + 6px); font-size: 14px; } body.touch #loot .ico { --s: 30px; }
+    body.touch #trainer { left: var(--l); top: calc(var(--t) + 106 * var(--u)); width: 190px; box-sizing: border-box; max-height: calc(100vh - var(--t) - var(--b) - 112 * var(--u)); overflow-y: auto; touch-action: pan-y; z-index: 2; } body.touch #trainer.folded > :not(#trainer-title) { display: none; } body.touch #trainer.folded { width: auto; padding: 0; } body.touch #trainer button { min-height: 40px; }
+    #trainer-title { background: none; border: 0; padding: 0; font-weight: 700; text-align: left; cursor: default; } body.touch #trainer-title::after { content: ' ▴'; } body.touch #trainer.folded #trainer-title { padding: 8px 12px; } body.touch #trainer.folded #trainer-title::after { content: ' ▾'; }
+    body.touch :is(input[type=text], input[type=password], select) { font-size: 16px; } /* plus petit, l'iPhone agrandit la page quand on écrit */
+    body.touch .volumes label { min-height: 44px; } body.touch input[type=range] { height: 32px; width: 170px; }
+
+    /* ---- Petit écran (téléphone couché, ou petite fenêtre) : le menu tient en une page à la fois, rien ne défile sauf les listes ---- */
+    #pages { display: none; }
+    @media (max-height: 560px) {
+      #boss-bar { top: var(--t); width: 38vw; font-size: 14px; } #boss-bar .bar:not(#stagger-bar) { height: 10px; } #parts { gap: 8px; font-size: 11px; margin-top: 3px; } #parts span { width: auto; min-width: 48px; padding: 0 3px 3px; } #ailments { font-size: 10px; gap: 6px; } #ailments span { min-width: 48px; margin-top: 2px; padding-bottom: 2px; } #wound { font-size: 12px; margin-top: 2px; } #wound.open { font-size: 13px; } #weak { font-size: 13px; }
+      .pop { font-size: 15px; } .pop.big, .pop.weak, .pop.gash { font-size: 20px; } .pop.perfect { font-size: 24px; } .pop.pre { font-size: 18px; }
+      #menu { display: block; overflow: hidden; } #sheet { width: 100%; max-width: none; height: 100%; margin: 0; box-sizing: border-box; background: #15120fd0; display: grid; grid-template: 44px 1fr / 1fr auto; gap: 7px 10px; padding: var(--t) var(--r) var(--b) var(--l); }
+      #pages { display: flex; gap: 2px; min-width: 0; } #pages button { background: none; border: 0; border-bottom: 3px solid #0000; border-radius: 0; padding: 0 12px; font-size: 15px; color: #cbbda4; white-space: nowrap; } #pages button[aria-current=page] { color: #f1e3c4; border-color: #f1cf7a; font-weight: 600; } #pages i { font-style: normal; font-size: 12px; font-weight: 700; color: #9dffc0; margin-left: 5px; } #pages i:empty { display: none; }
+      #title { display: none; } #top, #quest { display: contents; }
+      #quest .go { grid-area: 1 / 2; flex-flow: row nowrap; gap: 7px; } #quest .go button { font-size: 15px; padding: 0 14px; white-space: nowrap; } #quest #fight { font-weight: 700; } #train span { display: none; }
+      #outfit, #foe, #lobby, #options { grid-area: 2 / 1 / 3 / 3; min-height: 0; min-width: 0; display: none; }
+      #menu[data-page=chasse] #foe { display: grid; grid-template: 1fr / 1fr minmax(210px, 33%); gap: 10px; } #beasts, #beast { height: auto; min-height: 0; } #beasts { grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); overscroll-behavior: contain; }
+      #menu[data-page=equipement] #outfit { display: grid; grid-template: 1fr / clamp(196px, 29vw, 270px) 1fr; gap: 8px; }
+      #doll, #stash { padding: 7px; min-height: 0; } #doll { grid-template: 1fr auto / 56px 1fr 56px; gap: 4px; } .side { gap: 6px; } .slot { --s: 48px; width: 56px; height: 56px; } .hole { width: 28px; height: 28px; }
+      #preview { height: 100%; min-height: 0; } #stats { grid-template-columns: 1fr 1fr; gap: 0 10px; font-size: 11.5px; } #stats div:nth-child(n+5) { display: none; } #trial-note { font-size: 11px; line-height: 1.15; }
+      #stash { display: grid; grid-template-rows: auto 1fr; } #tabs { margin: -7px -7px 7px; padding: 0 4px; gap: 0; } #tabs button { padding: 0 9px; min-height: 40px; font-size: 14px; white-space: nowrap; } #tabs i { font-size: 11px; margin-left: 4px; }
+      #shelves { grid-template: minmax(0, 1fr) / 1fr clamp(168px, 25vw, 230px); gap: 8px; height: auto; min-height: 0; } #shelves > div, #card { height: auto; max-height: none; min-height: 0; overscroll-behavior: contain; } #shelves > div { scrollbar-gutter: auto; }
+      .cell, #hunter .cell, #satchel .cell { --s: 52px; } .shelf { gap: 8px; } .shelf small { display: none; } .cell .stars, #hunter .stars { font-size: 9px; } .cell b { font-size: 15px; }
+      #card { padding: 8px; font-size: 12.5px; gap: 3px; } #card .name { grid-template-columns: 50px 1fr; gap: 0 8px; } #card .name .photo { --s: 46px; height: 50px; } #card .name h3 { font-size: 15px; } #card .cost { --s: 26px; } #card .cost li { grid-template-columns: 26px 1fr auto; } #card .acts { position: sticky; bottom: -8px; margin: auto -8px -8px; padding: 6px 8px 8px; background: #14100c; } #card .acts button { min-height: 42px; } #card .set button { min-height: 38px; }
+      #menu[data-page=salon] #lobby, #menu[data-page=reglages] #options { display: block; overflow-y: auto; overscroll-behavior: contain; } #lobby h2, #options h2 { margin-top: 8px; } #lobby :is(button, input) { min-height: 44px; box-sizing: border-box; } #menu[data-page=salon] #sheet { grid-template-rows: 44px 1fr auto; } #menu[data-page=salon] #account { grid-area: 3 / 1 / 4 / 3; justify-content: flex-start; padding-top: 8px; border-top: 1px solid #4a3f30; } #menu:not([data-page=salon]) #account { display: none; } #account button, #account input { min-height: 40px; box-sizing: border-box; } #account small { text-align: left; }
+      #options .volumes { justify-content: flex-start; margin-top: 4px; } #error { position: fixed; left: 50%; bottom: calc(var(--b) + 4px); transform: translateX(-50%); z-index: 7; width: max-content; max-width: 86vw; margin: 0; padding: 8px 14px; background: #2a1512; border: 1px solid #d0694f; border-radius: 5px; }
+    }
+    @media (max-height: 560px) and (max-width: 720px) { #stats { grid-template-columns: 1fr; font-size: 11px; line-height: 1.1; } #doll { grid-template-columns: 48px 1fr 48px; } .slot { --s: 42px; width: 48px; height: 48px; } #pages button { padding: 0 7px; font-size: 14px; } #quest .go button { padding: 0 9px; font-size: 14px; } #quest .go { gap: 5px; } #quest .go:has(#resume:not([hidden])) button { padding: 0 5px; font-size: 13px; } #pages:has(~ * #resume:not([hidden])) button { padding: 0 4px; font-size: 13px; } #tabs button { padding: 0 6px; font-size: 13px; } }
+    #carried.finger { flex-direction: column; gap: 0; padding: 6px 10px; font-size: 13px; } #carried.finger .ico { --s: 58px; }
   </style>
 </head>
 <body>
@@ -173,7 +238,7 @@
       <div id="hero-bar"><div id="flasks">
           <div class="spell" title="Petite potion"><span data-ico="petite"></span><b></b><kbd>1</kbd></div>
           <div class="spell" title="Grande potion"><span data-ico="grande"></span><b></b><kbd>2</kbd></div>
-        </div><b id="hint"></b><span id="lives"></span><div class="bar"><i id="hero-lost"></i><i id="hero-hp"></i></div><div class="bar thin"><i id="stamina"></i></div>
+        </div><b id="hint"></b><div id="vitals"><span id="lives"></span><div class="bar"><i id="hero-lost"></i><i id="hero-hp"></i></div><div class="bar thin"><i id="stamina"></i></div></div>
         <div id="spells">
           <div class="spell" title="Rugissement"><svg viewBox="0 0 34 34"><path d="M6 13l8-4v16l-8-4zM19 12q3 5 0 10M23 9q5 8 0 16M27 6q7 11 0 22"/></svg><i></i><b></b><kbd>A</kbd></div>
           <div class="spell" title="Écailles"><svg viewBox="0 0 34 34"><path d="M17 4l11 4v9q0 9-11 13Q6 26 6 17V8zM6 14q5.500 5 11 0q5.500 5 11 0M9 21q4 4 8 0q4 4 8 0M17 6v8"/></svg><i></i><b></b><kbd>E</kbd></div>
@@ -191,8 +256,19 @@
       <div id="banner"></div>
     </div>
 
-    <div id="trainer" class="panel" hidden>
-      <b>Entraînement</b>
+    <!-- Commandes au doigt : client/src/maquette3d/tactile.ts -->
+    <div id="stick" aria-hidden="true"><i></i></div>
+    <div id="pad">
+      <button id="pad-menu" tabindex="-1" aria-label="Menu et pause"><svg viewBox="0 0 34 34" aria-hidden="true"><path d="M8 10h18M8 17h18M8 24h18"/></svg></button>
+      <button id="pad-track" tabindex="-1" aria-pressed="true"><svg viewBox="0 0 34 34" aria-hidden="true"><circle cx="17" cy="17" r="8"/><path d="M17 4v7M17 23v7M4 17h7M23 17h7"/></svg><b>Suivre</b></button>
+      <button data-press="left" tabindex="-1"><span class="arm"></span><b></b></button>
+      <button data-press="right" tabindex="-1"><svg viewBox="0 0 34 34" aria-hidden="true"><path class="slash" d="M5 25Q22 26 29 7M5 25q13-3 24-18"/><path class="guard" d="M17 4l11 4v9q0 9-11 13Q6 26 6 17V8z"/></svg><b></b></button>
+      <button data-press="roll" tabindex="-1"><svg viewBox="0 0 34 34" aria-hidden="true"><path d="M27 13A11 11 0 1 0 28 20M28 6v8h-8"/></svg><b></b></button>
+      <button data-press="burst" tabindex="-1"><svg viewBox="0 0 34 34" aria-hidden="true"><path d="M17 4l3 9 9-3-6 7 6 7-9-3-3 9-3-9-9 3 6-7-6-7 9 3z"/></svg><b></b></button>
+    </div>
+
+    <div id="trainer" class="panel folded" hidden>
+      <button id="trainer-title" type="button">Entraînement</button>
       <div id="attacks"></div>
       <label><input type="checkbox" id="auto" checked> Il attaque tout seul</label>
       <label><input type="checkbox" id="rage"> En rage</label>
@@ -224,8 +300,10 @@
     </div>
   </div>
 
-  <div id="menu">
+  <div id="turn"><div><svg viewBox="0 0 60 60" aria-hidden="true"><rect x="20" y="8" width="20" height="36" rx="3"/><path d="M8 40q4 14 20 14M22 49l6 5-6 5"/></svg><b>Tourne ton téléphone</b><p>Le jeu se joue à l’horizontale.</p></div></div>
+  <div id="menu" data-page="chasse">
     <div id="sheet">
+      <nav id="pages" aria-label="Pages du menu"><button data-go="chasse" aria-current="page">Monstres</button><button data-go="equipement">Équipement<i></i></button><button data-go="salon">Salon</button><button data-go="reglages">Réglages</button></nav>
       <div id="top"><h1 id="title">Boss coop</h1><div id="account"></div></div>
       <div id="outfit">
         <div id="tip" role="tooltip" hidden></div>
@@ -255,9 +333,10 @@
         <div class="go">
           <button id="resume" hidden>Reprendre</button>
           <button id="fight" disabled>Chargement…</button>
-          <button id="train" disabled>S’entraîner sans dégâts</button>
+          <button id="train" disabled>S’entraîner<span> sans dégâts</span></button>
         </div>
       </div>
+      <section id="lobby">
       <h2>À plusieurs (jusqu’à 4)</h2>
       <div class="room" id="lobby-out">
         <input type="text" id="pseudo" maxlength="16" placeholder="Ton nom" aria-label="Ton nom" autocomplete="off">
@@ -269,12 +348,15 @@
       <div class="room" id="lobby-in" hidden>
         <span>Salon <b id="room-code"></b></span><button id="copy">Copier le lien</button><ul id="members"></ul><button id="leave">Quitter le salon</button>
       </div>
-      <div class="volumes"><label>Bruitages <input type="range" id="bruits" min="0" max="100"></label><label>Musique <input type="range" id="musique" min="0" max="100"></label></div>
+      </section>
       <p id="error"></p>
-      <div class="volumes"><label>Caméra <select id="camera"><option value="libre">La souris tourne la vue</option><option value="fixe">Vue fixe, la souris vise</option></select></label><label>Sensibilité <input type="range" id="sensibilite" min="25" max="300"></label></div>
+      <section id="options">
+      <div class="volumes"><label>Bruitages <input type="range" id="bruits" min="0" max="100"></label><label>Musique <input type="range" id="musique" min="0" max="100"></label></div>
+      <div class="volumes"><label class="mouse">Caméra <select id="camera"><option value="libre">La souris tourne la vue</option><option value="fixe">Vue fixe, la souris vise</option></select></label><label>Sensibilité <input type="range" id="sensibilite" min="25" max="300"></label></div>
       <h2>Commandes</h2>
       <ul id="controls"></ul>
       <p class="legend"><a href="/credits.txt" target="_blank">Crédits et licences</a></p>
+      </section>
     </div>
   </div>
   <script type="module" src="/src/maquette3d/main.ts"></script>

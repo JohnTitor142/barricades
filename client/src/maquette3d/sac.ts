@@ -14,6 +14,8 @@ import { icon } from './icones.ts';
 
 const find = (id: string) => document.getElementById(id)!;
 const DRAG_PX = 6; // en deçà, c'est un clic
+const FINGER_PX = 10; // un doigt est moins précis
+const HOLD_MS = 220; // doigt posé sans bouger : il prend la carte
 type Change = 'forge' | 'porte' | 'essai';
 type Tab = 'armes' | 'armure' | 'accessoires' | 'materiaux';
 const isArm = (id: string) => Object.hasOwn(ARMS, id);
@@ -144,14 +146,18 @@ export class Satchel {
     this.show();
   }
 
+  /** L'objet choisi sous les yeux, sans faire défiler la page. */
+  reveal(): void {
+    const seen = find('shelves').firstElementChild!;
+    const mine = seen.querySelector<HTMLElement>(`#tab-${this.tab} .picked`);
+    if (mine) seen.scrollTop += mine.getBoundingClientRect().top - seen.getBoundingClientRect().top - seen.clientHeight / 3;
+  }
   private open(tab: Tab): void {
     this.tab = tab;
     for (const b of find('tabs').querySelectorAll('button')) b.setAttribute('aria-selected', String(b.dataset.tab === tab));
     for (const p of find('stash').querySelectorAll<HTMLElement>('[role=tabpanel]')) p.hidden = p.id !== `tab-${tab}`;
     this.show();
-    const seen = find('shelves').firstElementChild!; // l'objet choisi doit être sous les yeux, sans faire défiler la page
-    const mine = seen.querySelector<HTMLElement>(`#tab-${tab} .picked`);
-    if (mine) seen.scrollTop += mine.getBoundingClientRect().top - seen.getBoundingClientRect().top - seen.clientHeight / 3;
+    this.reveal();
   }
 
   /** La case d'une arme ou d'une pièce. */
@@ -263,42 +269,63 @@ export class Satchel {
     badge('armes', ready(arms));
     badge('armure', ready(pieces));
     badge('accessoires', ready(charms));
+    const all = GOODS.filter((id) => canMake(save, id)).length;
+    find('pages').querySelector('[data-go=equipement] i')!.textContent = all ? String(all) : '';
     find('unsaved').hidden = !this.vault.refused;
   }
 
-  /** Prendre une carte et la lâcher sur le chasseur. Évènements « pointer » : souris, stylet et doigt pareil. */
+  /**
+   * Prendre une carte et la lâcher sur le chasseur. À la souris : dès qu'elle bouge. Au doigt, il faut aussi pouvoir faire défiler la liste :
+   * un doigt posé un instant, ou qui part de côté, prend la carte ; un doigt qui part vers le haut ou le bas fait défiler.
+   */
   private dragging(): void {
-    let held: { id: string; x: number; y: number; ghost: HTMLElement | null; pointer: number } | null = null;
+    let held: { id: string; x: number; y: number; ghost: HTMLElement | null; pointer: number; finger: boolean; moved: boolean; wait: number } | null = null;
     const doll = find('doll');
     const over = (e: PointerEvent) => { const r = doll.getBoundingClientRect(); return e.clientX > r.left && e.clientX < r.right && e.clientY > r.top && e.clientY < r.bottom; };
     const drop = () => {
+      clearTimeout(held?.wait);
       held?.ghost?.remove();
       held = null;
       doll.classList.remove('aimed', 'over');
       for (const s of doll.querySelectorAll('.slot')) s.classList.remove('goal');
     };
+    const place = (x: number, y: number) => { if (held?.ghost) held.ghost.style.transform = held.finger ? `translate(${x}px, ${y - 14}px) translate(-50%, -100%)` : `translate(${x + 10}px, ${y + 8}px)`; }; // au-dessus du doigt, sinon il la cache
+    const lift = () => {
+      if (!held || held.ghost) return;
+      clearTimeout(held.wait);
+      held.ghost = document.createElement('div');
+      held.ghost.id = 'carried';
+      held.ghost.classList.toggle('finger', held.finger);
+      held.ghost.innerHTML = `${icon(held.id)}${nameOf(held.id)}`;
+      document.body.append(held.ghost);
+      doll.classList.add('aimed');
+      doll.querySelector(`[data-slot=${placeOf(held.id)}]`)!.classList.add('goal');
+      place(held.x, held.y);
+    };
     find('stash').addEventListener('pointerdown', (e) => {
       const card = (e.target as HTMLElement).closest<HTMLButtonElement>('#gear .cell, #hunter .cell, #trinkets .cell');
-      if (card && e.button === 0) held = { id: card.value, x: e.clientX, y: e.clientY, ghost: null, pointer: e.pointerId };
+      if (!card || e.button !== 0 || held) return;
+      const finger = e.pointerType === 'touch';
+      held = { id: card.value, x: e.clientX, y: e.clientY, ghost: null, pointer: e.pointerId, finger, moved: false, wait: finger ? window.setTimeout(() => { const mine = held; requestAnimationFrame(() => { if (!mine || held !== mine || mine.ghost) return; lift(); navigator.vibrate?.(15); }); }, HOLD_MS) : 0 }; // à l'image suivante : sur un téléphone lent, le mouvement du doigt arrive après le délai
     });
+    // Une fois la carte en main, le doigt ne doit plus faire défiler.
+    addEventListener('touchmove', (e) => { if (held?.ghost && e.cancelable) e.preventDefault(); }, { passive: false });
     addEventListener('pointermove', (e) => {
       if (!held || e.pointerId !== held.pointer) return;
       if (!held.ghost) {
-        if (Math.hypot(e.clientX - held.x, e.clientY - held.y) < DRAG_PX) return;
-        held.ghost = document.createElement('div');
-        held.ghost.id = 'carried';
-        held.ghost.innerHTML = `${icon(held.id)}${nameOf(held.id)}`;
-        document.body.append(held.ghost);
-        doll.classList.add('aimed');
-        doll.querySelector(`[data-slot=${placeOf(held.id)}]`)!.classList.add('goal');
+        const [dx, dy] = [Math.abs(e.clientX - held.x), Math.abs(e.clientY - held.y)];
+        if (Math.hypot(dx, dy) < (held.finger ? FINGER_PX : DRAG_PX)) return;
+        if (held.finger && dy > dx) { drop(); return; } // il fait défiler la liste
+        lift();
       }
-      held.ghost.style.transform = `translate(${e.clientX + 10}px, ${e.clientY + 8}px)`;
+      held.moved ||= Math.hypot(e.clientX - held.x, e.clientY - held.y) >= DRAG_PX;
+      place(e.clientX, e.clientY);
       doll.classList.toggle('over', over(e));
     });
     addEventListener('pointerup', (e) => {
       if (!held || e.pointerId !== held.pointer) return;
-      const { id, ghost } = held;
-      if (ghost) { // le navigateur envoie encore un clic : si on a lâché sur la carte elle-même, il ne doit rien faire
+      const { id, ghost, moved } = held;
+      if (ghost && moved) { // le navigateur envoie encore un clic : si on a lâché sur la carte elle-même, il ne doit rien faire
         const swallow = (c: Event) => c.stopPropagation();
         addEventListener('click', swallow, { capture: true });
         setTimeout(() => removeEventListener('click', swallow, { capture: true }), 0);
