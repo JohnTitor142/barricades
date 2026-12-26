@@ -7,6 +7,7 @@ import { CRAPAUD } from './crapaud.ts';
 import { CYCLOPE } from './cyclope.ts';
 import { GOLEM } from './golem.ts';
 import { GRIFFON } from './griffon.ts';
+import { HYDRE } from './hydre.ts';
 import { KARKINOS } from './karkinos.ts';
 import { LONG } from './long.ts';
 import { MAMMOUTH } from './mammouth.ts';
@@ -31,6 +32,7 @@ export const MONSTRES: Monstre[] = [
   CYCLOPE,
   GOLEM,
   GRIFFON,
+  HYDRE,
   KARKINOS,
   LONG,
   MAMMOUTH,

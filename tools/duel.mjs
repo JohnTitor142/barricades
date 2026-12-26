@@ -32,7 +32,7 @@ const calm = process.argv.includes('calme');
 const whole = process.argv.includes('sans-plaie');
 const plain = process.argv.includes('sans-rupture'); // il ne fait jamais éclater les plaies
 const meek = process.argv.includes('sans-recul'); // une garde parfaite ne repousse pas (comme avant)
-const server = await createServer({ root: 'client', configFile: 'client/vite.config.ts', logLevel: 'warn', server: { port: 0, strictPort: false } });
+const server = await createServer({ root: 'client', configFile: 'client/vite.config.ts', logLevel: 'warn', server: { port: 0, strictPort: false, hmr: false } });
 await server.listen();
 const browser = await chromium.launch();
 try {
@@ -92,13 +92,14 @@ try {
       const seen = {};
       let prev;
       const broke = {};
+      const hurts = {}; // attaque -> instants où il a été touché
       const casts = {};
       const sores = []; // plaies ouvertes : où, quand, dégâts reçus dedans
       for (; t < seconds * 1000 && !m.state().over; t += T) {
         const s = m.state();
         const h = m.hero.h;
         for (const id of s.shown) broke[id] ??= Math.round(t / 1000);
-        if (h.hp < last) taken += last - h.hp;
+        if (h.hp < last) { taken += last - h.hp; const by = `${s.attack ?? prev ?? 'projectile'}${s.shots.length ? ' (tirs en l’air)' : ''}`; (hurts[by] ??= []).push(Math.round(s.attack ? s.time : -1)); }
         last = h.hp;
         if (s.attack && s.attack !== prev) seen[s.attack] = (seen[s.attack] ?? 0) + 1;
         prev = s.attack;
@@ -200,13 +201,14 @@ try {
         if (x.part === 'tête') by[id].head++;
         zones[x.part] = (zones[x.part] ?? 0) + x.damage;
       }
-      return { style, seconds: t / 1000, full, taken, seen, by, zones, broke, casts, sores, reeling, levels, moves, end: m.state(), top: Math.max(0, ...m.struck.map((x) => x.damage)), drunk: 10 - m.hero.h.flasks.petite };
+      return { hurts, style, seconds: t / 1000, full, taken, seen, by, zones, broke, casts, sores, reeling, levels, moves, end: m.state(), top: Math.max(0, ...m.struck.map((x) => x.damage)), drunk: 10 - m.hero.h.flasks.petite };
     }, { foe, lore, seconds, style, w: weapon, target, spells, potions, calm, whole, plain, meek });
   }));
   console.log(`${weapon.name} contre ${foe}${target && `, vise : ${target}`}`);
   for (const r of runs) {
     const dealt = r.full - r.end.hp;
     console.log(`${r.style} · ${Math.round(r.seconds)} s : ${dealt}/${r.full} PV, ${(dealt / r.seconds).toFixed(1)} dégâts/s, reçu ${r.taken}, vies ${r.end.lives}, ${r.end.over ?? 'pas fini'} · touché ${r.end.hits}, étourdi ${r.end.stuns} fois, bloqué ${r.end.blocks}, parfaits ${r.end.feats}, plus gros coup ${r.top}${weapon.charge ? ` · touches par charge ${r.levels.join('/')}` : ''}`);
+    console.log(`   touché par : ${Object.entries(r.hurts).map(([id, at]) => `${id} ${r.seen[id] ? `(vue ${r.seen[id]} fois) ` : ''}à ${at.join(', ')} ms`).join(' ; ') || 'rien'}`);
     console.log(`   dégâts par coup : ${Object.entries(r.moves).map(([id, x]) => `${id} ${x}`).join(', ')}`);
     console.log(`   dégâts par zone : ${Object.entries(r.zones).map(([id, x]) => `${id} ${x}`).join(', ')} · cassé : ${Object.entries(r.broke).map(([id, s]) => `${id} à ${s} s`).join(', ') || 'rien'}${potions ? ` · potions bues : ${r.drunk}` : ''}${spells ? ` · sorts : ${JSON.stringify(r.casts)}` : ''}`);
     console.log(`   plaies : ${r.sores.map((x) => `${x.zone} à ${x.at} s (${x.damage} dégâts dedans, ${x.burst === undefined ? 'pas éclatée' : `éclatée après ${x.burst} s`})`).join(', ') || 'aucune'} · chancelle ${(r.reeling / 1000).toFixed(1)} s`);

@@ -44,7 +44,7 @@ const CASES = {
 
 const foe = process.argv[2] ?? 'vouivre';
 const weapon = process.argv[3] ?? 'epee';
-const server = await createServer({ root: 'client', configFile: 'client/vite.config.ts', logLevel: 'warn', server: { port: 0, strictPort: false } });
+const server = await createServer({ root: 'client', configFile: 'client/vite.config.ts', logLevel: 'warn', server: { port: 0, strictPort: false, hmr: false } });
 await server.listen();
 const browser = await chromium.launch();
 const only = process.argv[4]; // ne garde que les cas dont le nom contient ce texte

@@ -10,6 +10,7 @@ import { crapaud } from './crapaud.ts';
 import { cyclope } from './cyclope.ts';
 import { golem } from './golem.ts';
 import { griffon } from './griffon.ts';
+import { hydre } from './hydre.ts';
 import { karkinos } from './karkinos.ts';
 import { long } from './long.ts';
 import { mammouth } from './mammouth.ts';
@@ -34,6 +35,7 @@ export const BETES: Record<string, Bete> = {
   cyclope,
   golem,
   griffon,
+  hydre,
   karkinos,
   long,
   mammouth,
@@ -62,9 +64,12 @@ export const modelOf = (id: string): Promise<string> => {
 export function foeOf(id: string, model: GLTF): Foe {
   const { sheet } = MONSTRES.find((m) => m.sheet.id === id)!;
   const { looks, ...bete } = BETES[id];
-  const lacks = [...sheet.parts.map((p) => p.id).filter((p) => !bete.breaks[p]).map((p) => `cassure ${p}`), ...[...sheet.parts.map((p) => p.id), 'corps'].filter((p) => !bete.sores[p]).map((p) => `plaie ${p}`)];
+  // Une plaie peut s'ouvrir sur toute zone frappée, même incassable : chacune doit savoir où la montrer. La tête va de soi.
+  const zones = [...new Set([...bete.parts(model.scene, 1, () => false).map((p) => p.name), ...sheet.parts.map((p) => p.id), 'corps'])];
+  const sores: typeof bete.sores = { ...(zones.includes('tête') && { tête: { name: 'tête', bones: ['head'] } }), ...bete.sores };
+  const lacks = [...sheet.parts.map((p) => p.id).filter((p) => !bete.breaks[p]).map((p) => `cassure ${p}`), ...zones.filter((p) => !sores[p]).map((p) => `plaie ${p}`)];
   if (lacks.length) throw new Error(`${id} : il manque ${lacks.join(', ')}`);
   // Son de la cassure : celui de sa couche s'il existe, sinon celui des cornes (dur et sec). Un nom inconnu arrêterait le jeu.
   const breaks = Object.fromEntries(Object.entries(bete.breaks).map(([part, b]) => [part, { ...b, sound: b.sound ?? (['cornes', 'ailes', 'queue'].includes(b.layer) ? `casse_${b.layer}` : 'casse_cornes') }]));
-  return { ...bete, breaks, sheet, model, attacks: dress(sheet, looks) };
+  return { ...bete, breaks, sores, sheet, model, attacks: dress(sheet, looks) };
 }
