@@ -688,7 +688,7 @@ nécessaire une seule fois par set, arme comprise ; tutoriel contre la Vouivre ;
 Demandé le 26/12/2026 : des monstres couchés sur l'horizontale (on peut frapper partout), plus rapides, qui enchaînent ; une annonce d'environ 1 s convient, mais la frappe doit être foudroyante.
 La Vouivre est le MODÈLE des autres : posture, temps et suites sont à reprendre pour les suivants (Mammouth, Salamandre, Béhémoth d'abord).
 
-### La Vouivre (faite le 26/12/2026, EN ATTENTE d'avis, PAS en ligne)
+### La Vouivre (EN LIGNE le 26/12/2026, EN ATTENTE d'avis)
 - **Ce qu'on reprend de Monster Hunter** (les idées, pas les chiffres : aucune page lue ne donne de durées) : corps horizontal, tête accessible mais dangereuse ; annonce claire puis coup très court ; charges répétées avec une
   nouvelle visée ; balayage de queue qui revient dans l'autre sens ; recul qui cache la suite ; coup de queue retourné, annoncé par un pas en arrière ; l'ouverture vient À LA FIN d'une suite.
 - **Posture** : `STAND`, `CROUCH` et `FLAT` de `tools/blender/vouivre.py`. Tête, queue et ailes à portée d'épée au repos (avant : la tête était à 6,3 m, la lame monte à 3,4). Elle se DRESSE pour prévenir. Repoussée, elle garde
