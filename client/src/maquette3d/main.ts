@@ -1637,7 +1637,6 @@ async function start(): Promise<void> {
   for (const id of ['fight', 'train', 'resume', 'stroll', 'create', 'join']) $(id).addEventListener('click', () => { if (touch.on) void goWide(); });
   $('fight').onclick = () => { if (link) link.send({ t: 'start' }); else void play(false); };
   $('train').onclick = () => void play(true);
-  $('again').onclick = () => { shutReport(); $('fight').click(); };
   $('report-close').onclick = () => shutReport();
   for (const id of ['back', 'accept']) $(id).onclick = () => { sound.play('clic'); closeMenu(); };
   $('stroll').onclick = () => {

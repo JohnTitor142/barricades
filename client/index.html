@@ -262,7 +262,7 @@
     #report table { width: 100%; border-collapse: collapse; font-size: 15px; } #report :is(td, th) { padding: 3px 6px; border-bottom: 1px solid #2c251c; text-align: right; font-weight: 400; } #report tbody th { text-align: left; color: #cbbda4; } #report thead th { font-weight: 700; max-width: 90px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } #report .best { color: #f1cf7a; font-weight: 700; }
     #report h4 { margin: 8px 0 4px; font-size: 14px; color: #cbbda4; } .spoils { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 5px; } .spoils li { --s: 28px; display: flex; gap: 7px; align-items: center; background: #2a241e; border: 1px solid #4b3f2d; border-radius: 4px; padding: 3px 9px 3px 5px; font-size: 14px; } .spoils .face { --s: 32px; }
     .spoils .gem { background: #5a4312; border-color: #f1cf7a; color: #fff0b8; font-weight: 700; }
-    #report footer { display: flex; justify-content: flex-end; gap: 10px; padding: 10px 18px; border-top: 1px solid #4b3f2d; } #report footer button { min-width: 130px; min-height: 42px; } #again { background: #7c2a20; border-color: #d0694f; font-weight: 700; }
+    #report footer { display: flex; justify-content: flex-end; gap: 10px; padding: 10px 18px; border-top: 1px solid #4b3f2d; } #report footer button { min-width: 130px; min-height: 42px; } #report-close { background: #7c2a20; border-color: #d0694f; font-weight: 700; }
 
     /* ---- Petit écran (téléphone couché, ou petite fenêtre) : le menu tient en une page à la fois, rien ne défile sauf les listes ---- */
     #pages { display: none; }
@@ -466,7 +466,7 @@
       </section>
     </div>
   </div>
-  <div id="report" role="dialog" aria-modal="true" aria-label="Bilan de la chasse" hidden><div><div id="report-body"></div><footer><button id="report-close">Menu</button><button id="again">Rejouer</button></footer></div></div>
+  <div id="report" role="dialog" aria-modal="true" aria-label="Bilan de la chasse" hidden><div><div id="report-body"></div><footer><button id="report-close">Menu</button></footer></div></div>
   <div id="notes" role="dialog" aria-modal="true" aria-label="Carnet de chasse" hidden><div><header id="notes-head"></header><div id="notes-body"></div></div></div>
   <div id="teach" role="dialog" aria-modal="true" aria-labelledby="teach-title" hidden><div>
     <h2 id="teach-title"></h2><p id="teach-text"></p>
