@@ -223,6 +223,11 @@ export function buildArena(scene: THREE.Scene): THREE.DirectionalLight {
     pillar.castShadow = pillar.receiveShadow = true;
     scene.add(pillar);
   }
+  return addLights(scene);
+}
+
+/** Lumière du soir. Renvoie le soleil. */
+export function addLights(scene: THREE.Scene): THREE.DirectionalLight {
   scene.add(new THREE.HemisphereLight(0xcdd6ff, 0x5a4030, 2.1));
   const sun = new THREE.DirectionalLight(0xffe2bd, 2.8);
   sun.position.copy(SUN);
@@ -236,7 +241,7 @@ export function buildArena(scene: THREE.Scene): THREE.DirectionalLight {
 }
 
 /** Ce qu'on voit au loin : ciel du soir par bandes, plaine, tours en ruine, montagnes. Tout se fond dans la brume. */
-function buildHorizon(scene: THREE.Scene): void {
+export function buildHorizon(scene: THREE.Scene): void {
   const HAZE = 0xa9766a;
   scene.fog = new THREE.Fog(HAZE, 110, 620);
   const sky = new THREE.Mesh(new THREE.SphereGeometry(900, 32, 24), new THREE.ShaderMaterial({

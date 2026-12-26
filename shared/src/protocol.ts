@@ -30,6 +30,12 @@ export function validPose(p: unknown): p is Pose {
     && Math.abs(p[0] as number) < 500 && Math.abs(p[1] as number) < 500;
 }
 
+/** Un promeneur au bourg (20 fois par seconde). ready : il attend les autres au portail. */
+export type Walk = [x: number, z: number, y: number, facing: number, mx: number, my: number, sprint: number, ready: number];
+export const packWalk = (at: { x: number; z: number; y: number }, facing: number, mx: number, my: number, sprint: boolean, ready: boolean): Walk =>
+  [round(at.x), round(at.z), round(at.y), round(facing), round(mx), round(my), Number(sprint), Number(ready)];
+export const validWalk = (p: unknown): p is Walk => Array.isArray(p) && p.length === 8 && p.every((v) => Number.isFinite(v)) && p.slice(0, 3).every((v) => Math.abs(v) < 500);
+
 /** weapon : son modèle d'arme (arsenal.ts). worn : ses trois pièces d'armure. */
 export interface Member { id: number; name: string; weapon: string; worn: Worn }
 export type ToServer =
@@ -37,6 +43,7 @@ export type ToServer =
   | { t: 'choose'; weapon?: string; worn?: Worn; foe?: string; open?: string[] }
   | { t: 'start' }
   | { t: 'pose'; p: Pose }
+  | { t: 'walk'; p: Walk } // au bourg
   | { t: 'hit'; damage: number; part: string; back: boolean; x: number; y: number; h: number; burst?: boolean } // back : dans le dos ; burst : Rupture sur une plaie
   | { t: 'parry'; serial: number } // garde parfaite contre cette attaque
   | { t: 'roar' }
@@ -63,6 +70,7 @@ export type ToClient =
   | { t: 'room'; code: string; you: number; members: Member[]; foe: string; fighting: boolean; host: number; open: string[] } // host : le plus ancien du salon ; open : les monstres que son niveau ouvre à tous
   | { t: 'go'; foe: string; hp: number; x: number; y: number }
   | World
+  | { t: 'town'; walks: [id: number, walk: Walk][]; ready: number[]; waiting: number[]; left: number | null } // waiting : ceux qu'on attend ; left : ms avant le départ, quand tous sont prêts
   | { t: 'hit'; by: number; damage: number; part: string; x: number; y: number; h: number; burst: boolean }
   | { t: 'parry'; by: number }
   | { t: 'roar'; by: number; heard: boolean } // heard : à portée du monstre

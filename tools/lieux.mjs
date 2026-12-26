@@ -1,0 +1,110 @@
+// Les menus des lieux du bourg, dans le vrai jeu, sur ordinateur puis sur deux tailles de téléphone : ce que chaque lieu montre et cache.
+// node tools/lieux.mjs [prefixe_captures]     (environ 1 min ; Playwright requis)
+import { createRequire } from 'node:module';
+import { createServer } from 'vite';
+import { BOURG } from '../shared/src/content/bourg.ts';
+import { ARMS } from '../shared/src/content/arsenal.ts';
+
+const { chromium } = createRequire(import.meta.url)('playwright');
+const shots = process.argv[2];
+const web = await createServer({ root: 'client', configFile: 'client/vite.config.ts', logLevel: 'silent', server: { port: 0, strictPort: false, hmr: false } });
+await web.listen();
+const browser = await chromium.launch();
+let failed = 0;
+const check = (what, ok, detail = '') => { if (!ok) failed++; console.log(`${ok ? 'ok ' : 'NON'} ${what}${detail === '' ? '' : ` : ${detail}`}`); };
+const cost = ARMS.lames_vouivre.cost;
+
+/** Tout se joue sur la même page : `name` nomme la taille d'écran. */
+async function visit(name, options) {
+  const page = await (await browser.newContext(options)).newPage();
+  const say = (what, ok, detail) => check(`${name} : ${what}`, ok, detail);
+  page.setDefaultTimeout(8000);
+  page.on('pageerror', (e) => say('sans erreur', false, e.message));
+  await page.addInitScript((bag) => {
+    localStorage.setItem('sac', JSON.stringify({ v: 1, bag, made: ['vouivre_casque'], worn: {}, xp: 0 }));
+    const draw = window.requestAnimationFrame.bind(window);
+    window.requestAnimationFrame = (f) => setTimeout(() => draw(f), 150); // sans carte graphique, la page ne répondrait plus
+  }, cost);
+  await page.goto(web.resolvedUrls.local[0], { timeout: 60_000 });
+  await page.waitForFunction(() => window.maquette3d && !document.getElementById('create').disabled, null, { timeout: 60_000 });
+  const press = (what) => (options.hasTouch ? page.tap(what) : page.click(what)); // un clic de souris rangerait les commandes tactiles
+  const until = (what, arg) => page.waitForFunction(what, arg).then(() => true, () => false);
+  const snap = async (what) => { if (shots) await page.screenshot({ path: `${shots}-${name}-${what}.png` }); };
+  /** Ce qui se voit, et les boutons de la barre qui débordent ou se chevauchent. */
+  const seen = (...ids) => page.evaluate((ids) => ids.filter((id) => document.getElementById(id).checkVisibility()), ids);
+  const clashes = () => page.evaluate(() => {
+    const boxes = [...document.querySelectorAll('#title, #pages button, .go button, #back, #tabs button, #create, #join')].filter((e) => e.checkVisibility()).map((e) => ({ id: e.id || e.textContent, r: e.getBoundingClientRect() }));
+    const out = boxes.filter(({ r, id }) => r.right > innerWidth + 1 || r.left < -1 || (r.height < 40 && id !== 'title' && document.body.classList.contains('touch'))).map((b) => b.id);
+    boxes.forEach((a, i) => boxes.slice(i + 1).forEach((b) => { if (a.r.left < b.r.right - 1 && b.r.left < a.r.right - 1 && a.r.top < b.r.bottom - 1 && b.r.top < a.r.bottom - 1) out.push(`${a.id}/${b.id}`); }));
+    return out;
+  });
+  const enter = async (id) => {
+    const [x, z, y] = BOURG.stations.find((s) => s.id === id).at;
+    await page.evaluate(([x, z, y]) => window.maquette3d.bourg.go(x, z, y), [x, z, y]);
+    await until((title) => document.querySelector('.town-card b').textContent === title && !document.querySelector('.town-card').hidden, BOURG.stations.find((s) => s.id === id).name);
+    if (options.hasTouch) await page.tap('.town-card button'); else await page.keyboard.press('KeyF');
+    return until((id) => document.getElementById('menu').dataset.lieu === id && !document.getElementById('menu').hidden, id);
+  };
+  const cells = (tab) => page.evaluate((tab) => [...document.querySelectorAll(`#tab-${tab} .cell`)].map((c) => c.value), tab);
+  await press('#stroll');
+  await until(() => window.maquette3d.bourg);
+
+  say('le comptoir s’ouvre', await enter('quetes'));
+  await snap('comptoir');
+  let shown = await seen('foe', 'outfit', 'fight', 'stroll', 'accept', 'back', 'options', 'account');
+  say('comptoir : les monstres, pas l’équipement', shown.join() === 'foe,accept,back', shown.join());
+  say('comptoir : rien ne se chevauche', !(await clashes()).length, (await clashes()).join(' ; '));
+  if (options.hasTouch) await page.tap('#pages [data-go=salon]');
+  say('comptoir : on peut y créer un salon', (await seen('create')).length === 1);
+  if (options.hasTouch) await page.tap('#pages [data-go=chasse]');
+  await press('#foe [value=long]');
+  say('comptoir : un monstre fermé ne s’accepte pas', await page.evaluate(() => document.getElementById('accept').disabled && /Niveau 8/.test(document.getElementById('accept').textContent)));
+  await press('#foe [value=crapaud]');
+  await press('#accept');
+  say('accepter ramène au bourg, avec cette cible', await until(() => document.getElementById('menu').hidden && /Crapaud/.test(document.querySelector('.town-where span').textContent)));
+
+  say('la forge s’ouvre', await enter('forge'));
+  await page.waitForTimeout(300);
+  await snap('forge');
+  shown = await seen('foe', 'lobby', 'outfit', 'accept', 'back', 'account');
+  say('forge : l’équipement seul', shown.join() === 'outfit,back', shown.join());
+  say('forge : rien ne se chevauche', !(await clashes()).length, (await clashes()).join(' ; '));
+  let arms = await cells('armes');
+  say('forge : seulement ce qui n’est pas à lui', arms.includes('lames_vouivre') && !arms.includes('epee') && !(await cells('armure')).includes('vouivre_casque'), `${arms.length} armes`);
+  say('forge : s’ouvre sur ce qu’il peut fabriquer', await page.evaluate(() => { const b = document.querySelector('#card [data-act=forge]'); return b && !b.disabled; }));
+  const made = await page.evaluate(() => document.querySelector('#card [data-act=forge]').value);
+  await press('#card [data-act=forge]');
+  say('forge : l’objet fabriqué reste sous les yeux, en main', await page.evaluate((made) => document.querySelector('#card [data-act=equip]')?.value === made && window.maquette3d.vault.save.made.includes(made), made), made);
+  await press(`#tab-armes [value=${await page.evaluate(() => document.querySelector('#tab-armes .cell[data-state=manque]').value)}]`);
+  await press('#card [data-hunt]');
+  say('forge : un matériau manquant mène au monstre, au comptoir', await page.evaluate(() => document.getElementById('menu').dataset.lieu === 'quetes' && document.getElementById('foe').checkVisibility()));
+  await press('#back');
+  say('« Retour au bourg » referme', await page.evaluate(() => document.getElementById('menu').hidden));
+
+  say('le coffre s’ouvre', await enter('coffre'));
+  await page.waitForTimeout(300);
+  await snap('coffre');
+  arms = await cells('armes');
+  const pieces = await cells('armure');
+  say('coffre : seulement ce qui est à lui', arms.includes('epee') && [...arms, ...pieces].includes(made) && pieces.includes('vouivre_casque') && !arms.includes('epee_astre'), `${arms.length} armes, ${pieces.length} pièces`);
+  await press('[data-tab=accessoires]');
+  say('coffre : un rayon vide le dit', /Rien pour l’instant/.test(await page.textContent('#tab-accessoires')));
+  say('coffre : rien ne se chevauche', !(await clashes()).length, (await clashes()).join(' ; '));
+  if (!options.hasTouch) {
+    await page.keyboard.press('KeyF');
+    say('F referme aussi', await page.evaluate(() => document.getElementById('menu').hidden));
+    await page.keyboard.press('Escape');
+  } else { await press('#back'); await page.tap('#pad-menu'); }
+  await until(() => !document.getElementById('menu').hidden);
+  const all = await cells('armes');
+  say('le menu général montre toujours tout', all.length === Object.keys(ARMS).length && (await seen('fight', 'stroll')).length === 2 && !(await seen('back', 'accept')).length, `${all.length} armes`);
+  await page.context().close();
+}
+const PHONE = { hasTouch: true, isMobile: true };
+for (const [name, options] of [['ordinateur', { viewport: { width: 1280, height: 760 } }], ['petit', { viewport: { width: 568, height: 320 }, ...PHONE }], ['courant', { viewport: { width: 863, height: 360 }, ...PHONE }]]) {
+  try { await visit(name, options); } catch (e) { check(`${name} : déroulé complet`, false, e.message.split('\n')[0]); }
+}
+await browser.close();
+await web.close();
+console.log(failed ? `${failed} échec(s)` : 'tout est bon');
+process.exit(failed ? 1 : 0);

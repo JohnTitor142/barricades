@@ -16,7 +16,9 @@ const find = (id: string) => document.getElementById(id)!;
 const DRAG_PX = 6; // en deçà, c'est un clic
 const FINGER_PX = 10; // un doigt est moins précis
 const HOLD_MS = 220; // doigt posé sans bouger : il prend la carte
-type Change = 'forge' | 'porte' | 'essai';
+type Change = 'forge' | 'porte' | 'essai' | 'chasse'; // chasse : il veut voir le monstre qui laisse ce matériau
+/** Au bourg, chaque lieu ne montre que sa part : la forge ce qui reste à fabriquer, le coffre ce qu'on a. */
+export type Lieu = 'forge' | 'coffre';
 type Tab = 'armes' | 'armure' | 'accessoires' | 'materiaux';
 const isArm = (id: string) => Object.hasOwn(ARMS, id);
 const tabOf = (place: Place): Tab => (place === 'arme' ? 'armes' : place === 'anneau' || place === 'amulette' ? 'accessoires' : 'armure');
@@ -39,6 +41,8 @@ export class Satchel {
   private won: Bag = {}; // gagné dans ce combat
   private trial: Partial<Record<Place, string>> = {}; // objets pas encore fabriqués, mis à l'essai pour l'entraînement
   private tab: Tab = 'armes';
+  private lieu: Lieu | null = null;
+  private forged = new Set<string>(); // fabriqué pendant cette visite : reste sous les yeux
   private picked: Record<Tab, string>; // l'objet dont on lit la fiche
   private readonly vault: Vault;
   private readonly changed: (what: Change) => void;
@@ -127,6 +131,7 @@ export class Satchel {
     if (!canMake(save, id)) return;
     if (isArm(id) && !this.mayArm()) return;
     delete this.trial[placeOf(id)];
+    this.forged.add(id);
     this.vault.save = make(save, id);
     this.show();
     this.changed('forge');
@@ -151,11 +156,29 @@ export class Satchel {
 
   /** Il manque un matériau : on montre le monstre qui le laisse. */
   private hunt(foe: string): void {
+    this.changed('chasse');
     const page = find('pages').querySelector<HTMLElement>('[data-go=chasse]')!;
     if (page.checkVisibility()) page.click();
     const beast = find('foe').querySelector<HTMLElement>(`[value=${foe}]`)!;
     beast.click();
     beast.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  }
+
+  /** Limite l'inventaire à ce lieu, et s'ouvre sur ce qu'on y cherche ; null : tout. */
+  at(lieu: Lieu | null): void {
+    if (lieu === this.lieu) return;
+    this.lieu = lieu;
+    this.forged.clear();
+    if (lieu === 'coffre') for (const id of Object.values(this.on)) if (id) this.picked[tabOf(placeOf(id))] = id; // d'abord ce qu'on porte
+    if (lieu !== 'forge') { this.show(); return; }
+    const ready = GOODS.find((id) => canMake(this.vault.save, id));
+    if (ready) this.picked[tabOf(placeOf(ready))] = ready;
+    this.open(ready ? tabOf(placeOf(ready)) : this.tab === 'materiaux' ? 'armes' : this.tab);
+  }
+  private kept(id: string): boolean {
+    const { save } = this.vault;
+    if (Object.hasOwn(MATERIALS, id)) return !this.lieu || Boolean(save.bag[id]);
+    return !this.lieu || owns(save, id) === (this.lieu === 'coffre') || this.forged.has(id);
   }
 
   /** L'objet choisi sous les yeux, sans faire défiler la page. */
@@ -218,6 +241,7 @@ export class Satchel {
   private card(): string {
     const { save } = this.vault;
     const id = this.picked[this.tab];
+    if (!this.kept(id)) return ''; // ce rayon est vide
     if (this.tab === 'materiaux') {
       const uses = GOODS.filter((x) => costOf(x)?.[id]);
       return `<div class="name"><div class="photo r${rank(id)}">${icon(id)}</div><div><h3>${nameOf(id)}</h3><p class="kind">Matériau · tu en as ${save.bag[id] ?? 0}</p></div></div><p>${MATERIALS[id].from}.</p><p class="kind">Sert à fabriquer</p><div class="uses">${uses.map((x) => `<span title="${nameOf(x)}">${icon(x)}</span>`).join('')}</div>`;
@@ -264,19 +288,22 @@ export class Satchel {
     find('trial-note').hidden = !Object.keys(trial).length;
 
     // L'inventaire et la fiche
-    const arms = Object.keys(ARMS);
-    const pieces = Object.keys(PIECES);
-    const charms = Object.keys(CHARMS);
-    find('hunter').innerHTML = Object.values(WEAPONS).map((w) => `<div class="shelf"><h3>${w.name}<small>${STYLES[w.id]}</small></h3>${arms.filter((id) => ARMS[id].kind === w.id).sort((a, b) => ARMS[a].level - ARMS[b].level).map((id) => this.cell(id)).join('')}</div>`).join('');
-    find('gear').innerHTML = SLOTS.map((slot) => `<div class="shelf"><h3>${slot}</h3>${pieces.filter((id) => PIECES[id].slot === slot).map((id) => this.cell(id)).join('')}</div>`).join('');
-    find('trinkets').innerHTML = Object.entries(FAMILIES).map(([family, f]) => `<div class="shelf"><h3>${f.name}</h3>${charms.filter((id) => CHARMS[id].family === family).map((id) => this.cell(id)).join('')}</div>`).join('');
+    const kept = (all: object) => Object.keys(all).filter((id) => this.kept(id));
+    const [arms, pieces, charms, stuff] = [ARMS, PIECES, CHARMS, MATERIALS].map(kept);
+    for (const [tab, ids] of Object.entries({ armes: arms, armure: pieces, accessoires: charms, materiaux: stuff }) as [Tab, string[]][]) if (ids.length && !ids.includes(this.picked[tab])) this.picked[tab] = ids[0];
+    /** Un rayon, sauf s'il est vide. */
+    const shelf = (title: string, ids: string[]) => (ids.length ? `<div class="shelf"><h3>${title}</h3>${ids.map((id) => this.cell(id)).join('')}</div>` : '');
+    const orNone = (html: string) => html || `<p class="none">${this.lieu === 'forge' ? 'Tu as déjà tout fabriqué ici.' : 'Rien pour l’instant. La forge en fabrique, avec ce que laissent les monstres.'}</p>`;
+    find('hunter').innerHTML = orNone(Object.values(WEAPONS).map((w) => shelf(`${w.name}<small>${STYLES[w.id]}</small>`, arms.filter((id) => ARMS[id].kind === w.id).sort((a, b) => ARMS[a].level - ARMS[b].level))).join(''));
+    find('gear').innerHTML = orNone(SLOTS.map((slot) => shelf(slot, pieces.filter((id) => PIECES[id].slot === slot))).join(''));
+    find('trinkets').innerHTML = orNone(Object.entries(FAMILIES).map(([family, f]) => shelf(f.name, charms.filter((id) => CHARMS[id].family === family))).join(''));
     // Ce qu'on a d'abord : avec tous les monstres, il y en a plus de soixante-dix
-    find('satchel').innerHTML = Object.keys(MATERIALS).sort((a, b) => Number(Boolean(bag[b])) - Number(Boolean(bag[a])) || rank(a) - rank(b)).map((id) => `<button class="cell r${rank(id)}${id === this.picked.materiaux ? ' picked' : ''}" value="${id}" data-state="${bag[id] ? 'à toi' : 'manque'}" aria-label="${nameOf(id)} : ${bag[id] ?? 0}" title="${nameOf(id)}">${icon(id)}<b>${bag[id] ?? 0}</b>${this.won[id] ? `<em>+${this.won[id]}</em>` : ''}</button>`).join('');
+    find('satchel').innerHTML = stuff.sort((a, b) => Number(Boolean(bag[b])) - Number(Boolean(bag[a])) || rank(a) - rank(b)).map((id) => `<button class="cell r${rank(id)}${id === this.picked.materiaux ? ' picked' : ''}" value="${id}" data-state="${bag[id] ? 'à toi' : 'manque'}" aria-label="${nameOf(id)} : ${bag[id] ?? 0}" title="${nameOf(id)}">${icon(id)}<b>${bag[id] ?? 0}</b>${this.won[id] ? `<em>+${this.won[id]}</em>` : ''}</button>`).join('') || '<p class="none">Aucun matériau pour l’instant : les monstres en laissent.</p>';
     find('card').innerHTML = this.card();
 
-    const badge = (tab: Tab, text: string) => { find('tabs').querySelector(`[data-tab=${tab}] i`)!.textContent = text; };
+    const badge = (tab: Tab, text: string) => { find('tabs').querySelector(`[data-tab=${tab}] i`)!.innerHTML = text; };
     const gained = Object.values(this.won).reduce((a, b) => a + b, 0);
-    const ready = (ids: string[]) => { const n = ids.filter((id) => canMake(save, id)).length; return n ? `${n} à fabriquer` : ''; };
+    const ready = (ids: string[]) => { const n = ids.filter((id) => canMake(save, id)).length; return n ? `${n}<span> à fabriquer</span>` : ''; };
     badge('materiaux', gained ? `+${gained}` : '');
     badge('armes', ready(arms));
     badge('armure', ready(pieces));

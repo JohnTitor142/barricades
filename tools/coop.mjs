@@ -29,7 +29,7 @@ const open = async (name, query) => {
     const draw = window.requestAnimationFrame.bind(window);
     window.requestAnimationFrame = (f) => (window.blind ? setTimeout(() => window.requestAnimationFrame(f), 50) : window.sparing ? setTimeout(() => (window.blind ? window.requestAnimationFrame(f) : draw(f)), 500) : draw(f));
   });
-  await page.goto(`${base}?retard=${lag}${query}`);
+  await page.goto(`${base}?retard=${lag}&bourg=non${query}`);
   await page.waitForFunction(() => window.maquette3d && !document.getElementById('create').disabled, null, { timeout: 45_000 });
   return page;
 };

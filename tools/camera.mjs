@@ -14,7 +14,7 @@ const check = (what, ok, detail = '') => { if (!ok) failed++; console.log(`${ok 
 try {
   const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
   page.on('pageerror', (e) => check('page sans erreur', false, e.message));
-  await page.goto(web.resolvedUrls.local[0]);
+  await page.goto(`${web.resolvedUrls.local[0]}?bourg=non`);
   await page.waitForFunction(() => window.maquette3d && !document.getElementById('fight').disabled, null, { timeout: 45_000 });
   if (await page.isVisible('#teach')) await page.click('#teach-close'); // première visite : « Plus tard »
 

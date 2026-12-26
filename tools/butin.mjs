@@ -10,7 +10,7 @@ await web.listen();
 const browser = await chromium.launch();
 let failed = 0;
 const same = (what, got, want) => { const ok = JSON.stringify(got) === JSON.stringify(want); if (!ok) failed++; console.log(`${ok ? 'ok ' : 'NON'} ${what} : ${JSON.stringify(got)}${ok ? '' : `, attendu ${JSON.stringify(want)}`}`); };
-const ready = async (page) => { await page.goto(web.resolvedUrls.local[0]); await page.waitForFunction(() => window.maquette3d && !document.getElementById('fight').disabled, null, { timeout: 45_000 }); if (await page.isVisible('#teach')) await page.click('#teach-close'); }; // première visite : « Plus tard »
+const ready = async (page) => { await page.goto(`${web.resolvedUrls.local[0]}?bourg=non`); await page.waitForFunction(() => window.maquette3d && !document.getElementById('fight').disabled, null, { timeout: 45_000 }); if (await page.isVisible('#teach')) await page.click('#teach-close'); }; // première visite : « Plus tard »
 const bag = (page) => page.evaluate(() => window.maquette3d.bag);
 const start = async (page, button, foe = 'vouivre') => { await page.click(`#foe [value=${foe}]`); await page.click(button); await page.evaluate(() => { document.getElementById('auto').checked = false; window.maquette3d.stop(); }); };
 const snap = (page, part) => page.evaluate((part) => { const m = window.maquette3d; m.sim.wear[part] = 1; for (let i = 0; i < 5; i++) m.step(1000 / 60); }, part);

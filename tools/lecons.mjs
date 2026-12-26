@@ -102,12 +102,26 @@ try {
   }));
 
   if (!only || only.includes('page')) {
+    const inTown = (page) => page.evaluate(() => ({ town: Boolean(window.maquette3d.bourg), menu: !document.getElementById('menu').hidden, teach: !document.getElementById('teach').hidden, course: Boolean(window.maquette3d.course), arm: window.maquette3d.vault.save.weapon, news: window.maquette3d.bourg?.news ?? '' }));
+    const landed = (at) => at.town && !at.menu && !at.teach && !at.course;
+    const started = (page) => page.waitForFunction(() => document.getElementById('menu').hidden && !document.getElementById('lesson').hidden, null, { timeout: 30_000 });
     const page = await open();
     const shown = (id) => page.evaluate((id) => !document.getElementById(id).hidden, id);
     const text = (id) => page.evaluate((id) => document.getElementById(id).textContent, id);
     check('première visite : le tutoriel est proposé, les quatre armes au choix', await shown('teach') && await page.locator('#teach-arms button').count() === 4);
     await page.click('#teach-close');
-    check('« Plus tard » : le menu, et rien d’autre', !await shown('teach') && await shown('menu'));
+    let at = await inTown(page);
+    check('« Plus tard » : l’arrivée au bourg, avec un mot d’accueil', landed(at) && at.news.startsWith('Bienvenue'), JSON.stringify(at));
+    await page.waitForTimeout(400);
+    await page.keyboard.press('Escape');
+    await page.click('#tutorial');
+    await page.click('#teach-arms button[value=epee]');
+    await started(page);
+    await page.waitForTimeout(400);
+    await page.keyboard.press('Escape');
+    await page.click('#teach-close');
+    at = await inTown(page);
+    check('tutoriel lancé depuis le bourg, puis quitté : retour au bourg', landed(at), JSON.stringify(at));
     await page.reload();
     await page.waitForFunction(() => window.maquette3d && !document.getElementById('train').disabled, null, { timeout: 110_000 });
     check('il n’est plus proposé ensuite', !await shown('teach'));
@@ -136,6 +150,22 @@ try {
     check('quitter : retour au menu, une leçon passée ne compte pas comme apprise', !back.course && back.menu && back.resume && back.taught.join() === 'vu', JSON.stringify(back));
     await page.context().close();
 
+    const fresh = await open();
+    await fresh.click('#teach-arms button[value=lames]');
+    await started(fresh);
+    for (let i = 0; i < 20 && await fresh.evaluate(() => document.getElementById('teach').hidden); i++) await fresh.keyboard.press('KeyN');
+    check('première visite, tutoriel fini : le bourg vient ensuite', await fresh.textContent('#teach-close') === 'Entrer au bourg');
+    await fresh.click('#teach-close');
+    at = await inTown(fresh);
+    check('on y entre avec l’arme apprise', landed(at) && at.arm === 'lames' && at.news.startsWith('Bienvenue'), JSON.stringify(at));
+    await fresh.context().close();
+
+    const known = await open();
+    await known.click('#teach-login');
+    at = await inTown(known);
+    check('« J’ai déjà un compte » : le menu, là où l’on se connecte', !at.town && at.menu && !at.teach && await known.locator('#account button').first().isVisible(), JSON.stringify(at));
+    await known.context().close();
+
     const old = await open({}, { v: 1, xp: 300, bag: {} });
     check('un compte avancé n’est pas interrompu', await old.evaluate(() => document.getElementById('teach').hidden));
     await old.context().close();
@@ -148,6 +178,11 @@ try {
     await phone.waitForFunction(() => document.getElementById('lesson-title').textContent === 'Courir');
     const over = await phone.evaluate(() => { const box = (e) => e.getBoundingClientRect(); const a = box(document.getElementById('lesson')); return [...document.querySelectorAll('#pad button, #vitals, #flasks, #boss-name, #stick i')].filter((e) => { const b = box(e); return b.width && a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom; }).map((e) => e.id || e.dataset.press); });
     check('au téléphone, le bandeau ne couvre aucun bouton', !over.length, over.join());
+    await phone.waitForTimeout(400);
+    await phone.tap('#pad-menu');
+    await phone.tap('#teach-close');
+    at = await inTown(phone);
+    check('au téléphone, quitter mène au bourg', landed(at), JSON.stringify(at));
     await phone.context().close();
   }
 } finally {

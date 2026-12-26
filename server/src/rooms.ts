@@ -13,22 +13,27 @@ import { COOP, roomCode } from '../../shared/src/coop.ts';
 import { ailingView } from '../../shared/src/ailments.ts';
 import { woundView } from '../../shared/src/wound.ts';
 import { type Tally, newTally, strike, takeOwn } from '../../shared/src/tally.ts';
-import { PROTOCOL, type Pose, type ToClient, isDown, packShot, validPose } from '../../shared/src/protocol.ts';
+import { BOURG } from '../../shared/src/content/bourg.ts';
+import { atGate } from '../../shared/src/ville.ts';
+import { PROTOCOL, type Pose, type ToClient, type Walk, isDown, packShot, validPose, validWalk } from '../../shared/src/protocol.ts';
 
 const AWAY_MS = 2500; // sans nouvelles (onglet caché) : le monstre l'ignore
 const EMPTY_MS = 120_000; // un salon vide attend un peu : on peut recharger la page
 const MAX_ROOMS = 200;
 const TICK = 1000 / 60;
+const LOADING_MS = 20_000; // sa page ouvre le bourg : on l'attend, mais pas indéfiniment
+export const DEPART_MS = 3000; // tous prêts au portail : le temps de se raviser
 /** Plus que le plus gros coup possible (vérifié dans rooms.test.ts) : au-delà, le message est faux. */
 export const MOST_DAMAGE = 1300;
 
 interface Player {
   id: number; name: string; weapon: string; worn: Worn; send: (m: ToClient) => void;
   open: string[]; // monstres que son niveau lui ouvre : ceux du premier du salon valent pour tous
+  walk: Walk | null; // sa place au bourg
   pose: Pose | null; silent: number; down: number; lift: number; rising: number; tally: Tally;
 }
 interface Room {
-  code: string; players: Player[]; foe: string; boss: Boss | null; harvest: { left: number; votes: Set<number> } | null; lives: number; nextId: number; empty: number; wiped: number; tick: number;
+  code: string; players: Player[]; foe: string; boss: Boss | null; harvest: { left: number; votes: Set<number> } | null; leaving: number | null; lives: number; nextId: number; empty: number; wiped: number; tick: number;
 }
 export interface Seat { room: Room; player: Player }
 
@@ -55,12 +60,12 @@ export class Rooms {
       if (this.all.size >= MAX_ROOMS) return refuse('Trop de salons ouverts, réessaie plus tard.');
       let code = roomCode(this.random);
       while (this.all.has(code)) code = roomCode(this.random);
-      room = { code, players: [], foe: 'behemoth', boss: null, harvest: null, lives: COOP.lives, nextId: 1, empty: 0, wiped: 0, tick: 0 };
+      room = { code, players: [], foe: 'behemoth', boss: null, harvest: null, leaving: null, lives: COOP.lives, nextId: 1, empty: 0, wiped: 0, tick: 0 };
       this.all.set(code, room);
     }
     const id = room.nextId++;
     const name = String(m.name ?? '').replace(/\p{C}/gu, '').trim().slice(0, 16) || `Joueur ${id}`;
-    const player: Player = { id, name, weapon: Object.hasOwn(ARMS, String(m.weapon)) ? String(m.weapon) : 'epee', worn: armorOf(m.worn), open: openOf(m.open), send, pose: null, silent: 0, down: 0, lift: 0, rising: 0, tally: newTally() };
+    const player: Player = { id, name, weapon: Object.hasOwn(ARMS, String(m.weapon)) ? String(m.weapon) : 'epee', worn: armorOf(m.worn), open: openOf(m.open), send, walk: null, pose: null, silent: 0, down: 0, lift: 0, rising: 0, tally: newTally() };
     room.players.push(player);
     room.empty = 0;
     this.tell(room);
@@ -86,8 +91,19 @@ export class Rooms {
   private launch(room: Room, player: Player): void {
     const i = room.players.indexOf(player);
     const angle = Math.PI / 2 + (i - (room.players.length - 1) / 2) * 0.16; // côte à côte, face au monstre
-    Object.assign(player, { pose: null, silent: 0, down: 0, lift: 0, rising: 0, tally: newTally() });
+    Object.assign(player, { walk: null, pose: null, silent: 0, down: 0, lift: 0, rising: 0, tally: newTally() });
     player.send({ t: 'go', foe: room.foe, hp: room.boss!.hp, x: Math.cos(angle) * (safeDistance(room.boss!) - 1), y: Math.sin(angle) * (safeDistance(room.boss!) - 1) });
+  }
+
+  /** Toute l'équipe part en chasse. */
+  private depart(room: Room): void {
+    room.leaving = null;
+    const n = room.players.length;
+    room.boss = createBoss(BOSSES[room.foe], (this.random.seed = (this.random.seed * 31 + room.nextId + 1) | 0), n, HP_SCALE[n - 1]);
+    room.lives = COOP.lives;
+    room.wiped = room.tick = 0;
+    this.tell(room);
+    for (const p of room.players) this.launch(room, p);
   }
 
   receive({ room, player }: Seat, message: unknown): void {
@@ -102,13 +118,11 @@ export class Rooms {
       if (room.players[0].open.includes(String(m.foe))) room.foe = String(m.foe);
       this.tell(room);
     } else if (m.t === 'start') {
-      if (room.boss || room.harvest) return;
-      const n = room.players.length;
-      room.boss = createBoss(BOSSES[room.foe], (this.random.seed = (this.random.seed * 31 + room.nextId + 1) | 0), n, HP_SCALE[n - 1]);
-      room.lives = COOP.lives;
-      room.wiped = room.tick = 0;
-      this.tell(room);
-      for (const p of room.players) this.launch(room, p);
+      if (!room.boss && !room.harvest) this.depart(room);
+    } else if (m.t === 'walk' && validWalk(m.p)) {
+      if (room.boss || room.harvest) return; // parti avant qu'il sache que la chasse commence
+      player.silent = 0;
+      player.walk = m.p;
     } else if (m.t === 'pose' && validPose(m.p)) {
       player.silent = 0;
       if (player.rising > 0) return; // message parti avant qu'il sache qu'il est debout
@@ -184,6 +198,20 @@ export class Rooms {
       }
       if (room.boss) this.fight(room, room.boss);
       else if (room.harvest) this.gather(room, room.harvest);
+      else this.stroll(room);
+    }
+  }
+
+  /** Au bourg : chacun voit les autres ; quand tous attendent au portail, la chasse part. */
+  private stroll(room: Room): void {
+    for (const p of room.players) p.silent += TICK;
+    if (!room.players.some((p) => p.walk)) return; // tout le monde est au menu
+    const here = room.players.filter((p) => p.silent < (p.walk ? AWAY_MS : LOADING_MS));
+    const set = here.filter((p) => p.walk?.[7] && atGate(BOURG, p.walk[0], p.walk[1], p.walk[2]));
+    room.leaving = set.length && set.length === here.length ? (room.leaving ?? (here.length > 1 ? DEPART_MS : 0)) - TICK : null;
+    if (room.leaving !== null && room.leaving <= 0) this.depart(room);
+    else if (++room.tick % 3 === 0) {
+      this.toAll(room, { t: 'town', walks: here.filter((p) => p.walk).map((p) => [p.id, p.walk!]), ready: set.map((p) => p.id), waiting: here.filter((p) => !set.includes(p)).map((p) => p.id), left: room.leaving && Math.ceil(room.leaving) });
     }
   }
 

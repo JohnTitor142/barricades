@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <title>Bourg des chasseurs</title>
+  <meta name="claude:search" content="Visite en 3D, rendu pixel art, d’un bourg médiéval-fantastique : on y marche avec un chasseur au clavier et à la souris, ou au doigt. Comptoir de quête, portail, forge, armurerie, échoppe, taverne, jardin et belvédère ; un bouton montre le plan vu du dessus.">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <style>
+    html, body { margin: 0; height: 100%; overflow: hidden; background: #15120f; color: #e8ddc8; font: 15px system-ui, sans-serif; user-select: none; -webkit-user-select: none; }
+    [hidden] { display: none !important; }
+    #view { position: absolute; left: 0; top: 0; display: block; image-rendering: pixelated; touch-action: none; }
+    #stick { pointer-events: none; }
+    #loading { position: absolute; inset: 0; display: grid; place-items: center; background: #15120f; font-size: 18px; }
+    #stick { display: none; position: absolute; left: 0; top: 0; width: 0; height: 0; } body.touch #stick.held { display: block; }
+    #stick::before, #stick i { content: ''; position: absolute; border-radius: 50%; border: 2px solid #f1e3c4; background: #15120f66; width: 112px; height: 112px; margin: -58px; } #stick i { width: 50px; height: 50px; margin: -27px; background: #e8ddc866; }
+    #stick.sprint::before { border-color: #f1cf7a; }
+  </style>
+</head>
+<body>
+  <canvas id="view"></canvas>
+  <div id="town"></div>
+  <div id="stick"><i></i></div>
+  <div id="pad" hidden><button id="pad-track"></button></div>
+  <div id="loading">Ouverture du bourg…</div>
+  <script type="module" src="/src/ville/main.ts"></script>
+</body>
+</html>
