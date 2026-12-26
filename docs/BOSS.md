@@ -789,7 +789,7 @@ Demandé après essai : le premier duel n'était « qu'un énorme coup ». Maint
 - **Trouvé en chemin, corrigé** : collé de face à la Mante, à la Tisseuse ou au Ver des sables, on n'était JAMAIS attaqué (aucune attaque à cette distance). Au bout de 1,8 s ils se dégagent (`CRAMPED_MS` dans `boss.ts`), et un test
   le vérifie pour les 27. Coup de queue du Ver : zone active de 220 à 160 ms, pour rester évitable de près (marge minimale 33 -> 100 ms).
 
-### Lames jumelles, refonte (26/12/2026, en attente d'avis)
+### Lames jumelles, refonte (en ligne le 26/12/2026, en attente d'avis)
 Approuvé par l'utilisateur : pression continue, l'inverse de la grande épée. Élan RETIRÉ (« un peu trop fort »), furie lancée à la main avec F, l'endurance fond pendant la furie.
 - **Fureur** (`meter`) : + 3,5 % par coup porté, + 25 % par attaque traversée ; tient 4 s sans frapper puis retombe de 3 % par seconde ; pleine, elle attend. Réglages : `fury` dans `content/twinblades.ts`.
 - **Roulade tranchante** (`slice`) : rouler À TRAVERS une attaque coupe ce qui est à moins de 2,8 m, une fois par roulade. Une roulade dans le vide ne coupe rien.
