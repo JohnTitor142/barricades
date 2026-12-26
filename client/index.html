@@ -256,13 +256,22 @@
     }
     #stroll i { display: none; font-style: normal; } @media (max-height: 560px) { #stroll span { display: none; } #stroll i { display: inline; } }
     @media (max-height: 560px) and (max-width: 720px) { #stats { grid-template-columns: 1fr; font-size: 11px; line-height: 1.1; } #doll { grid-template-columns: 48px 1fr 48px; } .slot { --s: 42px; width: 48px; height: 48px; } #pages button { padding: 0 7px; font-size: 14px; } #quest .go button { padding: 0 9px; font-size: 14px; } #quest .go { gap: 5px; } #quest .go:has(#resume:not([hidden])) { gap: 3px; } #quest .go:has(#resume:not([hidden])) button { padding: 0 3px; font-size: 12px; } #pages:has(~ * #resume:not([hidden])) button { padding: 0 4px; font-size: 13px; } #tabs button { padding: 0 6px; font-size: 13px; } #tabs i span { display: none; } }
+    .dish { width: var(--s, 18px); height: var(--s, 18px); display: inline-block; vertical-align: -4px; }
+    #purse { display: flex; align-items: center; gap: 6px; margin-right: auto; padding: 3px 11px; background: #1e1913; border: 1px solid #4a3f30; border-radius: 5px; white-space: nowrap; } #purse b { color: #f1cf7a; font-size: 18px; font-variant-numeric: tabular-nums; }
+    .acts:has([data-act=forge]) button { flex: 1 1 auto; } .acts [data-act=forge] small { display: inline-block; margin-left: 5px; font-size: 12px; font-weight: 700; color: #f1cf7a; white-space: nowrap; } .acts [data-act=forge] .less { color: #ff8f7a; } .acts .dish { --s: 14px; vertical-align: -2px; } #meals span .dish { margin-right: 5px; }
+    #menu:not([data-lieu=taverne]) #tavern { display: none; } #tavern > p { margin: 0 0 12px; color: #cbbda4; }
+    #meals { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; }
+    #meals button { display: grid; grid-template-columns: 76px 1fr; gap: 1px 14px; align-content: start; text-align: left; padding: 12px; background: #1e1913; } #meals button > .dish { --s: 72px; grid-row: 1 / 5; align-self: center; } #meals b { font: 700 18px Georgia, serif; } #meals em { font-style: normal; color: #9dffc0; } #meals small { color: #cbbda4; } #meals span { margin-top: 5px; font-weight: 600; color: #f1cf7a; }
+    #meals button[aria-pressed=true] { border-color: #9dffc0; background: #23301f; cursor: default; } #meals button[aria-pressed=true] span { color: #9dffc0; } #meals button:disabled { opacity: 1; } #meals button:disabled > * { opacity: .6; } #meals button:disabled span { color: #ff8f7a; opacity: 1; }
+
     /* ---- Ouvert depuis un lieu du bourg (data-lieu) : le même menu, réduit à ce qu'on y fait ---- */
-    #menu:not([data-lieu]) :is(#back, #accept), #menu[data-lieu] :is(#account, #options, #resume, #fight, #stroll), #menu[data-lieu=quetes] #outfit, #menu:is([data-lieu=forge], [data-lieu=coffre]) :is(#quest, #lobby) { display: none !important; }
+    #menu:not([data-lieu]) :is(#back, #accept), #menu[data-lieu] :is(#account, #options, #resume, #fight, #stroll), #menu[data-lieu=quetes] #outfit, #menu:is([data-lieu=forge], [data-lieu=coffre], [data-lieu=taverne]) :is(#quest, #lobby), #menu[data-lieu=taverne] #outfit { display: none !important; }
     #back { min-height: 44px; padding: 8px 18px; white-space: nowrap; } #accept { background: #7c2a20; border-color: #d0694f; font-weight: 700; } #stash .none { color: #cbbda4; margin: 14px 4px; }
     @media (min-height: 561px) { #menu[data-lieu=quetes] :is(#lair, #beast) { height: max(268px, calc(100vh - 290px)); } #menu[data-lieu=quetes] .go button { flex: 0 0 auto; min-height: 60px; } #menu[data-lieu=quetes] .go { justify-content: flex-end; } }
     @media (max-height: 560px) {
-      #menu[data-lieu] #sheet { grid-template-columns: 1fr auto auto; } #menu[data-lieu] :is(#outfit, #foe, #lobby) { grid-column: 1 / -1; } #back { grid-area: 1 / 3; padding: 0 12px; }
-      #menu:is([data-lieu=forge], [data-lieu=coffre]) #title { display: block; font-size: 22px; align-self: center; } #menu:is([data-lieu=forge], [data-lieu=coffre]) #pages, #menu[data-lieu=quetes] #pages :is([data-go=equipement], [data-go=reglages]) { display: none; }
+      #menu[data-lieu] #sheet { grid-template-columns: 1fr auto auto; } #menu[data-lieu] :is(#outfit, #foe, #lobby) { grid-column: 1 / -1; } #back { grid-area: 1 / 3; padding: 0 12px; } #menu:is(:not([data-lieu]), [data-lieu=quetes]) #purse { display: none; } #purse { grid-area: 1 / 2; margin: 0; align-self: center; }
+      #tavern { grid-area: 2 / 1 / 3 / -1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; } #tavern > p { margin-bottom: 7px; font-size: 13px; } #meals { grid-template-columns: repeat(auto-fill, minmax(235px, 1fr)); gap: 7px; } #meals button { grid-template-columns: 50px 1fr; gap: 0 9px; padding: 7px; font-size: 13px; line-height: 1.25; } #meals button > .dish { --s: 48px; } #meals b { font-size: 15px; } #meals small { font-size: 12px; } #meals span { margin-top: 2px; }
+      #menu:is([data-lieu=forge], [data-lieu=coffre], [data-lieu=taverne]) #title { display: block; font-size: 22px; align-self: center; } #menu:is([data-lieu=forge], [data-lieu=coffre], [data-lieu=taverne]) #pages, #menu[data-lieu=quetes] #pages :is([data-go=equipement], [data-go=reglages]) { display: none; }
     }
     #carried.finger { flex-direction: column; gap: 0; padding: 6px 10px; font-size: 13px; } #carried.finger .ico { --s: 58px; }
   </style>
@@ -345,7 +354,7 @@
   <div id="menu" data-page="chasse">
     <div id="sheet">
       <nav id="pages" aria-label="Pages du menu"><button data-go="chasse" aria-current="page">Monstres</button><button data-go="equipement">Équipement<i></i></button><button data-go="salon">Salon</button><button data-go="reglages">Réglages</button></nav>
-      <div id="top"><h1 id="title">Boss coop</h1><button id="back">Retour au bourg</button><div id="account"></div></div>
+      <div id="top"><h1 id="title">Boss coop</h1><span id="purse"></span><button id="back">Retour au bourg</button><div id="account"></div></div>
       <div id="outfit">
         <div id="tip" role="tooltip" hidden></div>
         <section id="doll" aria-label="Ton chasseur">
@@ -369,6 +378,7 @@
           <p id="unsaved" hidden>Ton navigateur refuse d’enregistrer : tout sera perdu quand tu fermeras la page.</p>
         </section>
       </div>
+      <section id="tavern" aria-label="La carte de la taverne"><p>Un repas vaut pour ta prochaine chasse, gagnée ou perdue. Un seul à la fois : en prendre un autre remplace le premier, sans remboursement.</p><div id="meals"></div></section>
       <div id="quest">
         <div id="foe"></div>
         <div class="go">

@@ -1,10 +1,12 @@
 // Le butin, la fabrication et ce qu'on porte. PUR : pas de hasard, pas d'accès au navigateur (la page lit et écrit le texte).
-import { LEATHER, PIECES, type Worn } from './content/armor.ts';
+import { LEATHER, PIECES, SETS, type Worn } from './content/armor.ts';
 import { BOSSES, type BossSheet } from './content/bosses.ts';
 import { CARVE } from './content/harvest.ts';
 import { MATERIALS, gemOf } from './content/materials.ts';
 import { SLOTS, type Slot } from './content/spells.ts';
 import { ARMS } from './content/arsenal.ts';
+import { ARM_PRICE, CHARM_SHARE, MOST_GOLD, PAY, PIECE_SHARE, START_GOLD } from './content/monnaie.ts';
+import { MEALS } from './content/repas.ts';
 import { MOST_XP, xpFor } from './rank.ts';
 import { CHARMS, type Charms, TRINKETS, type Trinket } from './content/trinkets.ts';
 
@@ -57,25 +59,36 @@ export interface Save {
   best: Record<string, number>; // meilleur temps (ms), par monstre
   dry: Bag; // victoires d'affilée sans sa gemme, par monstre
   taught: string[]; // leçons déjà proposées ou finies : un type d'arme, ou « vu »
+  gold: number; // écus (monnaie.ts)
+  meal: string | null; // repas pris à la taverne, pour la prochaine chasse (repas.ts)
 }
-/** Ce qu'une page d'avant les niveaux n'envoie pas : le serveur garde alors ce qu'il avait. */
-export const LATER = ['xp', 'kills', 'best', 'dry', 'taught'] as const;
+/** Ce qu'une page d'une version d'avant n'envoie pas : le serveur garde alors ce qu'il avait. */
+export const LATER = ['xp', 'kills', 'best', 'dry', 'taught', 'gold', 'meal'] as const;
 /** Un emplacement du chasseur. */
 export type Place = 'arme' | Slot | Trinket;
 export const placeOf = (id: string): Place => (Object.hasOwn(ARMS, id) ? 'arme' : Object.hasOwn(CHARMS, id) ? CHARMS[id].place : PIECES[id].slot);
+/** Son prix en écus ; 0 : on l'a dès le départ. */
+export function priceOf(id: string): number {
+  if (!costOf(id)) return 0;
+  if (Object.hasOwn(ARMS, id)) return ARM_PRICE[ARMS[id].level - 1];
+  const [level, share] = Object.hasOwn(PIECES, id) ? [SETS[PIECES[id].set].level, PIECE_SHARE] : [CHARMS[id].level, CHARM_SHARE];
+  return Math.round((ARM_PRICE[level - 1] * share) / 5) * 5;
+}
 /** Son prix en matériaux ; null : on l'a dès le départ ; undefined : inconnu. */
 export const costOf = (id: string): Bag | null | undefined => (Object.hasOwn(ARMS, id) ? ARMS[id].cost : Object.hasOwn(PIECES, id) ? PIECES[id].cost : Object.hasOwn(CHARMS, id) ? CHARMS[id].cost : undefined);
 export const owns = (s: Save, id: string): boolean => costOf(id) === null || s.made.includes(id);
 /** Un de ses matériaux vient d'un monstre qui n'existe pas encore : personne ne peut la fabriquer. */
 export const comingSoon = (id: string): boolean => Object.keys(costOf(id) ?? {}).some((m) => MATERIALS[m].soon);
-export const canMake = (s: Save, id: string): boolean => !owns(s, id) && Object.entries(costOf(id)!).every(([m, n]) => (s.bag[m] ?? 0) >= n);
+export const canMake = (s: Save, id: string): boolean => !owns(s, id) && s.gold >= priceOf(id) && Object.entries(costOf(id)!).every(([m, n]) => (s.bag[m] ?? 0) >= n);
 /** Fabrique et enfile. Rend la même sauvegarde si ce n'est pas possible. */
 export function make(s: Save, id: string): Save {
   if (!canMake(s, id)) return s;
   const bag = { ...s.bag };
   for (const [m, n] of Object.entries(costOf(id)!)) if (!(bag[m] -= n)) delete bag[m];
-  return wear({ ...s, bag, made: [...s.made, id] }, id);
+  return wear({ ...s, bag, gold: s.gold - priceOf(id), made: [...s.made, id] }, id);
 }
+/** Commande un repas, qui remplace celui qu'on avait. Rend la même sauvegarde si ce n'est pas possible. */
+export const order = (s: Save, id: string): Save => (s.meal === id || s.gold < MEALS[id].price ? s : { ...s, gold: s.gold - MEALS[id].price, meal: id });
 export const wear = (s: Save, id: string): Save => (!owns(s, id) ? s : placeOf(id) === 'arme' ? { ...s, weapon: id } : { ...s, worn: { ...s.worn, [placeOf(id)]: id } });
 /** Retire un accessoire. Une arme ou une pièce d'armure ne s'enlève pas : elle se remplace. */
 export function takeOff(s: Save, place: Trinket): Save { const worn = { ...s.worn }; delete worn[place]; return { ...s, worn }; }
@@ -101,7 +114,10 @@ export function readSave(text: string | null): Save {
     xp: whole(saved.xp) || saved.xp === 0 ? Math.min(MOST_XP, saved.xp as number) : xpFor([...Object.keys(bag), ...made.flatMap((id) => Object.keys(costOf(id)!))]),
     kills: byFoe(saved.kills, MOST), best: byFoe(saved.best, 86_400_000), dry: byFoe(saved.dry, MOST),
     taught: [...new Set(Array.isArray(saved.taught) ? saved.taught : [])].filter((x): x is string => typeof x === 'string' && x.length < 12).slice(0, 12),
+    gold: START_GOLD, meal: typeof saved.meal === 'string' && Object.hasOwn(MEALS, saved.meal) ? saved.meal : null,
   };
+  // Une sauvegarde d'avant les écus : la prime de chaque victoire déjà comptée.
+  s.gold = Math.min(MOST_GOLD, whole(saved.gold) || saved.gold === 0 ? saved.gold as number : START_GOLD + Object.entries(s.kills).reduce((sum, [id, n]) => sum + n * PAY[BOSSES[id].rank - 1], 0));
   if (typeof saved.weapon === 'string' && Object.hasOwn(ARMS, saved.weapon) && owns(s, saved.weapon)) s.weapon = saved.weapon;
   for (const place of [...SLOTS, ...TRINKETS]) {
     const id = Object(saved.worn)[place];
@@ -130,12 +146,13 @@ export function merge(base: Save, mine: Save, theirs: Save): Save {
   return {
     bag: both('bag'), made: [...new Set([...theirs.made, ...mine.made])], worn, weapon: mine.weapon !== base.weapon ? mine.weapon : theirs.weapon,
     xp: Math.max(0, Math.min(MOST_XP, theirs.xp + mine.xp - base.xp)), kills: both('kills'), best, dry, taught: [...new Set([...theirs.taught, ...mine.taught])],
+    gold: Math.max(0, Math.min(MOST_GOLD, theirs.gold + mine.gold - base.gold)), meal: mine.meal !== base.meal ? mine.meal : theirs.meal,
   };
 }
 
 /** Mêmes contenus, quel que soit l'ordre dans lequel on les a gagnés. */
 export function same(a: Save, b: Save): boolean {
   const sorted = (table: Bag) => Object.entries(table).sort(([x], [y]) => (x < y ? -1 : 1));
-  const flat = (s: Save) => JSON.stringify([sorted(s.bag), [...s.made].sort(), [...SLOTS, ...TRINKETS].map((place) => s.worn[place]), s.weapon, s.xp, sorted(s.kills), sorted(s.best), sorted(s.dry), [...s.taught].sort()]);
+  const flat = (s: Save) => JSON.stringify([sorted(s.bag), [...s.made].sort(), [...SLOTS, ...TRINKETS].map((place) => s.worn[place]), s.weapon, s.xp, sorted(s.kills), sorted(s.best), sorted(s.dry), [...s.taught].sort(), s.gold, s.meal]);
   return flat(a) === flat(b);
 }

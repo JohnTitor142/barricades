@@ -21,7 +21,7 @@ async function visit(name, options) {
   page.setDefaultTimeout(8000);
   page.on('pageerror', (e) => say('sans erreur', false, e.message));
   await page.addInitScript((bag) => {
-    localStorage.setItem('sac', JSON.stringify({ v: 1, bag, made: ['vouivre_casque'], worn: {}, xp: 0 }));
+    localStorage.setItem('sac', JSON.stringify({ v: 1, bag, made: ['vouivre_casque'], worn: {}, xp: 0, gold: 200 }));
     const draw = window.requestAnimationFrame.bind(window);
     window.requestAnimationFrame = (f) => setTimeout(() => draw(f), 150); // sans carte graphique, la page ne répondrait plus
   }, cost);
@@ -33,8 +33,8 @@ async function visit(name, options) {
   /** Ce qui se voit, et les boutons de la barre qui débordent ou se chevauchent. */
   const seen = (...ids) => page.evaluate((ids) => ids.filter((id) => document.getElementById(id).checkVisibility()), ids);
   const clashes = () => page.evaluate(() => {
-    const boxes = [...document.querySelectorAll('#title, #pages button, .go button, #back, #tabs button, #create, #join')].filter((e) => e.checkVisibility()).map((e) => ({ id: e.id || e.textContent, r: e.getBoundingClientRect() }));
-    const out = boxes.filter(({ r, id }) => r.right > innerWidth + 1 || r.left < -1 || (r.height < 40 && id !== 'title' && document.body.classList.contains('touch'))).map((b) => b.id);
+    const boxes = [...document.querySelectorAll('#title, #purse, #pages button, .go button, #back, #tabs button, #create, #join')].filter((e) => e.checkVisibility()).map((e) => ({ id: e.id || e.textContent, r: e.getBoundingClientRect() }));
+    const out = boxes.filter(({ r, id }) => r.right > innerWidth + 1 || r.left < -1 || (r.height < 40 && id !== 'title' && id !== 'purse' && document.body.classList.contains('touch'))).map((b) => b.id);
     boxes.forEach((a, i) => boxes.slice(i + 1).forEach((b) => { if (a.r.left < b.r.right - 1 && b.r.left < a.r.right - 1 && a.r.top < b.r.bottom - 1 && b.r.top < a.r.bottom - 1) out.push(`${a.id}/${b.id}`); }));
     return out;
   });
@@ -80,6 +80,19 @@ async function visit(name, options) {
   say('forge : un matériau manquant mène au monstre, au comptoir', await page.evaluate(() => document.getElementById('menu').dataset.lieu === 'quetes' && document.getElementById('foe').checkVisibility()));
   await press('#back');
   say('« Retour au bourg » referme', await page.evaluate(() => document.getElementById('menu').hidden));
+
+  say('la taverne s’ouvre', await enter('taverne'));
+  await page.waitForTimeout(300);
+  shown = await seen('tavern', 'outfit', 'foe', 'lobby', 'purse', 'back');
+  say('taverne : la carte seule, et la bourse', shown.join() === 'tavern,purse,back', shown.join());
+  say('taverne : rien ne se chevauche', !(await clashes()).length, (await clashes()).join(' ; '));
+  const purse = () => page.evaluate(() => [window.maquette3d.vault.save.gold, window.maquette3d.vault.save.meal, document.querySelector('#purse b').textContent].join());
+  say('forge : l’arme a coûté 150 écus', await purse() === '50,,50', await purse());
+  await press('#meals [value=ragout]');
+  say('taverne : un repas se paie', await purse() === '20,ragout,20', await purse());
+  say('taverne : trop pauvre pour un autre', await page.evaluate(() => document.querySelector('#meals [value=soupe]').disabled && /manque 10/.test(document.querySelector('#meals [value=soupe]').textContent)));
+  await snap('taverne');
+  await press('#back');
 
   say('le coffre s’ouvre', await enter('coffre'));
   await page.waitForTimeout(300);

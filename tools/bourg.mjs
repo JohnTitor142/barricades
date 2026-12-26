@@ -71,6 +71,7 @@ try {
   for (const p of [a, b]) await go(p, GATE.portail[0], GATE.portail[1], GATE.portail[2]);
   await until(a, () => /prêt/.test(document.querySelector('.town-card button').textContent));
   await a.keyboard.press('KeyF');
+  await a.evaluate(() => { const { vault } = window.maquette3d; vault.save = { ...vault.save, gold: 30, meal: 'ragout' }; });
   check('le premier prêt attend l’autre, qui le sait', await until(b, () => /1\/2 au portail · on attend toi/.test(document.querySelector('.town-news').textContent)), await text(b, '.town-news'));
   await snap(b, 'portail');
   await b.waitForTimeout(3500);
@@ -81,6 +82,9 @@ try {
   check('tous deux partent en chasse et s’y voient', await fights(a) && await fights(b));
   await snap(a, 'chasse');
 
+  const force = (page) => page.evaluate(() => Math.round(1000 * window.maquette3d.hero.h.kit.power));
+  check('le repas compte dans la chasse, pour elle seule', await force(a) === 1050 && await force(b) === 1000, `${await force(a)} et ${await force(b)}`);
+
   // Victoire, récolte votée : le bilan, puis le bourg.
   const [room] = game.rooms.all.values();
   room.boss.hp = 0;
@@ -90,6 +94,8 @@ try {
   check('après la récolte, le bilan s’ouvre', await report(a) && await report(b));
   await a.waitForTimeout(700);
   await snap(a, 'bilan');
+  const paid = await a.evaluate(() => ({ told: Number(/\+(\d+) écus/.exec(document.getElementById('report').textContent)?.[1]), eaten: /Repas digéré/.test(document.getElementById('report').textContent), gold: window.maquette3d.vault.save.gold, meal: window.maquette3d.vault.save.meal }));
+  check('la prime est versée et le repas digéré', paid.told >= 120 && paid.gold === 30 + paid.told && paid.eaten && paid.meal === null, JSON.stringify(paid));
   check('son bouton ramène au bourg', await text(a, '#report-close') === 'Au bourg');
   await a.click('#report-close');
   await b.waitForTimeout(100);

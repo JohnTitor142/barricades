@@ -85,7 +85,7 @@ export class Accounts {
   write(account: number, rev: number, save: unknown): boolean {
     const given = { ...Object(save) };
     const { save: had } = this.read(account);
-    if (given.xp === undefined) for (const key of LATER) given[key] = had[key]; // une page restée ouverte sur l'ancienne version n'efface pas les niveaux
+    for (const key of LATER) if (given[key] === undefined) Object.assign(given, { [key]: had[key] }); // une page restée ouverte sur l'ancienne version n'efface ni les niveaux ni les écus
     const clean = writeSave(readSave(JSON.stringify(given))); // jamais ce que la page envoie tel quel
     return this.db.prepare('UPDATE accounts SET save = ?, rev = rev + 1 WHERE id = ? AND rev = ?').run(clean, account, rev).changes === 1;
   }

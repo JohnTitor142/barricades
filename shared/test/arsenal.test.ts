@@ -65,10 +65,11 @@ test('la force de l’arme multiplie ses dégâts, à la lame comme à la flèch
 });
 
 test('fabriquer une arme la paie et la met en main ; on ne tient que ce qu’on a', () => {
-  const rich: Save = { ...NEW, bag: { cuir: 6 }, weapon: 'arc' };
+  const rich: Save = { ...NEW, bag: { cuir: 6 }, gold: 100, weapon: 'arc' };
   assert.equal(canMake(NEW, 'epee_behemoth'), false);
   assert.equal(wear(rich, 'epee_behemoth'), rich);
   const done = make(rich, 'epee_behemoth');
+  assert.equal(done.gold, 10);
   assert.deepEqual([done.bag, done.made, done.weapon, done.worn], [{ cuir: 1 }, ['epee_behemoth'], 'epee_behemoth', LEATHER]);
   assert.equal(wear(done, 'lames').weapon, 'lames');
   assert.deepEqual(readSave(writeSave(done)), done);

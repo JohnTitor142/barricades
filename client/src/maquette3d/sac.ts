@@ -7,10 +7,12 @@ import { CHARMS, type Charms, FAMILIES, type Trinket } from '../../../shared/src
 import { ARMS } from '../../../shared/src/content/arsenal.ts';
 import { auraOf } from '../../../shared/src/content/elements.ts';
 import { WEAPONS } from '../../../shared/src/content/weapons.ts';
-import { type Bag, type Place, addLoot, canMake, comingSoon, costOf, make, owns, placeOf, sourceOf, takeOff, wear } from '../../../shared/src/loot.ts';
+import { MEALS } from '../../../shared/src/content/repas.ts';
+import { type Bag, type Place, addLoot, canMake, comingSoon, costOf, make, owns, placeOf, priceOf, sourceOf, takeOff, wear } from '../../../shared/src/loot.ts';
 import type { Look } from './armes.ts';
 import type { Vault } from './coffre.ts';
 import { icon } from './icones.ts';
+import { dish, showTavern } from './taverne.ts';
 
 const find = (id: string) => document.getElementById(id)!;
 const DRAG_PX = 6; // en deçà, c'est un clic
@@ -88,8 +90,15 @@ export class Satchel {
 
   /** Ce qu'il a sur lui à l'écran : ce qu'il porte, et par-dessus ce qu'il essaie. */
   private get on(): Record<'arme' | keyof Worn, string> & Charms { const { worn, weapon } = this.vault.save; return { ...worn, arme: weapon, ...this.trial }; }
-  /** Ce que donne son équipement. Les essais ne comptent qu'à l'entraînement. */
-  kit(training = false): Kit { const { arme, ...worn } = this.on; return training ? kitOf(worn, ARMS[arme].power) : kitOf(this.vault.save.worn, ARMS[this.weapon].power); }
+  /** Ce que donne son équipement. Les essais ne comptent qu'à l'entraînement, et le repas qu'à la vraie chasse. */
+  kit(training = false): Kit {
+    const { arme, ...worn } = this.on;
+    if (training) return kitOf(worn, ARMS[arme].power);
+    const { save } = this.vault;
+    const kit = kitOf(save.worn, ARMS[save.weapon].power);
+    if (save.meal) MEALS[save.meal].gives(kit);
+    return kit;
+  }
   /** L'arme en main ; `shown`, celle qu'on voit au menu et à l'entraînement, essais compris. */
   get weapon(): string { return this.vault.save.weapon; }
   get shown(): string { return this.on.arme; }
@@ -253,7 +262,7 @@ export class Satchel {
     const what = this.about(id);
     if (mine) return `${what}<div class="acts"><button data-act="equip" value="${id}"${on || (arm && !this.mayArm()) ? ' disabled' : ''}>${on ? (arm ? 'En main' : 'Porté') : 'Équiper'}</button>${on && CHARMS[id] ? `<button data-act="off" value="${id}">Retirer</button>` : ''}</div>`;
     const cost = Object.entries(costOf(id)!).map(([m, n]) => `<li ${(save.bag[m] ?? 0) >= n ? '' : `class="short" data-hunt="${sourceOf(m)}" title="Choisir ce monstre"`}>${icon(m)}<span>${nameOf(m)}<small>${MATERIALS[m].from}</small></span><b>${save.bag[m] ?? 0}/${n}</b></li>`).join('');
-    return `${what}<ul class="cost">${cost}</ul><div class="acts">${comingSoon(id) ? '' : `<button data-act="forge" value="${id}"${canMake(save, id) ? '' : ' disabled'}>Fabriquer</button>`}<button data-act="try" value="${id}">${on ? 'Finir l’essai' : 'Essayer'}</button></div>`;
+    return `${what}<ul class="cost">${cost}</ul><div class="acts">${comingSoon(id) ? '' : `<button data-act="forge" value="${id}"${canMake(save, id) ? '' : ' disabled'}>Fabriquer<small${save.gold >= priceOf(id) ? '' : ' class="less" title="Chaque chasse rapporte des écus"'}>${save.gold >= priceOf(id) ? '' : `${save.gold}/`}${priceOf(id)} ${dish('ecu')}</small></button>`}<button data-act="try" value="${id}">${on ? 'Finir l’essai' : 'Essayer'}</button></div>`;
   }
 
   /** Une pièce d'armure : sa protection, ce qu'elle donne, et le bonus des trois ensemble. */
@@ -283,7 +292,7 @@ export class Satchel {
     const kit = this.kit(true);
     const whole = fullSet(on);
     const facts = [['Attaque', Math.round(100 * kit.power)], ['Dégâts reçus', change(kit.taken)], ['Endurance', kit.stamina], ['Vitesse', change(kit.speed)], ['Potions', change(kit.heal)], ['Attente des sorts', change(kit.rest)],
-      ['Sorts', kit.spells.map((s) => SPELLS[s].name).join(', ') || 'aucun'], ['Trois pièces', whole?.help || 'pas de bonus']];
+      ['Sorts', kit.spells.map((s) => SPELLS[s].name).join(', ') || 'aucun'], ['Trois pièces', whole?.help || 'pas de bonus'], ['Repas', save.meal ? `${MEALS[save.meal].help}, prochaine chasse` : 'aucun']];
     find('stats').innerHTML = facts.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('');
     find('trial-note').hidden = !Object.keys(trial).length;
 
@@ -311,6 +320,7 @@ export class Satchel {
     const all = GOODS.filter((id) => canMake(save, id)).length;
     find('pages').querySelector('[data-go=equipement] i')!.textContent = all ? String(all) : '';
     find('unsaved').hidden = !this.vault.refused;
+    showTavern(save);
   }
 
   /**

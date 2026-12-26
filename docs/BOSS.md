@@ -600,7 +600,7 @@ lignes droites : un village le long d'une rivière, un pont, de quoi faire sur l
 - Pièges : `Tactile` appelle `changed` pendant sa construction, seulement sur un écran tactile ; un maillage par couleur couvre tout le bourg, donc rien n'est
   jamais hors champ (3 images/s sans carte graphique, contre 10 avec un maillage par carré de 32 m).
 - Suite : 4. vrais modèles Blender ; à part, décors d'arène.
-- À décider : utilité de la taverne et du panneau des primes.
+- À décider : utilité du panneau des primes.
 
 ### Étape 2 : le bourg à plusieurs (EN LIGNE le 26/12/2026, EN ATTENTE d'avis)
 - Créer ou rejoindre un salon ouvre le bourg ; seul, bouton « Aller au bourg » du menu. On s'y sert des lieux avec F, ou le bouton de leur fiche au doigt.
@@ -611,12 +611,24 @@ lignes droites : un village le long d'une rivière, un pont, de quoi faire sur l
 - Les joueurs se traversent au bourg (personne ne peut bloquer une porte). Une cible hors de l'image garde son nom et sa distance au bord.
 - `node tools/bourg.mjs` : deux pages, du salon au retour de chasse, puis seul, puis au doigt. `?bourg=non` : les outils de combat entrent en salon par le menu.
 
-### Étape 3 : un menu par lieu (faite le 26/12/2026, EN ATTENTE d'avis, PAS en ligne)
+### Étape 3 : un menu par lieu (EN LIGNE le 26/12/2026, EN ATTENTE d'avis)
 - C'est le MÊME menu, réduit à ce qu'on fait dans le lieu : attribut `data-lieu` sur `#menu` (CSS à la fin de `index.html`), `enterPlace()` de `main.ts`, `Satchel.at()` pour l'inventaire. Rien n'est écrit en double.
 - Comptoir : monstres, salon, entraînement ; « Accepter la chasse » ramène au bourg, le départ se fait au portail. Forge : ce qui n'est pas encore à soi, ouverte sur ce qu'on peut fabriquer. Coffre : ce qu'on possède, ouvert sur ce qu'on porte.
 - À la forge, toucher un matériau manquant ouvre le comptoir sur le monstre qui le laisse. F, Échap ou « Retour au bourg » referment. Échap au bourg ouvre toujours le menu complet.
-- Échoppe : rappelle seulement que les potions sont gratuites à chaque chasse. Taverne et panneau des primes : sans usage, à décider.
+- Échoppe : rappelle seulement que les potions sont gratuites à chaque chasse. Panneau des primes : sans usage, à décider.
 - `node tools/lieux.mjs` : les trois lieux sur ordinateur et deux téléphones, chevauchements compris.
+
+### Écus et taverne (demandés et faits le 26/12/2026, EN ATTENTE d'avis, PAS en ligne)
+- Demandé : une monnaie pour fabriquer armes et armures, et pour les repas de la taverne. Prix et primes sont MON choix, à régler à l'usage : `shared/src/content/monnaie.ts`.
+- Prime d'une victoire selon le rang du monstre : 120, 180, 260, 360 écus ; défaite : 30 % au plus, selon les dégâts faits. Chacun touche la sienne, en coop aussi.
+- Arme selon son niveau : 90, 150, 220, 300 ; pièce d'armure : la moitié ; accessoire : 40 %. S'ajoute aux matériaux. Règle testée : une victoire paie n'importe quel objet de ce monstre ET un repas ; l'or ne force donc jamais à refaire une chasse.
+- Repas (`content/repas.ts`) : cinq, 30 écus chacun, un seul à la fois, pour la prochaine vraie chasse, gagnée ou perdue. +5 % d'attaque, 8 % de dégâts en moins, +15 d'endurance, potions +20 %, ou sorts 12 % plus vite. Abandonner une chasse ne le consomme pas.
+- Sauvegarde : `gold` et `meal`. Nouveau chasseur : 60 écus. Une sauvegarde d'avant reçoit 60 écus plus la prime de chaque victoire déjà comptée ; ce qui est fabriqué reste acquis. Page restée sur l'ancienne version : le serveur garde ses écus, comme pour les niveaux.
+- Page : `client/src/maquette3d/taverne.ts` (bourse et carte, dessins en grilles de pixels).
+
+#### Idées de l'utilisateur pour plus tard, RIEN n'est fait
+- Cuisiner soi-même. Viandes : peut-être laissées par les monstres, de plusieurs sortes. Légumes et épices : vendus au village.
+- Un potager : une parcelle privée par joueur, où planter ses légumes.
 
 ## BOUCLE DE CHASSE (demandée le 26/12/2026 ; par lots ; lots 1 à 3 EN LIGNE le 26, EN ATTENTE d’avis ; la suite PAS en ligne tant que ce n’est pas écrit ici)
 Décidé avec l'utilisateur : 8 à 10 min par monstre à équipement équivalent, par étapes (5 à 6 min d'abord) ; gemme à 17 % par dépeçage, sûre à la 5e chasse,

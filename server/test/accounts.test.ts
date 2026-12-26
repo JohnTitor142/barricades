@@ -8,7 +8,7 @@ import { LEATHER } from '../../shared/src/content/armor.ts';
 import { Accounts, Limiter } from '../src/accounts.ts';
 import { createApp } from '../src/app.ts';
 
-const SAVE = { bag: { corne: 2 }, made: ['vouivre_casque'], worn: { ...LEATHER, casque: 'vouivre_casque' }, weapon: 'arc', xp: 430, kills: { vouivre: 2 }, best: { vouivre: 71_000 }, dry: { vouivre: 1 }, taught: ['arc'] };
+const SAVE = { bag: { corne: 2 }, made: ['vouivre_casque'], worn: { ...LEATHER, casque: 'vouivre_casque' }, weapon: 'arc', xp: 430, kills: { vouivre: 2 }, best: { vouivre: 71_000 }, dry: { vouivre: 1 }, taught: ['arc'], gold: 250, meal: 'soupe' };
 
 test('compte : créé, retrouvé après un redémarrage ; le mot de passe n’est jamais écrit', async () => {
   const folder = mkdtempSync(join(tmpdir(), 'boss-'));
