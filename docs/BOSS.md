@@ -568,7 +568,7 @@ distincts et animés, dont les parties cassées servent à fabriquer des armes p
 - À deux joueurs, `node tools/meute.mjs` ouvre le combat contre chacun des 25, casse toutes les parties, empoisonne, gagne et compte le butin des deux.
 - Pas mesuré : la difficulté pour un humain, les combats avec les armes à élément, l'esquive avec une autre arme que l'épée (l'invincibilité de la roulade est la même pour toutes).
 
-## TÉLÉPHONE (26/12/2026, EN ATTENTE d'avis, PAS en ligne)
+## TÉLÉPHONE (EN LIGNE le 26/12/2026, EN ATTENTE d'avis)
 - **Détection** : le DOIGT, pas la taille de l'écran. `pointer: coarse` au chargement, puis le dernier appui décide (toucher = boutons, clic de souris = clavier et souris) : tablettes et PC
   tactiles compris. La TAILLE (moins de 560 px de haut) ne change que la mise en page du menu. Tout est dans `client/src/maquette3d/tactile.ts` et la fin du CSS de `index.html`.
 - **Main gauche** : joystick flottant, posé où le pouce touche (42 % gauche de l'écran). Poussé à plus de 92 px pendant 0,18 s : course, arme rangée (loin exprès, pour ne pas ranger l'arme par accident).
@@ -601,3 +601,29 @@ lignes droites : un village le long d'une rivière, un pont, de quoi faire sur l
   jamais hors champ (3 images/s sans carte graphique, contre 10 avec un maillage par carré de 32 m).
 - Suite : 2. salons (se voir à plusieurs, départ par le portail) ; 3. brancher les menus existants sur les stations ; 4. vrais modèles Blender ; à part, décors d'arène.
 - À décider : utilité de la taverne et du panneau des primes.
+
+## BOUCLE DE CHASSE (demandée le 26/12/2026 ; par lots ; lots 1 à 3 EN LIGNE le 26, EN ATTENTE d’avis ; la suite PAS en ligne tant que ce n’est pas écrit ici)
+Décidé avec l'utilisateur : 8 à 10 min par monstre à équipement équivalent, par étapes (5 à 6 min d'abord) ; gemme à 17 % par dépeçage, sûre à la 5e chasse,
+nécessaire une seule fois par set, arme comprise ; tutoriel contre la Vouivre ; pas de signaux en coop (ils jouent en vocal). Ensuite, revue des monstres un par un : phases, milieu, armure ; certains seront retirés.
+
+### Lot 1 : niveaux de compte et rangs
+- `shared/src/rank.ts` : rang d'un monstre (`rank` de sa fiche) = niveau de ses armes - 1. Rangs ouverts aux niveaux 1, 4, 8, 12 ; un niveau = 100 d'expérience ; victoire 100, ou 130 contre un monstre
+  du plus haut rang ouvert ; défaite 40 au plus, selon les dégâts faits. 9 chasses ouvrent tout, sans jamais refaire un monstre (testé). Vaincu une fois (chez un ami) = ouvert. Entraînement libre.
+- Sauvegarde : `xp`, `kills`, `best`, `dry`, `taught`. Une sauvegarde d'avant reçoit le rang des monstres dont elle a des matériaux ou des objets. Un onglet resté sur l'ancienne page n'envoie pas ces champs :
+  le serveur garde les siens (`accounts.ts`), et la page neuve relit le serveur (`coffre.ts`, version -1).
+- Coop : le plus ancien du salon (★) décide des monstres ouverts, tout le monde peut choisir parmi eux. `PROTOCOL` 15.
+
+### Lot 2 : dépeçage, queue, gemmes, récolte
+- Règles : `shared/src/content/harvest.ts` (temps et taux) et `loot.ts` (`carve`). Corps, 3 fois : 60 % trophée, 23 % parties, 17 % gemme. Queue tranchée, 1 fois, pendant ou après le combat : 60 % queue, 23 % trophée, 17 % gemme.
+  5e victoire sans gemme (`dry`) : le premier coup de couteau dans le corps en donne une. Cela s'AJOUTE au butin sûr ; la fiche du monstre montre les deux.
+- 27 gemmes `<id>_gemme`. Une par set, testé : sur le plastron des 4 panoplies, sinon sur l'arme du monstre.
+- Le geste : action `carve` de `slayer.ts` (l'arme se range, 2,2 s, un coup reçu ou une roulade l'arrête). F : relever > Rupture si une plaie est ouverte à portée > dépecer > Rupture. Au téléphone, le bouton Rupture devient « Dépecer ».
+- Récolte (`recolte.ts`) : 60 s, aucun danger, alliés relevés. Tenir G 1 s ou « Terminer » vote la fin ; vote tout seul 2,6 s après le dernier morceau. En coop le serveur tient le temps et les votes (`rooms.ts`, `gather`) ; un joueur parti ne bloque personne.
+  Un joueur arrivé après la coupe n'a pas droit à la queue. Entraînement : rien à dépecer.
+- `tools/chasse.mjs` : 27 corps et 9 queues atteints à pied de quatre côtés, puis une chasse à deux.
+- **Piège** : `Rig.export` a `step=2` (30 images/s) ; les chasseurs doivent sortir en `step=1` (`Hero.export`), sinon les coups rapides perdent des images.
+
+### Lot 3 : bilan de chasse
+- `client/src/maquette3d/bilan.ts`, posé par-dessus le menu après la récolte ou une défaite (pas à l'entraînement) : durée et record, expérience, nouveaux monstres, tableau par joueur, butin séparé (sûr, corps, queue), ce qu'on peut maintenant fabriquer.
+- `shared/src/tally.ts` compte. À plusieurs, le serveur compte ce qui touche le monstre et les chutes ; chaque page lui envoie le reste (`own`) ; tout arrive dans le message `end`.
+- Fiche d'un équipement : toucher un matériau qui manque choisit le monstre qui le laisse (`sourceOf`).

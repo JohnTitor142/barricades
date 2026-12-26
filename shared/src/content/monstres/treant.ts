@@ -5,9 +5,10 @@ export const TREANT: Monstre = {
     treant_branche: { name: 'Branche millénaire', from: 'Brise les bras du Tréant', look: { shape: 'racine', tint: '#8a6440', rank: 3 } },
     treant_feuille: { name: 'Feuille d’ambre', from: 'Dépouille la couronne du Tréant', look: { shape: 'plume', tint: '#e2742a', rank: 3 } },
     treant_seve: { name: 'Sève luisante', from: 'Terrasse le Tréant', look: { shape: 'poche', tint: '#5affd7', rank: 3 } },
+    treant_gemme: { name: 'Goutte d’ambre', from: 'Dépèce le Tréant (rare)', look: { shape: 'gemme', tint: '#f29c30', rank: 4 } },
   },
   sheet: {
-    id: 'treant', hp: 5400, size: 1.7 * BOSS_SIZE, girth: 1.3, pace: 0.85, turn: 1.2, walkSpeed: 2, stopAt: 8.5,
+    id: 'treant', rank: 2, hp: 5400, size: 1.7 * BOSS_SIZE, girth: 1.3, pace: 0.85, turn: 1.2, walkSpeed: 2, stopAt: 8.5,
     parry: { ms: 1500, push: 0.5 },
     weak: { feu: 3, eau: 0, foudre: 1, glace: 1, dragon: 2 },
     frail: { poison: 1, paralysie: 2, sommeil: 0, explosion: 3 },

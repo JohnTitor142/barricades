@@ -19,8 +19,9 @@ Trois fichiers au nom du monstre, deux lignes d'index, un modèle fabriqué par 
 - `rest: { at, ms, sway }` : repos où on le punit, posé après le dernier coup, là où l'animation est immobile et basse. `total` ≥ dernier coup + 1200.
 - `rush` (ruée : le jeu l'avance), `flight` (bond, vol, ou passage sous terre : le jeu le place au-dessus de sa cible), `shoots` (`muzzle` : distance de la gueule au centre, dans l'unité du modèle ; doit coller à l'animation),
   `push` (mètres), `low: true` si le coup rase le sol (on peut sauter par-dessus), `spin` (il tourne vraiment : voir la Vouivre).
+- `rank` : de 1 à 4, le niveau de ses armes moins un (testé) ; c'est lui qui dit à quel niveau de compte il s'ouvre (`rank.ts`).
 - Faiblesses : exactement un élément à 3, au moins un à 0 (le sien), une altération à 3. `hp` 3000 à 7000, `size` = 1 à 2,2 × `BOSS_SIZE`. `stopAt` : la distance où sa première attaque de face touche. `girth` : rayon du corps (unité du modèle).
-- 2 ou 3 parties cassables (`share` 0,1 à 0,18), chacune donne son matériau ; `trophy` en donne un autre. Identifiants `<id>_quelquechose`, `look: { shape, tint, rank }` (formes : `materials.ts`).
+- 2 ou 3 parties cassables (`share` 0,1 à 0,18), chacune donne son matériau ; `trophy` en donne un autre. Une gemme `<id>_gemme` (`shape: 'gemme'`, rang + 2) est obligatoire : elle se dépèce, et sert une seule fois par set (plastron s'il a une armure, sinon son arme). Une partie `queue` tombe et se dépèce. Identifiants `<id>_quelquechose`, `look: { shape, tint, rank }` (formes : `materials.ts`).
 
 ## Le modèle (`kit.py` : pièces ; `bete.py` : squelette et gestes)
 Face vers -Y, Z en haut, sol à z = 0 ; le chasseur mesure 1,7. `follow([os…])` avant chaque pièce ; `flesh` = muscles fondus, `tube` = écailles, `spike` = corne, griffe, plume, plaque, `web` = membrane, `ball`.

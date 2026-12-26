@@ -6,11 +6,11 @@ import { BOSSES, VOUIVRE } from '../src/content/bosses.ts';
 import { GREATSWORD } from '../src/content/greatsword.ts';
 import { CHARMS, FAMILIES } from '../src/content/trinkets.ts';
 import { type SlayerInput, createSlayer, noInput, stepSlayer } from '../src/slayer.ts';
-import { MATERIALS } from '../src/content/materials.ts';
+import { MATERIALS, gemOf } from '../src/content/materials.ts';
 import { type Save, addLoot, canMake, claim, comingSoon, make, merge, owns, readSave, same, takeOff, wear, writeSave } from '../src/loot.ts';
 
 test('butin : chaque matériau existe, et peut s’obtenir si son monstre est là', () => {
-  const given = Object.values(BOSSES).flatMap((s) => [s.trophy, ...s.parts.map((p) => p.gives)]);
+  const given = Object.values(BOSSES).flatMap((s) => [s.trophy, ...s.parts.map((p) => p.gives), { [gemOf(s.id)]: 1 }]);
   for (const loot of given) assert.ok(Object.values(loot).every((n) => n > 0) && Object.keys(loot).length > 0);
   assert.deepEqual([...new Set(given.flatMap((g) => Object.keys(g)))].sort(), Object.keys(MATERIALS).filter((id) => !MATERIALS[id].soon).sort());
 });
@@ -32,7 +32,7 @@ test('butin : une partie cassée paie une seule fois, la victoire aussi', () => 
   assert.deepEqual(now(), {});
 });
 
-const NEW: Save = { bag: {}, made: [], worn: LEATHER, weapon: 'epee' };
+const NEW: Save = readSave(null);
 
 const whole = (set: string) => ({ casque: `${set}_casque`, plastron: `${set}_plastron`, bottes: `${set}_bottes` });
 test('armure : au départ du cuir et aucun sort ; dès la Vouivre, chaque pièce donne le sort de son emplacement', () => {
@@ -111,7 +111,7 @@ test('deux appareils : les gains des deux sont gardés, rien n’est compté deu
   const base: Save = { ...NEW, bag: { corne: 2, ecaille: 3 } };
   const mine = make(base, 'vouivre_casque'); // ici : heaume fabriqué
   const theirs: Save = { ...base, bag: { corne: 2, ecaille: 6, cuir: 3 }, weapon: 'arc' }; // ailleurs : deux victoires, à l'arc
-  assert.deepEqual(merge(base, mine, theirs), { bag: { ecaille: 4, cuir: 3 }, made: ['vouivre_casque'], worn: { ...LEATHER, casque: 'vouivre_casque' }, weapon: 'arc' });
+  assert.deepEqual(merge(base, mine, theirs), { ...NEW, bag: { ecaille: 4, cuir: 3 }, made: ['vouivre_casque'], worn: { ...LEATHER, casque: 'vouivre_casque' }, weapon: 'arc' });
   assert.deepEqual(merge(base, base, theirs), theirs, 'rien de neuf ici');
   assert.deepEqual(merge(base, mine, base), mine, 'rien de neuf là-bas');
   const both = merge(base, mine, make(base, 'vouivre_casque'));

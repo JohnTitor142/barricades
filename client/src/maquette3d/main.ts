@@ -4,12 +4,13 @@ import * as THREE from 'three';
 import { type Arrow, type Ball, firstBall, loose as looseArrows, outOfRange, sweetSpot } from '../../../shared/src/arrows.ts';
 import { DRINK, FLASKS, type Flask, POTIONS } from '../../../shared/src/content/potions.ts';
 import { ARMS } from '../../../shared/src/content/arsenal.ts';
+import { BOSSES } from '../../../shared/src/content/bosses.ts';
 import { WEAPONS } from '../../../shared/src/content/weapons.ts';
 import { type Look, wear } from './armes.ts';
 import { BOW } from '../../../shared/src/content/bow.ts';
 import { SLAYER } from '../../../shared/src/content/weapon.ts';
 import { ROAR, SLOTS, SPELLS, type Slot } from '../../../shared/src/content/spells.ts';
-import { type SlayerInput, airborne, blade, canCast, chargeLevel, currentHit, grazeSlayer, hurtSlayer, moveOf, noInput, options, roars, canDrink, slayerInvincible, slayerPhase, sweep, weariness } from '../../../shared/src/slayer.ts';
+import { type SlayerInput, airborne, blade, canCast, carves, chargeLevel, currentHit, grazeSlayer, hurtSlayer, moveOf, noInput, options, roars, canDrink, slayerInvincible, slayerPhase, sweep, weariness } from '../../../shared/src/slayer.ts';
 import { angleDiff, clamp, msOf, ticks } from '../../../shared/src/math.ts';
 import { ARENA, type Boss, beginAttack, bodyRadius, clipTime, createBoss, flying as isFlying, hearRoar, helpless, hurtBoss, isBroken, moveBoss, paced, parry, pauseOf, repels, rushing, safeDistance, tickAttack, tickShots, toughness, twist } from '../../../shared/src/boss.ts';
 import { type Ailing, ailingView, ailmentNeed, elementDamage, wakeFactor } from '../../../shared/src/ailments.ts';
@@ -20,7 +21,14 @@ import { type Member, type ToClient, type World, pack, unpackShot } from '../../
 import { DROP, shotAt, shotOver } from '../../../shared/src/shots.ts';
 import { gauge, needed, stunned } from '../../../shared/src/stagger.ts';
 import { LEATHER, type Worn, kitOf } from '../../../shared/src/content/armor.ts';
-import { claim } from '../../../shared/src/loot.ts';
+import { type Cut, carve, claim, lucky, owed } from '../../../shared/src/loot.ts';
+import { CARVE } from '../../../shared/src/content/harvest.ts';
+import { gemOf } from '../../../shared/src/content/materials.ts';
+import { type Spoils, closeReport, noSpoils, showReport } from './bilan.ts';
+import { type Hunter, newTally, ownOf, strike as count, takeOwn } from '../../../shared/src/tally.ts';
+import { addLoot } from '../../../shared/src/loot.ts';
+import { Harvest, nearestSkin, skinOf } from './recolte.ts';
+import { OPENS, openFoes, record } from '../../../shared/src/rank.ts';
 import { Fire } from './feu.ts';
 import { foeOf, modelOf } from './monstres/index.ts';
 import { mountBestiary } from './bestiaire.ts';
@@ -264,7 +272,7 @@ async function start(): Promise<void> {
 
   const models = await loadActors();
   const { hunters, wardrobe } = models;
-  const showBeast = mountBestiary($('foe'));
+  const bestiary = mountBestiary($('foe'));
   const actors: Record<string, Actor> = { vouivre: new Actor(vouivre(models.vouivre)), behemoth: new Actor(behemoth(models.behemoth)) };
   const pristine = Object.fromEntries(Object.entries(hunters).map(([id, x]) => [id, cloneActor(x.scene)])); // modèles des alliés
   scene.add(...Object.values(hunters).map((x) => x.scene), ...Object.values(actors).map((a) => a.foe.model.scene));
@@ -331,12 +339,23 @@ async function start(): Promise<void> {
     showControls();
   });
   const preview = new Preview($<HTMLCanvasElement>('preview'), dressed, (root, look) => wear(root, wardrobe, look).length > 0);
+  let lasted = 0; // durée du combat (ms)
   let paid = new Set<string>(); // butin de ce combat déjà reçu
   let earns = false; // un vrai combat, pas l'entraînement
   let arrived = false; // en salon : a-t-on déjà vu l'état du monstre ? Ce qui était cassé avant ne rapporte rien
   const effects = new Effects(scene);
   const volumes = new Volumes(scene);
-  let debris: { piece: THREE.Group; v: THREE.Vector3; spin: THREE.Vector3; floor: number }[] = []; // morceaux tombés du monstre
+  let debris: { piece: THREE.Group; v: THREE.Vector3; spin: THREE.Vector3; floor: number; skin?: THREE.Vector3[] }[] = []; // morceaux tombés du monstre ; skin : il peut encore être dépecé
+  let gather: Harvest | null = null; // la récolte est en cours
+  let tally = newTally(); // ce que j'ai fait dans ce combat
+  let team: Hunter[] = []; // à plusieurs, ce que chacun a fait, d'après le serveur
+  let posted = ''; // ce que j'en ai déjà dit au serveur
+  let sipped = 0; // potions restantes au tick d'avant
+  let spoils: Spoils = noSpoils(); // ce que ce combat m'a donné
+  let entered = vault.save; // mon compte quand il a commencé
+  let evaded = new Set<number>(); // passages traversés, comptés une fois
+  let gemmed = false; // sa gemme est déjà tombée dans cette chasse
+  let skinned: THREE.Vector3 | null = null; // ce qu'il est en train de dépecer
   let burned = new Set<number>(); // projectiles qui m'ont touché
   const landed = new Set<number>(); // braises déjà tombées
   let dazed = false;
@@ -556,7 +575,7 @@ async function start(): Promise<void> {
     const damage = Math.round(raw * part.factor * gash + magic);
     const seen = Math.round(damage * wakeFactor(boss.sim.ailing)); // endormi : le serveur, ou hurtBoss, double le coup
     const back = !head && behind();
-    if (!online()) hurtBoss(boss.sim, damage, 0, { part: part.name, back, burst, charge, sure: draw !== undefined }); // à plusieurs, c'est le serveur qui compte
+    if (!online()) count(tally, boss.sim, part.name, burst, () => { hurtBoss(boss.sim, damage, 0, { part: part.name, back, burst, charge, sure: draw !== undefined }); }); // à plusieurs, c'est le serveur qui compte
     struck.push({ ms: msOf(h.charge), attack: dazed ? 'étourdi' : attack?.id ?? null, time, damage, part: part.name, burst });
     glow = 90;
     impact(at, seen, part.factor > 1 ? 'weak' : '', gash > 1, armed);
@@ -570,7 +589,75 @@ async function start(): Promise<void> {
     return damage;
   }
 
+  interface Meat { cut: Cut; at: THREE.Vector3; from?: (typeof debris)[number] }
+  /** Ce qu'il peut dépecer de là où il est : une queue au sol, ou le corps une fois le monstre mort. */
+  function meatNear(): Meat | null {
+    if (!earns || hero.h.action === 'dead') return null;
+    for (const from of debris) {
+      if (!from.skin || from.piece.position.y > from.floor + 0.05) continue;
+      const { at, gap } = nearestSkin(from.piece, from.skin, hero.pos);
+      if (gap < CARVE.reach) return { cut: 'queue', at, from };
+    }
+    if (!gather?.ready || !gather.cuts) return null;
+    let best: Meat | null = null;
+    let near = CARVE.reach;
+    for (const b of targets().balls) {
+      const gap = Math.hypot(b.x - hero.pos.x, b.y - hero.pos.z) - b.r;
+      if (b.h - b.r < BLADE_TOP && gap < near) { near = gap; best = { cut: 'corps', at: new THREE.Vector3(b.x, 0, b.y) }; }
+    }
+    return best ?? (hero.pos.distanceTo(boss.pos) < bodyRadius(boss.sim) + CARVE.reach ? { cut: 'corps', at: boss.pos.clone() } : null);
+  }
+  /** Le couteau a fini son travail : un matériau au hasard. */
+  function takeMeat(): void {
+    const meat = meatNear();
+    if (!meat) return;
+    const { sheet } = boss.sim;
+    const id = carve(sheet, meat.cut, Math.random(), meat.cut === 'corps' && !gemmed && owed(vault.save, sheet.id));
+    if (meat.from) {
+      scene.remove(meat.from.piece);
+      debris = debris.filter((d) => d !== meat.from);
+    } else gather!.cuts--;
+    volumes.sparks(meat.at.clone().setY(0.7), 8, 5, 0.1, 0xb5402f, 420);
+    if (id === gemOf(sheet.id)) {
+      gemmed = true;
+      vault.save = lucky(vault.save, sheet.id);
+      sound.play('gemme');
+      popup('GEMME !', hero.pos.clone().setY(3.4), 'perfect');
+      volumes.sparks(hero.pos.clone().setY(1.6), 30, 9, 0.13, 0xfff0b0, 800);
+    } else sound.play('butin');
+    satchel.earn({ [id]: 1 });
+    spoils[meat.cut] = addLoot(spoils[meat.cut], { [id]: 1 });
+  }
+  function startHarvest(): void {
+    gather = new Harvest();
+    skinned = null;
+    if (hero.h.action === 'dead') hero.reset(true); // le poison l'a achevé pendant qu'il était à terre
+    document.body.classList.add('gather');
+  }
+  /** Plus personne ne récolte : retour au menu. */
+  function stopHarvest(): void {
+    if (!gather) return;
+    gather = null;
+    document.body.classList.remove('gather');
+    openReport();
+  }
+  /** Le menu, et le bilan par-dessus. */
+  function openReport(): void {
+    openMenu();
+    const crew = team.length ? team.map((p) => ({ ...p, me: p.id === me, color: TEAM_COLORS[Math.max(0, members.findIndex((m) => m.id === p.id)) % 4] })) : [{ id: 0, name: '', tally, me: true }];
+    for (const p of crew) if (p.me) takeOwn(p.tally, ownOf(tally)); // mes derniers gestes n'étaient peut-être pas arrivés
+    showReport({ foe: boss.foe.sheet.id, won: over === 'won', ms: fought(), left: boss.sim.hp / full, before: entered, after: vault.save, spoils, team: crew });
+  }
+  const fought = () => (link && world ? world.clock : lasted);
+
+  /** L'expérience et les records de cette chasse. */
+  function remember(won: boolean): void {
+    if (!earns) return;
+    vault.save = record(vault.save, { foe: boss.foe.sheet.id, won, share: 1 - boss.sim.hp / full, ms: fought(), gem: gemmed });
+    showProgress();
+  }
   function end(result: 'won' | 'lost'): void {
+    remember(result === 'won');
     over = result;
     sound.calm(true);
     setTimeout(() => sound.play(result === 'won' ? 'victoire' : 'defaite'), result === 'won' ? 900 : 500);
@@ -584,7 +671,9 @@ async function start(): Promise<void> {
       voice('mort');
       freeze = 220;
     }
-    setTimeout(() => { if (over === result) openMenu(); }, 2600);
+    const fresh = serial; // un autre combat a pu commencer entre-temps
+    if (result === 'won' && earns) startHarvest();
+    else setTimeout(() => { if (over === result && serial === fresh) { if (earns) openReport(); else openMenu(); } }, 2600);
     $('banner').textContent = result === 'won' ? 'VICTOIRE' : 'VAINCU';
     $('banner').className = result;
     $('name').textContent = result === 'won' ? `Tu as terrassé ${boss.foe.name}` : `${boss.foe.name.replace(/^l/, 'L')} t’a vaincu`;
@@ -609,8 +698,11 @@ async function start(): Promise<void> {
     else {
       hits++;
       flash = 300;
+      tally.hits++;
+      tally.taken += training ? 0 : lost;
     }
     if (outcome === 'perfect') {
+      tally.perfect++;
       feats++;
       chain++;
       if (online()) hold = 100; else freeze = 170;
@@ -633,7 +725,14 @@ async function start(): Promise<void> {
     const pushed = (by.push ?? 0) * { armor: 0, perfect: 0, guard: 0.35, broken: 1, hurt: 1, dead: 1 }[outcome] - recoil;
     if (hero.h.action === 'felled') pushes = []; // sa chute, elle aussi dans shared/, l'emporte assez loin
     else if (pushed > 0) shove(Math.cos(away) * pushed, Math.sin(away) * pushed, PUSH_MS);
+    if (hero.h.action === 'dead') tally.falls++;
     if (hero.h.action === 'dead' && !online() && --lives <= 0) end('lost');
+  }
+  /** Une attaque traversée en roulant ou en bondissant. */
+  function evade(what: number): void {
+    if ((hero.h.action !== 'roll' && hero.h.action !== 'vault') || evaded.has(what)) return;
+    evaded.add(what);
+    tally.dodges++;
   }
 
   /** Projectiles en l'air : touchent-ils ? Celui qui m'a brûlé s'arrête sur moi. */
@@ -651,6 +750,7 @@ async function start(): Promise<void> {
       if (!p.live || burned.has(s.id) || over || hero.h.action === 'dead') continue;
       if (Math.hypot(hero.pos.x - p.x, hero.pos.z - p.y) >= p.r + HERO_RADIUS) continue;
       if (slayerInvincible(hero.h)) {
+        evade(-1 - s.id);
         if (grazeSlayer(hero.h)) { feats++; pulseAge = 0; popup('ÉLAN', hero.pos.clone().setY(2.6), 'pre'); }
         continue;
       }
@@ -734,6 +834,7 @@ async function start(): Promise<void> {
     arrived = true;
     if (!earns || late || !Object.keys(loot).length) return;
     satchel.earn(loot);
+    spoils.sure = addLoot(spoils.sure, loot);
     sound.play('butin');
   }
   /** Une partie casse : son maillage change, les morceaux volent. */
@@ -748,7 +849,7 @@ async function start(): Promise<void> {
       const flat = part === 'queue'; // longue : elle tombe à plat
       const box = new THREE.Box3().setFromObject(piece);
       const away = piece.position.clone().sub(boss.pos).setY(0).normalize();
-      debris.push({ piece, floor: flat ? piece.position.y - box.min.y : 0.35, v: away.multiplyScalar(flat ? 2.5 : 5).setY(flat ? 4 : 9), spin: flat ? new THREE.Vector3(0, 1.2, 0) : new THREE.Vector3(5, 3, 4) });
+      debris.push({ piece, skin: flat && (!online() || arrived) ? skinOf(piece) : undefined, floor: flat ? piece.position.y - box.min.y : 0.35, v: away.multiplyScalar(flat ? 2.5 : 5).setY(flat ? 4 : 9), spin: flat ? new THREE.Vector3(0, 1.2, 0) : new THREE.Vector3(5, 3, 4) });
       scene.add(piece);
     }
     boss.shown.add(part);
@@ -787,8 +888,8 @@ async function start(): Promise<void> {
   /** Choix fait dans le menu : la carte enfoncée. */
   const chosen = (group: string) => document.querySelector<HTMLButtonElement>(`#${group} [aria-pressed=true]`)?.value ?? 'behemoth';
   function press(group: string, value: string): void {
-    if (group === 'foe') showBeast(value);
     for (const card of document.querySelectorAll<HTMLButtonElement>(`#${group} button`)) card.setAttribute('aria-pressed', String(card.value === value));
+    if (group === 'foe') { bestiary.show(value); showFight(); }
   }
   function showControls(): void {
     const style = WEAPONS[ARMS[satchel.shown].kind].help.split(' · ');
@@ -825,6 +926,7 @@ async function start(): Promise<void> {
     boss = actors[id];
     over = null;
     paid = new Set();
+    lasted = 0;
     arrived = false;
     satchel.fresh();
     pain = 0;
@@ -848,6 +950,17 @@ async function start(): Promise<void> {
     arrows.clear();
     for (const { piece } of debris) scene.remove(piece);
     debris = [];
+    gather = skinned = null;
+    gemmed = false;
+    tally = newTally();
+    sipped = 0;
+    team = [];
+    posted = '';
+    spoils = noSpoils();
+    entered = vault.save;
+    evaded = new Set();
+    document.body.classList.remove('gather');
+    closeReport();
     for (const actor of Object.values(actors)) actor.shown.clear();
     $('parts').replaceChildren(...boss.foe.sheet.parts.map((p) => {
       const chip = document.createElement('span');
@@ -878,14 +991,16 @@ async function start(): Promise<void> {
   let halted = true; // menu ouvert : le temps est arrêté
   let openedAt = 0;
   let playing = false; // un combat est commencé et pas fini
+  /** Le combat est joué, et la récolte finie. */
+  const settled = () => Boolean(over) && !gather;
   function openMenu(): void {
     halted = true;
     openedAt = performance.now();
     if (held()) document.exitPointerLock();
     touch.reset();
     sound.calm(true);
-    playing &&= !over;
-    $('title').textContent = !playing ? 'Boss coop' : online() ? 'Le combat continue !' : 'Pause';
+    playing &&= !settled();
+    $('title').textContent = !playing ? 'Boss coop' : online() ? 'Le combat continue !' : gather && joined() ? 'La récolte continue !' : 'Pause';
     $('resume').hidden = !playing;
     satchel.show();
     showControls();
@@ -904,6 +1019,7 @@ async function start(): Promise<void> {
   }
   async function play(training: boolean): Promise<void> {
     const foe = chosen('foe');
+    if (!training && !bestiary.has(foe)) return;
     if (!await fetched(foe)) return;
     $('training').checked = training;
     earns = !training;
@@ -918,9 +1034,11 @@ async function start(): Promise<void> {
     voice('cri');
   }
   /** Attend le modèle du monstre choisi ; faux s'il n'arrive pas. */
+  let loading = false;
   async function fetched(foe: string): Promise<boolean> {
     if (actors[foe]) return true;
     $('error').textContent = '';
+    loading = true;
     $('fight').disabled = $('train').disabled = true;
     $('fight').textContent = 'Le monstre arrive…';
     try { await summon(foe); return true; } catch (e) {
@@ -928,8 +1046,9 @@ async function start(): Promise<void> {
       $('error').textContent = 'Le monstre n’a pas pu être téléchargé : vérifie ta connexion et recommence.';
       return false;
     } finally {
-      $('fight').textContent = 'Combattre';
-      $('fight').disabled = $('train').disabled = false;
+      loading = false;
+      $('train').disabled = false;
+      showFight();
     }
   }
   /** Petit écran : le menu montre une page à la fois (sur un grand, tout est visible et ceci ne change rien). */
@@ -950,6 +1069,8 @@ async function start(): Promise<void> {
   for (const id of ['fight', 'train', 'resume', 'create', 'join']) $(id).addEventListener('click', () => { if (touch.on) void goWide(); });
   $('fight').onclick = () => { if (link) link.send({ t: 'start' }); else void play(false); };
   $('train').onclick = () => void play(true);
+  $('again').onclick = () => { closeReport(); $('fight').click(); };
+  $('report-close').onclick = () => closeReport();
   $('resume').onclick = () => { // les choix faits pendant la pause ne valent que pour un nouveau combat
     press('foe', Object.keys(actors).find((id) => actors[id] === boss)!);
     closeMenu();
@@ -997,7 +1118,7 @@ async function start(): Promise<void> {
   }
   function release(): void { loose = true; if (held()) document.exitPointerLock(); }
   document.addEventListener('pointerlockchange', () => {
-    if (held() || halted || stopped || loose || over || !document.hasFocus()) return;
+    if (held() || halted || stopped || loose || settled() || !document.hasFocus()) return;
     openMenu(); // Échap
   });
   document.addEventListener('mousemove', (e) => { if (held() && !halted) view.look(e.movementX, e.movementY, Number($('sensibilite').value) / 100); });
@@ -1030,6 +1151,7 @@ async function start(): Promise<void> {
       if (!$('lab').hidden) release();
     }
     if (e.code === 'Escape' && !e.repeat) {
+      if (closeReport()) return;
       if (!halted) openMenu();
       else if (playing && performance.now() - openedAt > 300) $('resume').click(); // pas si ce même appui vient d'ouvrir le menu
     }
@@ -1052,15 +1174,17 @@ async function start(): Promise<void> {
   addEventListener('blur', () => { // sans clavier, on ne laisse pas le monstre frapper
     keys.clear();
     mouse.left = mouse.right = false;
-    if (!halted && !stopped && !over && !online()) openMenu();
+    if (!halted && !stopped && !settled() && !joined()) openMenu();
   });
 
+  for (const [type, down] of [['pointerdown', true], ['pointerup', false], ['pointercancel', false], ['pointerleave', false]] as const)
+    $('harvest-done').addEventListener(type, () => { if (down) keys.add('KeyG'); else keys.delete('KeyG'); });
   [...$('spells').children].forEach((el, i) => el.addEventListener('pointerdown', () => { if (touch.on) pressed.cast = SLOTS[i]; }));
   [...$('flasks').children].forEach((el, i) => el.addEventListener('pointerdown', () => { if (touch.on) sip(FLASKS[i]); }));
   $('pad-menu').onclick = () => openMenu();
   $('trainer-title').onclick = () => { $('trainer').classList.toggle('folded'); };
   const upright = matchMedia('(orientation: portrait)');
-  const interrupted = () => { if (touch.on && !halted && !stopped && !over && !online()) openMenu(); };
+  const interrupted = () => { if (touch.on && !halted && !stopped && !settled() && !joined()) openMenu(); };
   upright.addEventListener('change', () => { if (upright.matches) interrupted(); });
   document.addEventListener('visibilitychange', () => { if (document.hidden) { touch.reset(); interrupted(); } }); // un appel, un autre onglet
   document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement) interrupted(); }); // le geste « retour » d'Android
@@ -1146,6 +1270,12 @@ async function start(): Promise<void> {
     if (halted && !script) input = noInput(hero.h.facing); // menu ouvert en plein combat à plusieurs
     const friend = keys.has('KeyF') && hero.h.action === 'idle' && !input.roll ? allies.toLift(hero.pos) : null;
     lifting = friend?.id ?? 0;
+    if (!friend && (input.burst || (gather && keys.has('KeyF') && hero.h.action === 'idle'))) { // après la victoire, on peut aussi la tenir ; près d'un morceau, la touche dépèce ; mais une plaie ouverte à portée passe d'abord
+      const meat = meatNear();
+      if (meat && !(boss.sim.wounds.open && !over && hero.pos.distanceTo(boss.pos) < bodyRadius(boss.sim) + 5)) { skinned = meat.at; input = { ...input, burst: false, carve: true }; }
+    }
+    if (skinned && (input.carve || hero.h.knife || hero.h.action === 'carve')) input = { ...input, aim: Math.atan2(skinned.z - hero.pos.z, skinned.x - hero.pos.x) };
+    else skinned = null;
     if (friend) input = noInput(Math.atan2(friend.hero.pos.z - hero.pos.z, friend.hero.pos.x - hero.pos.x)); // penché sur lui, sans défense
     sent = input;
     pressed.roll = pressed.left = pressed.right = pressed.burst = false;
@@ -1161,6 +1291,8 @@ async function start(): Promise<void> {
   let me = 0;
   let members: Member[] = [];
   let fighting = false; // le salon est en combat
+  let host = { id: 0, open: [] as string[] }; // le plus ancien du salon : son niveau ouvre les monstres pour tous
+  let told = ''; // monstres que j'ai annoncés au salon
   let world: World | null = null;
   let offsets: number[] = []; // heure du serveur moins la nôtre, message par message
   let lifting = 0;
@@ -1170,6 +1302,8 @@ async function start(): Promise<void> {
   let gesture = { name: '', turned: 0 }; // celui du dernier pas suivi, et de combien il avait tourné le monstre
   let downLeft = 0;
   function online(): boolean { return Boolean(link) && fighting && !over; }
+  /** Avec les autres, combat ou récolte. */
+  function joined(): boolean { return Boolean(link) && fighting; }
   const allies = new Allies({
     scene, hud: $('hud'), sound,
     weapon: (id) => WEAPONS[ARMS[id].kind],
@@ -1232,7 +1366,9 @@ async function start(): Promise<void> {
       me = m.you;
       members = m.members;
       fighting = m.fighting;
+      host = { id: m.host, open: m.open };
       allies.sync(members, me);
+      showProgress();
       press('foe', m.foe);
       ahead(m.foe);
       try { history.replaceState(null, '', `?${lagParam()}salon=${m.code}`); } catch { /* cadre sans adresse */ }
@@ -1267,6 +1403,13 @@ async function start(): Promise<void> {
       voice('cri');
       return;
     }
+    if (m.t === 'harvest' && gather) {
+      gather.left = m.left;
+      gather.votes = m.votes;
+      allies.receive(m);
+      return;
+    }
+    if (m.t === 'over') { stopHarvest(); return; }
     if (!playing || over) return;
     if (m.t === 'world') {
       world = m;
@@ -1299,6 +1442,7 @@ async function start(): Promise<void> {
     } else if (m.t === 'end') {
       if (world) boss.sim.wear = Object.fromEntries(boss.sim.sheet.parts.map((p, i) => [p.id, world!.boss[13][i]])); // le dernier coup a pu casser une partie
       if (m.won) boss.sim.hp = 0;
+      team = m.team;
       end(m.won ? 'won' : 'lost');
     }
   }
@@ -1306,29 +1450,45 @@ async function start(): Promise<void> {
   function showRoom(): void {
     $('lobby-out').hidden = Boolean(link);
     $('lobby-in').hidden = !link;
-    $('fight').textContent = link ? (members.length > 1 ? 'Combattre ensemble' : 'Combattre') : 'Combattre';
-    $('fight').disabled = Boolean(link) && fighting;
+    showFight();
     $('train').hidden = Boolean(link);
     $('members').replaceChildren(...members.map((m, i) => {
       const li = document.createElement('li');
-      li.textContent = `${m.name}${m.id === me ? ' (toi)' : ''} · ${ARMS[m.weapon].name}`;
+      li.textContent = `${m.name}${m.id === me ? ' (toi)' : ''}${m.id === host.id ? ' ★' : ''} · ${ARMS[m.weapon].name}`;
       li.style.color = TEAM_COLORS[i % 4];
       return li;
     }));
+  }
+  /** Le bouton du combat : il dit pourquoi il est éteint. */
+  function showFight(): void {
+    if (loading) return;
+    const id = chosen('foe');
+    const shut = !bestiary.has(id);
+    $('fight').textContent = shut ? `Niveau ${OPENS[BOSSES[id].rank - 1]} requis${link ? ' (★ du salon)' : ''}` : link && members.length > 1 ? 'Combattre ensemble' : 'Combattre';
+    $('fight').disabled = shut || (Boolean(link) && fighting);
+  }
+  /** Mon niveau, et les monstres qu'il ouvre ; en salon, ceux du premier arrivé. */
+  function showProgress(): void {
+    bestiary.open(vault.save, link && host.id ? host.open : undefined);
+    const open = openFoes(vault.save);
+    if (link && told !== open.join()) link.send({ t: 'choose', open });
+    told = open.join();
+    showFight();
   }
   function enterRoom(code: string): void {
     $('error').textContent = '';
     const name = $('pseudo').value.trim();
     try { localStorage.setItem('pseudo', name); } catch { /* tant pis */ }
     link?.close();
-    link = connect({ code, name, ...satchel.look() }, receive, () => leaveRoom('Connexion au salon perdue. Tu peux le rejoindre avec son code.'));
+    link = connect({ code, name, ...satchel.look(), open: openFoes(vault.save) }, receive, () => leaveRoom('Connexion au salon perdue. Tu peux le rejoindre avec son code.'));
     playing = false;
     members = [];
   }
   function leaveRoom(why = ''): void {
-    const during = online();
+    const during = joined();
     link?.close();
     link = null;
+    host = { id: 0, open: [] };
     fighting = false;
     members = [];
     world = null;
@@ -1337,6 +1497,7 @@ async function start(): Promise<void> {
     if (during) { playing = false; choose(boss.foe.sheet.id); }
     if (!halted) openMenu();
     $('resume').hidden = !playing;
+    showProgress();
     showRoom();
     $('error').textContent = why;
   }
@@ -1362,6 +1523,10 @@ async function start(): Promise<void> {
     else {
       hero.step(read());
       if ($('training').checked) for (const slot of SLOTS) hero.h.rest[slot] = Math.min(hero.h.rest[slot], ticks(TRAINING_REST_MS));
+      const { flasks } = hero.h;
+      if (flasks.petite + flasks.grande < sipped) tally.potions++;
+      sipped = flasks.petite + flasks.grande;
+      if (carves(hero.h)) takeMeat();
       if (roars(hero.h)) {
         if (online()) link!.send({ t: 'roar' });
         else roared(hero.pos, !over && hearRoar(boss.sim, hero.pos.x, hero.pos.z));
@@ -1379,7 +1544,7 @@ async function start(): Promise<void> {
     }
     pushes = pushes.filter((p) => p.t < p.ms);
     allies.step(ms);
-    if (online()) for (const ally of allies.list.values()) {
+    if (joined()) for (const ally of allies.list.values()) {
       if (!ally.seen) continue;
       const { pos, h, weapon } = ally.hero;
       const b = bodyPush({ x: hero.pos.x, y: hero.pos.z, action: hero.h.action, weapon: hero.weapon, moving: Boolean(sent.mx || sent.my) }, { x: pos.x, y: pos.z, action: h.action, weapon, moving: Boolean(ally.move.mx || ally.move.my) }, me < ally.id ? 1 : -1);
@@ -1400,6 +1565,10 @@ async function start(): Promise<void> {
     const distance = toHero.length();
     if (distance < bodyRadius(sim) && !flying() && !rushing(sim)) hero.pos.addScaledVector(toHero.normalize(), Math.min(bodyRadius(sim) - distance, EJECT * dt)); // en glissant : un colosse le déplacerait de 7 m d'un coup
 
+    if (!over) lasted += ms;
+    if (gather?.step(ms, keys.has('KeyG'), !gather.cuts && !debris.some((d) => d.skin) && hero.h.action === 'idle')) { if (joined()) link!.send({ t: 'done' }); else stopHarvest(); }
+    if (gather && !gather.left && !joined()) stopHarvest();
+    if (gather?.ready && $('banner').textContent) $('banner').textContent = '';
     if (over === 'won') boss.advance(dt);
     else {
       if (online()) follow(ms);
@@ -1432,10 +1601,13 @@ async function start(): Promise<void> {
         if (!slayerInvincible(hero.h)) {
           touched.add(pass);
           hurt(attack, true);
-        } else if (grazeSlayer(hero.h)) {
-          feats++;
-          pulseAge = 0;
-          popup('ÉLAN', hero.pos.clone().setY(2.6), 'pre');
+        } else {
+          evade(sim.serial * 100 + pass);
+          if (grazeSlayer(hero.h)) {
+            feats++;
+            pulseAge = 0;
+            popup('ÉLAN', hero.pos.clone().setY(2.6), 'pre');
+          }
         }
       }
       const from = time;
@@ -1453,7 +1625,8 @@ async function start(): Promise<void> {
       sign(volumes, sim.sheet.id, attack, from, time, () => { const touches = discs(); return { root: boss.foe.model.scene, size: size(), discs: () => touches, broken: boss.broken }; });
       if (!sim.attack) finish();
     }
-    if (online() && ++poses % 2 === 0) link!.send({ t: 'pose', p: pack(hero.h, sent.mx, sent.my, sent.sprint, lifting) });
+    if (online() && poses % 10 === 0 && posted !== ownOf(tally).join()) { link!.send({ t: 'own', own: ownOf(tally) }); posted = ownOf(tally).join(); }
+    if (joined() && ++poses % 2 === 0) link!.send({ t: 'pose', p: pack(hero.h, sent.mx, sent.my, sent.sprint, lifting) });
     shake = Math.max(0, shake - ms);
     flash = Math.max(0, flash - ms);
     if (over !== 'won') wisps(volumes, sim.ailing, boss.pos, sim.size, ms);
@@ -1524,7 +1697,8 @@ async function start(): Promise<void> {
     padButtons.left.style.setProperty('--full', charging && w.charge ? String(Math.min(1, msOf(h.charge) / w.charge.at[3])) : '0');
     padButtons.left.style.setProperty('--heat', `#${LEVEL_COLORS[charging ? level : 0].toString(16).padStart(6, '0')}`);
     set('right', h.action === 'guard' || Boolean(right?.ready), w.guard ? 'Garde' : right?.move ? w.moves[right.move].name : '…', w.guard ? ' shield' : '');
-    set('burst', Boolean(friend) || Boolean(burst?.ready), friend ? 'Relever' : 'Rupture', friend || boss.sim.wounds.open ? ' hot' : '');
+    const meat = !friend && meatNear();
+    set('burst', Boolean(friend || meat || burst?.ready), friend ? 'Relever' : meat ? 'Dépecer' : 'Rupture', friend || meat || boss.sim.wounds.open ? ' hot' : '');
     set('roll', roll, ['Roulade', 'Fatigué', 'Faux pas'][weariness(h)]);
     const arm = padButtons.left.querySelector<HTMLElement>('.arm')!;
     if (arm.dataset.id !== armed) { arm.dataset.id = armed; arm.innerHTML = icon(armed); }
@@ -1600,6 +1774,10 @@ async function start(): Promise<void> {
     if (h.action === 'dead') return online() ? `Un allié peut te relever · ${Math.ceil(downLeft / 1000)} s` : '';
     const friend = online() ? allies.toLift(hero.pos) : null;
     if (friend) return lifting ? `Tu relèves ${friend.name} · ${Math.round(friend.lift * 100)} %` : `${friend.name} est à terre : ${touch.on ? 'tiens « Relever »' : 'tiens F pour relever'}`;
+    if (h.action === 'carve' || h.knife) return 'Tu dépèces…';
+    const meat = meatNear();
+    if (meat) return `${touch.on ? 'Dépecer :' : 'F : dépecer'} ${meat.cut === 'queue' ? 'la queue' : 'le corps'}`;
+    if (gather?.ready && gather.cuts) return 'Approche-toi du corps pour le dépecer';
     if (h.riposte > 0) return 'Garde parfaite : riposte !';
     if (boss.sim.wounds.open && !over) return touch.on ? 'Plaie ouverte : Rupture pour la faire éclater' : 'Plaie ouverte : F pour la faire éclater';
     return h.flow > 0 ? `Élan · ${Math.ceil(msOf(h.flow) / 1000)} s` : '';
@@ -1639,6 +1817,7 @@ async function start(): Promise<void> {
     showSpells();
     showFlasks();
     $('hint').textContent = hint();
+    gather?.draw(joined() ? members.length : 1, debris.some((d) => d.skin), touch.on);
     allies.draw(project);
     $('keys').textContent = touch.on ? (link ? `${Math.round(link.ping)} ms` : '') : link ? `${Math.round(link.ping)} ms · Échap : menu` : 'Échap : menu et commandes';
     $('lives').textContent = '♥'.repeat(lives) + '♡'.repeat(LIVES - lives);
@@ -1711,8 +1890,9 @@ async function start(): Promise<void> {
     if (vault.name) $('pseudo').value = vault.name;
     link?.send({ t: 'choose', ...satchel.look() });
     satchel.show();
+    showProgress();
   });
-  vault.onchange = () => { satchel.show(); account(); };
+  vault.onchange = () => { satchel.show(); account(); showProgress(); };
   if (vault.name) $('pseudo').value = vault.name;
   void vault.refresh();
 
@@ -1745,13 +1925,13 @@ async function start(): Promise<void> {
       since = now;
     }
     if (!$('menu').hidden && $('preview').clientWidth) preview.draw(satchel.look(true), ms);
-    if (!stopped && (!halted || online())) advance(ms);
+    if (!stopped && (!halted || joined())) advance(ms);
     else draw(ms);
     requestAnimationFrame(frame);
   };
   requestAnimationFrame(frame);
-  $('fight').textContent = 'Combattre';
-  $('fight').disabled = $('train').disabled = $('create').disabled = $('join').disabled = false;
+  showProgress();
+  $('train').disabled = $('create').disabled = $('join').disabled = false;
   const invited = new URLSearchParams(location.search).get('salon');
   if (invited) {
     $('code').value = invited;
@@ -1769,6 +1949,7 @@ async function start(): Promise<void> {
     view, advance: (ms: number) => { stopped = false; advance(ms); stopped = true; },
     step, keys, choose, pick, summon, struck, sound,
     get hero() { return hero; },
+    get lasted() { return lasted; }, get tally() { return tally; }, get gather() { return gather; }, meatNear,
     kill() { boss.sim.hp = 1; },
     get allies() { return [...allies.list.values()].map((a) => ({ id: a.id, weaponId: a.weaponId, look: a.look, x: a.hero.pos.x, z: a.hero.pos.z, action: a.hero.h.action, shell: a.hero.h.shell, move: a.hero.h.move, hp: a.hero.h.hp, down: a.down, lift: a.lift, seen: a.seen })); },
     get sim() { return boss.sim; },

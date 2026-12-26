@@ -77,7 +77,7 @@ LEVEL = dict(grip=(-0.38,-0.06,-0.5), az=4, el=8, edge=0); SHIELD = dict(gripS=(
 READY = LEVEL | SHIELD
 hero = Hero(BONES, IK, {'lance': ('', STOW, {'R': 0}), 'shield': ('S', STOW_S, {'L': -0.03})}, {'lance': (3.35, 0.08)}, **READY)
 pose, clip, keyed = hero.pose, hero.clip, hero.keyed
-hero.travel(); hero.spells()
+hero.travel(); hero.carving(); hero.spells()
 FEET = dict(foot_L=(0.08,-0.26,0), foot_R=(-0.1,0.26,0), heel_L=0, heel_R=0); STANCE = FEET | dict(hips=(0,0.02,-0.12), chest=8, pitch=0, twist=-16, yaw=-8, head=0)
 clip('guard', 2400, lambda t: pose(t, **STANCE | dict(hips=(0,0.02,-0.12+0.015*wave(t,2400)), el=8+2*wave(t,2400,0.1)), wind=6), 4)
 clip('carry', 720, lambda t: hero.run(t, 720, 0.42, 0.18, 12, 6, grip=(-0.38,-0.02,-0.48+0.03*wave(t,360)), el=16+3*wave(t,360), flow=14, wind=8))

@@ -5,9 +5,10 @@ export const BASILIC: Monstre = {
     basilic_couronne: { name: 'Couronne d’os', from: 'Brise la couronne du Basilic', look: { shape: 'corne', tint: '#e2d6b4', rank: 3 } },
     basilic_epine: { name: 'Épine de Basilic', from: 'Brise les épines de son dos', look: { shape: 'os', tint: '#cfc29c', rank: 3 } },
     basilic_oeil: { name: 'Œil hypnotique', from: 'Terrasse le Basilic', look: { shape: 'oeil', tint: '#9fdcff', rank: 4 } },
+    basilic_gemme: { name: 'Prisme hypnotique', from: 'Dépèce le Basilic (rare)', look: { shape: 'gemme', tint: '#a4e4ff', rank: 4 } },
   },
   sheet: {
-    id: 'basilic', hp: 6000, size: 1.1 * BOSS_SIZE, girth: 1.7, pace: 1, turn: 1.7, walkSpeed: 2.8, stopAt: 8,
+    id: 'basilic', rank: 2, hp: 6000, size: 1.1 * BOSS_SIZE, girth: 1.7, pace: 1, turn: 1.7, walkSpeed: 2.8, stopAt: 8,
     parry: { ms: 1500, push: 1 },
     weak: { feu: 1, eau: 2, foudre: 0, glace: 3, dragon: 1 },
     frail: { poison: 3, paralysie: 2, sommeil: 0, explosion: 1 },

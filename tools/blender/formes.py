@@ -66,6 +66,16 @@ def os():
 def noyau():
     egg((0,0,0), 0.55, GLOW, tris=120)
     for i in range(9): a = i*2*math.pi/9; o = V((math.cos(a),0,math.sin(a))); spike(o*0.95+V((0,0.1*(i%2),0)), o*0.5-V((0,0.35,0)), 0.24, T if i%2 else D, 5)
-for f in (corne, croc, griffe, aile, plume, ecaille, carapace, queue, dard, pince, fourrure, pierre, cristal, oeil, poche, racine, soie, os, noyau): shape(f.__name__, f)
+def gemme():
+    # taillée à facettes : une table claire, un pourtour, une pointe ; aucun autre matériau n'a cette silhouette
+    rings = [(0.5,0.62), (0.98,0.24), (0.0,-0.98)]; n = 8; bm = bmesh.new()
+    top, belt = ([bm.verts.new((r*math.cos(2*math.pi*(i+s)/n), 0.55*r*math.sin(2*math.pi*(i+s)/n), z)) for i in range(n)] for (r, z), s in zip(rings, (0.5, 0))); tip = bm.verts.new((0,0,rings[2][1]))
+    faces = [(bm.faces.new(top), 1)]
+    for i in range(n):
+        j = (i+1) % n; faces += [(bm.faces.new((top[i], belt[j], belt[i])), 0), (bm.faces.new((top[i], top[j], belt[j])), 2 if i % 2 else 0), (bm.faces.new((belt[i], belt[j], tip)), i % 2 and 0 or 2)]
+    for f, m in faces: f.material_index = m
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces); obj('gemme', bm, T, GLOW, D)
+    spike((0.5,-0.35,0.62), (0.86,-0.4,1.0), 0.1, GLOW, 4, steps=2)
+for f in (corne, croc, griffe, aile, plume, ecaille, carapace, queue, dard, pince, fourrure, pierre, cristal, oeil, poche, racine, soie, os, noyau, gemme): shape(f.__name__, f)
 bpy.ops.object.select_all(action='SELECT')
 bpy.ops.export_scene.gltf(filepath=sys.argv[1], export_format='GLB', export_texcoords=False)

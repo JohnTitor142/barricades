@@ -1,5 +1,6 @@
 // Un chasseur de la maquette : règles de shared/src/slayer.ts, modèle et animations de tools/blender/ (voir hero.py).
 import { ROAR, VAULT } from '../../../shared/src/content/spells.ts';
+import { CARVE } from '../../../shared/src/content/harvest.ts';
 import { DRINK, type Flask } from '../../../shared/src/content/potions.ts';
 import { between, blend, toon } from './scene.ts';
 import * as THREE from 'three';
@@ -38,6 +39,18 @@ for (const m of Object.values(GLASS)) (m as THREE.MeshToonMaterial).emissive.cop
 const BULB = new THREE.SphereGeometry(0.15, 10, 8);
 const NECK = new THREE.CylinderGeometry(0.055, 0.07, 0.2, 8).translate(0, 0.2, 0);
 
+/** Le couteau à dépecer : une lame courte et large, un manche de bois. Il pend de la main droite, tranchant vers l'avant. */
+function skinner(): THREE.Group {
+  const blade = new THREE.Mesh(new THREE.ExtrudeGeometry(new THREE.Shape([[-0.055, 0], [0.055, 0], [0.085, 0.2], [0.04, 0.38], [-0.055, 0.48]].map(([x, y]) => new THREE.Vector2(x, y))), { depth: 0.03, bevelEnabled: false }).translate(0, 0.1, -0.015), toon(0xdfe6ee));
+  const grip = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.24, 0.07), toon(0x7a4a2c));
+  const guard = new THREE.Mesh(new THREE.BoxGeometry(0.17, 0.045, 0.08).translate(0, 0.11, 0), toon(0xc98a3e));
+  const knife = new THREE.Group();
+  for (const m of [blade, grip, guard]) { m.renderOrder = 2; m.castShadow = true; knife.add(m); }
+  knife.scale.setScalar(1.25);
+  knife.visible = false;
+  return knife;
+}
+
 export class Chasseur {
   readonly weapon: Weapon;
   h: Slayer;
@@ -60,6 +73,7 @@ export class Chasseur {
   private readonly arm: { bone: THREE.Object3D; turn: THREE.Quaternion }[]; // bras droit et tête : le geste de boire est calculé, pas dans le modèle
   private sip = 0; // de 0 à 1 : main à la bouche
   private readonly bottle = new THREE.Mesh(BULB, GLASS.petite);
+  private readonly knife = skinner();
 
   constructor(weapon: Weapon, root: THREE.Object3D, clips: THREE.AnimationClip[]) {
     this.weapon = weapon;
@@ -74,7 +88,7 @@ export class Chasseur {
     this.bottle.add(new THREE.Mesh(NECK, this.bottle.material));
     this.bottle.visible = false;
     for (const m of [this.bottle, this.bottle.children[0]]) m.renderOrder = 2; // après la silhouette « cachée », comme lui
-    root.add(this.bottle);
+    root.add(this.bottle, this.knife);
     this.mixer = new THREE.AnimationMixer(root);
     for (const clip of clips) this.actions.set(clip.name, this.mixer.clipAction(clip));
     // Ranger l'arme en marchant : les jambes d'une animation, le reste d'une autre.
@@ -89,7 +103,7 @@ export class Chasseur {
     this.actions.set('rest', only('idle', true));
     for (const name of ['winded', 'winded_drawn']) { this.actions.set(`${name}_legs`, only(name, true)); this.actions.set(name, only(name, false)); }
     for (const [id, m] of Object.entries(weapon.moves)) if (m.walk) { this.get(id); this.actions.set(id, only(id, false)); } // il tire en marchant
-    for (const name of ['idle', 'guard', 'run', 'sprint', 'carry', 'roll', 'roll_drawn', 'hurt', 'hurt_drawn', 'dead', 'cast', 'cast_drawn', 'vault', 'vault_drawn', 'stumble', 'stumble_drawn', 'winded', 'winded_drawn', 'felled', 'felled_drawn', ...(weapon.guard ? ['block', 'block_walk'] : [])]) this.get(name);
+    for (const name of ['idle', 'guard', 'run', 'sprint', 'carry', 'roll', 'roll_drawn', 'hurt', 'hurt_drawn', 'dead', 'cast', 'cast_drawn', 'vault', 'vault_drawn', 'stumble', 'stumble_drawn', 'winded', 'winded_drawn', 'felled', 'felled_drawn', ...(weapon.guard ? ['block', 'block_walk', 'carve'] : [])]) this.get(name);
     for (const [id, m] of Object.entries(weapon.moves)) { // un clip dont la durée ne colle pas serait joué de travers
       const [want, found] = [marks(m).clip.at(-1)!, this.get(id).getClip().duration * 1000];
       if (Math.abs(want - found) > 20) throw new Error(`${weapon.id}/${id} : clip de ${Math.round(found)} ms au lieu de ${want}`);
@@ -212,6 +226,7 @@ export class Chasseur {
       at = (ms < roll ? ms : roll + ((ms - roll) * 0.3 * this.weapon.dodge.ms) / (0.3 * this.weapon.dodge.ms + slow)) * (length / this.weapon.dodge.ms);
     } else if (h.action === 'stumble') at = (ms / TIRED.stumbleMs) * length;
     else if (h.action === 'felled') at = (ms / FELLED.ms) * length;
+    else if (h.action === 'carve') at = (ms / CARVE.ms) * length;
     else if (h.action === 'cast') at = (ms / ROAR.castMs) * length;
     else if (h.action === 'vault') at = (ms / VAULT.ms) * length;
     else if (h.action === 'hurt') at = (ms / SLAYER.hurtMs) * length;
@@ -238,7 +253,18 @@ export class Chasseur {
         bone.quaternion.copy(bone.parent!.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(turn));
       }
     }
+    this.holdKnife(h.action === 'carve' && ms > 180 && ms < CARVE.ms - 200);
     this.raiseFlask(h.action === 'drink' ? Math.min(1, ms / 250, (DRINK.ms - ms) / 250) : 0);
+  }
+
+  /** Le couteau suit la main droite, la pointe vers le bas et vers l'avant. */
+  private holdKnife(on: boolean): void {
+    this.knife.visible = on;
+    if (!on) return;
+    this.root.updateMatrixWorld(true);
+    const hand = this.arm[2].bone;
+    this.knife.position.copy(this.root.worldToLocal(hand.localToWorld(new THREE.Vector3(0, 0.1, 0))));
+    this.knife.rotation.set(1.95, 0, 0.2);
   }
 
   /** Porte la main droite à la bouche : l'épaule et le coude sont tournés pour que la main arrive au but (k de 0 à 1). */

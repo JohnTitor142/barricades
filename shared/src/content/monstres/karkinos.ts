@@ -5,9 +5,10 @@ export const KARKINOS: Monstre = {
     karkinos_pince: { name: 'Pince-bélier', from: 'Brise la grande pince du Karkinos', look: { shape: 'pince', tint: '#b0422e', rank: 3 } },
     karkinos_corail: { name: 'Corail de rempart', from: 'Abats la tour sur la carapace du Karkinos', look: { shape: 'cristal', tint: '#f47c8e', rank: 3 } },
     karkinos_chitine: { name: 'Chitine de Karkinos', from: 'Terrasse le Karkinos', look: { shape: 'carapace', tint: '#a84232', rank: 2 } },
+    karkinos_gemme: { name: 'Perle de rempart', from: 'Dépèce le Karkinos (rare)', look: { shape: 'gemme', tint: '#f6b4c4', rank: 4 } },
   },
   sheet: {
-    id: 'karkinos', hp: 6200, size: 1.1 * BOSS_SIZE, girth: 2.4, pace: 1, turn: 1.5, walkSpeed: 2.6, stopAt: 8,
+    id: 'karkinos', rank: 2, hp: 6200, size: 1.1 * BOSS_SIZE, girth: 2.4, pace: 1, turn: 1.5, walkSpeed: 2.6, stopAt: 8,
     parry: { ms: 1400, push: 0.8 },
     weak: { feu: 1, eau: 0, foudre: 3, glace: 2, dragon: 1 },
     frail: { poison: 1, paralysie: 2, sommeil: 1, explosion: 3 },

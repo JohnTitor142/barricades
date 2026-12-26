@@ -1,6 +1,7 @@
 // Le butin, dans la vraie page : gagné quand il faut, jamais deux fois, gardé après rechargement.   node tools/butin.mjs [prefixe_captures]
 import { createRequire } from 'node:module';
 import { createServer } from 'vite';
+import { BOSSES } from '../shared/src/content/bosses.ts';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
 const shots = process.argv[2];
@@ -11,7 +12,7 @@ let failed = 0;
 const same = (what, got, want) => { const ok = JSON.stringify(got) === JSON.stringify(want); if (!ok) failed++; console.log(`${ok ? 'ok ' : 'NON'} ${what} : ${JSON.stringify(got)}${ok ? '' : `, attendu ${JSON.stringify(want)}`}`); };
 const ready = async (page) => { await page.goto(web.resolvedUrls.local[0]); await page.waitForFunction(() => window.maquette3d && !document.getElementById('fight').disabled, null, { timeout: 45_000 }); };
 const bag = (page) => page.evaluate(() => window.maquette3d.bag);
-const start = async (page, button) => { await page.click('#foe [value=vouivre]'); await page.click(button); await page.evaluate(() => { document.getElementById('auto').checked = false; window.maquette3d.stop(); }); };
+const start = async (page, button, foe = 'vouivre') => { await page.click(`#foe [value=${foe}]`); await page.click(button); await page.evaluate(() => { document.getElementById('auto').checked = false; window.maquette3d.stop(); }); };
 const snap = (page, part) => page.evaluate((part) => { const m = window.maquette3d; m.sim.wear[part] = 1; for (let i = 0; i < 5; i++) m.step(1000 / 60); }, part);
 /** Il ne lui reste qu'un point de vie : un vrai coup d'épée le termine. */
 const kill = (page) => page.evaluate(() => {
@@ -24,6 +25,7 @@ const kill = (page) => page.evaluate(() => {
 });
 try {
   const context = await browser.newContext({ viewport: { width: 1280, height: 720 }, deviceScaleFactor: shots ? 2 : 1 });
+  await context.addInitScript(() => { try { localStorage.sac ??= '{"v":1,"xp":1100}'; } catch { /* stockage refusé */ } }); // tous les monstres ouverts
   await Promise.all([(async () => {
     const page = await context.newPage();
     page.on('pageerror', (e) => same('page sans erreur', e.message, ''));
@@ -38,7 +40,9 @@ try {
     same('jamais deux fois', await bag(page), { aiguillon: 1, corne: 2 });
     same('un vrai coup le termine', await kill(page), 'won');
     same('victoire : les écailles en plus', await bag(page), { aiguillon: 1, corne: 2, ecaille: 3 });
-    await page.waitForFunction(() => !document.getElementById('menu').hidden, null, { timeout: 5000 });
+    await page.evaluate(() => { const m = window.maquette3d; m.keys.add('KeyG'); for (let i = 0; i < 70; i++) m.step(1000 / 60); m.keys.delete('KeyG'); }); // rien à dépecer ici : tools/chasse.mjs s'en charge
+    await page.waitForFunction(() => !document.getElementById('report').hidden, null, { timeout: 8000 });
+    await page.click('#report-close');
     same('le menu montre ce que ce combat a donné', await page.evaluate(() => Object.fromEntries([...document.querySelectorAll('#satchel .cell')].filter((d) => d.querySelector('em')).map((d) => [d.value, d.querySelector('em').textContent]))), { corne: '+2', aiguillon: '+1', ecaille: '+3' });
     if (shots) await page.screenshot({ path: `${shots}-menu.png` });
 
@@ -59,7 +63,8 @@ try {
     const gear = () => page.evaluate(() => Object.fromEntries([...document.querySelectorAll('#gear .cell')].map((x) => [x.value, x.dataset.state])));
     const kit = () => page.evaluate(() => { const { h } = window.maquette3d.hero; return [...h.kit.spells, h.kit.stamina, [...document.querySelectorAll('#spells .spell')].filter((x) => !x.hidden).length]; });
     const reopen = async () => { await page.evaluate(() => { document.getElementById('menu').hidden = false; }); };
-    await page.waitForFunction(() => !document.getElementById('menu').hidden, null, { timeout: 5000 });
+    await page.waitForFunction(() => !document.getElementById('report').hidden, null, { timeout: 8000 });
+    await page.click('#report-close');
     same('ce qu’on peut fabriquer', await gear(), Object.fromEntries(['casque', 'plastron', 'bottes'].flatMap((s) => [[`cuir_${s}`, 'porté'], [`behemoth_${s}`, 'manque'], [`vouivre_${s}`, s === 'casque' ? 'à fabriquer' : 'manque'], [`long_${s}`, 'manque'], [`astre_${s}`, 'manque']])));
     await page.click('[data-tab=armure]');
     if (shots) { await page.locator('#gear').scrollIntoViewIfNeeded(); await page.screenshot({ path: `${shots}-armure.png` }); }
@@ -93,9 +98,9 @@ try {
       page.on('pageerror', (e) => same(`sauvegarde ${what} : page sans erreur`, e.message, ''));
       await page.addInitScript(script);
       await ready(page);
-      await start(page, '#fight');
+      await start(page, '#fight', 'cocatrix'); // sans sauvegarde, retour au niveau 1
       await snap(page, 'tête');
-      same(`sauvegarde ${what} : on joue et on gagne quand même`, await bag(page), { corne: 2 });
+      same(`sauvegarde ${what} : on joue et on gagne quand même`, await bag(page), BOSSES.cocatrix.parts[0].gives);
       same(`sauvegarde ${what} : prévenu si rien ne sera gardé`, await page.evaluate(() => !document.getElementById('unsaved').hidden), what === 'refusée');
     }
   })()]);

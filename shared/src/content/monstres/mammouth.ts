@@ -5,9 +5,10 @@ export const MAMMOUTH: Monstre = {
     mammouth_defense: { name: 'Défense de givre', from: 'Brise les défenses du Mammouth', look: { shape: 'corne', tint: '#a9e2f5', rank: 4 } },
     mammouth_trompe: { name: 'Anneau de trompe', from: 'Tranche la trompe du Mammouth', look: { shape: 'racine', tint: '#8fa3c0', rank: 3 } },
     mammouth_toison: { name: 'Toison blanche', from: 'Terrasse le Mammouth', look: { shape: 'fourrure', tint: '#e8eef8', rank: 3 } },
+    mammouth_gemme: { name: 'Diamant de givre', from: 'Dépèce le Mammouth (rare)', look: { shape: 'gemme', tint: '#dcf6ff', rank: 5 } },
   },
   sheet: {
-    id: 'mammouth', hp: 7200, size: 1.9 * BOSS_SIZE, girth: 2.3, pace: 1, turn: 1.1, walkSpeed: 2.2, stopAt: 11,
+    id: 'mammouth', rank: 3, hp: 7200, size: 1.9 * BOSS_SIZE, girth: 2.3, pace: 1, turn: 1.1, walkSpeed: 2.2, stopAt: 11,
     parry: { ms: 1100, push: 0.5 },
     weak: { feu: 3, eau: 1, foudre: 2, glace: 0, dragon: 1 },
     frail: { poison: 3, paralysie: 1, sommeil: 2, explosion: 2 },

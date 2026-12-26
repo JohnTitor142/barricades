@@ -6,7 +6,7 @@ import { createHash, randomBytes, scrypt, timingSafeEqual } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { type Save, readSave, writeSave } from '../../shared/src/loot.ts';
+import { type Save, LATER, readSave, writeSave } from '../../shared/src/loot.ts';
 
 const DAY = 86_400_000;
 const SESSION_DAYS = 60; // un jeton inutilisé aussi longtemps expire
@@ -83,7 +83,10 @@ export class Accounts {
   }
   /** Vrai si la sauvegarde est écrite ; faux si un autre appareil est passé avant. */
   write(account: number, rev: number, save: unknown): boolean {
-    const clean = writeSave(readSave(JSON.stringify(save))); // jamais ce que la page envoie tel quel
+    const given = { ...Object(save) };
+    const { save: had } = this.read(account);
+    if (given.xp === undefined) for (const key of LATER) given[key] = had[key]; // une page restée ouverte sur l'ancienne version n'efface pas les niveaux
+    const clean = writeSave(readSave(JSON.stringify(given))); // jamais ce que la page envoie tel quel
     return this.db.prepare('UPDATE accounts SET save = ?, rev = rev + 1 WHERE id = ? AND rev = ?').run(clean, account, rev).changes === 1;
   }
 }

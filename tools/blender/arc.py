@@ -85,7 +85,7 @@ class Archer(Hero):
 READY = dict(gripB=(0.38,-0.34,-0.42), azB=20, elB=62, edgeB=0, grab_R=0, hand_R=(-0.36,-0.16,-0.5), draw=0, heldA=0)
 hero = Archer(BONES, IK, {'bow': ('B', STOW_B, {'L': 0}), 'string': ('S', STOW_S, {'R': 0}), 'arrow': ('A', STOW_A, {})}, {}, **{'nock': (0,0,0), 'gripS': (0,0,0), 'azS': 0, 'elS': 0, 'edgeS': 0, 'gripA': (0,0,0), 'azA': 0, 'elA': 0, 'edgeA': 0} | READY)
 pose, clip, keyed = hero.pose, hero.clip, hero.keyed
-hero.travel(); hero.spells()
+hero.travel(); hero.carving(); hero.spells()
 LOW = dict(hips=(0,0.02,-0.12), chest=8, twist=-24, foot_L=(0.06,-0.26,0), foot_R=(-0.1,0.22,0), heel_R=10)
 clip('guard', 1500, lambda t: pose(t, **LOW | dict(hips=(0,0.02,-0.12+0.02*wave(t,1500)), elB=62+3*wave(t,1500)), flow=6, wind=9), 4)
 clip('carry', 520, lambda t: hero.run(t, 520, 0.46, 0.28, 16, 10, gripB=(0.44,-0.16,-0.42), azB=40, elB=30, hand_R=(-0.36,-0.12+0.3*-wave(t,520),-0.44), flow=30, wind=12))

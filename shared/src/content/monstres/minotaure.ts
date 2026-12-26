@@ -5,9 +5,10 @@ export const MINOTAURE: Monstre = {
     minotaure_corne: { name: 'Corne de taureau antique', from: 'Brise les cornes du Minotaure', look: { shape: 'corne', tint: '#e8dcb4', rank: 3 } },
     minotaure_hache: { name: 'Éclat de hache', from: 'Brise la hache du Minotaure', look: { shape: 'pierre', tint: '#8f8a8c', rank: 3 } },
     minotaure_cuir: { name: 'Cuir roux', from: 'Terrasse le Minotaure', look: { shape: 'fourrure', tint: '#9e502a', rank: 3 } },
+    minotaure_gemme: { name: 'Cornaline du labyrinthe', from: 'Dépèce le Minotaure (rare)', look: { shape: 'gemme', tint: '#d0602c', rank: 3 } },
   },
   sheet: {
-    id: 'minotaure', hp: 4100, size: 1.3 * BOSS_SIZE, girth: 1.5, pace: 1, turn: 2, walkSpeed: 2.8, stopAt: 7,
+    id: 'minotaure', rank: 1, hp: 4100, size: 1.3 * BOSS_SIZE, girth: 1.5, pace: 1, turn: 2, walkSpeed: 2.8, stopAt: 7,
     parry: { ms: 1500, push: 1.5 },
     weak: { feu: 0, eau: 2, foudre: 1, glace: 3, dragon: 1 },
     frail: { poison: 3, paralysie: 2, sommeil: 1, explosion: 1 },

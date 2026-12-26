@@ -45,10 +45,11 @@ export class Vault {
     if (text === null) this.memory.delete(key); else this.memory.set(key, text);
     if (!this.refused) try { if (text === null) localStorage.removeItem(key); else localStorage.setItem(key, text); } catch { this.refused = true; }
   }
+  /** Écrit par une page d'avant les niveaux : on ne sait plus ce que le serveur a, la version -1 oblige à le relire. */
   private get account(): Kept | null {
     try {
       const k = JSON.parse(this.get(ACCOUNT) ?? 'null');
-      return typeof k?.name === 'string' && Number.isInteger(k.rev) ? { ...k, base: readSave(JSON.stringify(k.base)), save: readSave(JSON.stringify(k.save)) } : null;
+      return typeof k?.name === 'string' && Number.isInteger(k.rev) ? { ...k, rev: Object(k.save).xp === undefined ? -1 : k.rev, base: readSave(JSON.stringify(k.base)), save: readSave(JSON.stringify(k.save)) } : null;
     } catch { return null; }
   }
   private set account(k: Kept | null) { this.put(ACCOUNT, k && JSON.stringify(k)); }

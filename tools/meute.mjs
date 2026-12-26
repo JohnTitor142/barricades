@@ -18,9 +18,10 @@ const sleep = (ms) => new Promise((ok) => setTimeout(ok, ms));
 let bad = 0;
 const errors = [];
 const open = async (query) => {
-  const page = await browser.newPage({ viewport: { width: 640, height: 480 } });
+  const page = await browser.newPage({ viewport: { width: 900, height: 600 } });
   page.on('pageerror', (e) => errors.push(e.message));
   await page.addInitScript(() => { const draw = window.requestAnimationFrame.bind(window); window.requestAnimationFrame = (f) => setTimeout(() => draw(f), 250); }); // sans carte graphique, dessiner bloque tout
+  await page.addInitScript(() => { localStorage.sac ??= '{"v":1,"xp":1100}'; }); // tous les monstres ouverts
   if (query) await page.addInitScript(() => localStorage.setItem('sac', JSON.stringify({ v: 1, bag: {}, made: ['epee_cocatrix'], weapon: 'epee_cocatrix', worn: { casque: 'cuir_casque', plastron: 'cuir_plastron', bottes: 'cuir_bottes' } }))); // B : une épée empoisonnée
   await page.goto(`${base}?retard=0${query}`, { timeout: 120_000 });
   await page.waitForFunction(() => window.maquette3d && !document.getElementById('create').disabled, null, { timeout: 60_000 });

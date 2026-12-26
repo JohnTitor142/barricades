@@ -5,9 +5,10 @@ export const GOLEM: Monstre = {
     golem_phalange: { name: 'Phalange de basalte', from: 'Brise les poings du Golem', look: { shape: 'pierre', tint: '#6e697c', rank: 4 } },
     golem_eclat: { name: 'Éclat de plastron', from: 'Fais sauter la plaque du Golem', look: { shape: 'cristal', tint: '#ffb040', rank: 4 } },
     golem_noyau: { name: 'Noyau tiède', from: 'Terrasse le Golem', look: { shape: 'noyau', tint: '#ff8020', rank: 4 } },
+    golem_gemme: { name: 'Géode du gardien', from: 'Dépèce le Golem (rare)', look: { shape: 'gemme', tint: '#c08aff', rank: 5 } },
   },
   sheet: {
-    id: 'golem', hp: 6000, size: 1.7 * BOSS_SIZE, girth: 1.5, pace: 0.85, turn: 1.2, walkSpeed: 2.1, stopAt: 8.5,
+    id: 'golem', rank: 3, hp: 6000, size: 1.7 * BOSS_SIZE, girth: 1.5, pace: 0.85, turn: 1.2, walkSpeed: 2.1, stopAt: 8.5,
     parry: { ms: 1500, push: 0.3 },
     weak: { feu: 1, eau: 2, foudre: 0, glace: 1, dragon: 3 },
     frail: { poison: 0, paralysie: 1, sommeil: 1, explosion: 3 },

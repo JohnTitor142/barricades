@@ -20,6 +20,7 @@ const CASES = [ // partie visée, disque, distance, attaque figée (nom, instant
 try {
   await Promise.all([0, 1].map(async (k) => {
     const page = await browser.newPage({ viewport: { width: 1280, height: 720 }, deviceScaleFactor: shots ? 2 : 1 });
+    await page.addInitScript(() => { localStorage.sac ??= '{"v":1,"xp":1100}'; }); // tous les monstres ouverts
     page.on('pageerror', (e) => check('page sans erreur', false, e.message));
     await page.goto(web.resolvedUrls.local[0]);
     await page.waitForFunction(() => window.maquette3d && !document.getElementById('fight').disabled, null, { timeout: 45_000 });
