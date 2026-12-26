@@ -6,11 +6,11 @@ import type { Slayer } from './slayer.ts';
 import { type Steed, type SteedView, packSteed, unpackSteed, validSteed } from './steed.ts';
 import type { Hunter, Own } from './tally.ts';
 
-export const PROTOCOL = 21;
+export const PROTOCOL = 22;
 
 /** Ce que les autres voient de mon chasseur, en tableau pour rester court (30 fois par seconde). */
 export type Pose = [x: number, y: number, facing: number, hp: number, stamina: number, drawn: number, action: number, t: number, move: string,
-  charge: number, flow: number, riposte: number, slide: number, dirX: number, dirY: number, mx: number, my: number, sprint: number, lifting: number, shell: number, pitch: number, push: number, ...steed: SteedView]; // push : duel de force
+  charge: number, fury: number, riposte: number, slide: number, dirX: number, dirY: number, mx: number, my: number, sprint: number, lifting: number, shell: number, pitch: number, push: number, ...steed: SteedView]; // push : duel de force
 const POSE = 22; // avant la monture
 const ACTIONS: Slayer['action'][] = ['idle', 'roll', 'attack', 'guard', 'sheathe', 'hurt', 'dead', 'cast', 'vault', 'drink', 'stumble', 'winded', 'felled', 'carve', 'mount', 'duel'];
 const round = (v: number) => Math.round(v * 100) / 100;
@@ -18,12 +18,12 @@ const round = (v: number) => Math.round(v * 100) / 100;
 /** lifting : identifiant de l'allié que je relève, 0 sinon. */
 export function pack(s: Slayer, mx: number, my: number, sprint: boolean, lifting: number): Pose {
   return [round(s.x), round(s.y), round(s.facing), s.hp, Math.round(s.stamina), Number(s.drawn), ACTIONS.indexOf(s.action), s.t, s.move ?? '',
-    s.charge, s.flow, s.riposte, s.slide, round(s.dirX), round(s.dirY), round(mx), round(my), Number(sprint), lifting, s.shell, round(s.pitch), round(s.duel?.push ?? 0), ...packSteed(s.steed)];
+    s.charge, Number(s.fury), s.riposte, s.slide, round(s.dirX), round(s.dirY), round(mx), round(my), Number(sprint), lifting, s.shell, round(s.pitch), round(s.duel?.push ?? 0), ...packSteed(s.steed)];
 }
 export function unpack(s: Slayer, p: Pose): { mx: number; my: number; sprint: boolean } {
-  const [x, y, facing, hp, stamina, drawn, action, t, move, charge, flow, riposte, slide, dirX, dirY, mx, my, sprint, , shell, pitch, push, ...steed] = p;
+  const [x, y, facing, hp, stamina, drawn, action, t, move, charge, fury, riposte, slide, dirX, dirY, mx, my, sprint, , shell, pitch, push, ...steed] = p;
   const known = move in s.weapon.moves; // un coup d'une autre arme (changement en cours de route) est ignoré
-  Object.assign(s, { x, y, facing, hp, stamina, drawn: Boolean(drawn), action: ACTIONS[action] === 'attack' && !known ? 'idle' : ACTIONS[action], t, move: known ? move : null, charge, flow, riposte, slide, dirX, dirY, shell, pitch, duel: ACTIONS[action] === 'duel' ? { push } : null, steed: unpackSteed(steed) });
+  Object.assign(s, { x, y, facing, hp, stamina, drawn: Boolean(drawn), action: ACTIONS[action] === 'attack' && !known ? 'idle' : ACTIONS[action], t, move: known ? move : null, charge, fury: Boolean(fury), riposte, slide, dirX, dirY, shell, pitch, duel: ACTIONS[action] === 'duel' ? { push } : null, steed: unpackSteed(steed) });
   return { mx, my, sprint: Boolean(sprint) };
 }
 export const isDown = (p: Pose): boolean => ACTIONS[p[6]] === 'dead';

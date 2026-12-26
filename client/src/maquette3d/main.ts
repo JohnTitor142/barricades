@@ -699,6 +699,25 @@ async function start(): Promise<void> {
     return hero.pos.clone().sub(hips).normalize().dot(front) < -0.35; // un peu plus d'un tiers du tour
   }
 
+  /** Attaque traversée en roulant : ce que l'arme y gagne. */
+  function graze(): void {
+    const filled = hero.h.meter;
+    if (!grazeSlayer(hero.h)) return;
+    feats++;
+    pulseAge = 0;
+    popup('ROULADE TRANCHANTE', hero.pos.clone().setY(2.8), 'pre');
+    sound.play('air_lames', { at: hero.pos, rate: 0.85, gain: 1.3 });
+    volumes.sparks(hero.pos.clone().setY(1.1), 12, 9, 0.1, 0x9ff0dc, 320);
+    brim(filled);
+  }
+  /** La jauge vient de se remplir. */
+  function brim(before: number): void {
+    const { h, weapon } = hero;
+    if (before >= 1 || h.meter < 1 || h.fury) return;
+    popup(weapon.fury ? 'FUREUR PLEINE' : `${ultimateName()} PRÊT`, hero.pos.clone().setY(3.4), 'perfect');
+    sound.play('elan');
+  }
+
   /** Le coup en cours touche-t-il ? La tête compte en premier : c'est le point faible. */
   function strike(): void {
     const h = hero.h;
@@ -718,15 +737,16 @@ async function start(): Promise<void> {
     const preshot = Boolean(attack && early && moveOf(h)?.charges && time >= opening());
     const filled = h.meter;
     feed(h, preshot);
-    if (filled < 1 && h.meter >= 1) { popup(`${ultimateName()} PRÊT`, hero.pos.clone().setY(3.4), 'perfect'); sound.play('elan'); }
+    brim(filled);
     // Point d'impact : sur le bord touché, du côté du chasseur.
     const d = part.discs.filter(reached).sort((a, b) => Math.hypot(a.x - hero.pos.x, a.z - hero.pos.z) - Math.hypot(b.x - hero.pos.x, b.z - hero.pos.z))[0];
     const at = new THREE.Vector3(d.x, 0, d.z);
     at.add(hero.pos.clone().sub(at).clampLength(0, d.r)).setY(Math.max(0.8, Math.min(2.4, d.y ?? 1.4)));
     const damage = wound(part, cut.damage, at, Boolean(moveOf(h)?.bursts));
-    freeze = heavy ? 60 + Math.min(240, damage * 0.5) : 45 + Math.min(150, damage * 0.45); // plus le coup est chargé, plus il pèse
+    freeze = heavy ? 60 + Math.min(240, damage * 0.5) : (h.fury ? 14 : 45) + Math.min(150, damage * 0.45); // en furie, à peine un accroc : le rythme ne retombe pas // plus le coup est chargé, plus il pèse
     if (heavy) boss.bump(boss.pos.x - hero.pos.x, boss.pos.z - hero.pos.z, Math.min(0.45, 0.06 + damage / 900));
-    if (h.move === hero.weapon.ultimate?.move && cut.hit === moveOf(h)!.hits.length - 1) { shocks.play('duel', at, 1.2); sound.play('rupture', { at }); voice('mal'); pain = 0; }
+    const top = h.move !== null && (h.move === hero.weapon.ultimate?.move || h.move === hero.weapon.fury?.finale);
+    if (top && cut.hit === moveOf(h)!.hits.length - 1) { shocks.play('duel', at, 1.2); sound.play('rupture', { at }); voice('mal'); pain = 0; }
     if (online()) { hold = freeze * 0.6; freeze = 0; }
     if (damage >= 80) shake = Math.max(shake, 120 + Math.min(heavy ? 330 : 230, damage * 0.6));
     if (preshot) {
@@ -1042,7 +1062,7 @@ async function start(): Promise<void> {
       if (Math.hypot(hero.pos.x - p.x, hero.pos.z - p.y) >= p.r + HERO_RADIUS) continue;
       if (slayerInvincible(hero.h)) {
         evade(-1 - s.id);
-        if (grazeSlayer(hero.h)) { feats++; pulseAge = 0; popup('ÉLAN', hero.pos.clone().setY(2.6), 'pre'); }
+        graze();
         continue;
       }
       burned.add(s.id);
@@ -1869,7 +1889,7 @@ async function start(): Promise<void> {
     if (skinned && (input.carve || hero.h.knife || hero.h.action === 'carve')) input = { ...input, aim: Math.atan2(skinned.z - hero.pos.z, skinned.x - hero.pos.x) };
     else skinned = null;
     // F : la Rupture s'il y a une plaie à portée ; sinon, jauge pleine, le coup ultime.
-    if (input.burst && hero.h.meter >= 1 && !gashNear()) input = { ...input, burst: false, ultimate: true };
+    if (input.burst && (hero.h.meter >= 1 || hero.h.fury) && !gashNear()) input = { ...input, burst: false, ultimate: true };
     if (friend) input = noInput(Math.atan2(friend.hero.pos.z - hero.pos.z, friend.hero.pos.x - hero.pos.x)); // penché sur lui, sans défense
     sent = input;
     pressed.roll = pressed.left = pressed.right = pressed.burst = pressed.call = false;
@@ -2246,11 +2266,7 @@ async function start(): Promise<void> {
           hurt(attack, true);
         } else {
           evade(sim.serial * 100 + pass);
-          if (grazeSlayer(hero.h)) {
-            feats++;
-            pulseAge = 0;
-            popup('ÉLAN', hero.pos.clone().setY(2.6), 'pre');
-          }
+          graze();
         }
       }
       const from = time;
@@ -2315,7 +2331,7 @@ async function start(): Promise<void> {
     const name = (id: string) => w.moves[id].name;
     /** La suite d'un coup qui n'est pas encore parti. */
     const then = (id: string): string => {
-      const next = id === w.tackle?.move ? { left: w.tackle.after[h.move!], right: w.drawn.right } : w.next[id];
+      const next = id === w.tackle?.move ? { left: w.tackle.after[h.move!], right: w.drawn.right } : (h.fury && w.fury!.next[id]) || w.next[id];
       return `${w.moves[id].charges ? 'maintiens pour charger · ' : ''}puis G\u00a0${name(next.left).toLowerCase()}${w.guard ? '' : ` · D\u00a0${name(next.right).toLowerCase()}`}`;
     };
     const row = (id: string, on: boolean, what: string, more: string, hot = false) => {
@@ -2336,11 +2352,11 @@ async function start(): Promise<void> {
     else if (w.guard) row('way-right', Boolean(right?.ready), 'Garde (maintenir)', 'au dernier moment : garde parfaite');
     else row('way-right', false, '…', '');
     const gash = boss.sim.wounds.open;
-    if (ultimate?.move && !gashNear()) row('way-burst', ultimate.ready, name(ultimate.move), 'jauge pleine : ton plus gros coup !', true);
+    if (ultimate?.move && !gashNear()) row('way-burst', ultimate.ready, name(ultimate.move), h.fury ? 'finit la furie : ton plus gros coup !' : w.fury ? 'fureur pleine : plus rapide, l’endurance fond' : 'jauge pleine : ton plus gros coup !', true);
     else row('way-burst', Boolean(burst?.ready), 'Rupture', gash ? 'frappe la plaie : elle éclate !' : 'garde-la pour une plaie ouverte', Boolean(gash));
     const worn = weariness(h);
     if (touch.on) showPad(charging);
-    row('way-roll', roll, ['Roulade', 'Roulade fatiguée', 'Faux pas'][worn], ['traverser une attaque ne fatigue pas' + (w.flow ? ' et donne l’Élan' : ''), 'moins protégée : attends 1 s', 'aucune protection : attends 1 s'][worn], worn === 2);
+    row('way-roll', roll, ['Roulade', 'Roulade fatiguée', 'Faux pas'][worn], ['traverser une attaque ne fatigue pas' + (w.slice ? ' et tranche le monstre' : ''), 'moins protégée : attends 1 s', 'aucune protection : attends 1 s'][worn], worn === 2);
   }
 
   /** Les boutons du pouce droit : le nom du prochain coup, allumé quand il peut partir, et la charge en anneau. */
@@ -2362,7 +2378,7 @@ async function start(): Promise<void> {
     if (h.action === 'duel') { set('left', true, 'TAPE !', ' hot'); for (const what of ['right', 'burst', 'roll']) set(what, false, '…'); return; }
     const meat = !friend && meatNear();
     const top = !friend && !meat && !gashNear() && ultimate?.move ? ultimate : null;
-    set('burst', Boolean(friend || meat || (top ?? burst)?.ready), friend ? 'Relever' : meat ? 'Dépecer' : top ? w.moves[top.move!].name : 'Rupture', friend || meat || top || boss.sim.wounds.open ? ' hot' : '');
+    set('burst', Boolean(friend || meat || (top ?? burst)?.ready), friend ? 'Relever' : meat ? 'Dépecer' : top ? w.moves[top.move!].name.split(' de ')[0] : 'Rupture', friend || meat || top || boss.sim.wounds.open ? ' hot' : '');
     set('roll', roll, ['Roulade', 'Fatigué', 'Faux pas'][weariness(h)]);
     const arm = padButtons.left.querySelector<HTMLElement>('.arm')!;
     if (arm.dataset.id !== armed) { arm.dataset.id = armed; arm.innerHTML = icon(armed); }
@@ -2465,8 +2481,12 @@ async function start(): Promise<void> {
     if (h.riposte > 0) return 'Garde parfaite : riposte !';
     if (boss.sim.wounds.open && !over) return touch.on ? 'Plaie ouverte : Rupture pour la faire éclater' : 'Plaie ouverte : F pour la faire éclater';
     if (h.clashed && h.action === 'attack') return 'Il cède : enchaîne, ta charge est prête !';
-    if (h.meter >= 1 && !over) return `${touch.on ? 'Bouton Rupture' : 'F'} : ${hero.weapon.moves[hero.weapon.ultimate!.move].name}`;
-    return h.flow > 0 ? `Élan · ${Math.ceil(msOf(h.flow) / 1000)} s` : '';
+    const { fury, ultimate, moves } = hero.weapon;
+    const press = (id: string) => (touch.on ? `Bouton « ${moves[id].name.split(' de ')[0]} »` : `F : ${moves[id].name}`);
+    if (h.fury && !over) return Math.min(h.meter * fury!.ms, (1000 * h.stamina) / fury!.drain) < 3500 ? `Finis-la ! ${press(fury!.finale)}` : '';
+    if (h.meter < 1 || over) return '';
+    if (fury) return h.stamina < fury.breath ? 'Fureur pleine : reprends d’abord ton souffle' : `Fureur pleine · ${press(fury.enter)}`;
+    return press(ultimate!.move);
   }
 
   function draw(ms: number): void {
@@ -2502,9 +2522,10 @@ async function start(): Promise<void> {
       (chip.lastElementChild as HTMLElement).style.width = `${100 * worn}%`;
     });
     $('hero-hp').style.width = $('hero-lost').style.width = `${(100 * hero.h.hp) / SLAYER.hp}%`;
-    $('meter').parentElement!.hidden = !hero.weapon.ultimate;
+    $('meter').parentElement!.hidden = !hero.weapon.ultimate && !hero.weapon.fury;
     $('meter').style.width = `${100 * hero.h.meter}%`;
-    $('meter').className = hero.h.meter >= 1 ? 'full' : '';
+    $('meter').className = hero.h.fury ? 'fury' : hero.h.meter >= 1 ? 'full' : '';
+    document.body.classList.toggle('fury', hero.h.fury);
     $('stamina').style.width = `${(100 * hero.h.stamina) / hero.h.kit.stamina}%`;
     advise();
     showSpells();
@@ -2669,7 +2690,7 @@ async function start(): Promise<void> {
     get bourg() { return strolling ? bourg : null; },
     get lasted() { return lasted; }, get gather() { return gather; }, meatNear,
     kill() { boss.sim.hp = 1; },
-    get allies() { return [...allies.list.values()].map((a) => ({ id: a.id, weaponId: a.weaponId, look: a.look, x: a.hero.pos.x, z: a.hero.pos.z, action: a.hero.h.action, shell: a.hero.h.shell, move: a.hero.h.move, hp: a.hero.h.hp, down: a.down, lift: a.lift, seen: a.seen })); },
+    get allies() { return [...allies.list.values()].map((a) => ({ id: a.id, weaponId: a.weaponId, look: a.look, x: a.hero.pos.x, z: a.hero.pos.z, action: a.hero.h.action, shell: a.hero.h.shell, move: a.hero.h.move, fury: a.hero.h.fury, hp: a.hero.h.hp, down: a.down, lift: a.lift, seen: a.seen })); },
     get riders() { return [...allies.list.values()].map(({ hero: { h, horse } }) => ({ stage: h.steed?.stage, seen: Boolean(horse?.root.visible) })); },
     get sim() { return boss.sim; },
     get link() { return link; },

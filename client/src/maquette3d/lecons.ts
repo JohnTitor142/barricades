@@ -70,7 +70,9 @@ const OWN: Record<Kind, Lesson[]> = {
   lames: [
     { id: 'lames-suite', title: 'L’enchaînement', say: ['Clics gauches de suite, collé à elle : le troisième coup, les Ciseaux, frappe deux fois.', 'Appuie plusieurs fois sur le gros bouton, collé à elle : le troisième coup, les Ciseaux, frappe deux fois.'], goal: 1, count: (s) => hit(s, (x) => x.move === 'cut3') },
     { id: 'lames-danse', title: 'La danse des lames', say: ['Pendant un enchaînement, clic droit : une pluie de coups, mais tu ne peux plus t’arrêter.', 'Pendant un enchaînement, petit bouton : une pluie de coups, mais tu ne peux plus t’arrêter.'], goal: 3, count: (s) => hit(s, (x) => x.move === 'dance') },
-    { id: 'lames-elan', title: 'L’Élan', say: [`${near}Roule au moment où elle mord : traverser le coup te donne l’Élan, 35 % de dégâts en plus.`, `${near}Roule au moment où elle mord : traverser le coup te donne l’Élan, 35 % de dégâts en plus.`], goal: 1, count: (s) => s.tally.dodges, ...BITE },
+    { id: 'lames-tranche', title: 'La roulade tranchante', say: [`${near}Roule au moment où elle mord : tes lames la tranchent au passage, et ta fureur (barre orange) monte d’un quart.`, `${near}Roule au moment où elle mord : tes lames la tranchent au passage, et ta fureur (barre orange) monte d’un quart.`], goal: 1, count: (s) => s.tally.dodges, ...BITE },
+    { id: 'lames-furie', title: 'La furie', say: ['Frapper remplit la fureur ; la voilà pleine. F (ou clic molette) près d’elle : la furie. Coups et roulade changent, mais ton endurance fond.', 'Frapper remplit la fureur ; la voilà pleine. Le bouton Rupture devient « Furie » : appuie près d’elle. Coups et roulade changent, mais ton endurance fond.'], goal: 6, count: (s) => hit(s, (x) => ['fang1', 'fang2', 'whirl', 'dash'].includes(x.move)), each: (s) => { s.h.meter = 1; s.h.stamina = Math.max(s.h.stamina, 50); } },
+    { id: 'lames-tempete', title: 'La Tempête de lames', say: ['Avant que la barre rouge ou ton souffle soit vide, F de nouveau : la Tempête finit la furie, ton plus gros coup.', 'Avant que la barre rouge ou ton souffle soit vide, le même bouton : la Tempête finit la furie, ton plus gros coup.'], goal: 5, count: (s) => hit(s, (x) => x.move === 'storm'), each: (s) => { if (s.h.action !== 'attack') Object.assign(s.h, { drawn: true, fury: true, meter: 0.4 }); s.h.stamina = Math.max(s.h.stamina, 50); } },
   ],
   lance: [
     { id: 'lance-garde', title: 'La garde', say: [`${near}Tiens le clic droit, tourné vers elle : ton écu arrête ses morsures, et use ton endurance.`, `${near}Tiens le petit bouton, tourné vers elle : ton écu arrête ses morsures, et use ton endurance.`], goal: 2, count: (s) => s.blocks, foe: 'bite', cue: { before: 600, say: ['Tiens ta garde !', 'Tiens ta garde !'] } },
@@ -106,7 +108,7 @@ const HUNT: Lesson[] = [
 /** Les leçons d'une arme, dans l'ordre. `whole` faux : seulement ce qui lui est propre. */
 export function lessonsOf(kind: Kind, whole: boolean): Lesson[] {
   const own = OWN[kind];
-  return whole ? [...BASICS, ...own, ...HUNT.filter((x) => x.id !== 'esquive' || kind !== 'lames')] : own; // les lames l'ont appris avec l'Élan
+  return whole ? [...BASICS, ...own, ...HUNT.filter((x) => x.id !== 'esquive' || kind !== 'lames')] : own; // les lames l'ont appris avec la roulade tranchante
 }
 
 const PRAISE_MS = 1300;

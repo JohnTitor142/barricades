@@ -400,6 +400,18 @@ async function bodies(a, b) {
   check('B voit la traînée de la lame de A, blanche car sans élément', glow === '#ffffff', glow);
   check('un coup chargé de A envoie B plus loin, sans dégâts', pb.x > 4 && pb.hp === 100, `B de 1,8 à ${pb.x.toFixed(1)} m, ${pb.hp} PV`);
 
+  // B lance sa furie : A la voit commencer, puis finir par la Tempête.
+  far = await away();
+  const furious = (want) => a.waitForFunction((want) => window.maquette3d.allies[0].fury === want, want, { timeout: 4000 }).then(() => true, () => false);
+  const push = (page) => page.evaluate(() => { const m = window.maquette3d; m.play({ burst: true, aim: 0 }); });
+  await b.evaluate(() => { Object.assign(window.maquette3d.hero.h, { meter: 1, stamina: 100 }); });
+  await push(b);
+  const began = await furious(true);
+  await sleep(900);
+  await push(b);
+  check('A voit la furie de B commencer, puis finir', began && await furious(false), began ? '' : 'jamais vue');
+  await sleep(1800);
+
   far = await away();
   await put(a, 0, far, 0);
   await sleep(lag + 300);

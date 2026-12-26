@@ -87,7 +87,10 @@ export class Trails {
   /** À chaque pas des règles, pour chaque chasseur visible. Pour l'instant tous les coups de lame brillent : c'est ici qu'on choisira lesquels. */
   follow(hero: Chasseur, arm: string): void {
     if (swinging(hero.h) < 0 || moveOf(hero.h)!.arrows) return;
-    const { wide, life, halo } = LOOKS[hero.weapon.id];
+    const look = LOOKS[hero.weapon.id];
+    const hot = hero.h.fury || (hero.weapon.fury !== undefined && hero.h.move === hero.weapon.fury.finale);
+    // En furie, plus large et plus longue ; sa couleur reste celle de l'élément, ce sont les lames qui rougissent (chasseur.ts).
+    const [wide, life, halo] = hot ? [1.6 * look.wide, 1.5 * look.life, 1.4 * look.halo] : [look.wide, look.life, look.halo];
     hero.place();
     hero.root.updateMatrixWorld(true);
     for (const { bone, at } of tipsOf(hero.root)) {

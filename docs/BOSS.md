@@ -33,8 +33,8 @@ aux mêmes attaques : la grande épée encaisse, les lames traversent, la lance 
 - Modèles compressés dans la page (`*.glb?gz`, voir `client/vite.config.ts`) : 5 Mo au lieu de 16, limite de la page partagée.
 
 Lames jumelles (éclaireur à capuche) : clic gauche entaille, entaille, ciseaux ; clic droit bond tranchant, ou danse des lames (6 frappes, engagée,
-30 d'endurance) pendant un enchaînement. Une roulade peut couper la préparation d'une entaille. Rouler À TRAVERS une attaque =
-Élan : dégâts x 1,35 pendant 5 s. Arme sortie 5,8 m/s.
+30 d'endurance) pendant un enchaînement. Une roulade peut couper la préparation d'une entaille. Fureur, furie et roulade tranchante : voir « Lames jumelles,
+refonte » (l'Élan, + 35 % de dégâts, a été retiré). Arme sortie 5,8 m/s.
 
 Lance et bouclier (chevalier) : clic gauche estocs (4,2 m de portée, étroits), clic droit tenu = garde de face (150°).
 Bloquer coûte 0,9 d'endurance par point de dégât et laisse passer 12 % ; endurance vide = garde brisée, moitié des dégâts. Garde levée moins de
@@ -705,7 +705,7 @@ nécessaire une seule fois par set, arme comprise ; tutoriel contre la Vouivre ;
 
 ### Lot 5 : tutoriel par arme
 - `client/src/maquette3d/lecons.ts` : les leçons et leur ordre (`Course`) ; `main.ts` prête la scène (`stage`, `teach`, `askLesson`). Une consigne à la fois, validée quand le geste est RÉUSSI ; textes clavier et doigt. Au moment d'agir, le bandeau devient orange (« Roule ! »).
-- 13 leçons (12 aux lames) : bouger, courir, rouler ; trois propres à l'arme ; traverser un coup, potion, étourdir, plaie, Rupture, trancher la queue, dépecer.
+- 13 leçons pour l'arc et la lance (l'épée et les lames ont en plus celles de leur refonte) : bouger, courir, rouler ; trois propres à l'arme ; traverser un coup, potion, étourdir, plaie, Rupture, trancher la queue, dépecer.
 - Contre une Vouivre docile : elle ne bouge que si la leçon parle de ses morsures. Ni dégât, ni butin, ni expérience.
 - Proposé à la première visite seulement (compte invité sans expérience, matériau ni objet) ; ensuite, bouton « Tutoriel » du menu (pas en salon). Échap : pause, changer d'arme (ce qui est appris n'est pas à refaire) ou quitter. N, ou « Passer » : leçon suivante ; une leçon passée n'est pas comptée comme apprise.
 - Compte : `taught` = `vu` (proposé une fois), `commun` (les bases), `epee`, `lames`, `lance`, `arc`. Déjà là depuis le lot 1 : rien à changer côté serveur.
@@ -789,3 +789,14 @@ Demandé après essai : le premier duel n'était « qu'un énorme coup ». Maint
 - **Trouvé en chemin, corrigé** : collé de face à la Mante, à la Tisseuse ou au Ver des sables, on n'était JAMAIS attaqué (aucune attaque à cette distance). Au bout de 1,8 s ils se dégagent (`CRAMPED_MS` dans `boss.ts`), et un test
   le vérifie pour les 27. Coup de queue du Ver : zone active de 220 à 160 ms, pour rester évitable de près (marge minimale 33 -> 100 ms).
 
+### Lames jumelles, refonte (26/12/2026, en attente d'avis)
+Approuvé par l'utilisateur : pression continue, l'inverse de la grande épée. Élan RETIRÉ (« un peu trop fort »), furie lancée à la main avec F, l'endurance fond pendant la furie.
+- **Fureur** (`meter`) : + 3,5 % par coup porté, + 25 % par attaque traversée ; tient 4 s sans frapper puis retombe de 3 % par seconde ; pleine, elle attend. Réglages : `fury` dans `content/twinblades.ts`.
+- **Roulade tranchante** (`slice`) : rouler À TRAVERS une attaque coupe ce qui est à moins de 2,8 m, une fois par roulade. Une roulade dans le vide ne coupe rien.
+- **Furie** : F, fureur pleine et 30 d'endurance. 12 s au plus, 5 d'endurance par seconde, rien ne revient. Autres coups (Crocs, Tourbillon, Ruée tranchante), 6,8 m/s, roulade plus courte et plus longue portée.
+  Traverser une attaque la prolonge et rend l'endurance de la roulade. Elle s'arrête à sec, à terre, ou par F.
+- **Tempête de lames** : F pendant la furie. Sept coups et une chute, puis 0,8 s sans défense. Deux appuis de suite sur F ne la gâchent pas. Près d'une plaie ouverte, F reste la Rupture.
+- Coups hors furie baissés de 15 %. Robot, 27 monstres, équipement du rang d'avant : 4 min 18 en moyenne (grande épée 4 min 24 ; anciennes lames 4 min 52). Sans jamais lancer la furie : environ 40 % plus long.
+- Coop : la pose porte `fury` à la place de l'Élan, `PROTOCOL` 22 ; les alliés voient les lames rouges.
+- **Règle ajoutée, testée pour toutes les armes** : `dodge.chain` >= `iframeTo`. Avec 230 ms, un clic trop tôt après une roulade de furie lui ôtait sa protection.
+- Le robot perd des vies contre le Béhémoth : il use ses roulades sur les deux premiers poings du Piétinement, qui ne l'atteignent pas. L'attaque reste évitable (`dodge.mjs`).

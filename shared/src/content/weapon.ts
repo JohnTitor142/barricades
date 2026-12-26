@@ -104,8 +104,26 @@ export interface Weapon {
     cost: number; // endurance perdue par point de dégât bloqué
     poke: string; counter: string; counterMs: number;
   };
-  /** Esquive parfaite : rouler À TRAVERS une attaque renforce les coups un moment. */
-  flow?: { ms: number; power: number };
+  /** Rouler À TRAVERS une attaque : les lames tranchent ce qui passe à moins de `reach` m, une fois par roulade. */
+  slice?: { damage: number; reach: number };
+  /** Furie : frapper remplit la jauge, qui retombe si on s'arrête. Pleine, la touche du coup ultime la déclenche : d'autres coups, une autre roulade, et
+   *  l'endurance fond sans revenir. La jauge devient le temps qui reste ; la même touche finit la furie par `finale`. */
+  fury?: {
+    fill: number; // part de jauge par coup porté
+    graze: number; // par attaque traversée en roulant, avant la furie
+    waitMs: number; // sans frapper, la jauge tient ce temps-là,
+    fade: number; // puis perd cette part par seconde
+    ms: number; // durée, si l'endurance suit
+    extend: number; // part de jauge rendue par une attaque traversée pendant la furie ; la roulade ne coûte alors rien
+    drain: number; // endurance par seconde
+    breath: number; // endurance qu'il faut pour la déclencher
+    speed: number; // m/s, arme sortie
+    dodge: Weapon['dodge'];
+    enter: string;
+    finale: string;
+    drawn: Choice;
+    next: Record<string, Choice>; // sinon, `drawn`
+  };
 }
 
 export const DEG = Math.PI / 180;

@@ -73,16 +73,16 @@ try {
       const volume = (id) => { const { arrows } = w.moves[id]; return !arrows ? 1 : id === 'volley' ? 1 : arrows.count * (arrows.pierce > 1 ? 3 : 1); };
       const known = new Map();
       /** Meilleur enchaînement dans ce temps, après ce coup (ou depuis l'arrêt). */
-      const plan = (budget, from) => {
-        const key = `${from}:${Math.floor(budget / 25)}`;
+      const plan = (budget, from, hot = false) => {
+        const key = `${hot}${from}:${Math.floor(budget / 25)}`;
         if (known.has(key)) return known.get(key);
         let top = { damage: 0, seq: [] };
         for (const side of sides) {
-          const id = (from === 'sorti' ? w.drawn : from === 'rangé' ? w.sheathed : w.next[from])[side];
+          const id = (hot ? w.fury.next[from] ?? w.fury.drawn : from === 'sorti' ? w.drawn : from === 'rangé' ? w.sheathed : w.next[from])[side];
           for (const level of w.moves[id].charges ? at.keys() : [0]) {
             const left = Math.floor(budget / 25) * 25 - cost(id, level);
             if (left < 0) continue;
-            const rest = plan(left, id);
+            const rest = plan(left, id, hot);
             const damage = rest.damage + w.moves[id].hits.reduce((a, x) => a + w.moves[id].damage * x.power * power[level] * volume(id), 0);
             if (damage > top.damage) top = { damage, seq: [{ side, level }, ...rest.seq] };
           }
@@ -99,6 +99,7 @@ try {
       if (meek) for (const a of m.sim.sheet.attacks) a.steady = true;
       const BURST = w.moves[w.burst].windup + lastTo(w.burst) + 60;
       const TOP = w.ultimate && w.moves[w.ultimate.move].windup + lastTo(w.ultimate.move) + 60;
+      const STORM = w.fury && w.moves[w.fury.finale].windup + lastTo(w.fury.finale) + 60;
       const shares = {}; // dégâts par niveau de charge, Rupture et coup ultime à part
       let clashing = -1; // il charge pour un duel de force
       let reeling = 0;
@@ -204,7 +205,9 @@ try {
         else if (w.guard && h.riposte > 0 && (h.action === 'guard' || h.action === 'idle')) Object.assign(input, { left: true, rightHeld: h.action === 'guard', aim: Math.atan2(boss.z - pos.z, boss.x - pos.x) }); // droit sur le monstre : la gueule qu'il vient de parer est peut-être déjà derrière lui
         else if (shield) Object.assign(input, { rightHeld: true, aim: Math.atan2(boss.z - pos.z, boss.x - pos.x) });
         else if (bow && near < (rush === null ? press : 175) && near > (rush === null ? -60 : -400) && h.action !== 'roll') Object.assign(input, { roll: true, mx: bow.side[0], my: bow.side[1] });
-        else if (!modest && h.meter >= 1 && to.gap < NEAR + 0.6 && open && near > TOP + 100 && h.action !== 'roll' && h.action !== 'hurt' && (!busy || (s.phase !== 'windup' && s.phase !== 'charge'))) input.burst = true;
+        else if (w.fury && !modest && h.fury && to.gap < NEAR + 0.6 && open && near > STORM + 100 && h.move !== w.fury.enter && Math.min(h.meter * w.fury.ms, (1000 * h.stamina) / w.fury.drain) < 3500 && h.action !== 'roll' && h.action !== 'hurt' && (!busy || s.phase !== 'windup')) input.burst = true;
+        else if (w.fury && !modest && !h.fury && h.meter >= 1 && h.stamina > 70 && to.gap < NEAR + 1 && near > 700 && h.action !== 'roll' && h.action !== 'hurt' && (!busy || s.phase !== 'windup')) input.burst = true;
+        else if (!modest && w.ultimate && h.meter >= 1 && to.gap < NEAR + 0.6 && open && near > TOP + 100 && h.action !== 'roll' && h.action !== 'hurt' && (!busy || (s.phase !== 'windup' && s.phase !== 'charge'))) input.burst = true;
         else if ((bow ? bow.sore : best?.sore && best.gap < NEAR + 0.6) && open && near > BURST + 200 && h.action !== 'roll' && h.action !== 'hurt' && (!busy || (s.phase !== 'windup' && s.phase !== 'charge'))) input.burst = true;
         else if (bow && !busy) {
           const { seq } = plan(Math.max(0, near - 200), h.drawn ? 'sorti' : 'rangé');
@@ -221,7 +224,7 @@ try {
         else if (to.gap > NEAR) Object.assign(input, { mx: to.x / len, my: to.z / len, sprint: to.gap > 9 });
         else if (open) {
           const wait = busy ? Math.max(0, w.moves[h.move].windup + lastTo(h.move) + w.moves[h.move].chain - h.t * T) : 0;
-          const { seq } = plan(Math.min(danger - 200, best?.head ? bowed : Infinity) - wait, busy ? h.move : h.drawn ? 'sorti' : 'rangé');
+          const { seq } = plan(Math.min(danger - 200, best?.head ? bowed : Infinity) - wait, busy ? h.move : h.drawn ? 'sorti' : 'rangé', h.fury);
           if (seq.length && wait < 100 && h.action !== 'hurt') { // il ne joue que le premier coup, puis recalcule
             goal = seq[0].level;
             Object.assign(input, seq[0].side === 'right' ? { right: true } : { left: true, leftHeld: goal > 0 });
@@ -244,7 +247,7 @@ try {
         was = m.sim.rage;
         if (gash) for (const x of m.struck.slice(n)) if (x.part === gash.zone) { sores.at(-1).damage += x.damage; if (x.burst) sores.at(-1).burst = Math.round((30_000 - gash.left) / 100) / 10; }
         if (m.sim.wounds.open && m.sim.wounds.open !== gash) sores.push({ zone: m.sim.wounds.open.zone, at: Math.round(t / 1000), damage: 0 });
-        for (const x of m.struck.slice(n)) { const key = x.move === w.burst ? 'Rupture' : x.move === w.ultimate?.move ? 'ultime' : `charge ${x.level}`; shares[key] = (shares[key] ?? 0) + x.damage; }
+        for (const x of m.struck.slice(n)) { const key = x.move === w.burst ? 'Rupture' : x.move === w.ultimate?.move || (w.fury && x.move === w.fury.finale) ? 'ultime' : w.fury && !x.move ? 'roulade' : w.fury && ['unleash', 'fang1', 'fang2', 'whirl', 'dash'].includes(x.move) ? 'furie' : `charge ${x.level}`; shares[key] = (shares[key] ?? 0) + x.damage; }
         if (m.struck.length > n) { levels[s.level]++; moves[h.move] = (moves[h.move] ?? 0) + m.struck.at(-1).damage; }
       }
       const by = {};

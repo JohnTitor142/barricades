@@ -82,7 +82,7 @@ const play = (page, kind, whole) => page.evaluate(async ({ kind, whole }) => {
         if (deep) { input.leftHeld = s.level < 3; if (there && !busy) input.left = true; else if (busy && s.level >= 3) input.leftHeld = false; }
         else if (now.id === 'epee-suite') { input.leftHeld = h.move === 'true' && s.level < 2; if (there && (!busy || phase === 'recovery')) input.left = true; }
         else if (now.id === 'epee-epaule') { input.leftHeld = true; if (there && !busy) input.left = true; else if (phase === 'charge') input.right = true; }
-        else if (now.id === 'rupture' || now.id === 'epee-ultime') { if (there && !busy) input.burst = true; }
+        else if (now.id === 'rupture' || now.id === 'epee-ultime' || now.id === 'lames-tempete' || (now.id === 'lames-furie' && !h.fury)) { if (there && !busy) input.burst = true; }
         else if (now.id === 'lames-danse' || now.id === 'arc-perce') { if (!there) { /* il approche */ } else if (!busy) input.left = true; else if (h.move !== 'dance' && h.move !== 'pierce') input.right = true; }
         else if (there && (!busy || phase === 'recovery')) input.left = true;
       } else input.aim = Math.atan2(-fromBoss[1], -fromBoss[0]);
