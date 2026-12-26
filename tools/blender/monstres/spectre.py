@@ -115,7 +115,8 @@ def cape(k, spread=0.0): return {'chains': {f'cape{i}': (k/2.4, (i-2)*spread/2.4
 def idle(ms):
     w = wave(ms, 3000); return add(scythe(0, 0, 0.14*wave(ms,3000,0.25), 3*w, 0, 2*wave(ms,3000,0.2)), hand(0.08*w, 0, 0.18*wave(ms,3000,0.45), -8*w))
 def walk(ms): return add(scythe(0, 0.2, 0.1*wave(ms,1600), 14+3*wave(ms,1600)), hand(0, 0.3, 0.1*wave(ms,1600,0.5), 15), cape(20+6*wave(ms,800)), {'tilt': 4, 'twist': 4*wave(ms,1600)})
-b.basics(idle=idle, walk=walk, slump=add(scythe(-0.2,-0.3,-1.15,96,-28), hand(0.2,-0.2,-0.6,30), {'neck': -10, 'head_roll': 14}), dead=add({'up': -0.1, 'head_roll': 40, 'head': 25}, cape(35, 12)))
+b.bows = dict.fromkeys(('fauche','linceul'), dict(pitch=30, chest=42, neck=-40, head=10, hips=(0,0,-1.0)))
+b.basics(idle=idle, walk=walk, slump=add(scythe(-0.2,-0.3,-1.15,96,-28), hand(0.2,-0.2,-0.6,30), {'pitch': 24, 'chest': 40, 'neck': -10, 'head_roll': 14}), dead=add({'up': -0.1, 'head_roll': 40, 'head': 25}, cape(35, 12)))
 
 def reap(ms, a):  # la faux part à gauche, puis balaie tout le devant en glissant
     t, e = a['active'][0]; end = a['end']

@@ -7,7 +7,7 @@ export const VER: Monstre = {
     ver_anneau: { name: 'Anneau du désert', from: 'Terrasse le Ver des sables', look: { shape: 'ecaille', tint: '#88303c', rank: 3 } },
   },
   sheet: {
-    id: 'ver', hp: 5400, size: 1.8 * BOSS_SIZE, girth: 1.8, pace: 1, turn: 1.6, walkSpeed: 2.2, stopAt: 11,
+    id: 'ver', hp: 5000, size: 1.8 * BOSS_SIZE, girth: 1.8, pace: 1, turn: 1.6, walkSpeed: 2.2, stopAt: 11,
     parry: { ms: 1500, push: 0.6 },
     weak: { feu: 0, eau: 3, foudre: 1, glace: 2, dragon: 1 },
     frail: { poison: 2, paralysie: 1, sommeil: 1, explosion: 3 },

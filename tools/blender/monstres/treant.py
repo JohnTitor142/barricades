@@ -117,7 +117,8 @@ def walk(ms):  # il tangue lourdement d'une souche sur l'autre, les branches en 
     return add(dict(roll=7*s, hips=(0.22*s,0,0.05*abs(s)), twist=6*s, head_roll=-6*wave(ms,1900,0.22), chest=4), {'hand_L': (0.1, 0.65*s, 0.2+0.2*max(0,s), -14*s), 'hand_R': (-0.1, -0.65*s, 0.2+0.2*max(0,-s), 14*s)})
 def lie(z=-0.45):  # les branches posées au sol
     return arms(0.15, -0.9, z+0.35, -25)
-b.basics(idle=idle, walk=walk, stride=1.0, slump=add(dict(pitch=10, chest=8, neck=30, head=18, head_roll=-14), lie()), dead=dict(pitch=10, roll=14, chest=8, head_roll=30, hips=(0.4,0,-0.2)))
+b.bows = dict.fromkeys(('racines','abattre'), dict(pitch=18, chest=38, neck=-20, head=10, hips=(0,0,-0.6)))
+b.basics(idle=idle, walk=walk, stride=1.0, slump=add(dict(pitch=24, chest=38, neck=20, head=18, head_roll=-14), lie()), dead=dict(pitch=10, roll=14, chest=8, head_roll=30, hips=(0.4,0,-0.2)))
 
 # ------------------------------------------------------------ 1. gifle : une branche part très loin derrière, et balaie tout le devant
 def arc(angle, reach, z):

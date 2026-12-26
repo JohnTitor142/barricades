@@ -7,7 +7,7 @@ export const STRIGE: Monstre = {
     strige_oeil: { name: 'Prunelle d’or', from: 'Terrasse la Strige', look: { shape: 'oeil', tint: '#ffc233', rank: 3 } },
   },
   sheet: {
-    id: 'strige', hp: 4100, size: 1.4 * BOSS_SIZE, girth: 1.5, pace: 1, turn: 1.8, walkSpeed: 2.2, stopAt: 7,
+    id: 'strige', hp: 5400, size: 1.4 * BOSS_SIZE, girth: 1.5, pace: 1, turn: 1.8, walkSpeed: 2.2, stopAt: 7,
     parry: { ms: 1500, push: 1.5 },
     weak: { feu: 2, eau: 1, foudre: 3, glace: 0, dragon: 1 },
     frail: { poison: 3, paralysie: 2, sommeil: 0, explosion: 1 },

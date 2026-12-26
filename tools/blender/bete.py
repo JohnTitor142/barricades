@@ -59,7 +59,7 @@ class Beast:
         self.links = {}
         for n, pts in self.chains.items(): self.links[n] = [f'{n}_{i+1}' for i in range(len(pts)-1)]; chain(self.links[n], pts, (hang or {}).get(n, 'chest'))
         self.gait = gait if gait is not None else {n: {'L': 0.0, 'R': 0.5}[n[-1]] + (0.1 if i%4 < 2 else 0.6) for i, n in enumerate(self.limbs)}
-        self.rig = Rig(B, ik); self.rig.skin(); self.made = {}
+        self.rig = Rig(B, ik); self.rig.skin(); self.made = {}; self.bows = {}  # attaque -> pose courbée pendant son repos (« rest » de la fiche)
 
     # ------------------------------------------------------------ la pose
     def pose(self, ms=0.0, **p):
@@ -164,7 +164,10 @@ class Beast:
     # ------------------------------------------------------------ les attaques : un modèle par geste, réglé par la fiche
     def play(self, name, f, extra=None, fold=0.0):
         """f(ms, attaque) -> pose. extra(ms, attaque) : ce qu'on y ajoute."""
-        a = self.attacks[name]; self.clip(name, a['end'], lambda ms: add({'open': fold}, f(ms, a), extra(ms, a) if extra else {}))
+        a = self.attacks[name]; bow = self.bows.get(name); k = lambda ms: 0
+        if bow:  # il reprend son souffle, courbé : c'est là qu'on atteint une tête trop haute pour l'épée
+            r = a['rest']; hit = a['active'][-1][1]; k = lambda ms: bump(ms, hit+60, r['at']-0.3*r['sway'], r['at']+120, a['end'])
+        self.clip(name, a['end'], lambda ms: add({'open': fold}, f(ms, a), extra(ms, a) if extra else {}, times(bow, k(ms)) if bow else {}))
     def roar(self, name, extra=None, fold=0.0):
         """Il se ramasse, se dresse et hurle à 820 ms, en balançant la tête."""
         def f(ms, a):

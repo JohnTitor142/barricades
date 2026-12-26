@@ -102,8 +102,9 @@ class Strige(Beast):
 
 CY = (BODY[0][1]+BODY[2][1])/2
 b = Strige('strige', BODY, NECK, (C, C+V((0,-1.45,0))), (C+V((0,-0.9,-0.4)), C+V((0,-1.45,-0.75))), TAIL, LEGS, wings=WINGS, low=0.75, walk_ms=1000, lift=0.5, topple=12)
+b.bows = dict.fromkeys(('hululement','pique'), dict(pitch=20, chest=18, neck=-24, head=10, hips=(0,0,-0.5)))
 b.basics(walk=lambda ms: {'up': 0.45*abs(wave(ms,1000)), 'bank': 8*wave(ms,1000), 'roll': 4*wave(ms,1000), 'head_roll': -12*wave(ms,1000), 'flap': 8*abs(wave(ms,1000))},
-         slump={'wrap': 0.3, 'flap': -18, 'head_roll': 30})
+         slump={'pitch': 14, 'chest': 16, 'wrap': 0.3, 'flap': -18, 'head_roll': 30})
 def idle(ms):  # elle respire, puis la tête fait le tour, à l'envers, et revient
     turn = bump(ms, 2400, 3300, 4300, 5100); b_ = wave(ms, 3000)
     return dict(hips=(0,0,0.05*b_), chest=1.5*b_, head_roll=178*turn - 6*bump(ms,2000,2300,2400,2600), head_yaw=16*bump(ms,400,800,1400,1800)-16*bump(ms,5200,5500,5700,5950), gape=10*bump(ms,3400,3600,4100,4300), flap=2*b_, tail_yaw=10*wave(ms,6000))

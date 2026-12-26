@@ -7,7 +7,7 @@ export const GRIFFON: Monstre = {
     griffon_serre: { name: 'Serre de Griffon', from: 'Terrasse le Griffon', look: { shape: 'griffe', tint: '#3a3230', rank: 3 } },
   },
   sheet: {
-    id: 'griffon', hp: 4600, size: 1.25 * BOSS_SIZE, pace: 1, turn: 1.8, walkSpeed: 2.6, stopAt: 8.5,
+    id: 'griffon', hp: 5600, size: 1.25 * BOSS_SIZE, pace: 1, turn: 1.8, walkSpeed: 2.6, stopAt: 8.5,
     parry: { ms: 1500, push: 1 },
     weak: { feu: 1, eau: 1, foudre: 0, glace: 3, dragon: 1 },
     frail: { poison: 2, paralysie: 1, sommeil: 3, explosion: 2 },

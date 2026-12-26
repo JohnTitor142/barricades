@@ -7,7 +7,7 @@ export const MANTE: Monstre = {
     mante_chitine: { name: 'Chitine de Mante', from: 'Terrasse la Mante', look: { shape: 'ecaille', tint: '#9eda80', rank: 4 } },
   },
   sheet: {
-    id: 'mante', hp: 5600, size: 1.05 * BOSS_SIZE, girth: 1.4, pace: 1, turn: 2.1, walkSpeed: 3.2, stopAt: 7.5,
+    id: 'mante', hp: 6800, size: 1.05 * BOSS_SIZE, girth: 1.4, pace: 1, turn: 2.1, walkSpeed: 3.2, stopAt: 7.5,
     parry: { ms: 1300, push: 1 },
     weak: { feu: 3, eau: 1, foudre: 2, glace: 2, dragon: 0 },
     frail: { poison: 1, paralysie: 3, sommeil: 1, explosion: 2 },

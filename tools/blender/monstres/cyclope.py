@@ -142,7 +142,8 @@ def walk(ms):  # il boite sous le poids du gros bras
     return add(dict(roll=3*s-7*heavy, twist=8*s, hips=(0.2*s,0,-0.2*heavy), chest=4+6*heavy, head_roll=5*s, hand_L=(0.1, -0.75*s, 0.3*abs(s), -18*s)), held([(0,HOLD), (400,(-2.15,-1.3,2.62, -0.22,0.82,0.52)), (800,HOLD), (1200,(-2.15,-1.3,3.05, -0.22,0.74,0.64)), (1600,HOLD)], ms))
 # effondré : à genoux, plié en avant, la massue au sol à sa droite
 LIMP = add(grip((-2.6,-1.9,1.9), (-0.55,-0.8,-0.2)), {'hand_L': (0.3,-0.7,-0.3, -30, 0, 0)})
-b.basics(idle=idle, walk=walk, slump=add(dict(pitch=14, chest=10, neck=26, head=16, head_roll=-16, hips=(0,0.3,0)), LIMP, stance(1)), dead=dict(pitch=10, roll=14, chest=8, head_roll=26, hips=(0.3,0.1,-0.2)))
+b.bows = dict.fromkeys(('massue','fauche'), dict(pitch=20, chest=42, neck=-30, head=10, hips=(0,0,-0.6)))
+b.basics(idle=idle, walk=walk, slump=add(dict(pitch=26, chest=42, neck=14, head=16, head_roll=-16, hips=(0,0.3,0)), LIMP, stance(1)), dead=dict(pitch=10, roll=14, chest=8, head_roll=26, hips=(0.3,0.1,-0.2)))
 def reel(ms):  # il porte la main à son œil
     hit, sag = bump(ms,0,130,330,700), bump(ms,250,500,1050,1400); rub = bump(ms,150,380,1000,1350)
     return add(dict(pitch=-10*hit+9*sag, hips=(0.2*hit, 0.35*hit, -0.35*sag), roll=8*hit, chest=-8*hit+10*sag, neck_yaw=24*hit+12*wave(ms,280)*sag, head=-22*hit+14*sag, head_roll=26*hit, gape=34*bump(ms,0,130,700,1100),

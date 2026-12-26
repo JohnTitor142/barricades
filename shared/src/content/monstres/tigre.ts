@@ -7,7 +7,7 @@ export const TIGRE: Monstre = {
     tigre_fourrure: { name: 'Fourrure d’orage', from: 'Terrasse le Tigre-foudre', look: { shape: 'fourrure', tint: '#35488c', rank: 3 } },
   },
   sheet: {
-    id: 'tigre', hp: 4300, size: 1.15 * BOSS_SIZE, girth: 1.4, pace: 1, turn: 2.4, walkSpeed: 3.6, stopAt: 8,
+    id: 'tigre', hp: 6000, size: 1.15 * BOSS_SIZE, girth: 1.4, pace: 1, turn: 2.4, walkSpeed: 3.6, stopAt: 8,
     parry: { ms: 1300, push: 2 },
     weak: { feu: 1, eau: 3, foudre: 0, glace: 2, dragon: 1 },
     frail: { poison: 3, paralysie: 0, sommeil: 1, explosion: 2 },

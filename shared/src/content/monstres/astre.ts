@@ -6,7 +6,7 @@ export const ASTRE: Monstre = {
     coeur: { name: 'Cœur d’astre', from: 'Brise les bois de la Bête céleste' },
   },
   sheet: {
-    id: 'astre', hp: 7000, size: 1.45 * BOSS_SIZE, girth: 1.4, pace: 1.1, turn: 2, walkSpeed: 3, stopAt: 9,
+    id: 'astre', hp: 7800, size: 1.45 * BOSS_SIZE, girth: 1.4, pace: 1.1, turn: 2, walkSpeed: 3, stopAt: 9,
     parry: { ms: 1500, push: 1.5 },
     weak: { feu: 2, eau: 1, foudre: 1, glace: 3, dragon: 0 },
     frail: { poison: 1, paralysie: 1, sommeil: 1, explosion: 3 },

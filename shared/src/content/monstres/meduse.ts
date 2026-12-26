@@ -7,7 +7,7 @@ export const MEDUSE: Monstre = {
     meduse_coeur: { name: 'Cœur translucide', from: 'Terrasse la Méduse', look: { shape: 'noyau', tint: '#d46ad0', rank: 4 } },
   },
   sheet: {
-    id: 'meduse', hp: 5200, size: 1.35 * BOSS_SIZE, girth: 1.5, pace: 1, turn: 1.6, walkSpeed: 2.2, stopAt: 7.5,
+    id: 'meduse', hp: 6000, size: 1.35 * BOSS_SIZE, girth: 1.5, pace: 1, turn: 1.6, walkSpeed: 2.2, stopAt: 7.5,
     parry: { ms: 1500, push: 2 },
     weak: { feu: 3, eau: 0, foudre: 2, glace: 1, dragon: 2 },
     frail: { poison: 1, paralysie: 0, sommeil: 3, explosion: 2 },

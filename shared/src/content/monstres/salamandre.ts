@@ -7,7 +7,7 @@ export const SALAMANDRE: Monstre = {
     salamandre_peau: { name: 'Peau ignifuge', from: 'Terrasse la Salamandre', look: { shape: 'fourrure', tint: '#33282c', rank: 4 } },
   },
   sheet: {
-    id: 'salamandre', hp: 5500, size: 1.2 * BOSS_SIZE, girth: 1.8, pace: 1, turn: 1.6, walkSpeed: 2.4, stopAt: 8.5,
+    id: 'salamandre', hp: 7400, size: 1.2 * BOSS_SIZE, girth: 1.8, pace: 1, turn: 1.6, walkSpeed: 2.4, stopAt: 8.5,
     parry: { ms: 1500, push: 2 },
     weak: { feu: 0, eau: 3, foudre: 1, glace: 2, dragon: 1 },
     frail: { poison: 2, paralysie: 2, sommeil: 3, explosion: 0 },

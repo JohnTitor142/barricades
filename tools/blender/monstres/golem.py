@@ -133,6 +133,7 @@ def idle(ms):
 def walk(ms):
     s = wave(ms, 1500, 0.1); hit = abs(wave(ms, 750, 0.1))
     return add(dict(twist=7*s, roll=4*s, hips=(0.18*s,0,-0.14*(1-hit)), chest=5, burst=0.06*(1-hit)**3), {'hand_L': (0, 0.6*s, 0.3*max(0,s), -16*s), 'hand_R': (0, -0.6*s, 0.3*max(0,-s), 16*s)})
+b.bows = dict.fromkeys(('poings','surchauffe'), dict(pitch=24, chest=34, head=12, hips=(0,0,-0.6)))
 b.basics(idle=idle, walk=walk, slump=dict(fall=1.0), dead=dict(shiver=0.0))
 def reel(ms):  # les blocs se disjoignent sous le choc, puis se rassemblent
     hit, sag = bump(ms,0,130,330,700), bump(ms,250,500,1050,1400)

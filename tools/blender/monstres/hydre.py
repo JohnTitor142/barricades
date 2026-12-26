@@ -88,7 +88,7 @@ def sinuous(ms, T, k=1.0):  # les trois cous vivent chacun leur vie
         **per('gape', lambda i, s: 4+14*max(0, wave(ms,T,0.33*i+0.6))), **per('neck', lambda i, s: 7*k*wave(ms,T,0.33*i+0.15))}
 b.basics(idle=lambda ms: sinuous(ms, 3000), walk=lambda ms: sinuous(ms, 1700, 0.7),
     # un réglage suffixé remplace le commun au lieu de s'y ajouter : pour les têtes de côté, on écrit la valeur entière
-    slump={'neck': -6, 'neckb': -46, 'neckc': -46, 'head': 4, 'headb': 16, 'headc': 16, 'neck_yaw': 8, 'neck_yawb': 40, 'neck_yawc': -40},
+    slump={'neck': -26, 'neckb': -46, 'neckc': -46, 'head': 4, 'headb': 16, 'headc': 16, 'neck_yaw': 8, 'neck_yawb': 40, 'neck_yawc': -40},
     dead={'neck_yaw': 6, 'neck_yawb': 16, 'neck_yawc': -16, 'head_rollb': 40, 'head_rollc': -40, 'neckb': -12, 'neckc': -46, 'neck_yawc': 30})
 
 def triple(ms, a):  # droite, gauche, milieu : une tête se cabre haut, puis se plante devant ; les autres attendent leur tour

@@ -7,7 +7,7 @@ export const COCATRIX: Monstre = {
     cocatrix_eperon: { name: 'Éperon doré', from: 'Terrasse le Cocatrix', look: { shape: 'griffe', tint: '#e8b42e', rank: 3 } },
   },
   sheet: {
-    id: 'cocatrix', hp: 3400, size: 1.1 * BOSS_SIZE, girth: 1.4, pace: 1, turn: 2.2, walkSpeed: 3.4, stopAt: 7,
+    id: 'cocatrix', hp: 4400, size: 1.1 * BOSS_SIZE, girth: 1.4, pace: 1, turn: 2.2, walkSpeed: 3.4, stopAt: 7,
     parry: { ms: 1400, push: 1 },
     weak: { feu: 2, eau: 0, foudre: 3, glace: 1, dragon: 1 },
     frail: { poison: 0, paralysie: 3, sommeil: 2, explosion: 1 },

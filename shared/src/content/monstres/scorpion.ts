@@ -7,7 +7,7 @@ export const SCORPION: Monstre = {
     scorpion_plaque: { name: 'Plaque de Scorpion', from: 'Terrasse le Scorpion', look: { shape: 'carapace', tint: '#4a3d66', rank: 3 } },
   },
   sheet: {
-    id: 'scorpion', hp: 5000, size: 1.2 * BOSS_SIZE, girth: 1.9, pace: 1, turn: 2, walkSpeed: 3, stopAt: 8,
+    id: 'scorpion', hp: 6200, size: 1.2 * BOSS_SIZE, girth: 1.9, pace: 1, turn: 2, walkSpeed: 3, stopAt: 8,
     parry: { ms: 1400, push: 1 },
     weak: { feu: 2, eau: 1, foudre: 0, glace: 3, dragon: 1 },
     frail: { poison: 1, paralysie: 0, sommeil: 2, explosion: 3 },

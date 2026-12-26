@@ -14,6 +14,7 @@ export const spectre: Bete = {
     faux: { lines: [[[['arm_R', 0], ['arm_R', 2.2], ['arm_R', 3.8]], 0.45]] },
     corps: { lines: [
       [[['hips', 0], ['spine', 0], ['chest', 0], ['neck1', 0]], 1.05],
+      [[['hips', -1.4], ['hips', 0]], 0.55], // la flamme et les lames qui pendent sous sa taille : tout ce que l'épée atteint quand il se tient droit
       [[['arm_L1', 0], ['arm_L2', 0], ['arm_L', 0], ['arm_L', 0.6]], 0.45],
       [[['arm_R1', 0], ['arm_R2', 0], ['arm_R', 0]], 0.45],
     ] },

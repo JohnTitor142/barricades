@@ -7,7 +7,7 @@ export const CRAPAUD: Monstre = {
     crapaud_cuir: { name: 'Cuir de Crapaud', from: 'Terrasse le Crapaud', look: { shape: 'ecaille', tint: '#6c8a3a', rank: 2 } },
   },
   sheet: {
-    id: 'crapaud', hp: 3200, size: 1.4 * BOSS_SIZE, girth: 2.1, pace: 1, turn: 1.6, walkSpeed: 2.4, stopAt: 8,
+    id: 'crapaud', hp: 5200, size: 1.4 * BOSS_SIZE, girth: 2.1, pace: 1, turn: 1.6, walkSpeed: 2.4, stopAt: 8,
     parry: { ms: 1600, push: 1 },
     weak: { feu: 2, eau: 0, foudre: 3, glace: 2, dragon: 1 },
     frail: { poison: 0, paralysie: 2, sommeil: 3, explosion: 1 },

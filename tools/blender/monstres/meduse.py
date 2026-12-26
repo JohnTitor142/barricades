@@ -39,6 +39,7 @@ for s, n in ((1,'L'),(-1,'R')):  # deux grands bras qui fouettent
     layer('bras_casse'); spike(a[2], V(a[2])+V((0,-0.5,0.05)), 0.2, DEEP, 5, steps=2); layer()
 
 b = Beast('meduse', BODY, (), ((0,-0.5,3.6), (0,-1.9,3.8)), ((0,-0.5,2.7), (0,-1.1,2.45)), (), {}, ARMS, chains=CHAINS, hover=0.9, low=1.5, walk_ms=1600, topple=16)
+b.bows = dict.fromkeys(('fouet','chute'), dict(pitch=24, chest=24, hips=(0,0,-0.8)))
 b.basics(idle=lambda ms: b.both('whip', 0.2*wave(ms,3000), 0.15*wave(ms,1500), 0.25*wave(ms,3000,0.3)), walk=lambda ms: b.both('whip', 0, 0.9+0.3*wave(ms,1600), -0.1), slump=b.both('whip', 0.5, 0.4, -0.6))
 def lash(ms, a):  # les deux bras partent en arrière, puis fouettent devant en croisant
     t, e = a['active'][0]; back = bump(ms, 200, t-260, t-60, t+40); cut = track([(t-60,0),(e,1),(e+350,0.9),(a['end'],0)], ms)
