@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { BOURG } from '../src/content/bourg.ts';
 import { SLAYER } from '../src/content/weapon.ts';
-import { type Place, type Point, arrival, corners, explore, floorAt, fromLocal, buried, inside, stand, stationNear, walkIn } from '../src/ville.ts';
+import { atGate, spawn, type Place, type Point, arrival, corners, explore, floorAt, fromLocal, buried, inside, stand, stationNear, walkIn } from '../src/ville.ts';
 
 const start = arrival(BOURG);
 const reach = explore(BOURG, start, 0.7);
@@ -101,4 +101,12 @@ test('bourg : la caméra connaît la vraie forme des toits', () => {
   assert.ok(buried(BOURG, ...ridge, s.top - 0.3));
   assert.ok(!buried(BOURG, ...edge, s.top - 0.3));
   assert.ok(buried(BOURG, ...edge, 2));
+});
+
+test('apparaître : quatre places distinctes à l’arrivée, et devant le portail au retour', () => {
+  for (const back of [false, true]) {
+    const places = [0, 1, 2, 3].map((n) => spawn(BOURG, back, n));
+    assert.equal(new Set(places.map((p) => `${p.x} ${p.z}`)).size, 4);
+    assert.ok(places.every((p) => atGate(BOURG, p.x, p.z, p.y) === back));
+  }
 });

@@ -34,7 +34,7 @@ try {
   await page.keyboard.up('KeyW');
   const end = await place();
   check(end.y === 3 && end.z > -37.2, `il monte l'escalier et bute sur le comptoir (z ${end.z.toFixed(1)}, hauteur ${end.y})`);
-  check((await page.textContent('#card-name')) === 'Comptoir de quête', 'la fiche du comptoir s’affiche');
+  check((await page.textContent('.town-card b')) === 'Comptoir de quête', 'la fiche du comptoir s’affiche');
   // Un habitant : il suit des yeux, salue une fois, et la fois suivante seulement si on est reparti loin.
   const folk = (i) => page.evaluate((i) => { const f = window.ville.folk[i]; const p = window.ville.place; const want = Math.atan2(p.x - f.root.position.x, p.z - f.root.position.z); return { waving: f.waving, off: Math.abs(Math.atan2(Math.sin(want - f.gaze), Math.cos(want - f.gaze))) }; }, i);
   const child = 11;

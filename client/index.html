@@ -218,6 +218,8 @@
     body.touch :is(input[type=text], input[type=password], select) { font-size: 16px; } /* plus petit, l'iPhone agrandit la page quand on écrit */
     body.touch .volumes label { min-height: 44px; } body.touch input[type=range] { height: 32px; width: 170px; }
 
+    body.town-open :is(#hud, #trainer, #timeline, #pad-track, #pad [data-press]) { display: none !important; } body:has(#menu:not([hidden])) #town { visibility: hidden; }
+
     /* ---- Le bilan de la chasse : client/src/maquette3d/bilan.ts ---- */
     #report { position: fixed; inset: 0; z-index: 10; display: flex; align-items: center; justify-content: center; background: #0d0b0af2; padding: max(10px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(10px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left)); }
     #report[hidden] { display: none; } #report > div { width: min(940px, 100%); max-height: 100%; display: flex; flex-direction: column; background: #15120f; border: 1px solid #8a7452; border-radius: 6px; box-sizing: border-box; }
@@ -252,7 +254,8 @@
       #menu[data-page=salon] #lobby, #menu[data-page=reglages] #options { display: block; overflow-y: auto; overscroll-behavior: contain; } #lobby h2, #options h2 { margin-top: 8px; } #lobby :is(button, input) { min-height: 44px; box-sizing: border-box; } #menu[data-page=salon] #sheet { grid-template-rows: 44px 1fr auto; } #menu[data-page=salon] #account { grid-area: 3 / 1 / 4 / 3; justify-content: flex-start; padding-top: 8px; border-top: 1px solid #4a3f30; } #menu:not([data-page=salon]) #account { display: none; } #account button, #account input { min-height: 40px; box-sizing: border-box; } #account small { text-align: left; }
       #options .volumes { justify-content: flex-start; margin-top: 4px; } #error { position: fixed; left: 50%; bottom: calc(var(--b) + 4px); transform: translateX(-50%); z-index: 7; width: max-content; max-width: 86vw; margin: 0; padding: 8px 14px; background: #2a1512; border: 1px solid #d0694f; border-radius: 5px; }
     }
-    @media (max-height: 560px) and (max-width: 720px) { #stats { grid-template-columns: 1fr; font-size: 11px; line-height: 1.1; } #doll { grid-template-columns: 48px 1fr 48px; } .slot { --s: 42px; width: 48px; height: 48px; } #pages button { padding: 0 7px; font-size: 14px; } #quest .go button { padding: 0 9px; font-size: 14px; } #quest .go { gap: 5px; } #quest .go:has(#resume:not([hidden])) button { padding: 0 5px; font-size: 13px; } #pages:has(~ * #resume:not([hidden])) button { padding: 0 4px; font-size: 13px; } #tabs button { padding: 0 6px; font-size: 13px; } }
+    #stroll i { display: none; font-style: normal; } @media (max-height: 560px) { #stroll span { display: none; } #stroll i { display: inline; } }
+    @media (max-height: 560px) and (max-width: 720px) { #stats { grid-template-columns: 1fr; font-size: 11px; line-height: 1.1; } #doll { grid-template-columns: 48px 1fr 48px; } .slot { --s: 42px; width: 48px; height: 48px; } #pages button { padding: 0 7px; font-size: 14px; } #quest .go button { padding: 0 9px; font-size: 14px; } #quest .go { gap: 5px; } #quest .go:has(#resume:not([hidden])) { gap: 3px; } #quest .go:has(#resume:not([hidden])) button { padding: 0 3px; font-size: 12px; } #pages:has(~ * #resume:not([hidden])) button { padding: 0 4px; font-size: 13px; } #tabs button { padding: 0 6px; font-size: 13px; } }
     #carried.finger { flex-direction: column; gap: 0; padding: 6px 10px; font-size: 13px; } #carried.finger .ico { --s: 58px; }
   </style>
 </head>
@@ -282,6 +285,9 @@
       <div id="keys">Échap : menu et commandes</div>
       <div id="banner"></div>
     </div>
+
+    <!-- Le bourg : client/src/ville/bourg.ts -->
+    <div id="town" hidden></div>
 
     <!-- Commandes au doigt : client/src/maquette3d/tactile.ts -->
     <div id="stick" aria-hidden="true"><i></i></div>
@@ -360,6 +366,7 @@
         <div class="go">
           <button id="resume" hidden>Reprendre</button>
           <button id="fight" disabled>Chargement…</button>
+          <button id="stroll"><span>Aller au bourg</span><i>Bourg</i></button>
           <button id="train" disabled>S’entraîner<span> sans dégâts</span></button>
         </div>
       </div>

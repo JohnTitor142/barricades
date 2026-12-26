@@ -24,6 +24,7 @@ import { LEATHER, type Worn, kitOf } from '../../../shared/src/content/armor.ts'
 import { type Cut, carve, claim, lucky, owed } from '../../../shared/src/loot.ts';
 import { CARVE } from '../../../shared/src/content/harvest.ts';
 import { gemOf } from '../../../shared/src/content/materials.ts';
+import { Bourg } from '../ville/bourg.ts';
 import { type Spoils, closeReport, noSpoils, showReport } from './bilan.ts';
 import { type Hunter, newTally, ownOf, strike as count, takeOwn } from '../../../shared/src/tally.ts';
 import { addLoot } from '../../../shared/src/loot.ts';
@@ -31,7 +32,7 @@ import { Harvest, nearestSkin, skinOf } from './recolte.ts';
 import { OPENS, openFoes, record } from '../../../shared/src/rank.ts';
 import { Fire } from './feu.ts';
 import { foeOf, modelOf } from './monstres/index.ts';
-import { mountBestiary } from './bestiaire.ts';
+import { foeName, mountBestiary } from './bestiaire.ts';
 import { Preview } from './apercu.ts';
 import { Vault } from './coffre.ts';
 import { mountAccount } from './compte.ts';
@@ -643,10 +644,12 @@ async function start(): Promise<void> {
   }
   /** Le menu, et le bilan par-dessus. */
   function openReport(): void {
+    if (home) enterTown(true);
     openMenu();
     const crew = team.length ? team.map((p) => ({ ...p, me: p.id === me, color: TEAM_COLORS[Math.max(0, members.findIndex((m) => m.id === p.id)) % 4] })) : [{ id: 0, name: '', tally, me: true }];
     for (const p of crew) if (p.me) takeOwn(p.tally, ownOf(tally)); // mes derniers gestes n'étaient peut-être pas arrivés
     showReport({ foe: boss.foe.sheet.id, won: over === 'won', ms: fought(), left: boss.sim.hp / full, before: entered, after: vault.save, spoils, team: crew });
+    $('report-close').textContent = home ? 'Au bourg' : 'Menu';
   }
   const fought = () => (link && world ? world.clock : lasted);
 
@@ -988,6 +991,96 @@ async function start(): Promise<void> {
     $('name').textContent = `Face à ${boss.foe.name}`.replace('à le ', 'au ');
   }
 
+  // ---- Le bourg (client/src/ville/) : une autre scène, avec son propre chasseur. Le combat, lui, reste figé pendant ce temps. ----
+  const offBourg = new URLSearchParams(location.search).get('bourg') === 'non'; // les outils d'essai entrent en salon par le menu, comme avant
+  let bourg: Bourg | null = null; // construit à la première visite
+  let strolling = false;
+  let home = false; // cette chasse est partie du bourg : on y revient après
+  const quarry = () => (BOSSES[chosen('foe')] ? foeName(chosen('foe')) : '');
+  /** La caméra que tournent la souris et le doigt ; aucune devant le plan. */
+  const turning = (): View | null => (!strolling ? view : bourg!.plan ? null : bourg!.view);
+  const quarter = (way: number) => { const v = turning(); if (v) v.goal.yaw += (way * Math.PI) / 4; };
+  function openBourg(): Bourg {
+    return new Bourg($('town'), canvas, satchel.look(), {
+      dress: (look, mine) => {
+        const { root, animations } = dressed(look);
+        addGhost(root);
+        const walker = new Chasseur(WEAPONS[ARMS[look.weapon].kind], root, animations);
+        return { root, hero: walker, steps: heroSounds(sound, walker, mine ? 1 : 0.55) };
+      },
+      offer: ({ id, text }) => {
+        const key = touch.on ? '' : 'F : ';
+        if (id === 'quetes') return { text: `Cible choisie : ${quarry()}`, act: `${key}choisir une chasse` };
+        if (id === 'forge') return { text: 'Fabriquer armes, armures et accessoires.', act: `${key}ouvrir la forge` };
+        if (id === 'coffre') return { text: 'Changer d’équipement.', act: `${key}ouvrir ton coffre` };
+        if (id !== 'portail') return { text };
+        if (!bestiary.has(chosen('foe'))) return { text: 'Choisis d’abord un monstre au comptoir de quête.' };
+        if (loading) return { text: 'Le monstre arrive…' };
+        if (bourg!.ready) return { text: 'Tu es prêt. T’éloigner annule aussi.', act: `${key}annuler` };
+        return { text: `Cible : ${quarry()}`, act: `${key}${link && members.length > 1 ? 'je suis prêt' : 'partir en chasse'}` };
+      },
+      act: ({ id }) => {
+        sound.play('clic');
+        if (id === 'portail') { if (link) bourg!.ready = !bourg!.ready; else void play(false); return; }
+        openMenu();
+        turnTo(id === 'quetes' ? 'chasse' : 'equipement');
+        satchel.reveal();
+      },
+      planned: (on) => { if (on) release(); else { loose = false; grab(); } }, // le plan se regarde curseur libre
+    });
+  }
+  /** Le menu ou le combat laissent la place au bourg. back : de retour de chasse, devant le portail. */
+  function enterTown(back = false): void {
+    bourg ??= openBourg();
+    playing = false;
+    strolling = true;
+    bourg.wear(satchel.look());
+    bourg.mates.sync(members, me);
+    bourg.appear(back, Math.max(0, members.findIndex((m) => m.id === me)));
+    document.body.classList.add('town-open');
+    $('town').hidden = false;
+  }
+  function leaveTown(): void {
+    if (!strolling) return;
+    bourg!.showPlan(false);
+    strolling = bourg!.ready = false;
+    document.body.classList.remove('town-open');
+    $('town').hidden = true;
+  }
+  function showStroll(): void {
+    $('stroll').firstElementChild!.textContent = strolling ? 'Retour au bourg' : 'Aller au bourg'; // petit écran : juste « Bourg »
+    $('stroll').hidden = joined();
+  }
+  /** Ferme le bilan ; vrai s'il était ouvert. */
+  function shutReport(): boolean {
+    if (!closeReport()) return false;
+    if (strolling) closeMenu();
+    return true;
+  }
+  /** Une image au bourg : la promenade continue menu ouvert, pour que les autres nous voient. */
+  function stroll(ms: number): void {
+    const town = bourg!;
+    rest += Math.min(100, ms);
+    for (; rest >= TICK; rest -= TICK) {
+      touch.tick();
+      const { x, z } = halted ? { x: 0, z: 0 } : steer();
+      town.step(x, z, !halted && sprinting());
+      if (link && !fighting && ++poses % 3 === 0) link.send({ t: 'walk', p: town.walk() });
+    }
+    between.k = rest / TICK;
+    const room = link ? `Salon ${$('room-code').textContent} · ${members.length} joueur${members.length > 1 ? 's' : ''} · ` : '';
+    town.note = `${room}Cible : ${quarry()}${touch.on ? '' : ' — Maj : courir · P : plan · Échap : menu'}`;
+    sound.listen({ x: town.hero.pos.x, z: town.hero.pos.z }, town.view.now.yaw);
+    town.draw(ms, pixels, $('outline').checked);
+  }
+  /** Qui est prêt au portail, et le décompte du départ. */
+  function gateNews({ ready, waiting, left }: Extract<ToClient, { t: 'town' }>): string {
+    if (left !== null) return `Départ dans ${Math.max(1, Math.ceil(left / 1000))}…`;
+    if (!ready.length) return '';
+    const names = waiting.map((id) => (id === me ? 'toi' : members.find((m) => m.id === id)?.name ?? '?'));
+    return `${ready.length}/${ready.length + waiting.length} au portail · on attend ${names.join(', ')}`;
+  }
+
   let halted = true; // menu ouvert : le temps est arrêté
   let openedAt = 0;
   let playing = false; // un combat est commencé et pas fini
@@ -1002,6 +1095,7 @@ async function start(): Promise<void> {
     playing &&= !settled();
     $('title').textContent = !playing ? 'Boss coop' : online() ? 'Le combat continue !' : gather && joined() ? 'La récolte continue !' : 'Pause';
     $('resume').hidden = !playing;
+    showStroll();
     satchel.show();
     showControls();
     $('menu').hidden = false;
@@ -1012,7 +1106,8 @@ async function start(): Promise<void> {
     touch.reset();
     $('menu').hidden = true;
     halted = false;
-    sound.calm(false);
+    if (strolling) bourg!.wear(satchel.look());
+    sound.calm(strolling);
     globalThis.focus(); // dans un cadre, le clavier ne vient qu'à la page active
     loose = false;
     grab();
@@ -1020,7 +1115,9 @@ async function start(): Promise<void> {
   async function play(training: boolean): Promise<void> {
     const foe = chosen('foe');
     if (!training && !bestiary.has(foe)) return;
-    if (!await fetched(foe)) return;
+    if (!await fetched(foe)) { if (!halted) openMenu(); return; } // parti du portail : le menu dit pourquoi
+    home = strolling;
+    leaveTown();
     $('training').checked = training;
     earns = !training;
     $('trainer').hidden = $('timeline').hidden = !training;
@@ -1066,11 +1163,16 @@ async function start(): Promise<void> {
     sound.play('clic');
     link?.send({ t: 'choose', foe: card.value });
   };
-  for (const id of ['fight', 'train', 'resume', 'create', 'join']) $(id).addEventListener('click', () => { if (touch.on) void goWide(); });
+  for (const id of ['fight', 'train', 'resume', 'stroll', 'create', 'join']) $(id).addEventListener('click', () => { if (touch.on) void goWide(); });
   $('fight').onclick = () => { if (link) link.send({ t: 'start' }); else void play(false); };
   $('train').onclick = () => void play(true);
   $('again').onclick = () => { closeReport(); $('fight').click(); };
-  $('report-close').onclick = () => closeReport();
+  $('report-close').onclick = () => shutReport();
+  $('stroll').onclick = () => {
+    if (gather) { home = true; stopHarvest(); return; } // la récolte est abandonnée : son bilan d'abord
+    if (!strolling) enterTown();
+    closeMenu();
+  };
   $('resume').onclick = () => { // les choix faits pendant la pause ne valent que pour un nouveau combat
     press('foe', Object.keys(actors).find((id) => actors[id] === boss)!);
     closeMenu();
@@ -1100,8 +1202,8 @@ async function start(): Promise<void> {
       if (what === 'burst') { if (down) keys.add('KeyF'); else keys.delete('KeyF'); } // tenu près d'un allié à terre : il le relève
       if (down) pressed[what] = true;
     },
-    look: (dx, dy) => { if (!halted) view.look(dx, dy, Number($('sensibilite').value) / 100); },
-    zoom: (times) => { if (!halted) view.scale(times); },
+    look: (dx, dy) => { if (!halted) turning()?.look(dx, dy, Number($('sensibilite').value) / 100); },
+    zoom: (times) => { if (!halted) turning()?.scale(times); },
     changed: () => queueMicrotask(() => { mouse.seen = false; if (touch.on && held()) document.exitPointerLock(); showControls(); }),
   });
   const padButtons = Object.fromEntries([...$('pad').querySelectorAll<HTMLElement>('[data-press]')].map((el) => [el.dataset.press!, el]));
@@ -1118,11 +1220,11 @@ async function start(): Promise<void> {
   }
   function release(): void { loose = true; if (held()) document.exitPointerLock(); }
   document.addEventListener('pointerlockchange', () => {
-    if (held() || halted || stopped || loose || settled() || !document.hasFocus()) return;
+    if (held() || halted || stopped || loose || (settled() && !strolling) || !document.hasFocus()) return;
     openMenu(); // Échap
   });
-  document.addEventListener('mousemove', (e) => { if (held() && !halted) view.look(e.movementX, e.movementY, Number($('sensibilite').value) / 100); });
-  canvas.addEventListener('wheel', (e) => { e.preventDefault(); if (!halted) view.zoom(Math.sign(e.deltaY)); }, { passive: false });
+  document.addEventListener('mousemove', (e) => { if (held() && !halted) turning()?.look(e.movementX, e.movementY, Number($('sensibilite').value) / 100); });
+  canvas.addEventListener('wheel', (e) => { e.preventDefault(); if (!halted) turning()?.zoom(Math.sign(e.deltaY)); }, { passive: false });
   for (const [id, first] of [['camera', 'libre'], ['sensibilite', '100']]) {
     try { $(id).value = localStorage.getItem(id) ?? first; } catch { $(id).value = first; }
     $(id).onchange = () => { try { localStorage.setItem(id, $(id).value); } catch { /* le réglage ne sera pas retenu */ } showControls(); $(id).blur(); if (!free()) view.goal.tilt = Math.max(38, view.goal.tilt); }; // au curseur, il faut voir le sol
@@ -1151,30 +1253,33 @@ async function start(): Promise<void> {
       if (!$('lab').hidden) release();
     }
     if (e.code === 'Escape' && !e.repeat) {
-      if (closeReport()) return;
+      if (shutReport()) return;
       if (!halted) openMenu();
-      else if (playing && performance.now() - openedAt > 300) $('resume').click(); // pas si ce même appui vient d'ouvrir le menu
+      else if ((playing || strolling) && performance.now() - openedAt > 300) $(playing ? 'resume' : 'stroll').click(); // pas si ce même appui vient d'ouvrir le menu
     }
     if (e.key.toLowerCase() === 'm' && !e.repeat) popup(sound.mute() ? 'son coupé' : 'son remis', hero.pos.clone().setY(2.6), '');
     if (halted) return; // le menu garde ses touches
     if (e.code === 'Space' || e.code === 'Tab' || e.code.startsWith('Arrow')) e.preventDefault();
     keys.add(e.code);
     if (e.repeat) return;
+    if (e.code === 'KeyZ' && !free()) quarter(-1);
+    if (e.code === 'KeyX' && !free()) quarter(1);
+    if (strolling && e.code === 'KeyF') bourg!.act();
+    if (strolling && e.code === 'KeyP') bourg!.showPlan(!bourg!.plan);
+    if (e.code === 'Tab' && free()) { if (held()) release(); else { loose = false; grab(); } }
+    if (strolling) return; // ni coups, ni sorts, ni potions au bourg
     if (e.code === 'Space') pressed.roll = true;
     if (e.code === 'KeyF') pressed.burst = true; // près d'un allié à terre, read() le relève à la place
     const spell = ['KeyQ', 'KeyE', 'KeyR'].indexOf(e.code); // A, E, R sur un clavier français
     if (spell >= 0) pressed.cast = SLOTS[spell];
     const flask = ['Digit1', 'Digit2'].indexOf(e.code); // sans Maj, même sur un clavier français
     if (flask >= 0) sip(FLASKS[flask]);
-    if (e.code === 'KeyZ' && !free()) view.goal.yaw -= Math.PI / 4;
-    if (e.code === 'KeyX' && !free()) view.goal.yaw += Math.PI / 4;
-    if (e.code === 'Tab' && free()) { if (held()) release(); else { loose = false; grab(); } }
   });
   addEventListener('keyup', (e) => keys.delete(e.code));
   addEventListener('blur', () => { // sans clavier, on ne laisse pas le monstre frapper
     keys.clear();
     mouse.left = mouse.right = false;
-    if (!halted && !stopped && !settled() && !joined()) openMenu();
+    if (!halted && !stopped && !settled() && !joined() && !strolling) openMenu();
   });
 
   for (const [type, down] of [['pointerdown', true], ['pointerup', false], ['pointercancel', false], ['pointerleave', false]] as const)
@@ -1184,7 +1289,7 @@ async function start(): Promise<void> {
   $('pad-menu').onclick = () => openMenu();
   $('trainer-title').onclick = () => { $('trainer').classList.toggle('folded'); };
   const upright = matchMedia('(orientation: portrait)');
-  const interrupted = () => { if (touch.on && !halted && !stopped && !settled() && !joined()) openMenu(); };
+  const interrupted = () => { if (touch.on && !halted && !stopped && !settled() && !joined() && !strolling) openMenu(); };
   upright.addEventListener('change', () => { if (upright.matches) interrupted(); });
   document.addEventListener('visibilitychange', () => { if (document.hidden) { touch.reset(); interrupted(); } }); // un appel, un autre onglet
   document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement) interrupted(); }); // le geste « retour » d'Android
@@ -1192,6 +1297,7 @@ async function start(): Promise<void> {
   addEventListener('pointermove', (e) => { if (e.pointerType !== 'touch') Object.assign(mouse, { x: e.clientX, y: e.clientY, seen: true }); });
   // « mousedown » et non « pointerdown » : ce dernier ne signale pas un 2e bouton appuyé pendant que le 1er est tenu.
   canvas.addEventListener('mousedown', (e) => {
+    if (strolling && bourg!.plan) return;
     if (e.button === 1) e.preventDefault(); // sinon le navigateur se met à faire défiler
     // Pas de preventDefault pour les autres : dans un cadre, il empêcherait la page de recevoir le clavier.
     globalThis.focus();
@@ -1263,8 +1369,7 @@ async function start(): Promise<void> {
   }
   function read(): SlayerInput {
     touch.tick();
-    const x = touch.stick.x + Number(keys.has('KeyD') || keys.has('ArrowRight')) - Number(keys.has('KeyA') || keys.has('ArrowLeft'));
-    const z = touch.stick.y + Number(keys.has('KeyS') || keys.has('ArrowDown')) - Number(keys.has('KeyW') || keys.has('ArrowUp'));
+    const { x, z } = steer();
     const move = new THREE.Vector3(x, 0, z).applyAxisAngle(new THREE.Vector3(0, 1, 0), view.goal.yaw); // relatif à la caméra
     let input: SlayerInput = { ...noInput(script ? hero.h.facing : aim()), ...(!script && hero.weapon === BOW ? bowSight() : {}), mx: move.x, my: move.z, ...pressed, leftHeld: mouse.left, rightHeld: mouse.right, sprint: sprinting(), ...script };
     if (halted && !script) input = noInput(hero.h.facing); // menu ouvert en plein combat à plusieurs
@@ -1284,6 +1389,11 @@ async function start(): Promise<void> {
     return input;
   }
 
+  /** La direction demandée, au clavier ou au joystick, dans l'image. */
+  const steer = () => ({
+    x: touch.stick.x + Number(keys.has('KeyD') || keys.has('ArrowRight')) - Number(keys.has('KeyA') || keys.has('ArrowLeft')),
+    z: touch.stick.y + Number(keys.has('KeyS') || keys.has('ArrowDown')) - Number(keys.has('KeyW') || keys.has('ArrowUp')),
+  });
   const sprinting = () => touch.sprint || keys.has('ShiftLeft') || keys.has('ShiftRight');
 
   // ---- À plusieurs ----
@@ -1363,17 +1473,31 @@ async function start(): Promise<void> {
   function receive(m: ToClient): void {
     if (m.t === 'refused') { leaveRoom(m.why); return; }
     if (m.t === 'room') {
+      const first = !members.length;
       me = m.you;
       members = m.members;
       fighting = m.fighting;
       host = { id: m.host, open: m.open };
       allies.sync(members, me);
+      bourg?.mates.sync(members, me);
+      if (bourg && (m.fighting || members.length < 2)) bourg.news = '';
       showProgress();
       press('foe', m.foe);
       ahead(m.foe);
       try { history.replaceState(null, '', `?${lagParam()}salon=${m.code}`); } catch { /* cadre sans adresse */ }
       $('room-code').textContent = m.code;
       showRoom();
+      showStroll();
+      if (first && !m.fighting && !offBourg) { // le salon ouvre sur le bourg
+        if (!strolling) enterTown();
+        closeMenu();
+      }
+      return;
+    }
+    if (m.t === 'town') {
+      if (!strolling) return;
+      bourg!.mates.receive(m.walks);
+      bourg!.news = gateNews(m);
       return;
     }
     if (m.t === 'go') {
@@ -1383,6 +1507,8 @@ async function start(): Promise<void> {
         return;
       }
       const mine = members.find((x) => x.id === me);
+      home = !offBourg;
+      leaveTown();
       $('training').checked = false;
       earns = true;
       $('trainer').hidden = $('timeline').hidden = true;
@@ -1493,9 +1619,12 @@ async function start(): Promise<void> {
     members = [];
     world = null;
     allies.clear();
+    bourg?.mates.sync([], 0);
+    if (bourg) { bourg.ready = false; bourg.news = ''; }
     try { history.replaceState(null, '', lagParam() ? `?${lagParam().slice(0, -1)}` : location.pathname); } catch { /* cadre sans adresse */ }
     if (during) { playing = false; choose(boss.foe.sheet.id); }
     if (!halted) openMenu();
+    showStroll();
     $('resume').hidden = !playing;
     showProgress();
     showRoom();
@@ -1925,7 +2054,8 @@ async function start(): Promise<void> {
       since = now;
     }
     if (!$('menu').hidden && $('preview').clientWidth) preview.draw(satchel.look(true), ms);
-    if (!stopped && (!halted || joined())) advance(ms);
+    if (strolling && !stopped) stroll(ms);
+    else if (!stopped && (!halted || joined())) advance(ms);
     else draw(ms);
     requestAnimationFrame(frame);
   };
@@ -1949,6 +2079,7 @@ async function start(): Promise<void> {
     view, advance: (ms: number) => { stopped = false; advance(ms); stopped = true; },
     step, keys, choose, pick, summon, struck, sound,
     get hero() { return hero; },
+    get bourg() { return strolling ? bourg : null; },
     get lasted() { return lasted; }, get tally() { return tally; }, get gather() { return gather; }, meatNear,
     kill() { boss.sim.hp = 1; },
     get allies() { return [...allies.list.values()].map((a) => ({ id: a.id, weaponId: a.weaponId, look: a.look, x: a.hero.pos.x, z: a.hero.pos.z, action: a.hero.h.action, shell: a.hero.h.shell, move: a.hero.h.move, hp: a.hero.h.hp, down: a.down, lift: a.lift, seen: a.seen })); },

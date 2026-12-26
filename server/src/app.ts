@@ -41,7 +41,7 @@ export function createApp(version: string, data = ':memory:'): Server & { rooms:
     socket.on('error', () => socket.terminate());
     const send = (m: ToClient) => {
       // Une connexion bouchée saute des états du monde plutôt que de les empiler : ils seraient périmés.
-      if (socket.readyState === socket.OPEN && (m.t !== 'world' || socket.bufferedAmount < 60_000)) socket.send(JSON.stringify(m));
+      if (socket.readyState === socket.OPEN && ((m.t !== 'world' && m.t !== 'town') || socket.bufferedAmount < 60_000)) socket.send(JSON.stringify(m));
     };
     let seat: Seat | null = null;
     let budget = MAX_PER_SECOND;

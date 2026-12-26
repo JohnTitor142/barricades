@@ -4,17 +4,19 @@ import { test } from 'node:test';
 import { WebSocket } from 'ws';
 import { beginAttack, createBoss } from '../../shared/src/boss.ts';
 import { BOSSES } from '../../shared/src/content/bosses.ts';
+import { BOURG } from '../../shared/src/content/bourg.ts';
+import { spawn } from '../../shared/src/ville.ts';
 import { COOP } from '../../shared/src/coop.ts';
 import { HARVEST } from '../../shared/src/content/harvest.ts';
 import { GREATSWORD } from '../../shared/src/content/greatsword.ts';
-import { PROTOCOL, type ToClient, type World, pack } from '../../shared/src/protocol.ts';
+import { PROTOCOL, type ToClient, type World, pack, packWalk } from '../../shared/src/protocol.ts';
 import { createSlayer } from '../../shared/src/slayer.ts';
 import { createApp } from '../src/app.ts';
 import { SLAYER } from '../../shared/src/content/weapon.ts';
 import { WEAPONS } from '../../shared/src/content/weapons.ts';
 import { ARMS } from '../../shared/src/content/arsenal.ts';
 import { LEATHER, kitOf } from '../../shared/src/content/armor.ts';
-import { MOST_DAMAGE, Rooms, type Seat } from '../src/rooms.ts';
+import { DEPART_MS, MOST_DAMAGE, Rooms, type Seat } from '../src/rooms.ts';
 
 const hello = (code = '', name = 'Ana') => ({ t: 'join', v: PROTOCOL, code, name, weapon: 'lames' });
 
@@ -281,4 +283,93 @@ test('salon : le niveau du premier décide des monstres ; les invités suivent, 
   assert.equal(last().foe, 'phenix');
   rooms.leave(host);
   assert.deepEqual([last().host, last().foe, last().open.length], [2, 'behemoth', 4]);
+});
+
+/** Des joueurs au bourg : `where` dit où est chacun (vrai : au portail) et `ready` s'il est prêt. */
+function village(n: number) {
+  const rooms = new Rooms(4);
+  const bots = [new Bot(rooms)];
+  while (bots.length < n) bots.push(new Bot(rooms, bots[0].code));
+  const who = bots.map(() => ({ gate: true, ready: false, here: true }));
+  const run = (ms: number) => {
+    for (let t = 0; t < ms; t += 1000 / 60) {
+      bots.forEach((b, i) => { if (who[i].here) b.say({ t: 'walk', p: packWalk(spawn(BOURG, who[i].gate, i), 1, 0, 0, false, who[i].ready) }); });
+      rooms.step();
+    }
+  };
+  return { rooms, bots, who, run, room: bots[0].seat.room };
+}
+
+test('au bourg : chacun voit les autres marcher ; une place impossible est ignorée', () => {
+  const { bots, run } = village(2);
+  run(100);
+  const { walks } = bots[1].last('town')!;
+  assert.deepEqual(walks.map(([id]) => id), [1, 2]);
+  assert.ok(Math.abs(walks[0][1][0] - spawn(BOURG, true, 0).x) < 0.01);
+  for (const p of [null, [1, 2], [NaN, 0, 0, 0, 0, 0, 0, 1], [9999, 0, 0, 0, 0, 0, 0, 1], ['a', 0, 0, 0, 0, 0, 0, 1]]) bots[0].say({ t: 'walk', p });
+  assert.deepEqual(bots[0].seat.player.walk, walks[0][1]);
+});
+
+test('au portail : la chasse part 3 s après que tous sont prêts, et on peut se raviser', () => {
+  const { bots, who, run, room } = village(2);
+  who[0].ready = true;
+  run(DEPART_MS + 1000);
+  assert.equal(room.boss, null, 'un seul prêt : on attend');
+  assert.deepEqual([bots[0].last('town')!.ready, bots[0].last('town')!.waiting, bots[0].last('town')!.left], [[1], [2], null]);
+  Object.assign(who[1], { ready: true, gate: false });
+  run(DEPART_MS + 1000);
+  assert.equal(room.boss, null, 'prêt, mais loin du portail : on attend');
+  who[1].gate = true;
+  run(DEPART_MS - 500);
+  assert.ok(bots[0].last('town')!.left! < 700);
+  who[1].ready = false;
+  run(1000);
+  assert.equal(room.boss, null, 'il s’est ravisé');
+  who[1].ready = true;
+  run(DEPART_MS - 500);
+  assert.equal(room.boss, null, 'le décompte est reparti de zéro');
+  run(600);
+  assert.ok(room.boss);
+  assert.ok(bots.every((b) => b.last('go')));
+});
+
+test('au portail : un onglet caché ne bloque pas les autres, une page qui charge est attendue 20 s, et seul on part tout de suite', () => {
+  const away = village(2);
+  away.run(100);
+  away.who[1].here = false;
+  away.who[0].ready = true;
+  away.run(2000);
+  assert.equal(away.room.boss, null);
+  away.run(DEPART_MS + 1000);
+  assert.ok(away.room.boss, 'onglet caché');
+  const slow = village(2);
+  slow.who[1].here = false;
+  slow.who[0].ready = true;
+  slow.run(19_000);
+  assert.equal(slow.room.boss, null, 'sa page charge');
+  slow.run(5000);
+  assert.ok(slow.room.boss);
+  const alone = village(1);
+  alone.who[0].ready = true;
+  alone.run(100);
+  assert.ok(alone.room.boss);
+});
+
+test('une promenade envoyée pendant un combat ou la récolte ne compte pas ; après, tout le monde se retrouve', () => {
+  const { bots, who, run, room } = village(2);
+  for (const w of who) w.ready = true;
+  run(DEPART_MS + 200);
+  assert.ok(room.boss);
+  assert.ok(bots.every((b) => b.seat.player.walk === null));
+  room.boss!.hp = 1;
+  bots[0].pose();
+  bots[0].say({ t: 'hit', damage: 5, part: 'corps', back: false, x: 0, y: 0, h: 1 });
+  assert.ok(room.harvest);
+  run(200);
+  assert.ok(room.harvest && bots.every((b) => b.seat.player.walk === null));
+  for (const w of who) w.ready = false;
+  room.harvest!.left = 0;
+  run(300);
+  assert.equal(room.harvest, null);
+  assert.equal(bots[0].last('town')!.walks.length, 2);
 });

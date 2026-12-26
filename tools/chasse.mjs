@@ -24,7 +24,7 @@ const open = async (query = '', dry = 0) => {
   page.on('pageerror', (e) => check('page sans erreur', false, e.message));
   await page.addInitScript(() => { const draw = window.requestAnimationFrame.bind(window); window.requestAnimationFrame = (f) => setTimeout(() => draw(f), 400); }); // sans carte graphique, dessiner bloque tout
   await page.addInitScript((dry) => { localStorage.sac ??= JSON.stringify({ v: 1, xp: 1100, bag: {}, dry }); }, dry ? { vouivre: dry } : {});
-  await page.goto(`${base}?retard=0${query}`, { timeout: 120_000 });
+  await page.goto(`${base}?retard=0&bourg=non${query}`, { timeout: 120_000 });
   await page.waitForFunction(() => window.maquette3d && !document.getElementById('create').disabled, null, { timeout: 60_000 });
   return page;
 };

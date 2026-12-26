@@ -19,6 +19,7 @@ export interface Town {
 export interface Place { x: number; z: number; y: number; floor: string }
 
 export const NEAR = 2.6; // m : à cette distance d'une station, on peut s'en servir
+export const MEET = 5; // m : autour du portail, on peut attendre les autres pour partir
 const GIRTH = 0.35; // m : un habitant ne se traverse pas
 const EDGE = Array.from({ length: 8 }, (_, i) => [Math.cos((i * Math.PI) / 4), Math.sin((i * Math.PI) / 4)] as const);
 
@@ -161,6 +162,18 @@ export function stationNear(town: Town, p: Place): Station | null {
   const far = (s: Station) => (Math.abs(s.at[2] - p.y) > 1 ? Infinity : Math.hypot(s.at[0] - p.x, s.at[1] - p.z));
   const best = town.stations.reduce((a, b) => (far(b) < far(a) ? b : a));
   return far(best) <= NEAR ? best : null;
+}
+
+/** Est-il au portail, là où l'équipe se retrouve pour partir ? */
+export function atGate(town: Town, x: number, z: number, y: number): boolean {
+  const gate = town.stations.find((s) => s.id === 'portail');
+  return Boolean(gate) && Math.hypot(gate!.at[0] - x, gate!.at[1] - z) <= MEET && Math.abs(gate!.at[2] - y) < 1.5;
+}
+/** Où apparaître : à l'arrivée du bourg, ou devant le portail au retour d'une chasse. Le n-ième joueur, côte à côte avec les autres. */
+export function spawn(town: Town, back: boolean, n = 0): Place {
+  const gate = back && town.stations.find((s) => s.id === 'portail');
+  const [x, z, y] = gate ? gate.at : town.start;
+  return stand(town, x + [0, 1.3, -1.3, 2.6][n % 4], z, y) ?? stand(town, x, z, y) ?? arrival(town);
 }
 
 /** Explore tout ce qui est accessible depuis `from`, par cases de `cell` m : la distance de marche de chacune (algorithme de Dijkstra). */
