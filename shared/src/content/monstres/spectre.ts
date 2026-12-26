@@ -7,7 +7,7 @@ export const SPECTRE: Monstre = {
     spectre_flamme: { name: 'Flamme sans corps', from: 'Terrasse le Spectre', look: { shape: 'noyau', tint: '#4fb0ff', rank: 4 } },
   },
   sheet: {
-    id: 'spectre', hp: 5000, size: 1.4 * BOSS_SIZE, girth: 1.4, pace: 1, turn: 1.6, walkSpeed: 2.2, stopAt: 8,
+    id: 'spectre', rank: 4, hp: 5000, size: 1.4 * BOSS_SIZE, girth: 1.4, pace: 1, turn: 1.6, walkSpeed: 2.2, stopAt: 8,
     parry: { ms: 1500, push: 1.5 },
     weak: { feu: 2, eau: 1, foudre: 1, glace: 0, dragon: 3 },
     frail: { poison: 0, paralysie: 2, sommeil: 1, explosion: 3 },

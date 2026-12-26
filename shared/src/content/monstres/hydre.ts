@@ -7,7 +7,7 @@ export const HYDRE: Monstre = {
     hydre_ecaille: { name: 'Écaille abyssale', from: 'Terrasse l’Hydre', look: { shape: 'ecaille', tint: '#2a55b0', rank: 4 } },
   },
   sheet: {
-    id: 'hydre', hp: 7200, size: 2 * BOSS_SIZE, girth: 1.4, pace: 1, turn: 1.3, walkSpeed: 1.9, stopAt: 11,
+    id: 'hydre', rank: 4, hp: 7200, size: 2 * BOSS_SIZE, girth: 1.4, pace: 1, turn: 1.3, walkSpeed: 1.9, stopAt: 11,
     parry: { ms: 1600, push: 2 },
     weak: { feu: 1, eau: 0, foudre: 3, glace: 2, dragon: 1 },
     frail: { poison: 1, paralysie: 2, sommeil: 3, explosion: 1 },

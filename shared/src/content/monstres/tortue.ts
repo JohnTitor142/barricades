@@ -7,7 +7,7 @@ export const TORTUE: Monstre = {
     tortue_coeur: { name: 'Cœur de lave', from: 'Terrasse la Tortue-volcan', look: { shape: 'noyau', tint: '#ff7a2a', rank: 4 } },
   },
   sheet: {
-    id: 'tortue', hp: 8000, size: 2.1 * BOSS_SIZE, girth: 2.1, pace: 0.8, turn: 1, walkSpeed: 1.1, stopAt: 12.5,
+    id: 'tortue', rank: 4, hp: 8000, size: 2.1 * BOSS_SIZE, girth: 2.1, pace: 0.8, turn: 1, walkSpeed: 1.1, stopAt: 12.5,
     parry: { ms: 1500, push: 0.5 },
     weak: { feu: 0, eau: 2, foudre: 1, glace: 3, dragon: 1 },
     frail: { poison: 1, paralysie: 1, sommeil: 3, explosion: 2 },

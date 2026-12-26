@@ -7,7 +7,7 @@ export const BASILIC: Monstre = {
     basilic_oeil: { name: 'Œil hypnotique', from: 'Terrasse le Basilic', look: { shape: 'oeil', tint: '#9fdcff', rank: 4 } },
   },
   sheet: {
-    id: 'basilic', hp: 6000, size: 1.1 * BOSS_SIZE, girth: 1.7, pace: 1, turn: 1.7, walkSpeed: 2.8, stopAt: 8,
+    id: 'basilic', rank: 2, hp: 6000, size: 1.1 * BOSS_SIZE, girth: 1.7, pace: 1, turn: 1.7, walkSpeed: 2.8, stopAt: 8,
     parry: { ms: 1500, push: 1 },
     weak: { feu: 1, eau: 2, foudre: 0, glace: 3, dragon: 1 },
     frail: { poison: 3, paralysie: 2, sommeil: 0, explosion: 1 },

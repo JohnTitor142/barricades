@@ -8,7 +8,7 @@ import { LEATHER } from '../../shared/src/content/armor.ts';
 import { Accounts, Limiter } from '../src/accounts.ts';
 import { createApp } from '../src/app.ts';
 
-const SAVE = { bag: { corne: 2 }, made: ['vouivre_casque'], worn: { ...LEATHER, casque: 'vouivre_casque' }, weapon: 'arc' };
+const SAVE = { bag: { corne: 2 }, made: ['vouivre_casque'], worn: { ...LEATHER, casque: 'vouivre_casque' }, weapon: 'arc', xp: 430, kills: { vouivre: 2 }, best: { vouivre: 71_000 }, dry: { vouivre: 1 }, taught: ['arc'] };
 
 test('compte : créé, retrouvé après un redémarrage ; le mot de passe n’est jamais écrit', async () => {
   const folder = mkdtempSync(join(tmpdir(), 'boss-'));
@@ -82,4 +82,15 @@ test('routes : s’inscrire, sauver, conflit entre deux appareils, se déconnect
     assert.deepEqual(codes, [...Array(10).fill(401), 429]);
     assert.equal((await call('POST', 'login', { name: 'Testeur', password: 'mot-de-passe' })).status, 429, 'même le bon, le temps que ça se calme');
   } finally { server.close(); server.closeAllConnections(); }
+});
+
+test('compte : une page restée ouverte sur l’ancienne version ne fait pas perdre les niveaux', async () => {
+  const a = new Accounts(':memory:');
+  const { token } = await a.register('Ancien', 'mot-de-passe');
+  const id = a.who(token)!;
+  assert.ok(a.write(id, 0, SAVE));
+  const { bag, made, worn, weapon } = SAVE;
+  assert.ok(a.write(id, 1, { bag: { ...bag, corne: 5 }, made, worn, weapon }));
+  assert.deepEqual(a.read(id).save, { ...SAVE, bag: { corne: 5 } });
+  a.close();
 });

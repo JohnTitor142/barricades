@@ -4,7 +4,7 @@ import type { Worn } from './content/armor.ts';
 import type { Shot } from './shots.ts';
 import type { Slayer } from './slayer.ts';
 
-export const PROTOCOL = 14;
+export const PROTOCOL = 15;
 
 /** Ce que les autres voient de mon chasseur, en tableau pour rester court (30 fois par seconde). */
 export type Pose = [x: number, y: number, facing: number, hp: number, stamina: number, drawn: number, action: number, t: number, move: string,
@@ -32,8 +32,8 @@ export function validPose(p: unknown): p is Pose {
 /** weapon : son modèle d'arme (arsenal.ts). worn : ses trois pièces d'armure. */
 export interface Member { id: number; name: string; weapon: string; worn: Worn }
 export type ToServer =
-  | { t: 'join'; v: number; code: string; name: string; weapon: string; worn: Worn } // code vide : créer un salon
-  | { t: 'choose'; weapon?: string; worn?: Worn; foe?: string }
+  | { t: 'join'; v: number; code: string; name: string; weapon: string; worn: Worn; open: string[] } // code vide : créer un salon ; open : monstres que son niveau lui ouvre
+  | { t: 'choose'; weapon?: string; worn?: Worn; foe?: string; open?: string[] }
   | { t: 'start' }
   | { t: 'pose'; p: Pose }
   | { t: 'hit'; damage: number; part: string; back: boolean; x: number; y: number; h: number; burst?: boolean } // back : dans le dos ; burst : Rupture sur une plaie
@@ -56,7 +56,7 @@ export interface World {
   lives: number;
 }
 export type ToClient =
-  | { t: 'room'; code: string; you: number; members: Member[]; foe: string; fighting: boolean }
+  | { t: 'room'; code: string; you: number; members: Member[]; foe: string; fighting: boolean; host: number; open: string[] } // host : le plus ancien du salon ; open : les monstres que son niveau ouvre à tous
   | { t: 'go'; foe: string; hp: number; x: number; y: number }
   | World
   | { t: 'hit'; by: number; damage: number; part: string; x: number; y: number; h: number; burst: boolean }

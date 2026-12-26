@@ -568,7 +568,7 @@ distincts et animés, dont les parties cassées servent à fabriquer des armes p
 - À deux joueurs, `node tools/meute.mjs` ouvre le combat contre chacun des 25, casse toutes les parties, empoisonne, gagne et compte le butin des deux.
 - Pas mesuré : la difficulté pour un humain, les combats avec les armes à élément, l'esquive avec une autre arme que l'épée (l'invincibilité de la roulade est la même pour toutes).
 
-## TÉLÉPHONE (26/12/2026, EN ATTENTE d'avis, PAS en ligne)
+## TÉLÉPHONE (EN LIGNE le 26/12/2026, EN ATTENTE d'avis)
 - **Détection** : le DOIGT, pas la taille de l'écran. `pointer: coarse` au chargement, puis le dernier appui décide (toucher = boutons, clic de souris = clavier et souris) : tablettes et PC
   tactiles compris. La TAILLE (moins de 560 px de haut) ne change que la mise en page du menu. Tout est dans `client/src/maquette3d/tactile.ts` et la fin du CSS de `index.html`.
 - **Main gauche** : joystick flottant, posé où le pouce touche (42 % gauche de l'écran). Poussé à plus de 92 px pendant 0,18 s : course, arme rangée (loin exprès, pour ne pas ranger l'arme par accident).
@@ -583,3 +583,14 @@ distincts et animés, dont les parties cassées servent à fabriquer des armes p
 - Sous 32 images/s pendant 2,5 s, les pixels grossissent d'un cran.
 - Contrôle : `node tools/tactile.mjs`, vrais appuis à plusieurs doigts sur 568×320 et 863×360 (cibles de 40 px au moins, rien de caché ni de chevauché).
 - Pas mesuré : un VRAI téléphone (fluidité, chaleur, Safari, encoche, taille ressentie des boutons), et la coop au doigt.
+
+## BOUCLE DE CHASSE (demandée le 26/12/2026 ; par lots, PAS en ligne tant que ce n'est pas écrit ici)
+Décidé avec l'utilisateur : 8 à 10 min par monstre à équipement équivalent, par étapes (5 à 6 min d'abord) ; gemme à 17 % par dépeçage, sûre à la 5e chasse,
+nécessaire une seule fois par set, arme comprise ; tutoriel contre la Vouivre ; pas de signaux en coop (ils jouent en vocal). Ensuite, revue des monstres un par un : phases, milieu, armure ; certains seront retirés.
+
+### Lot 1 : niveaux de compte et rangs
+- `shared/src/rank.ts` : rang d'un monstre (`rank` de sa fiche) = niveau de ses armes - 1. Rangs ouverts aux niveaux 1, 4, 8, 12 ; un niveau = 100 d'expérience ; victoire 100, ou 130 contre un monstre
+  du plus haut rang ouvert ; défaite 40 au plus, selon les dégâts faits. 9 chasses ouvrent tout, sans jamais refaire un monstre (testé). Vaincu une fois (chez un ami) = ouvert. Entraînement libre.
+- Sauvegarde : `xp`, `kills`, `best`, `dry`, `taught`. Une sauvegarde d'avant reçoit le rang des monstres dont elle a des matériaux ou des objets. Un onglet resté sur l'ancienne page n'envoie pas ces champs :
+  le serveur garde les siens (`accounts.ts`), et la page neuve relit le serveur (`coffre.ts`, version -1).
+- Coop : le plus ancien du salon (★) décide des monstres ouverts, tout le monde peut choisir parmi eux. `PROTOCOL` 15.

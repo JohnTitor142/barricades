@@ -22,6 +22,7 @@ export const MOST_DAMAGE = 1300;
 
 interface Player {
   id: number; name: string; weapon: string; worn: Worn; send: (m: ToClient) => void;
+  open: string[]; // monstres que son niveau lui ouvre : ceux du premier du salon valent pour tous
   pose: Pose | null; silent: number; down: number; lift: number; rising: number;
 }
 interface Room {
@@ -29,6 +30,8 @@ interface Room {
 }
 export interface Seat { room: Room; player: Player }
 
+/** Les monstres du premier rang, et ceux qu'il annonce. (On le croit : on joue entre amis.) */
+const openOf = (said: unknown): string[] => Object.keys(BOSSES).filter((id) => BOSSES[id].rank === 1 || (Array.isArray(said) && said.includes(id)));
 const finite = (...values: unknown[]): boolean => values.every((v) => typeof v === 'number' && Number.isFinite(v));
 
 export class Rooms {
@@ -55,7 +58,7 @@ export class Rooms {
     }
     const id = room.nextId++;
     const name = String(m.name ?? '').replace(/\p{C}/gu, '').trim().slice(0, 16) || `Joueur ${id}`;
-    const player: Player = { id, name, weapon: Object.hasOwn(ARMS, String(m.weapon)) ? String(m.weapon) : 'epee', worn: armorOf(m.worn), send, pose: null, silent: 0, down: 0, lift: 0, rising: 0 };
+    const player: Player = { id, name, weapon: Object.hasOwn(ARMS, String(m.weapon)) ? String(m.weapon) : 'epee', worn: armorOf(m.worn), open: openOf(m.open), send, pose: null, silent: 0, down: 0, lift: 0, rising: 0 };
     room.players.push(player);
     room.empty = 0;
     this.tell(room);
@@ -70,7 +73,10 @@ export class Rooms {
 
   private tell(room: Room): void {
     const members = room.players.map(({ id, name, weapon, worn }) => ({ id, name, weapon, worn }));
-    for (const p of room.players) p.send({ t: 'room', code: room.code, you: p.id, members, foe: room.foe, fighting: Boolean(room.boss) });
+    const [host] = room.players;
+    if (!host) return;
+    if (!room.boss && !host.open.includes(room.foe)) room.foe = 'behemoth'; // le premier est parti, le suivant n'a pas ce rang
+    for (const p of room.players) p.send({ t: 'room', code: room.code, you: p.id, members, foe: room.foe, fighting: Boolean(room.boss), host: host.id, open: host.open });
   }
   private toAll(room: Room, m: ToClient, except?: Player): void { for (const p of room.players) if (p !== except) p.send(m); }
 
@@ -89,7 +95,8 @@ export class Rooms {
       if (room.boss) return; // pas en plein combat
       if (Object.hasOwn(ARMS, String(m.weapon))) player.weapon = String(m.weapon);
       if (m.worn) player.worn = armorOf(m.worn);
-      if (Object.hasOwn(BOSSES, String(m.foe))) room.foe = String(m.foe);
+      if (m.open) player.open = openOf(m.open);
+      if (room.players[0].open.includes(String(m.foe))) room.foe = String(m.foe);
       this.tell(room);
     } else if (m.t === 'start') {
       if (room.boss) return;

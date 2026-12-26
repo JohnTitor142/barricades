@@ -1,9 +1,10 @@
 // Le butin, la fabrication et ce qu'on porte. PUR : pas de hasard, pas d'accès au navigateur (la page lit et écrit le texte).
 import { LEATHER, PIECES, type Worn } from './content/armor.ts';
-import type { BossSheet } from './content/bosses.ts';
+import { BOSSES, type BossSheet } from './content/bosses.ts';
 import { MATERIALS } from './content/materials.ts';
 import { SLOTS, type Slot } from './content/spells.ts';
 import { ARMS } from './content/arsenal.ts';
+import { MOST_XP, xpFor } from './rank.ts';
 import { CHARMS, type Charms, TRINKETS, type Trinket } from './content/trinkets.ts';
 
 /** Combien de chaque matériau. */
@@ -26,7 +27,16 @@ export function claim(sheet: BossSheet, broken: (part: string) => boolean, dead:
 }
 
 /** Tout ce qu'un joueur possède. made : tout ce qu'il a fabriqué ; worn : armure, et accessoires s'il en porte ; weapon : l'arme en main (arsenal.ts). */
-export interface Save { bag: Bag; made: string[]; worn: Worn & Charms; weapon: string }
+export interface Save {
+  bag: Bag; made: string[]; worn: Worn & Charms; weapon: string;
+  xp: number; // expérience du compte (rank.ts)
+  kills: Bag; // victoires, par monstre
+  best: Record<string, number>; // meilleur temps (ms), par monstre
+  dry: Bag; // chasses d'affilée sans sa gemme, par monstre
+  taught: string[]; // leçons déjà proposées ou finies : un type d'arme, ou « vu »
+}
+/** Ce qu'une page d'avant les niveaux n'envoie pas : le serveur garde alors ce qu'il avait. */
+export const LATER = ['xp', 'kills', 'best', 'dry', 'taught'] as const;
 /** Un emplacement du chasseur. */
 export type Place = 'arme' | Slot | Trinket;
 export const placeOf = (id: string): Place => (Object.hasOwn(ARMS, id) ? 'arme' : Object.hasOwn(CHARMS, id) ? CHARMS[id].place : PIECES[id].slot);
@@ -61,7 +71,14 @@ export function readSave(text: string | null): Save {
   try { saved = Object(JSON.parse(text ?? '')); } catch { /* rien de lisible */ }
   const bag = Object.fromEntries(Object.entries(Object(saved.bag)).filter((x): x is [string, number] => Object.hasOwn(MATERIALS, x[0]) && Number.isInteger(x[1]) && (x[1] as number) > 0).map(([id, n]) => [id, Math.min(MOST, n)]));
   const made = [...new Set(Array.isArray(saved.made) ? saved.made : [])].filter((id): id is string => typeof id === 'string' && Boolean(costOf(id)));
-  const s: Save = { bag, made, worn: { ...LEATHER }, weapon: 'epee' };
+  const whole = (n: unknown): n is number => Number.isInteger(n) && (n as number) > 0;
+  const byFoe = (from: unknown, most: number) => Object.fromEntries(Object.entries(Object(from)).filter((x): x is [string, number] => Object.hasOwn(BOSSES, x[0]) && whole(x[1])).map(([id, n]) => [id, Math.min(most, n)]));
+  const s: Save = {
+    bag, made, worn: { ...LEATHER }, weapon: 'epee',
+    xp: whole(saved.xp) || saved.xp === 0 ? Math.min(MOST_XP, saved.xp as number) : xpFor([...Object.keys(bag), ...made.flatMap((id) => Object.keys(costOf(id)!))]),
+    kills: byFoe(saved.kills, MOST), best: byFoe(saved.best, 86_400_000), dry: byFoe(saved.dry, MOST),
+    taught: [...new Set(Array.isArray(saved.taught) ? saved.taught : [])].filter((x): x is string => typeof x === 'string' && x.length < 12).slice(0, 12),
+  };
   if (typeof saved.weapon === 'string' && Object.hasOwn(ARMS, saved.weapon) && owns(s, saved.weapon)) s.weapon = saved.weapon;
   for (const place of [...SLOTS, ...TRINKETS]) {
     const id = Object(saved.worn)[place];
@@ -72,19 +89,30 @@ export function readSave(text: string | null): Save {
 
 /** Deux appareils ont avancé depuis `base` : on garde les gains des deux. Ce que j'ai changé moi (armure, arme) l'emporte. */
 export function merge(base: Save, mine: Save, theirs: Save): Save {
-  const bag: Bag = {};
-  for (const id of Object.keys({ ...mine.bag, ...theirs.bag })) {
-    const n = Math.min(MOST, (theirs.bag[id] ?? 0) + (mine.bag[id] ?? 0) - (base.bag[id] ?? 0));
-    if (n > 0) bag[id] = n;
-  }
+  const both = (key: 'bag' | 'kills'): Bag => {
+    const sum: Bag = {};
+    for (const id of Object.keys({ ...mine[key], ...theirs[key] })) {
+      const n = Math.min(MOST, (theirs[key][id] ?? 0) + (mine[key][id] ?? 0) - (base[key][id] ?? 0));
+      if (n > 0) sum[id] = n;
+    }
+    return sum;
+  };
+  const best = { ...theirs.best };
+  for (const [id, ms] of Object.entries(mine.best)) best[id] = Math.min(ms, best[id] ?? ms);
+  const dry = { ...theirs.dry };
+  for (const id of Object.keys({ ...base.dry, ...mine.dry })) if (mine.dry[id] !== base.dry[id]) { if (mine.dry[id]) dry[id] = mine.dry[id]; else delete dry[id]; }
   const worn = { ...theirs.worn };
   for (const slot of SLOTS) if (mine.worn[slot] !== base.worn[slot]) worn[slot] = mine.worn[slot];
   for (const t of TRINKETS) if (mine.worn[t] !== base.worn[t]) { if (mine.worn[t]) worn[t] = mine.worn[t]; else delete worn[t]; }
-  return { bag, made: [...new Set([...theirs.made, ...mine.made])], worn, weapon: mine.weapon !== base.weapon ? mine.weapon : theirs.weapon };
+  return {
+    bag: both('bag'), made: [...new Set([...theirs.made, ...mine.made])], worn, weapon: mine.weapon !== base.weapon ? mine.weapon : theirs.weapon,
+    xp: Math.max(0, Math.min(MOST_XP, theirs.xp + mine.xp - base.xp)), kills: both('kills'), best, dry, taught: [...new Set([...theirs.taught, ...mine.taught])],
+  };
 }
 
 /** Mêmes contenus, quel que soit l'ordre dans lequel on les a gagnés. */
 export function same(a: Save, b: Save): boolean {
-  const flat = (s: Save) => JSON.stringify([Object.entries(s.bag).sort(([x], [y]) => (x < y ? -1 : 1)), [...s.made].sort(), [...SLOTS, ...TRINKETS].map((place) => s.worn[place]), s.weapon]);
+  const sorted = (table: Bag) => Object.entries(table).sort(([x], [y]) => (x < y ? -1 : 1));
+  const flat = (s: Save) => JSON.stringify([sorted(s.bag), [...s.made].sort(), [...SLOTS, ...TRINKETS].map((place) => s.worn[place]), s.weapon, s.xp, sorted(s.kills), sorted(s.best), sorted(s.dry), [...s.taught].sort()]);
   return flat(a) === flat(b);
 }

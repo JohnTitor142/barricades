@@ -1,6 +1,7 @@
 // Le butin, dans la vraie page : gagné quand il faut, jamais deux fois, gardé après rechargement.   node tools/butin.mjs [prefixe_captures]
 import { createRequire } from 'node:module';
 import { createServer } from 'vite';
+import { BOSSES } from '../shared/src/content/bosses.ts';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
 const shots = process.argv[2];
@@ -11,7 +12,7 @@ let failed = 0;
 const same = (what, got, want) => { const ok = JSON.stringify(got) === JSON.stringify(want); if (!ok) failed++; console.log(`${ok ? 'ok ' : 'NON'} ${what} : ${JSON.stringify(got)}${ok ? '' : `, attendu ${JSON.stringify(want)}`}`); };
 const ready = async (page) => { await page.goto(web.resolvedUrls.local[0]); await page.waitForFunction(() => window.maquette3d && !document.getElementById('fight').disabled, null, { timeout: 45_000 }); };
 const bag = (page) => page.evaluate(() => window.maquette3d.bag);
-const start = async (page, button) => { await page.click('#foe [value=vouivre]'); await page.click(button); await page.evaluate(() => { document.getElementById('auto').checked = false; window.maquette3d.stop(); }); };
+const start = async (page, button, foe = 'vouivre') => { await page.click(`#foe [value=${foe}]`); await page.click(button); await page.evaluate(() => { document.getElementById('auto').checked = false; window.maquette3d.stop(); }); };
 const snap = (page, part) => page.evaluate((part) => { const m = window.maquette3d; m.sim.wear[part] = 1; for (let i = 0; i < 5; i++) m.step(1000 / 60); }, part);
 /** Il ne lui reste qu'un point de vie : un vrai coup d'épée le termine. */
 const kill = (page) => page.evaluate(() => {
@@ -24,6 +25,7 @@ const kill = (page) => page.evaluate(() => {
 });
 try {
   const context = await browser.newContext({ viewport: { width: 1280, height: 720 }, deviceScaleFactor: shots ? 2 : 1 });
+  await context.addInitScript(() => { try { localStorage.sac ??= '{"v":1,"xp":1100}'; } catch { /* stockage refusé */ } }); // tous les monstres ouverts
   await Promise.all([(async () => {
     const page = await context.newPage();
     page.on('pageerror', (e) => same('page sans erreur', e.message, ''));
@@ -93,9 +95,9 @@ try {
       page.on('pageerror', (e) => same(`sauvegarde ${what} : page sans erreur`, e.message, ''));
       await page.addInitScript(script);
       await ready(page);
-      await start(page, '#fight');
+      await start(page, '#fight', 'cocatrix'); // sans sauvegarde, retour au niveau 1
       await snap(page, 'tête');
-      same(`sauvegarde ${what} : on joue et on gagne quand même`, await bag(page), { corne: 2 });
+      same(`sauvegarde ${what} : on joue et on gagne quand même`, await bag(page), BOSSES.cocatrix.parts[0].gives);
       same(`sauvegarde ${what} : prévenu si rien ne sera gardé`, await page.evaluate(() => !document.getElementById('unsaved').hidden), what === 'refusée');
     }
   })()]);

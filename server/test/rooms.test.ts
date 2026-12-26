@@ -217,3 +217,21 @@ test('vrai serveur : deux connexions, même salon, états 30 fois par seconde', 
   b.ws.close();
   server.close();
 });
+
+test('salon : le niveau du premier décide des monstres ; les invités suivent, et s’il part le choix est revu', () => {
+  const rooms = new Rooms(4);
+  const [mine, theirs]: ToClient[][] = [[], []];
+  const host = rooms.join({ ...hello(), open: ['tigre', 'zut', 3] }, (m) => mine.push(m))!;
+  const guest = rooms.join({ ...hello(host.room.code), open: 'phenix' }, (m) => theirs.push(m))!;
+  const last = () => theirs.findLast((m) => m.t === 'room') as Extract<ToClient, { t: 'room' }>;
+  assert.deepEqual([last().host, last().open.sort()], [1, ['behemoth', 'cocatrix', 'crapaud', 'minotaure', 'tigre']]);
+  rooms.receive(guest, { t: 'choose', foe: 'phenix' });
+  assert.equal(last().foe, 'behemoth', 'fermé');
+  rooms.receive(guest, { t: 'choose', foe: 'tigre' });
+  assert.equal(last().foe, 'tigre', 'l’invité peut choisir parmi les monstres du premier');
+  rooms.receive(host, { t: 'choose', open: ['tigre', 'phenix'] }); // il vient de passer un niveau
+  rooms.receive(guest, { t: 'choose', foe: 'phenix' });
+  assert.equal(last().foe, 'phenix');
+  rooms.leave(host);
+  assert.deepEqual([last().host, last().foe, last().open.length], [2, 'behemoth', 4]);
+});

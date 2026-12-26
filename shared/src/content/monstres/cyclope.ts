@@ -7,7 +7,7 @@ export const CYCLOPE: Monstre = {
     cyclope_oeil: { name: 'Œil d’ambre', from: 'Terrasse le Cyclope', look: { shape: 'oeil', tint: '#ff961e', rank: 4 } },
   },
   sheet: {
-    id: 'cyclope', hp: 7600, size: 2.1 * BOSS_SIZE, girth: 1.3, pace: 0.85, turn: 1.1, walkSpeed: 1.8, stopAt: 10,
+    id: 'cyclope', rank: 4, hp: 7600, size: 2.1 * BOSS_SIZE, girth: 1.3, pace: 0.85, turn: 1.1, walkSpeed: 1.8, stopAt: 10,
     parry: { ms: 1500, push: 0.3 },
     weak: { feu: 2, eau: 1, foudre: 0, glace: 1, dragon: 3 },
     frail: { poison: 2, paralysie: 1, sommeil: 3, explosion: 1 },

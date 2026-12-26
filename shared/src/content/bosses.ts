@@ -76,6 +76,7 @@ export interface Rage {
 }
 export interface BossSheet {
   id: string;
+  rank: number; // de 1 à 4 : le niveau de compte qui l'ouvre est dans rank.ts ; ses armes sont du niveau rank + 1
   rage?: Rage;
   wound?: WoundRules; // absent : on ne peut pas lui ouvrir de plaie
   gait?: Gait; // absent : il pivote d'un bloc, à la vitesse `turn`
@@ -101,6 +102,7 @@ export const BITES = [800, 1600, 2850];
 
 export const VOUIVRE: BossSheet = {
   id: 'vouivre',
+  rank: 2,
   hp: 5500,
   size: BOSS_SIZE, // 27 m : l'un des plus petits
   pace: 1,
@@ -168,6 +170,7 @@ export const STOMPS = [900, 1450, 2450];
 
 export const BEHEMOTH: BossSheet = {
   id: 'behemoth',
+  rank: 1,
   hp: 3700,
   size: 3 * BOSS_SIZE, // 39 m de long, 18 m de haut
   pace: 0.7,

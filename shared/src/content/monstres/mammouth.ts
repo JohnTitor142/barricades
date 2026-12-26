@@ -7,7 +7,7 @@ export const MAMMOUTH: Monstre = {
     mammouth_toison: { name: 'Toison blanche', from: 'Terrasse le Mammouth', look: { shape: 'fourrure', tint: '#e8eef8', rank: 3 } },
   },
   sheet: {
-    id: 'mammouth', hp: 7200, size: 1.9 * BOSS_SIZE, girth: 2.3, pace: 1, turn: 1.1, walkSpeed: 2.2, stopAt: 11,
+    id: 'mammouth', rank: 3, hp: 7200, size: 1.9 * BOSS_SIZE, girth: 2.3, pace: 1, turn: 1.1, walkSpeed: 2.2, stopAt: 11,
     parry: { ms: 1100, push: 0.5 },
     weak: { feu: 3, eau: 1, foudre: 2, glace: 0, dragon: 1 },
     frail: { poison: 3, paralysie: 1, sommeil: 2, explosion: 2 },
