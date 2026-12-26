@@ -51,7 +51,7 @@ async function visit(): Promise<void> {
     help();
   };
   function help(): void {
-    $('help').textContent = plan ? 'Le point rouge, c’est toi' : touch.on ? 'Pouce gauche : bouger (plus loin : courir) · pouce droit : tourner la vue'
+    $('help').textContent = plan ? 'Le point rouge, c’est toi' : touch.on ? 'Pouce gauche : bouger · droit : regarder'
       : document.pointerLockElement ? 'ZQSD ou flèches : bouger · Maj : sprinter · molette : zoom · P : plan · Échap : souris' : 'Clique dans l’image pour tourner la vue à la souris, ou fais glisser';
   }
   $('plan').onclick = () => { showPlan(!plan); $('plan').blur(); };
@@ -78,7 +78,7 @@ async function visit(): Promise<void> {
     el.className = 'label';
     el.textContent = s.name;
     $('labels').append(el);
-    return { el, station: s, at: new THREE.Vector3(s.at[0], s.at[2] + 3.4, s.at[1]) };
+    return { el, wide: el.offsetWidth, station: s, at: new THREE.Vector3(s.at[0], s.at[2] + 3.4, s.at[1]) };
   });
 
   function step(): void {
@@ -147,11 +147,16 @@ async function visit(): Promise<void> {
     $('card').hidden = !near;
     if (near && $('card-name').textContent !== near.name) { $('card-name').textContent = near.name; $('card-text').textContent = near.text; }
     $('where').textContent = place.floor;
-    for (const { el, station, at } of labels) {
+    const taken: { x: number; y: number; w: number }[] = []; // deux étiquettes se couvrent : la première du plan reste (le comptoir avant tout)
+    for (const { el, station, at, wide } of labels) {
       point.copy(at).project(eyeing);
-      const shown = station !== near && Math.abs(point.z) < 1 && Math.abs(point.x) < 1.05 && Math.abs(point.y) < 1.05;
+      const [x, y] = [((point.x + 1) / 2) * innerWidth, ((1 - point.y) / 2) * innerHeight];
+      const shown = station !== near && Math.abs(point.z) < 1 && Math.abs(point.x) < 1.05 && Math.abs(point.y) < 1.05
+        && !taken.some((t) => Math.abs(t.x - x) < (t.w + wide) / 2 + 4 && Math.abs(t.y - y) < 28);
       el.hidden = !shown;
-      if (shown) el.style.transform = `translate(${((point.x + 1) / 2) * innerWidth}px, ${((1 - point.y) / 2) * innerHeight}px) translate(-50%, -100%)`;
+      if (!shown) continue;
+      taken.push({ x, y, w: wide });
+      el.style.transform = `translate(${x}px, ${y}px) translate(-50%, -100%)`;
     }
     point.copy(hero.seen).project(eyeing);
     $('me').style.transform = `translate(${((point.x + 1) / 2) * innerWidth}px, ${((1 - point.y) / 2) * innerHeight}px)`;
