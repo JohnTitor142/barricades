@@ -27,7 +27,7 @@ test('monstres : des faiblesses à exploiter, des parties à casser, des points 
     assert.equal(Object.values(weak).filter((s) => s === 3).length, 1, `${id} : un élément qu'il craint vraiment`);
     assert.ok(Object.values(weak).includes(0) && Math.max(...Object.values(frail)) === 3, `${id} : une immunité, et une altération qui marche bien`);
     assert.ok(parts.length >= 2 && parts.length <= 3 && parts.every((p) => p.share >= 0.08 && p.share <= 0.22), `${id} : 2 ou 3 parties`);
-    assert.ok(hp >= 2500 && hp <= 8000 && size >= 1 && size <= 3.2, id);
+    assert.ok(hp >= 2500 && hp <= 12_000 && size >= 1 && size <= 3.2, id);
   }
 });
 

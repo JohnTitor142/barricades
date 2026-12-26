@@ -8,7 +8,7 @@ export const PHENIX: Monstre = {
     phenix_gemme: { name: 'Escarboucle', from: 'Dépèce le Phénix (rare)', look: { shape: 'gemme', tint: '#ff5a26', rank: 5 } },
   },
   sheet: {
-    id: 'phenix', rank: 4, hp: 7000, size: 1.5 * BOSS_SIZE, girth: 1.2, pace: 1, turn: 1.9, walkSpeed: 2.4, stopAt: 8.5,
+    id: 'phenix', rank: 4, hp: 8200, size: 1.5 * BOSS_SIZE, girth: 1.2, pace: 1, turn: 1.9, walkSpeed: 2.4, stopAt: 8.5,
     parry: { ms: 1500, push: 1.5 },
     weak: { feu: 0, eau: 3, foudre: 2, glace: 2, dragon: 1 },
     frail: { poison: 2, paralysie: 3, sommeil: 1, explosion: 0 },

@@ -1,6 +1,6 @@
 // Le cerveau d'un monstre : à qui il s'en prend, comment il s'approche, quelle attaque il lance. PUR.
 // Seul, il tourne dans la page ; à plusieurs, sur le serveur. Il ne sait pas qui est touché : voir coop.ts.
-import { type BossAttack, type BossSheet, type Gait, type Volley } from './content/bosses.ts';
+import { type BossAttack, type BossSheet, type Gait, LENGTH, type Volley } from './content/bosses.ts';
 import { SLAYER } from './content/weapon.ts';
 import { ROAR } from './content/spells.ts';
 import { type Shot, shotOver } from './shots.ts';
@@ -61,16 +61,19 @@ export interface Boss {
   ailing: Ailing;
   reel: Reel | null; // il chancelle : garde parfaite ou plaie éclatée
   rage: boolean;
+  tired: boolean; // après une rage : épuisé
+  mood: number; // ms qui restent à cette rage ou à cette fatigue
+  bouts: number; // seuils de rage déjà passés
   keep: number; // part gardée du repos de l'attaque en cours : 1 calme, moins en rage, 0 = il enchaîne
 }
 /** Un à-coup : il part de `from` et tourne de `by`. */
 export interface Pivot { from: number; by: number; t: number; ms: number }
 
 export function createBoss(sheet: BossSheet, seed: number, players = 1, hpScale = 1): Boss {
-  const hp = Math.round(sheet.hp * hpScale);
+  const hp = Math.round(sheet.hp * LENGTH * hpScale);
   return { sheet, x: 0, y: -4, facing: 0, hp, attack: null, serial: 0, time: 0, near: 0, cooldown: FIRST_MS + (players - 1) * 500,
     lastTwo: [], walking: 0, target: 0, threat: {}, size: sheet.size, seed, stagger: createStagger(), rules: staggerRules(hp),
-    full: hp, wear: Object.fromEntries(sheet.parts.map((p) => [p.id, 0])), shots: [], shotId: 0, dash: 0, repeats: 0, eager: null, pivot: null, still: sheet.gait?.lookMs ?? 0, held: 0, rage: false, keep: 1, wounds: createWounds(), ailing: createAiling(), reel: null };
+    full: hp, wear: Object.fromEntries(sheet.parts.map((p) => [p.id, 0])), shots: [], shotId: 0, dash: 0, repeats: 0, eager: null, pivot: null, still: sheet.gait?.lookMs ?? 0, held: 0, rage: false, tired: false, mood: 0, bouts: 0, keep: 1, wounds: createWounds(), ailing: createAiling(), reel: null };
 }
 
 /** Avancée (0 à 1) d'un geste de `ms`, doux au départ et à l'arrivée. */
@@ -93,7 +96,14 @@ export function paced<A extends BossAttack>(attack: A, keep: number): A {
   return made.get(keep) as A;
 }
 /** Pause avant l'attaque suivante. */
-export const pauseOf = (b: Boss): number => (b.rage ? b.sheet.rage!.pauseMs : REST_MS);
+export const pauseOf = (b: Boss): number => (b.rage ? b.sheet.rage!.pauseMs : b.tired ? b.sheet.rage!.tired.pauseMs : REST_MS);
+/** Il enrage, pour un temps ; ou il se calme d'un coup, sans fatigue. */
+export function enrage(b: Boss, on = true): void { Object.assign(b, { rage: on, tired: false, mood: on ? b.sheet.rage!.ms : 0 }); }
+/** Sa rage retombe en fatigue, puis il se reprend. */
+function tickMood(b: Boss, ms: number): void {
+  if ((!b.rage && !b.tired) || (b.mood -= ms) > 0) return;
+  Object.assign(b, { rage: false, tired: b.rage, mood: b.rage ? b.sheet.rage!.tired.ms : 0 });
+}
 /** Instant de l'animation à montrer : elle s'attarde pendant qu'il se remet de son coup. */
 export function clipTime(attack: BossAttack, time: number): number {
   const rest = attack.rest;
@@ -120,7 +130,7 @@ export function beginAttack(b: Boss, id: string, chained = false): void {
   if (!attack) throw new Error(`attaque inconnue : ${id}`);
   const { rage } = b.sheet;
   const chain = b.rage && !chained ? rage!.chains[id] : undefined; // un enchaînement ne dépasse pas deux coups
-  if (id === rage?.cry) b.rage = true;
+  if (id === rage?.cry) enrage(b);
   b.keep = !b.rage ? 1 : chain && nextRandom(b) < chain.chance ? 0 : rage!.calm;
   Object.assign(b, { attack: paced(attack, b.keep), time: 0, walking: 0, serial: b.serial + 1, pivot: null, held: b.facing, reel: null });
 }
@@ -133,7 +143,7 @@ export interface Blow { part: string; back: boolean; burst?: boolean; charge?: C
 /** Il ne peut rien faire : à terre, figé ou endormi. */
 export const helpless = (b: Boss): boolean => stunned(b.stagger) || b.ailing.held !== null;
 /** Points de vie de départ, par rapport à un joueur seul : ses altérations tiennent d'autant plus longtemps. */
-export const toughness = (b: Boss): number => b.full / b.sheet.hp;
+export const toughness = (b: Boss): number => b.full / (b.sheet.hp * LENGTH);
 export const ailmentShare = (b: Boss, kind: Ailment): number => Math.min(1, (b.ailing.gauges[kind] ?? 0) / ailmentNeed(b.ailing, kind, b.sheet.frail[kind], toughness(b)));
 /** Son attaque est coupée, il chancelle. Sans effet en vol ou à terre. */
 function recoil(b: Boss, ms: number, dx = 0, dy = 0): boolean {
@@ -252,6 +262,7 @@ export function moveBoss(b: Boss, prey: Prey[], ms: number, auto = true): void {
   if (b.sheet.wound) tickWounds(b.wounds, ms, b.sheet.wound);
   if (b.hp > 0) b.hp = Math.max(0, b.hp - tickAiling(b.ailing, ms, b.full)); // le poison peut l'achever
   if (!b.hp) return;
+  tickMood(b, ms);
   flare(b, b.ailing.flare.part); // ce qui attendait qu'il se pose
   if (stunned(b.stagger)) { tickStagger(b.stagger, ms); return; }
   if (b.ailing.held) { b.walking = 0; return; }
@@ -308,12 +319,13 @@ export function moveBoss(b: Boss, prey: Prey[], ms: number, auto = true): void {
     return;
   }
   const { gait, rage } = b.sheet;
-  if (rage && !b.rage && auto && target && b.hp > 0 && b.hp <= rage.below * b.full) {
+  if (rage && !b.rage && !b.tired && auto && target && b.hp > 0 && b.hp <= (rage.below[b.bouts] ?? 0) * b.full) {
+    b.bouts = rage.below.filter((x) => b.hp <= x * b.full).length; // deux seuils passés d'un coup : une seule rage
     Object.assign(b, { eager: null, repeats: 0 });
     beginAttack(b, rage.cry);
     return;
   }
-  const haste = b.rage ? rage!.haste : 1;
+  const haste = b.rage ? rage!.haste : b.tired ? rage!.tired.haste : 1;
   if (b.eager && target && auto) { // il pivote sur place et repart
     if (gait) shift(b, gait, want, ms, Math.min(0.6, haste)); // plus vif que d'habitude
     else { b.facing = turnToward(b.facing, want, 4 * dt); b.walking = 3; }

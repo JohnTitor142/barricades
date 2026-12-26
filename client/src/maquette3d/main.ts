@@ -12,7 +12,7 @@ import { SLAYER } from '../../../shared/src/content/weapon.ts';
 import { ROAR, SLOTS, SPELLS, type Slot } from '../../../shared/src/content/spells.ts';
 import { type SlayerInput, airborne, blade, canCast, carves, chargeLevel, currentHit, grazeSlayer, hurtSlayer, moveOf, noInput, options, roars, canDrink, slayerInvincible, slayerPhase, sweep, weariness } from '../../../shared/src/slayer.ts';
 import { angleDiff, clamp, msOf, ticks } from '../../../shared/src/math.ts';
-import { ARENA, type Boss, beginAttack, bodyRadius, clipTime, createBoss, flying as isFlying, hearRoar, helpless, hurtBoss, isBroken, moveBoss, paced, parry, pauseOf, repels, rushing, safeDistance, tickAttack, tickShots, toughness, twist } from '../../../shared/src/boss.ts';
+import { ARENA, type Boss, beginAttack, bodyRadius, clipTime, createBoss, enrage, flying as isFlying, hearRoar, helpless, hurtBoss, isBroken, moveBoss, paced, parry, pauseOf, repels, rushing, safeDistance, tickAttack, tickShots, toughness, twist } from '../../../shared/src/boss.ts';
 import { type Ailing, ailingView, ailmentNeed, elementDamage, wakeFactor } from '../../../shared/src/ailments.ts';
 import { type Ailment, auraOf, isElement } from '../../../shared/src/content/elements.ts';
 import { showAilments, showFlare, wisps } from './alterations.ts';
@@ -21,7 +21,7 @@ import { type Member, type ToClient, type World, pack, unpackShot } from '../../
 import { DROP, shotAt, shotOver } from '../../../shared/src/shots.ts';
 import { gauge, needed, stunned } from '../../../shared/src/stagger.ts';
 import { LEATHER, type Worn, kitOf } from '../../../shared/src/content/armor.ts';
-import { type Cut, carve, claim, lucky, owed } from '../../../shared/src/loot.ts';
+import { type Cut, carve, claim, lucky, owed, wear as equip } from '../../../shared/src/loot.ts';
 import { CARVE } from '../../../shared/src/content/harvest.ts';
 import { gemOf } from '../../../shared/src/content/materials.ts';
 import { MEALS } from '../../../shared/src/content/repas.ts';
@@ -31,6 +31,7 @@ import { type Spoils, closeReport, noSpoils, showReport } from './bilan.ts';
 import { type Hunter, newTally, ownOf, strike as count, takeOwn } from '../../../shared/src/tally.ts';
 import { addLoot } from '../../../shared/src/loot.ts';
 import { Harvest, nearestSkin, skinOf } from './recolte.ts';
+import { Course, KINDS, type Kind, type Stage, TEACHER, aside } from './lecons.ts';
 import { OPENS, openFoes, record } from '../../../shared/src/rank.ts';
 import { Fire } from './feu.ts';
 import { foeOf, modelOf } from './monstres/index.ts';
@@ -128,7 +129,7 @@ class Actor {
       const now = fresh ? to : w + clamp(to - w, -dt / 0.15, dt / 0.15);
       if (!now && !to) { this.action(name).stop(); this.moods.delete(name); } else { this.moods.set(name, now); sum += now; }
     }
-    for (const [name, w] of this.moods) this.action(name).setEffectiveWeight(w / (sum || 1)).setEffectiveTimeScale(name === 'walk' ? (walking || sheet.walkSpeed * size) / (sheet.walkSpeed * size) : name === 'idle' ? (this.sim.rage ? 1.7 : 1) : 0); // en rage, il halète
+    for (const [name, w] of this.moods) this.action(name).setEffectiveWeight(w / (sum || 1)).setEffectiveTimeScale(name === 'walk' ? (walking || sheet.walkSpeed * size) / (sheet.walkSpeed * size) : name === 'idle' ? (this.sim.rage ? 1.7 : this.sim.tired ? 0.55 : 1) : 0); // en rage, il halète
     const walk = this.moods.has('walk') ? this.action('walk') : null;
     const half = walk ? walk.getClip().duration / 2 : 1;
     const from = Math.floor((walk?.time ?? 0) / half);
@@ -376,6 +377,8 @@ async function start(): Promise<void> {
   let serial = 0; // dernière attaque affichée
   let flash = 0;
   let shake = 0;
+  let weary = false; // il est épuisé
+  let pant = 0; // ms avant son prochain souffle
   let ember = 0; // rougeoiement de la rage, de 0 à 1
   let glow = 0; // éclat du monstre touché (ms)
   let freeze = 0; // arrêt à l'impact (ms) : le temps se fige un instant, le coup pèse
@@ -384,7 +387,7 @@ async function start(): Promise<void> {
   let early = false; // le coup en cours a-t-il été lancé avant l'ouverture du monstre ?
   let feats = 0; // preshots, esquives ou gardes parfaites selon l'arme
   let blocks = 0;
-  const struck: { ms: number; attack: string | null; time: number; damage: number; part: string; burst: boolean }[] = []; // pour les mesures
+  const struck: { ms: number; attack: string | null; time: number; damage: number; part: string; burst: boolean; move: string; level: number }[] = []; // pour les mesures et les leçons
   const view = new View();
   const { camera, focus } = view;
   /** Taille du monstre : celle de sa fiche, ajustable dans les réglages. */
@@ -582,7 +585,7 @@ async function start(): Promise<void> {
     const seen = Math.round(damage * wakeFactor(boss.sim.ailing)); // endormi : le serveur, ou hurtBoss, double le coup
     const back = !head && behind();
     if (!online()) count(tally, boss.sim, part.name, burst, () => { hurtBoss(boss.sim, damage, 0, { part: part.name, back, burst, charge, sure: draw !== undefined }); }); // à plusieurs, c'est le serveur qui compte
-    struck.push({ ms: msOf(h.charge), attack: dazed ? 'étourdi' : attack?.id ?? null, time, damage, part: part.name, burst });
+    struck.push({ ms: msOf(h.charge), attack: dazed ? 'étourdi' : attack?.id ?? null, time, damage, part: part.name, burst, move: h.move ?? '', level: draw ?? chargeLevel(h) });
     glow = 90;
     impact(at, seen, part.factor > 1 ? 'weak' : '', gash > 1, armed);
     link?.send({ t: 'hit', damage, part: part.name, back, x: at.x, y: at.z, h: at.y, burst });
@@ -598,7 +601,7 @@ async function start(): Promise<void> {
   interface Meat { cut: Cut; at: THREE.Vector3; from?: (typeof debris)[number] }
   /** Ce qu'il peut dépecer de là où il est : une queue au sol, ou le corps une fois le monstre mort. */
   function meatNear(): Meat | null {
-    if (!earns || hero.h.action === 'dead') return null;
+    if ((!earns && !course) || hero.h.action === 'dead') return null;
     for (const from of debris) {
       if (!from.skin || from.piece.position.y > from.floor + 0.05) continue;
       const { at, gap } = nearestSkin(from.piece, from.skin, hero.pos);
@@ -624,6 +627,7 @@ async function start(): Promise<void> {
       debris = debris.filter((d) => d !== meat.from);
     } else gather!.cuts--;
     volumes.sparks(meat.at.clone().setY(0.7), 8, 5, 0.1, 0xb5402f, 420);
+    if (course) { carved++; sound.play('butin'); return; } // le tutoriel ne rapporte rien
     if (id === gemOf(sheet.id)) {
       gemmed = true;
       vault.save = lucky(vault.save, sheet.id);
@@ -800,6 +804,11 @@ async function start(): Promise<void> {
         voice('mal');
         popup('ÉTOURDI !', boss.pos.clone().setY(Math.max(6, 3 * size())), 'pre');
       }
+    }
+    if (sim.tired !== weary) {
+      weary = sim.tired;
+      pant = 0;
+      if (weary && sim.hp > 0) popup('À BOUT DE SOUFFLE !', boss.pos.clone().setY(Math.max(6, 3 * size())), 'pre');
     }
     if (sim.ailing.flare.n !== flared) {
       flared = sim.ailing.flare.n;
@@ -981,7 +990,9 @@ async function start(): Promise<void> {
     hero.reset();
     faceFoe();
     ember = 0;
-    $('boss-bar').style.setProperty('--below', `${100 * (boss.foe.sheet.rage?.below ?? 0)}%`);
+    for (const mark of document.querySelectorAll('#boss-bar u')) mark.remove();
+    $('boss-hp').after(...(boss.foe.sheet.rage?.below ?? []).map((x) => Object.assign(document.createElement('u'), { style: `left:${100 * x}%` })));
+    weary = false;
     $('rage').parentElement!.hidden = !boss.foe.sheet.rage;
     $('boss-name').textContent = boss.foe.name.replace(/^l[ae] /, '');
     for (const other of Object.values(actors)) if (other !== boss) Object.assign(other.sim, { attack: null });
@@ -996,6 +1007,143 @@ async function start(): Promise<void> {
     $('name').textContent = `Face à ${boss.foe.name}`.replace('à le ', 'au ');
   }
 
+  // ---- Le tutoriel (lecons.ts) ----
+  let course: Course | null = null;
+  let carved = 0;
+  let wanted = ''; // le monstre choisi au menu avant le tutoriel
+  let newcomer = false; // il découvre le jeu : le bourg l'accueille
+  let toTown = false; // ce tutoriel mène au bourg : première visite, ou parti de là
+  const stage: Stage = {
+    get h() { return hero.h; }, get sim() { return boss.sim; }, get tally() { return tally; }, get blocks() { return blocks; }, get carved() { return carved; }, struck,
+    get tail() { return debris.some((d) => d.skin); },
+    get gap() { return { distance: Math.hypot(hero.pos.x - boss.sim.x, hero.pos.z - boss.sim.y), angle: aside(boss.sim, hero.pos.x, hero.pos.z) }; },
+    get speed() { return (1000 * Math.hypot(hero.pos.x - hero.was.x, hero.pos.z - hero.was.z)) / TICK; },
+    attack: (id) => begin(boss.foe.attacks.find((a) => a.id === id)!),
+  };
+  /** Prend cette arme de départ, en cuir, devant une Vouivre neuve. */
+  function drill(kind: Kind): void {
+    press('foe', TEACHER);
+    pick(kind, LEATHER);
+    hero.kit = hero.h.kit = kitOf(LEATHER);
+  }
+  /** Lance le tutoriel, ou change d'arme en route sans refaire ce qui est appris. */
+  async function teach(kind: Kind, whole: boolean): Promise<void> {
+    if (link || !await fetched(TEACHER)) return;
+    $('teach').hidden = true;
+    if (course) course.change(kind);
+    else { wanted = chosen('foe'); course = new Course(kind, whole); toTown ||= strolling; leaveTown(); }
+    $('training').checked = true;
+    earns = false;
+    $('auto').checked = false;
+    $('speed').value = '1';
+    $('trainer').hidden = $('timeline').hidden = true;
+    $('keys').hidden = false;
+    document.body.classList.add('lesson');
+    drill(kind);
+    playing = true;
+    closeMenu();
+  }
+  /** Fini ou abandonné : retour au menu, avec le bourg derrière s'il y mène. */
+  function leaveCourse(): void {
+    learned('vu', ...course!.learned);
+    course = null;
+    playing = false;
+    $('teach').hidden = $('lesson').hidden = true;
+    document.body.classList.remove('lesson');
+    $('auto').checked = true;
+    pick(satchel.weapon);
+    press('foe', wanted);
+    if (toTown) enterTown();
+    toTown = false;
+    openMenu();
+  }
+  const learned = (...what: string[]) => { vault.save = { ...vault.save, taught: [...new Set([...vault.save.taught, ...what])] }; };
+  function learn(ms: number): void {
+    const done = course!.step(stage, ms);
+    if (done === 'reussi') { sound.play('butin'); popup('RÉUSSI !', hero.pos.clone().setY(3.2), 'perfect'); }
+    if (done === 'fini') graduate();
+  }
+  function graduate(): void {
+    sound.play('victoire');
+    leaveCourse();
+    askLesson('fini');
+  }
+  /** Première visite : le tutoriel d'abord, fait ou refusé, puis l'arrivée au bourg. */
+  function arrive(): void {
+    if (touch.on) void goWide();
+    if (!strolling) enterTown();
+    if (newcomer) bourg!.news = 'Bienvenue ! Choisis un monstre au comptoir de quête.';
+    newcomer = false;
+    closeMenu();
+  }
+  const pass = () => { if (course?.skip()) graduate(); };
+  let lit = '';
+  function drawLesson(): void {
+    $('lesson').hidden = !course?.now;
+    if (!course?.now) return;
+    const { now, got, praised } = course;
+    const { text, cue } = praised ? { text: 'Réussi !', cue: false } : course.say(stage, touch.on);
+    const [rank, count] = course.rank;
+    const look = [text, cue, rank, count, got, now.id, touch.on].join('|');
+    if (look === lit) return;
+    lit = look;
+    $('lesson').className = praised ? 'well' : cue ? 'cue' : '';
+    $('lesson-rank').textContent = `Leçon ${rank} sur ${count}`;
+    $('lesson-title').textContent = now.title;
+    $('lesson-say').textContent = text;
+    $('lesson-skip').textContent = touch.on ? 'Passer' : 'N : passer';
+    const steps = Math.min(now.goal, 6);
+    $('lesson-got').replaceChildren(...Array.from({ length: steps }, (_, i) => Object.assign(document.createElement('i'), { className: got >= ((i + 1) * now.goal) / steps ? 'on' : '' })));
+  }
+  /** La fenêtre du tutoriel : à la première visite, depuis le menu, en pause, ou à la fin. */
+  function askLesson(why: 'debut' | 'menu' | 'pause' | 'fini'): void {
+    const { taught } = vault.save;
+    const basics = taught.includes('commun');
+    $('teach-title').textContent = { debut: 'Première chasse ?', menu: 'Tutoriel', pause: 'Tutoriel en pause', fini: 'Te voilà prêt !' }[why];
+    $('teach-text').textContent = {
+      debut: 'Apprends les gestes contre une Vouivre qui ne te fera aucun mal. Choisis ton arme : tu pourras en changer quand tu veux, toutes sont gratuites. Ensuite, tu arrives au bourg.',
+      menu: 'Choisis une arme. Pas de dégâts, pas de butin, et tu peux arrêter à tout moment.',
+      pause: 'Choisis une autre arme pour continuer avec elle : ce que tu sais déjà n’est pas à refaire.',
+      fini: strolling ? 'Essaie une autre arme, ou entre au bourg : une chasse se choisit au comptoir de quête, et on part par le portail.' : 'Essaie une autre arme, ou pars chasser : commence par un monstre du rang 1.',
+    }[why];
+    const about: Record<Kind, string> = { epee: 'lente et brutale', lames: 'rapides, à travers les coups', lance: 'solide, garde et riposte', arc: 'de loin, en mouvement' };
+    $('teach-arms').replaceChildren(...KINDS.map((kind) => {
+      const card = document.createElement('button');
+      card.value = kind;
+      card.setAttribute('aria-pressed', String(course?.kind === kind));
+      card.innerHTML = `${icon(kind)}<b>${WEAPONS[kind].name}</b><small>${about[kind]}</small>${taught.includes(kind) ? '<em>✓ appris</em>' : ''}`;
+      card.onclick = () => {
+        if (touch.on) void goWide();
+        if (course && course.kind === kind) { $('teach').hidden = true; closeMenu(); return; }
+        if (why === 'debut') { toTown = newcomer = !offBourg; learned('vu'); vault.save = equip(vault.save, kind); satchel.show(); }
+        void teach(kind, !basics || $('teach-all').checked);
+      };
+      return card;
+    }));
+    $('teach-again').hidden = !basics || why === 'pause' || why === 'debut';
+    $('teach-all').checked = false;
+    $('teach-close').textContent = { debut: 'Plus tard', menu: 'Fermer', pause: 'Quitter le tutoriel', fini: strolling ? 'Entrer au bourg' : 'Choisir un monstre' }[why];
+    $('teach-close').onclick = () => {
+      if (why === 'debut') { newcomer = !offBourg; learned('vu'); }
+      if (course) leaveCourse();
+      $('teach').hidden = true;
+      if (why === 'debut' ? !offBourg : why !== 'menu' && strolling) arrive();
+    };
+    $('teach-login').hidden = why !== 'debut';
+    $('teach-login').onclick = () => { // un joueur connu, sur un nouvel appareil : le menu, là où l'on se connecte
+      learned('vu');
+      $('teach').hidden = true;
+      turnTo('salon');
+      $('account').querySelector('button')?.focus();
+    };
+    $('teach-go').hidden = why !== 'pause';
+    $('teach-go').textContent = 'Reprendre';
+    $('teach-go').onclick = () => { $('teach').hidden = true; closeMenu(); };
+    $('teach').hidden = false;
+    $<HTMLButtonElement>(why === 'pause' ? 'teach-go' : 'teach-close').focus();
+  }
+  $('tutorial').onclick = () => { if (!link) askLesson('menu'); };
+  $('lesson-skip').onclick = pass;
   // ---- Le bourg (client/src/ville/) : une autre scène, avec son propre chasseur. Le combat, lui, reste figé pendant ce temps. ----
   const offBourg = new URLSearchParams(location.search).get('bourg') === 'non'; // les outils d'essai entrent en salon par le menu, comme avant
   let bourg: Bourg | null = null; // construit à la première visite
@@ -1007,6 +1155,7 @@ async function start(): Promise<void> {
   /** Ouvre ce lieu : le menu, réduit à ce qu'on y fait. */
   function enterPlace(id: Place): void {
     openMenu();
+    if (!link) bourg!.news = ''; // l'accueil est lu
     lieu = id;
     $('menu').dataset.lieu = id;
     $('title').textContent = BOURG.stations.find((s) => s.id === id)!.name;
@@ -1127,6 +1276,7 @@ async function start(): Promise<void> {
     satchel.show();
     showControls();
     $('menu').hidden = false;
+    if (course) askLesson('pause');
   }
   function closeMenu(): void {
     keys.clear();
@@ -1207,7 +1357,7 @@ async function start(): Promise<void> {
     closeMenu();
   };
   $('training').addEventListener('change', () => { if ($('training').checked) earns = false; }); // rendu invincible en route : plus de butin
-  $('rage').onchange = () => { if (!online()) boss.sim.rage = $('rage').checked; $('rage').blur(); };
+  $('rage').onchange = () => { if (!online()) enrage(boss.sim, $('rage').checked); $('rage').blur(); };
   for (const id of ['auto', 'speed']) $(id).addEventListener('change', () => $(id).blur());
   for (const id of ['bruits', 'musique'] as const) {
     $(id).value = String(sound.volume[id] * 100);
@@ -1283,11 +1433,13 @@ async function start(): Promise<void> {
     }
     if (e.code === 'Escape' && !e.repeat) {
       if (shutReport()) return;
+      if (!$('teach').hidden && !course) { $('teach-close').click(); return; }
       if (!halted) openMenu();
+      else if (course) { if (performance.now() - openedAt > 300) $('teach-go').click(); }
       else if ((playing || strolling) && performance.now() - openedAt > 300) $(playing ? 'resume' : 'stroll').click(); // pas si ce même appui vient d'ouvrir le menu
     }
     if (e.key.toLowerCase() === 'm' && !e.repeat) popup(sound.mute() ? 'son coupé' : 'son remis', hero.pos.clone().setY(2.6), '');
-    if (halted && lieu && e.code === 'KeyF' && !e.repeat) { closeMenu(); return; } // la touche qui ouvre un lieu le referme
+    if (halted && lieu && $('teach').hidden && e.code === 'KeyF' && !e.repeat) { closeMenu(); return; } // la touche qui ouvre un lieu le referme
     if (halted) return; // le menu garde ses touches
     if (e.code === 'Space' || e.code === 'Tab' || e.code.startsWith('Arrow')) e.preventDefault();
     keys.add(e.code);
@@ -1299,6 +1451,7 @@ async function start(): Promise<void> {
     if (e.code === 'Tab' && free()) { if (held()) release(); else { loose = false; grab(); } }
     if (strolling) return; // ni coups, ni sorts, ni potions au bourg
     if (e.code === 'Space') pressed.roll = true;
+    if (e.code === 'KeyN') pass();
     if (e.code === 'KeyF') pressed.burst = true; // près d'un allié à terre, read() le relève à la place
     const spell = ['KeyQ', 'KeyE', 'KeyR'].indexOf(e.code); // A, E, R sur un clavier français
     if (spell >= 0) pressed.cast = SLOTS[spell];
@@ -1497,7 +1650,7 @@ async function start(): Promise<void> {
     const mine = sim.facing - (doing === gesture.name ? gesture.turned : turned);
     sim.facing = mine + angleDiff(base, mine) * k + turned;
     gesture = { name: doing, turned };
-    Object.assign(sim, { hp, near: close, walking, target, rage: Boolean(rage), keep, wounds: seenWounds({ zone, left: left && Math.max(0, left - late), sore }) });
+    Object.assign(sim, { hp, near: close, walking, target, rage: rage === 1, tired: rage === 2, keep, wounds: seenWounds({ zone, left: left && Math.max(0, left - late), sore }) });
   }
 
   function receive(m: ToClient): void {
@@ -1624,6 +1777,7 @@ async function start(): Promise<void> {
     if (loading) return;
     $('fight').textContent = shut ? `Niveau ${OPENS[BOSSES[id].rank - 1]} requis${link ? ' (★ du salon)' : ''}` : link && members.length > 1 ? 'Combattre ensemble' : 'Combattre';
     $('fight').disabled = shut || (Boolean(link) && fighting);
+    $('tutorial').hidden = Boolean(link); // on l'apprend seul
   }
   /** Mon niveau, et les monstres qu'il ouvre ; en salon, ceux du premier arrivé. */
   function showProgress(): void {
@@ -1735,7 +1889,7 @@ async function start(): Promise<void> {
       if (online()) follow(ms);
       else {
         if (!paused) tickShots(sim, ms);
-        moveBoss(sim, prey(), ms, $('auto').checked && !over);
+        moveBoss(sim, course && !course.lively ? [] : prey(), ms, $('auto').checked && !over);
         if (!sim.hp && !over) end('won'); // le poison l'a achevé
       }
       sync();
@@ -1790,6 +1944,11 @@ async function start(): Promise<void> {
     if (joined() && ++poses % 2 === 0) link!.send({ t: 'pose', p: pack(hero.h, sent.mx, sent.my, sent.sprint, lifting) });
     shake = Math.max(0, shake - ms);
     flash = Math.max(0, flash - ms);
+    if (weary && !over && (pant -= ms) <= 0) { // il souffle, la gueule ouverte
+      pant = 1300;
+      const [mouth] = soreSpots('tête');
+      if (mouth) volumes.breath(mouth, 0.45 * size());
+    }
     if (over !== 'won') wisps(volumes, sim.ailing, boss.pos, sim.size, ms);
     effects.step(ms);
     volumes.step(ms);
@@ -1800,6 +1959,7 @@ async function start(): Promise<void> {
       piece.rotation.set(piece.rotation.x + spin.x * dt, piece.rotation.y + spin.y * dt, piece.rotation.z + spin.z * dt);
       if (piece.position.y <= floor) { piece.position.y = floor; v.set(0, 0, 0); }
     }
+    if (course) learn(ms);
     if (stopped) shocks.draw(ms);
     pulseAge += ms;
     waveAge += ms;
@@ -1950,6 +2110,7 @@ async function start(): Promise<void> {
     hero.place();
     const angry = boss.sim.rage && over !== 'won' && !(attack?.id === boss.sim.sheet.rage?.cry && time < FURY_MS);
     ember += ((angry ? 1 : 0) - ember) * (1 - Math.exp(-ms / 250));
+    drawLesson();
     boss.glow(0.16 * (glow / 90), ember * (0.13 + 0.06 * Math.sin(performance.now() / 260))); // discret : il revient à chaque coup
     pulse.visible = pulseAge < 320;
     pulse.position.copy(hero.seen).setY(0.12);
@@ -1961,6 +2122,8 @@ async function start(): Promise<void> {
     wave.material.opacity = 0.85 * Math.max(0, 1 - waveAge / 420);
     $('boss-hp').style.width = $('boss-lost').style.width = `${(100 * boss.sim.hp) / full}%`;
     $('boss-bar').classList.toggle('rage', angry);
+    $('boss-bar').classList.toggle('tired', boss.sim.tired && !over);
+    document.querySelectorAll<HTMLElement>('#boss-bar u').forEach((mark) => mark.classList.toggle('past', 100 * boss.sim.hp <= parseFloat(mark.style.left) * full));
     $('rage').checked = boss.sim.rage;
     const { stagger, rules } = boss.sim;
     const ready = !dazed && gauge(stagger, rules) >= 1;
@@ -2093,7 +2256,7 @@ async function start(): Promise<void> {
   };
   requestAnimationFrame(frame);
   showProgress();
-  $('train').disabled = $('create').disabled = $('join').disabled = false;
+  $('train').disabled = $('tutorial').disabled = $('create').disabled = $('join').disabled = false;
   const invited = new URLSearchParams(location.search).get('salon');
   if (invited) {
     $('code').value = invited;
@@ -2105,10 +2268,14 @@ async function start(): Promise<void> {
     }
   }
 
+  const { taught, xp, bag, made } = vault.save;
+  if (!invited && !vault.name && !taught.length && !xp && !made.length && !Object.keys(bag).length) askLesson('debut');
+
   // Pour les captures et les mesures automatiques.
   const attackNamed = (id: string) => boss.foe.attacks.find((a) => a.id === id)!;
   Object.assign(globalThis, { maquette3d: {
     view, advance: (ms: number) => { stopped = false; advance(ms); stopped = true; },
+    teach, get course() { return course; }, stage,
     step, keys, choose, pick, summon, struck, sound,
     get hero() { return hero; },
     get bourg() { return strolling ? bourg : null; },

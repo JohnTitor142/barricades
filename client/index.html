@@ -28,8 +28,9 @@
     .bar i { position: absolute; inset: 0 auto 0 0; }
     #boss-bar { position: absolute; top: 14px; left: 50%; width: min(620px, 44vw); transform: translateX(-50%); text-align: center; font-weight: 600; font-size: 17px; text-transform: capitalize; }
     #boss-hp { background: #b5332a; }
-    #boss-bar > .bar:not(#stagger-bar)::after { content: ''; position: absolute; left: var(--below, 0); top: 0; bottom: 0; width: 2px; background: #f1e3c4aa; } /* seuil de la rage */
+    #boss-bar u { position: absolute; top: 0; bottom: 0; width: 2px; background: #f1e3c4aa; } #boss-bar u.past { background: #f1e3c433; } /* seuils de ses rages */
     #boss-bar.rage #boss-hp { background: linear-gradient(#ff9a3c, #e0401a); } #boss-bar.rage #boss-name { color: #ff9a5a; } #boss-bar.rage #boss-name::after { content: ' · en rage'; text-transform: none; }
+    #boss-bar.tired #boss-name { color: #9fd3e8; } #boss-bar.tired #boss-name::after { content: ' · à bout de souffle'; text-transform: none; }
     #boss-lost { background: #e8c069; transition: width .7s .35s ease-out; } /* ce que le dernier coup a pris */
     #hero-bar { position: absolute; left: 50%; bottom: 20px; width: min(420px, 34vw); transform: translateX(-50%); text-align: center; }
     #hero-bar .bar i { left: 50%; transform: translateX(-50%); } /* elles se vident des deux bords vers le centre */
@@ -218,6 +219,22 @@
     body.touch :is(input[type=text], input[type=password], select) { font-size: 16px; } /* plus petit, l'iPhone agrandit la page quand on écrit */
     body.touch .volumes label { min-height: 44px; } body.touch input[type=range] { height: 32px; width: 170px; }
 
+    /* ---- Le tutoriel : client/src/maquette3d/lecons.ts ---- */
+    #lesson { position: absolute; left: 14px; top: 14px; width: min(330px, calc(28vw - 30px)); box-sizing: border-box; padding: 10px 14px 12px; background: #15120fe0; border: 1px solid #8a7452; border-left: 4px solid #f1cf7a; border-radius: 6px; font-size: 16px; line-height: 1.35; }
+    #lesson[hidden] { display: none; } #lesson small { color: #cbbda4; } #lesson-title { display: block; font: 700 21px Georgia, serif; color: #f1cf7a; } #lesson p { margin: 4px 0 8px; }
+    #lesson-got { display: flex; gap: 5px; } #lesson-got i { flex: 1; max-width: 46px; height: 7px; border-radius: 3px; background: #3a3127; } #lesson-got i.on { background: #9df0c8; }
+    #lesson.cue { border-color: #ff9a3c; background: #5b3212f0; } #lesson.cue p { font-size: 24px; font-weight: 700; color: #ffcf4a; } #lesson.well { border-color: #9df0c8; } #lesson.well p { color: #9df0c8; font-weight: 700; }
+    #lesson-skip { pointer-events: auto; margin-top: 9px; padding: 2px 9px; font-size: 13px; background: none; border: 1px solid #4b3f2d; color: #cbbda4; }
+    .lesson #trainer, .lesson #timeline { display: none; } .go:has(#resume:not([hidden])) #tutorial { display: none; } /* il mettrait fin au combat en pause */
+    #teach { position: fixed; inset: 0; z-index: 10; display: grid; place-items: center; background: #0d0b0ae0; padding: 12px; box-sizing: border-box; overflow-y: auto; } #teach[hidden] { display: none; }
+    #teach > div { width: min(640px, 100%); box-sizing: border-box; padding: 18px 22px; background: #15120f; border: 1px solid #8a7452; border-radius: 6px; } #teach h2 { font: 700 26px Georgia, serif; margin: 0; color: #f1cf7a; } #teach p { margin: 6px 0 12px; color: #e8ddc8; }
+    #teach-arms { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; } #teach-arms button { --s: 56px; display: grid; justify-items: center; align-content: start; gap: 4px; padding: 10px 6px; min-height: 124px; text-align: center; } #teach-arms small { color: #cbbda4; } #teach-arms button[aria-pressed=true] { border-color: #f1cf7a; }
+    #teach-arms em { font-style: normal; color: #9df0c8; font-weight: 700; } #teach label { display: block; margin: 12px 0 0; } #teach label[hidden] { display: none; } #teach footer { display: flex; justify-content: flex-end; gap: 10px; margin-top: 14px; } #teach footer button { min-width: 120px; min-height: 42px; } #teach-login { margin-right: auto; }
+    @media (max-height: 560px) { #teach > div { padding: 10px 14px; } #teach h2 { font-size: 20px; } #teach p { margin: 3px 0 7px; font-size: 14px; } #teach-arms button { --s: 38px; min-height: 0; padding: 6px 4px; } #teach-arms small { font-size: 11.5px; line-height: 1.15; } #teach footer { margin-top: 8px; } }
+    /* Au doigt : en bas, entre le joystick et les boutons, pour ne pas cacher le monstre */
+    body.touch #lesson { top: auto; bottom: calc(var(--b) + 4px); left: calc(var(--l) + 158 * var(--u)); right: calc(var(--r) + 212 * var(--u)); width: auto; padding: 5px 10px 7px; font-size: 13px; line-height: 1.22; } body.touch #lesson-title { display: inline; font-size: 15px; margin-left: 6px; } body.touch #lesson p { margin: 1px 0 5px; }
+    body.touch #lesson.cue p { font-size: 20px; } body.touch #lesson-skip { position: absolute; right: 0; bottom: calc(100% + 5px); margin: 0; min-height: 34px; background: #15120fd0; touch-action: manipulation; } body.lesson.touch #hint { bottom: calc(var(--b) + 104px); }
+    body.lesson.touch :is(#parts, #weak) { display: none; }
     body.town-open :is(#hud, #trainer, #timeline, #pad-track, #pad [data-press]) { display: none !important; } body:has(#menu:not([hidden])) #town { visibility: hidden; }
 
     /* ---- Le bilan de la chasse : client/src/maquette3d/bilan.ts ---- */
@@ -255,7 +272,7 @@
       #options .volumes { justify-content: flex-start; margin-top: 4px; } #error { position: fixed; left: 50%; bottom: calc(var(--b) + 4px); transform: translateX(-50%); z-index: 7; width: max-content; max-width: 86vw; margin: 0; padding: 8px 14px; background: #2a1512; border: 1px solid #d0694f; border-radius: 5px; }
     }
     #stroll i { display: none; font-style: normal; } @media (max-height: 560px) { #stroll span { display: none; } #stroll i { display: inline; } }
-    @media (max-height: 560px) and (max-width: 720px) { #stats { grid-template-columns: 1fr; font-size: 11px; line-height: 1.1; } #doll { grid-template-columns: 48px 1fr 48px; } .slot { --s: 42px; width: 48px; height: 48px; } #pages button { padding: 0 7px; font-size: 14px; } #quest .go button { padding: 0 9px; font-size: 14px; } #quest .go { gap: 5px; } #quest .go:has(#resume:not([hidden])) { gap: 3px; } #quest .go:has(#resume:not([hidden])) button { padding: 0 3px; font-size: 12px; } #pages:has(~ * #resume:not([hidden])) button { padding: 0 4px; font-size: 13px; } #tabs button { padding: 0 6px; font-size: 13px; } #tabs i span { display: none; } }
+    @media (max-height: 560px) and (max-width: 720px) { #stats { grid-template-columns: 1fr; font-size: 11px; line-height: 1.1; } #doll { grid-template-columns: 48px 1fr 48px; } .slot { --s: 42px; width: 48px; height: 48px; } #pages button { padding: 0 7px; font-size: 14px; } #menu:not([data-page=reglages]) #tutorial, #menu[data-page=reglages] #train { display: none; } #quest .go button { padding: 0 9px; font-size: 14px; } #quest .go { gap: 5px; } #quest .go:has(#resume:not([hidden])) { gap: 3px; } #quest .go:has(#resume:not([hidden])) button { padding: 0 3px; font-size: 12px; } #pages:has(~ * #resume:not([hidden])) button { padding: 0 4px; font-size: 13px; } #tabs button { padding: 0 6px; font-size: 13px; } #tabs i span { display: none; } }
     .dish { width: var(--s, 18px); height: var(--s, 18px); display: inline-block; vertical-align: -4px; }
     #purse { display: flex; align-items: center; gap: 6px; margin-right: auto; padding: 3px 11px; background: #1e1913; border: 1px solid #4a3f30; border-radius: 5px; white-space: nowrap; } #purse b { color: #f1cf7a; font-size: 18px; font-variant-numeric: tabular-nums; }
     .acts:has([data-act=forge]) button { flex: 1 1 auto; } .acts [data-act=forge] small { display: inline-block; margin-left: 5px; font-size: 12px; font-weight: 700; color: #f1cf7a; white-space: nowrap; } .acts [data-act=forge] .less { color: #ff8f7a; } .acts .dish { --s: 14px; vertical-align: -2px; } #meals span .dish { margin-right: 5px; }
@@ -265,7 +282,7 @@
     #meals button[aria-pressed=true] { border-color: #9dffc0; background: #23301f; cursor: default; } #meals button[aria-pressed=true] span { color: #9dffc0; } #meals button:disabled { opacity: 1; } #meals button:disabled > * { opacity: .6; } #meals button:disabled span { color: #ff8f7a; opacity: 1; }
 
     /* ---- Ouvert depuis un lieu du bourg (data-lieu) : le même menu, réduit à ce qu'on y fait ---- */
-    #menu:not([data-lieu]) :is(#back, #accept), #menu[data-lieu] :is(#account, #options, #resume, #fight, #stroll), #menu[data-lieu=quetes] #outfit, #menu:is([data-lieu=forge], [data-lieu=coffre], [data-lieu=taverne]) :is(#quest, #lobby), #menu[data-lieu=taverne] #outfit { display: none !important; }
+    #menu:not([data-lieu]) :is(#back, #accept), #menu[data-lieu] :is(#account, #options, #resume, #fight, #stroll, #tutorial), #menu[data-lieu=quetes] #outfit, #menu:is([data-lieu=forge], [data-lieu=coffre], [data-lieu=taverne]) :is(#quest, #lobby), #menu[data-lieu=taverne] #outfit { display: none !important; }
     #back { min-height: 44px; padding: 8px 18px; white-space: nowrap; } #accept { background: #7c2a20; border-color: #d0694f; font-weight: 700; } #stash .none { color: #cbbda4; margin: 14px 4px; }
     @media (min-height: 561px) { #menu[data-lieu=quetes] :is(#lair, #beast) { height: max(268px, calc(100vh - 290px)); } #menu[data-lieu=quetes] .go button { flex: 0 0 auto; min-height: 60px; } #menu[data-lieu=quetes] .go { justify-content: flex-end; } }
     @media (max-height: 560px) {
@@ -297,6 +314,7 @@
         <div class="way" id="way-burst"><kbd>F</kbd><b>Rupture</b><small></small></div>
       </div>
       <div id="loot"></div>
+      <div id="lesson" hidden><small><span id="lesson-rank"></span></small><b id="lesson-title"></b><p id="lesson-say"></p><div id="lesson-got"></div><button id="lesson-skip" tabindex="-1">N : passer</button></div>
       <div id="harvest"><b id="harvest-time"></b><span id="harvest-left"></span><button id="harvest-done" tabindex="-1"></button></div>
       <div id="reticle" hidden><i></i><span></span></div>
       <div id="keys">Échap : menu et commandes</div>
@@ -387,6 +405,7 @@
           <button id="accept">Accepter la chasse</button>
           <button id="stroll"><span>Aller au bourg</span><i>Bourg</i></button>
           <button id="train" disabled>S’entraîner<span> sans dégâts</span></button>
+          <button id="tutorial" disabled>Tutoriel</button>
         </div>
       </div>
       <section id="lobby">
@@ -413,6 +432,12 @@
     </div>
   </div>
   <div id="report" role="dialog" aria-modal="true" aria-label="Bilan de la chasse" hidden><div><div id="report-body"></div><footer><button id="report-close">Menu</button><button id="again">Rejouer</button></footer></div></div>
+  <div id="teach" role="dialog" aria-modal="true" aria-labelledby="teach-title" hidden><div>
+    <h2 id="teach-title"></h2><p id="teach-text"></p>
+    <div id="teach-arms"></div>
+    <label id="teach-again" hidden><input type="checkbox" id="teach-all"> Revoir aussi les bases (bouger, rouler, plaies, queue…)</label>
+    <footer><button id="teach-login" hidden>J’ai déjà un compte</button><button id="teach-close"></button><button id="teach-go" hidden></button></footer>
+  </div></div>
   <script type="module" src="/src/maquette3d/main.ts"></script>
 </body>
 </html>

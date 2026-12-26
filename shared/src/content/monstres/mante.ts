@@ -8,7 +8,7 @@ export const MANTE: Monstre = {
     mante_gemme: { name: 'Améthyste dentelée', from: 'Dépèce la Mante (rare)', look: { shape: 'gemme', tint: '#c46cff', rank: 5 } },
   },
   sheet: {
-    id: 'mante', rank: 3, hp: 6800, size: 1.05 * BOSS_SIZE, girth: 1.4, pace: 1, turn: 2.1, walkSpeed: 3.2, stopAt: 7.5,
+    id: 'mante', rank: 3, hp: 8100, size: 1.05 * BOSS_SIZE, girth: 1.4, pace: 1, turn: 2.1, walkSpeed: 3.2, stopAt: 7.5,
     parry: { ms: 1300, push: 1 },
     weak: { feu: 3, eau: 1, foudre: 2, glace: 2, dragon: 0 },
     frail: { poison: 1, paralysie: 3, sommeil: 1, explosion: 2 },

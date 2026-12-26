@@ -8,7 +8,7 @@ export const MEDUSE: Monstre = {
     meduse_gemme: { name: 'Opale d’abysse', from: 'Dépèce la Méduse (rare)', look: { shape: 'gemme', tint: '#a8f2e6', rank: 5 } },
   },
   sheet: {
-    id: 'meduse', rank: 3, hp: 6000, size: 1.35 * BOSS_SIZE, girth: 1.5, pace: 1, turn: 1.6, walkSpeed: 2.2, stopAt: 7.5,
+    id: 'meduse', rank: 3, hp: 8300, size: 1.35 * BOSS_SIZE, girth: 1.5, pace: 1, turn: 1.6, walkSpeed: 2.2, stopAt: 7.5,
     parry: { ms: 1500, push: 2 },
     weak: { feu: 3, eau: 0, foudre: 2, glace: 1, dragon: 2 },
     frail: { poison: 1, paralysie: 0, sommeil: 3, explosion: 2 },

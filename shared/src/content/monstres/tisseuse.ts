@@ -8,7 +8,7 @@ export const TISSEUSE: Monstre = {
     tisseuse_gemme: { name: 'Cocon d’or', from: 'Dépèce la Tisseuse (rare)', look: { shape: 'gemme', tint: '#f6cc52', rank: 5 } },
   },
   sheet: {
-    id: 'tisseuse', rank: 3, hp: 7200, size: 1.05 * BOSS_SIZE, girth: 1.6, pace: 1, turn: 2, walkSpeed: 3.2, stopAt: 8,
+    id: 'tisseuse', rank: 3, hp: 11900, size: 1.05 * BOSS_SIZE, girth: 1.6, pace: 1, turn: 2, walkSpeed: 3.2, stopAt: 8,
     parry: { ms: 1300, push: 1.2 },
     weak: { feu: 3, eau: 1, foudre: 2, glace: 0, dragon: 1 },
     frail: { poison: 3, paralysie: 0, sommeil: 2, explosion: 1 },

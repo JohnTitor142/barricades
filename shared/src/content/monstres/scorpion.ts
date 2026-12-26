@@ -8,7 +8,7 @@ export const SCORPION: Monstre = {
     scorpion_gemme: { name: 'Onyx venimeux', from: 'Dépèce le Scorpion (rare)', look: { shape: 'gemme', tint: '#8a62dc', rank: 4 } },
   },
   sheet: {
-    id: 'scorpion', rank: 2, hp: 6200, size: 1.2 * BOSS_SIZE, girth: 1.9, pace: 1, turn: 2, walkSpeed: 3, stopAt: 8,
+    id: 'scorpion', rank: 2, hp: 8600, size: 1.2 * BOSS_SIZE, girth: 1.9, pace: 1, turn: 2, walkSpeed: 3, stopAt: 8,
     parry: { ms: 1400, push: 1 },
     weak: { feu: 2, eau: 1, foudre: 0, glace: 3, dragon: 1 },
     frail: { poison: 1, paralysie: 0, sommeil: 2, explosion: 3 },

@@ -21,7 +21,7 @@ async function visit(name, options) {
   page.setDefaultTimeout(8000);
   page.on('pageerror', (e) => say('sans erreur', false, e.message));
   await page.addInitScript((bag) => {
-    localStorage.setItem('sac', JSON.stringify({ v: 1, bag, made: ['vouivre_casque'], worn: {}, xp: 0, gold: 200 }));
+    localStorage.setItem('sac', JSON.stringify({ v: 1, bag, made: ['vouivre_casque'], worn: {}, xp: 0, gold: 200, taught: ['vu'] }));
     const draw = window.requestAnimationFrame.bind(window);
     window.requestAnimationFrame = (f) => setTimeout(() => draw(f), 150); // sans carte graphique, la page ne répondrait plus
   }, cost);

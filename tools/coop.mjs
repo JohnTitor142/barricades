@@ -151,7 +151,7 @@ async function flames(a, b, code) {
     check(`${name}, pareil chez les deux`, gaps.length > 30 && worst < 12, `${gaps.length} comparaisons, ${worst?.toFixed(1)}° d'écart (95 %)`);
   }
 
-  // Sous la moitié de ses points de vie, il enrage ; un coup de queue enchaîné sur un autre arrive chez les deux au même moment.
+  // Sous un seuil de points de vie, il enrage ; un coup de queue enchaîné sur un autre arrive chez les deux au même moment.
   Object.assign(boss, { attack: null, cooldown: 1e9, hp: Math.round(0.45 * boss.full) });
   await sleep(600 + lag);
   const cry = [a, b].map((p) => p.evaluate(() => { const m = window.maquette3d; return [m.sim.rage, m.sim.attack?.id, document.getElementById('boss-bar').classList.contains('rage')]; }));
@@ -231,7 +231,8 @@ async function flames(a, b, code) {
 
   await a.waitForFunction(() => window.maquette3d.state().attack !== 'dive', null, { timeout: 8000 });
   boss.wounds = createWounds(); // les coups d'avant ont pu ouvrir une plaie ailleurs
-  await b.evaluate(() => { for (let i = 0; i < 2; i++) window.maquette3d.link.send({ t: 'hit', damage: 500, part: 'queue', back: true, x: 0, y: 0, h: 1 }); });
+  const half = Math.ceil(0.51 * boss.sheet.parts.find((x) => x.id === 'queue').share * boss.full); // deux coups suffisent à la trancher
+  await b.evaluate((half) => { for (let i = 0; i < 2; i++) window.maquette3d.link.send({ t: 'hit', damage: half, part: 'queue', back: true, x: 0, y: 0, h: 1 }); }, half);
   await sleep(2 * lag + 1200);
   const cut = await Promise.all([a, b].map((p) => p.evaluate(() => ({ ...window.maquette3d.state(), pieces: window.maquette3d.debris.length }))));
   check('queue tranchée par B : elle tombe chez les deux, et il chancelle', cut.every((s) => s.shown.join() === 'queue' && s.pieces === 1 && s.stun > 0 && s.stun < 2600), `encore ${cut.map((s) => Math.round(s.stun)).join(' et ')} ms`);

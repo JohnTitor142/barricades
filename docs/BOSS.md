@@ -314,6 +314,7 @@ Demande de l'utilisateur : qu'elle tourne moins sur elle-même, reste en place a
 - Tests : `shared/test/gait.test.ts`.
 
 ## Rage de la Vouivre (25/12/2026, en attente d'avis)
+**Remplacé le 26/12 : la rage va et vient, à trois seuils (voir « Lot 4 »).** Le reste tient toujours.
 Sous la moitié de ses points de vie, jusqu'à la fin du combat. Fiche : `rage` dans `bosses.ts` ; tests : `shared/test/rage.test.ts`.
 - **Cri de rage** (`fury`, 2,6 s) : elle finit son coup, se ramasse, se dresse ailes ouvertes et hurle à 820 ms. Sans danger : c'est l'annonce, et une ouverture.
 - **Rythme** : repos après un coup à 60 %, pause entre deux attaques de 0,6 s au lieu de 1,2, à-coups 25 % plus rapides. Préparations, coups et dégâts
@@ -630,7 +631,7 @@ lignes droites : un village le long d'une rivière, un pont, de quoi faire sur l
 - Cuisiner soi-même. Viandes : peut-être laissées par les monstres, de plusieurs sortes. Légumes et épices : vendus au village.
 - Un potager : une parcelle privée par joueur, où planter ses légumes.
 
-## BOUCLE DE CHASSE (demandée le 26/12/2026 ; par lots ; lots 1 à 3 EN LIGNE le 26, EN ATTENTE d’avis ; la suite PAS en ligne tant que ce n’est pas écrit ici)
+## BOUCLE DE CHASSE (demandée le 26/12/2026 ; par lots ; lots 1 à 3 EN LIGNE le 26, EN ATTENTE d’avis ; lots 4 et 5 mis en ligne le 26 aussi, EN ATTENTE d’avis)
 Décidé avec l'utilisateur : 8 à 10 min par monstre à équipement équivalent, par étapes (5 à 6 min d'abord) ; gemme à 17 % par dépeçage, sûre à la 5e chasse,
 nécessaire une seule fois par set, arme comprise ; tutoriel contre la Vouivre ; pas de signaux en coop (ils jouent en vocal). Ensuite, revue des monstres un par un : phases, milieu, armure ; certains seront retirés.
 
@@ -655,3 +656,25 @@ nécessaire une seule fois par set, arme comprise ; tutoriel contre la Vouivre ;
 - `client/src/maquette3d/bilan.ts`, posé par-dessus le menu après la récolte ou une défaite (pas à l'entraînement) : durée et record, expérience, nouveaux monstres, tableau par joueur, butin séparé (sûr, corps, queue), ce qu'on peut maintenant fabriquer.
 - `shared/src/tally.ts` compte. À plusieurs, le serveur compte ce qui touche le monstre et les chutes ; chaque page lui envoie le reste (`own`) ; tout arrive dans le message `end`.
 - Fiche d'un équipement : toucher un matériau qui manque choisit le monstre qui le laisse (`sourceOf`).
+
+### Lot 4 : durée et rythme
+- **Visé** : 5 à 6 min par monstre avec l'équipement du rang d'avant ; 8 à 10 min quand chaque monstre aura ses phases (revue à part). Hypothèse NON vérifiée : un joueur met 2,5 fois le temps du robot. À corriger avec les durées lues dans le bilan.
+- `LENGTH` (`content/bosses.ts`) multiplie les points de vie de TOUS les monstres : une seule valeur à changer si les combats sont trop longs ou trop courts. Le reste est le `hp` de chaque fiche : 3700 (Béhémoth) à 11 900 (Tisseuse).
+- **Rage par moments** (`MOOD`, `monstres/base.ts`) : en passant sous 75, 45 et 20 % de ses points de vie il crie, enrage 45 s, puis est à bout de souffle 12 s (pauses de 2,6 s au lieu de 1,2, gestes lents). Un seuil passé en rage attend la fin de la fatigue ; deux seuils passés d'un coup ne font qu'une rage. Les annonces des attaques ne changent pas. Trois traits sur sa barre de vie ; à bout de souffle, il fume et halète.
+- Plaies : la zone entamée se remet après 8 s d'oubli au lieu de 5, en 20 s au lieu de 10 ; une cicatrice durcit de 35 % au lieu de 50. Étourdissement inchangé : son seuil suit les points de vie.
+- Robot (`duel.mjs`, équipement du rang d'avant), grande épée : 104 à 192 s selon le monstre, 3 à 6 temps forts par minute (rage, fatigue, étourdissement, plaie, partie cassée). Lames 113 à 229 s, lance 79 à 191, arc 67 à 186.
+- Robot `joueur` (il ne profite que d'une ouverture sur trois), grande épée, 8 monstres : 3 min 20 à 7 min 30, 1,3 à 3,7 temps forts par minute.
+- **À revoir** : le Béhémoth n'a ni rage ni plaie, son combat est plat (moins d'un temps fort par minute). À traiter dans la revue des monstres.
+- `duel.mjs tous|rang2|a,b,c [arme] [secondes] [joueur]` : une ligne par monstre, en moins d'une minute.
+
+### Lot 5 : tutoriel par arme
+- `client/src/maquette3d/lecons.ts` : les leçons et leur ordre (`Course`) ; `main.ts` prête la scène (`stage`, `teach`, `askLesson`). Une consigne à la fois, validée quand le geste est RÉUSSI ; textes clavier et doigt. Au moment d'agir, le bandeau devient orange (« Roule ! »).
+- 13 leçons (12 aux lames) : bouger, courir, rouler ; trois propres à l'arme ; traverser un coup, potion, étourdir, plaie, Rupture, trancher la queue, dépecer.
+- Contre une Vouivre docile : elle ne bouge que si la leçon parle de ses morsures. Ni dégât, ni butin, ni expérience.
+- Proposé à la première visite seulement (compte invité sans expérience, matériau ni objet) ; ensuite, bouton « Tutoriel » du menu (pas en salon). Échap : pause, changer d'arme (ce qui est appris n'est pas à refaire) ou quitter. N, ou « Passer » : leçon suivante ; une leçon passée n'est pas comptée comme apprise.
+- Compte : `taught` = `vu` (proposé une fois), `commun` (les bases), `epee`, `lames`, `lance`, `arc`. Déjà là depuis le lot 1 : rien à changer côté serveur.
+- Au repos, la tête de la Vouivre est à 7 m : hors de portée d'une lame. La leçon « Étourdir » la fait donc mordre, et le dit.
+- `node tools/lecons.mjs [arme|page]` : un robot finit les quatre armes, de vrais clics vérifient la première visite, la pause, le changement d'arme et le téléphone. Les outils qui partent d'un compte neuf ferment d'abord la fenêtre (« Plus tard »).
+- Première visite, décidé avec l'utilisateur : le tutoriel est proposé, puis, fait ou refusé, on ARRIVE AU BOURG avec l'arme apprise et un mot d'accueil (`arrive()` de `main.ts`). « J'ai déjà un compte » va au menu. Lancé depuis le bourg, le tutoriel y ramène. Les visites suivantes s'ouvrent sur le menu. `?bourg=non` : pas d'arrivée au bourg (outils d'essai).
+- Petit téléphone (720 px au plus) : « Tutoriel » est sur la page Réglages, la barre du haut est pleine.
+- `PROTOCOL` 17 (fatigue du monstre, lot 4) ; 16 était celui du bourg.

@@ -25,6 +25,7 @@ const open = async (name, query = '', options = {}) => {
     const draw = window.requestAnimationFrame.bind(window);
     window.requestAnimationFrame = (f) => setTimeout(() => draw(f), 250);
   });
+  await page.addInitScript(() => { localStorage.sac ??= '{"v":1,"taught":["vu"]}'; }); // pas une première visite : tools/lecons.mjs s'en charge
   await page.goto(`${base}${query}`, { timeout: 60_000 });
   await page.waitForFunction(() => window.maquette3d && !document.getElementById('create').disabled, null, { timeout: 60_000 });
   return page;

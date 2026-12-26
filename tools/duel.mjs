@@ -3,6 +3,9 @@
 // Deux joueurs types : « anticipe » frappe dès que le coup du monstre est passé, « réaction » attend l'ouverture puis 250 ms.
 // À l'arc, « réaction » tire dès que l'attaque est reconnue (250 ms) : il est loin.
 // Sans « sorts » il porte l'armure de cuir du départ, avec, les trois pièces de Vouivre.
+// Plusieurs monstres d'un coup, une ligne chacun : node tools/duel.mjs tous|rang2|monstre,monstre… [arme] [secondes] ; `rang` : avec l'arme et l'armure du
+// rang d'avant (la référence de `LENGTH`, dans content/bosses.ts). `tous` et `rang2` le font toujours.
+// `joueur` : il esquive toujours, mais ne profite que d'une ouverture sur trois : à peu près le débit supposé d'un joueur normal.
 // Il connaît les temps des attaques : c'est un très bon joueur, donc une borne haute.
 import { createRequire } from 'node:module';
 import { createServer } from 'vite';
@@ -13,36 +16,46 @@ import { LANCE } from '../shared/src/content/lance.ts';
 import { TWINBLADES } from '../shared/src/content/twinblades.ts';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
-const foe = process.argv[2] ?? 'vouivre';
+const asked = process.argv[2] ?? 'vouivre';
+const group = asked === 'tous' ? Object.keys(BOSSES) : /^rang\d$/.test(asked) ? Object.keys(BOSSES).filter((id) => BOSSES[id].rank === Number(asked[4])) : asked.split(',');
+const many = group.length > 1;
+const geared = process.argv.includes('rang') || asked === 'tous' || asked.startsWith('rang');
+const GEAR = ['cuir', 'behemoth', 'vouivre', 'long'];
 const weapon = [GREATSWORD, TWINBLADES, LANCE, BOW].find((w) => w.id === (process.argv[3] ?? 'epee'));
 const seconds = Number(process.argv[4] ?? 300);
 // Ce que le robot sait des attaques, lu dans la fiche.
-const sheet = BOSSES[foe];
-const lore = {
+const loreOf = (foe) => { const sheet = BOSSES[foe]; return {
   first: Math.min(...sheet.attacks.flatMap((a) => (a.active.length ? [a.active[0][0]] : []))), // premier impact le plus rapide de ce monstre
   rush: Object.fromEntries(sheet.attacks.filter((a) => a.rush).map((a) => [a.id, a.rush.from])),
   falls: sheet.attacks.filter((a) => a.shoots?.volleys.some((v) => v.kind === 'drop')).map((a) => a.id),
   mouth: Math.max(0, ...sheet.attacks.map((a) => (a.shoots?.muzzle ?? 0) * sheet.size)), // la gueule, en mètres devant le centre
   nose: { vouivre: 10, behemoth: 14 }[foe] ?? 3.6 * sheet.size, // l'avant de ce qui blesse quand il fonce
-};
+}; };
 const target = (process.argv[5] ?? '-').replace('-', '');
 const spells = process.argv[6] === 'sorts'; // il rugit dès qu'il en a le temps, et met ses Écailles quand il n'évitera pas
 const potions = process.argv.includes('potions'); // blessé (moins de 65 PV) et tranquille, il boit la petite
 const calm = process.argv.includes('calme');
 const whole = process.argv.includes('sans-plaie');
+const human = process.argv.includes('joueur');
 const plain = process.argv.includes('sans-rupture'); // il ne fait jamais éclater les plaies
 const meek = process.argv.includes('sans-recul'); // une garde parfaite ne repousse pas (comme avant)
 const server = await createServer({ root: 'client', configFile: 'client/vite.config.ts', logLevel: 'warn', server: { port: 0, strictPort: false, hmr: false } });
 await server.listen();
 const browser = await chromium.launch();
 try {
-  const runs = await Promise.all(['anticipe', 'anticipe', 'réaction', 'réaction'].map(async (style) => {
+  const jobs = group.flatMap((foe) => (many ? ['anticipe', 'réaction'] : ['anticipe', 'anticipe', 'réaction', 'réaction']).map((style) => ({ foe, style })));
+  const done = [];
+  await Promise.all(Array.from({ length: 4 }, async () => {
     const page = await browser.newPage({ viewport: { width: 500, height: 400 } });
     page.on('pageerror', (e) => console.log('ERREUR', e.message));
     await page.goto(`${server.resolvedUrls.local[0]}`, { timeout: 120_000 });
     await page.waitForFunction(() => window.maquette3d, null, { timeout: 40_000 });
+    while (jobs.length) {
+    const { foe, style } = jobs.shift();
     await page.evaluate((foe) => window.maquette3d.summon(foe), foe);
-    return page.evaluate(({ foe, lore, seconds, style, w, target, spells, potions, calm, whole, plain, meek }) => {
+    const set = geared ? GEAR[BOSSES[foe].rank - 1] : null;
+    const gear = set && { weapon: set === 'cuir' ? weapon.id : `${weapon.id}_${set}`, worn: Object.fromEntries(['casque', 'plastron', 'bottes'].map((s) => [s, `${set}_${s}`])) };
+    done.push({ foe, ...await page.evaluate(({ human, gear, foe, lore, seconds, style, w, target, spells, potions, calm, whole, plain, meek }) => {
       const m = window.maquette3d;
       const T = 1000 / 60;
       const FIRST = lore.first;
@@ -74,13 +87,18 @@ try {
         return top;
       };
       m.stop();
-      m.pick(w.id);
+      m.pick(gear?.weapon ?? w.id);
       m.choose(foe);
+      if (gear) m.equip(gear.worn);
       if (calm) delete m.sim.sheet.rage;
       if (whole) delete m.sim.sheet.wound;
       if (meek) for (const a of m.sim.sheet.attacks) a.steady = true;
       const BURST = w.moves[w.burst].windup + lastTo(w.burst) + 60;
       let reeling = 0;
+      const moods = { rages: 0, calm: 0, rage: 0, tired: 0 };
+      let was = false;
+      let bold = true; // il ose frapper pendant cette attaque-ci
+      let turn = -1;
       if (spells) m.equip({ casque: 'vouivre_casque', plastron: 'vouivre_plastron', bottes: 'vouivre_bottes' });
       const full = m.state().hp;
       let t = 0;
@@ -187,10 +205,15 @@ try {
         if (potions && h.hp <= 65 && !busy && danger > 600 && h.action !== 'roll' && !input.cast) Object.assign(input, { left: false, right: false, rightHeld: false, sprint: false, drink: 'petite' });
         if (h.thirst && danger > 200) Object.assign(input, { left: false, right: false, rightHeld: false });
         if (input.cast) casts[input.cast] = (casts[input.cast] ?? 0) + 1;
+        if (human && m.sim.serial !== turn) { turn = m.sim.serial; bold = Math.random() < 0.33; }
+        if (human && !bold && !s.stun && !reel && !m.sim.tired) Object.assign(input, { left: false, right: false, leftHeld: false, burst: false });
         const n = m.struck.length;
         const gash = m.sim.wounds.open;
         m.play(input);
         m.step(T);
+        moods[m.sim.rage ? 'rage' : m.sim.tired ? 'tired' : 'calm'] += T / 1000;
+        if (m.sim.rage && !was) moods.rages++;
+        was = m.sim.rage;
         if (gash) for (const x of m.struck.slice(n)) if (x.part === gash.zone) { sores.at(-1).damage += x.damage; if (x.burst) sores.at(-1).burst = Math.round((30_000 - gash.left) / 100) / 10; }
         if (m.sim.wounds.open && m.sim.wounds.open !== gash) sores.push({ zone: m.sim.wounds.open.zone, at: Math.round(t / 1000), damage: 0 });
         if (m.struck.length > n) { levels[s.level]++; moves[h.move] = (moves[h.move] ?? 0) + m.struck.at(-1).damage; }
@@ -204,9 +227,22 @@ try {
         if (x.part === 'tête') by[id].head++;
         zones[x.part] = (zones[x.part] ?? 0) + x.damage;
       }
-      return { hurts, style, seconds: t / 1000, full, taken, seen, by, zones, broke, casts, sores, reeling, levels, moves, end: m.state(), top: Math.max(0, ...m.struck.map((x) => x.damage)), drunk: 10 - m.hero.h.flasks.petite };
-    }, { foe, lore, seconds, style, w: weapon, target, spells, potions, calm, whole, plain, meek });
+      return { moods, hurts, style, seconds: t / 1000, full, taken, seen, by, zones, broke, casts, sores, reeling, levels, moves, end: m.state(), top: Math.max(0, ...m.struck.map((x) => x.damage)), drunk: 10 - m.hero.h.flasks.petite };
+    }, { human, gear, foe, lore: loreOf(foe), seconds, style, w: weapon, target, spells, potions, calm, whole, plain, meek }) });
+    }
   }));
+  if (many) {
+    console.log(`${weapon.name}, équipement du rang d'avant : ${geared ? 'oui' : 'non'}\nmonstre      rang  PV     durées (s)    dégâts/s  PV pour 135 s  temps forts/min  rages  reçu      étourdi`);
+    for (const foe of group) {
+      const rs = done.filter((r) => r.foe === foe);
+      const mean = (f) => rs.reduce((s, r) => s + f(r), 0) / rs.length;
+      const dps = mean((r) => (r.full - r.end.hp) / r.seconds);
+      const peaks = mean((r) => (2 * r.moods.rages + r.end.stuns + r.sores.length + Object.keys(r.broke).length) / (r.seconds / 60)); // rage, fatigue, étourdissement, plaie, partie cassée
+      console.log(`${foe.padEnd(12)} ${BOSSES[foe].rank}     ${String(rs[0].full).padEnd(6)} ${rs.map((r) => Math.round(r.seconds) + (r.end.over === 'won' ? '' : r.end.over === 'lost' ? ' PERDU' : ' pas fini')).join(' · ').padEnd(13)} ${dps.toFixed(1).padEnd(9)} ${String(Math.round((dps * 135) / 100) * 100).padEnd(14)} ${peaks.toFixed(1).padEnd(16)} ${rs.map((r) => r.moods.rages).join('/').padEnd(6)} ${rs.map((r) => r.taken).join('/').padEnd(9)} ${rs.map((r) => r.end.stuns).join('/')}`);
+    }
+  } else {
+  const [foe] = group;
+  const runs = done.toSorted((a, b) => a.style.localeCompare(b.style));
   console.log(`${weapon.name} contre ${foe}${target && `, vise : ${target}`}`);
   for (const r of runs) {
     const dealt = r.full - r.end.hp;
@@ -219,6 +255,7 @@ try {
       const n = r.seen[id];
       console.log(`   ${id.padEnd(11)} ${n ? `vue ${n} fois : ${(x.hits / n).toFixed(1)} coups et ${Math.round(x.damage / n)} dégâts par attaque` : `${x.hits} coups, ${x.damage} dégâts`} (tête : ${x.head})`);
     }
+  }
   }
 } finally {
   await browser.close();
