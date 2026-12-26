@@ -599,17 +599,24 @@ lignes droites : un village le long d'une rivière, un pont, de quoi faire sur l
 - Caméra : une maison derrière le chasseur la fait passer au-dessus du toit ; elle ne se rapproche qu'en dernier recours.
 - Pièges : `Tactile` appelle `changed` pendant sa construction, seulement sur un écran tactile ; un maillage par couleur couvre tout le bourg, donc rien n'est
   jamais hors champ (3 images/s sans carte graphique, contre 10 avec un maillage par carré de 32 m).
-- Suite : 3. des menus propres à chaque station, au lieu du menu général ouvert à la bonne page ; 4. vrais modèles Blender ; à part, décors d'arène.
+- Suite : 4. vrais modèles Blender ; à part, décors d'arène.
 - À décider : utilité de la taverne et du panneau des primes.
 
-### Étape 2 : le bourg à plusieurs (faite le 26/12/2026, EN ATTENTE d'avis, PAS en ligne)
-- Créer ou rejoindre un salon ouvre le bourg ; seul, bouton « Aller au bourg » du menu. Comptoir, forge et coffre ouvrent le menu à la bonne page (F, ou le bouton de la fiche au doigt).
+### Étape 2 : le bourg à plusieurs (EN LIGNE le 26/12/2026, EN ATTENTE d'avis)
+- Créer ou rejoindre un salon ouvre le bourg ; seul, bouton « Aller au bourg » du menu. On s'y sert des lieux avec F, ou le bouton de leur fiche au doigt.
 - Départ : F au portail = « prêt ». Tous prêts : 3 s de décompte (tout de suite si on est seul). S'éloigner de 5 m annule. Le bouton « Combattre » du menu fait toujours partir tout le monde aussitôt.
 - Une chasse partie du bourg (toujours, en salon) y revient, devant le portail, sous le bilan. Un onglet caché plus de 2,5 s n'est plus attendu ; une page qui charge l'est 20 s.
 - Serveur : `stroll()` et `depart()` de `rooms.ts`, messages `walk` (20 par seconde) et `town`. `PROTOCOL` 16. Le serveur ne vérifie pas les déplacements : on joue entre amis.
 - Page : `client/src/ville/bourg.ts` sert au jeu ET à `ville.html` ; `compagnons.ts` dessine les autres joueurs. Le chasseur du bourg est une COPIE : le combat n'est pas touché, il est figé pendant ce temps.
 - Les joueurs se traversent au bourg (personne ne peut bloquer une porte). Une cible hors de l'image garde son nom et sa distance au bord.
 - `node tools/bourg.mjs` : deux pages, du salon au retour de chasse, puis seul, puis au doigt. `?bourg=non` : les outils de combat entrent en salon par le menu.
+
+### Étape 3 : un menu par lieu (faite le 26/12/2026, EN ATTENTE d'avis, PAS en ligne)
+- C'est le MÊME menu, réduit à ce qu'on fait dans le lieu : attribut `data-lieu` sur `#menu` (CSS à la fin de `index.html`), `enterPlace()` de `main.ts`, `Satchel.at()` pour l'inventaire. Rien n'est écrit en double.
+- Comptoir : monstres, salon, entraînement ; « Accepter la chasse » ramène au bourg, le départ se fait au portail. Forge : ce qui n'est pas encore à soi, ouverte sur ce qu'on peut fabriquer. Coffre : ce qu'on possède, ouvert sur ce qu'on porte.
+- À la forge, toucher un matériau manquant ouvre le comptoir sur le monstre qui le laisse. F, Échap ou « Retour au bourg » referment. Échap au bourg ouvre toujours le menu complet.
+- Échoppe : rappelle seulement que les potions sont gratuites à chaque chasse. Taverne et panneau des primes : sans usage, à décider.
+- `node tools/lieux.mjs` : les trois lieux sur ordinateur et deux téléphones, chevauchements compris.
 
 ## BOUCLE DE CHASSE (demandée le 26/12/2026 ; par lots ; lots 1 à 3 EN LIGNE le 26, EN ATTENTE d’avis ; la suite PAS en ligne tant que ce n’est pas écrit ici)
 Décidé avec l'utilisateur : 8 à 10 min par monstre à équipement équivalent, par étapes (5 à 6 min d'abord) ; gemme à 17 % par dépeçage, sûre à la 5e chasse,

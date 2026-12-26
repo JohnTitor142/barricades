@@ -64,8 +64,8 @@ try {
   check('F au comptoir ouvre le choix du monstre', await until(a, () => !document.getElementById('menu').hidden));
   await a.click('#foe [value=minotaure]');
   check('la cible est la même pour Bob', await until(b, () => /minotaure/i.test(document.querySelector('.town-where span').textContent)));
-  await a.click('#stroll');
-  check('« Retour au bourg » referme le menu', await a.evaluate(() => document.getElementById('menu').hidden));
+  await a.click('#accept');
+  check('« Accepter la chasse » ramène au bourg', await a.evaluate(() => document.getElementById('menu').hidden));
 
   // Au portail : un seul prêt attend ; les deux partent.
   for (const p of [a, b]) await go(p, GATE.portail[0], GATE.portail[1], GATE.portail[2]);

@@ -255,7 +255,15 @@
       #options .volumes { justify-content: flex-start; margin-top: 4px; } #error { position: fixed; left: 50%; bottom: calc(var(--b) + 4px); transform: translateX(-50%); z-index: 7; width: max-content; max-width: 86vw; margin: 0; padding: 8px 14px; background: #2a1512; border: 1px solid #d0694f; border-radius: 5px; }
     }
     #stroll i { display: none; font-style: normal; } @media (max-height: 560px) { #stroll span { display: none; } #stroll i { display: inline; } }
-    @media (max-height: 560px) and (max-width: 720px) { #stats { grid-template-columns: 1fr; font-size: 11px; line-height: 1.1; } #doll { grid-template-columns: 48px 1fr 48px; } .slot { --s: 42px; width: 48px; height: 48px; } #pages button { padding: 0 7px; font-size: 14px; } #quest .go button { padding: 0 9px; font-size: 14px; } #quest .go { gap: 5px; } #quest .go:has(#resume:not([hidden])) { gap: 3px; } #quest .go:has(#resume:not([hidden])) button { padding: 0 3px; font-size: 12px; } #pages:has(~ * #resume:not([hidden])) button { padding: 0 4px; font-size: 13px; } #tabs button { padding: 0 6px; font-size: 13px; } }
+    @media (max-height: 560px) and (max-width: 720px) { #stats { grid-template-columns: 1fr; font-size: 11px; line-height: 1.1; } #doll { grid-template-columns: 48px 1fr 48px; } .slot { --s: 42px; width: 48px; height: 48px; } #pages button { padding: 0 7px; font-size: 14px; } #quest .go button { padding: 0 9px; font-size: 14px; } #quest .go { gap: 5px; } #quest .go:has(#resume:not([hidden])) { gap: 3px; } #quest .go:has(#resume:not([hidden])) button { padding: 0 3px; font-size: 12px; } #pages:has(~ * #resume:not([hidden])) button { padding: 0 4px; font-size: 13px; } #tabs button { padding: 0 6px; font-size: 13px; } #tabs i span { display: none; } }
+    /* ---- Ouvert depuis un lieu du bourg (data-lieu) : le même menu, réduit à ce qu'on y fait ---- */
+    #menu:not([data-lieu]) :is(#back, #accept), #menu[data-lieu] :is(#account, #options, #resume, #fight, #stroll), #menu[data-lieu=quetes] #outfit, #menu:is([data-lieu=forge], [data-lieu=coffre]) :is(#quest, #lobby) { display: none !important; }
+    #back { min-height: 44px; padding: 8px 18px; white-space: nowrap; } #accept { background: #7c2a20; border-color: #d0694f; font-weight: 700; } #stash .none { color: #cbbda4; margin: 14px 4px; }
+    @media (min-height: 561px) { #menu[data-lieu=quetes] :is(#lair, #beast) { height: max(268px, calc(100vh - 290px)); } #menu[data-lieu=quetes] .go button { flex: 0 0 auto; min-height: 60px; } #menu[data-lieu=quetes] .go { justify-content: flex-end; } }
+    @media (max-height: 560px) {
+      #menu[data-lieu] #sheet { grid-template-columns: 1fr auto auto; } #menu[data-lieu] :is(#outfit, #foe, #lobby) { grid-column: 1 / -1; } #back { grid-area: 1 / 3; padding: 0 12px; }
+      #menu:is([data-lieu=forge], [data-lieu=coffre]) #title { display: block; font-size: 22px; align-self: center; } #menu:is([data-lieu=forge], [data-lieu=coffre]) #pages, #menu[data-lieu=quetes] #pages :is([data-go=equipement], [data-go=reglages]) { display: none; }
+    }
     #carried.finger { flex-direction: column; gap: 0; padding: 6px 10px; font-size: 13px; } #carried.finger .ico { --s: 58px; }
   </style>
 </head>
@@ -337,7 +345,7 @@
   <div id="menu" data-page="chasse">
     <div id="sheet">
       <nav id="pages" aria-label="Pages du menu"><button data-go="chasse" aria-current="page">Monstres</button><button data-go="equipement">Équipement<i></i></button><button data-go="salon">Salon</button><button data-go="reglages">Réglages</button></nav>
-      <div id="top"><h1 id="title">Boss coop</h1><div id="account"></div></div>
+      <div id="top"><h1 id="title">Boss coop</h1><button id="back">Retour au bourg</button><div id="account"></div></div>
       <div id="outfit">
         <div id="tip" role="tooltip" hidden></div>
         <section id="doll" aria-label="Ton chasseur">
@@ -366,6 +374,7 @@
         <div class="go">
           <button id="resume" hidden>Reprendre</button>
           <button id="fight" disabled>Chargement…</button>
+          <button id="accept">Accepter la chasse</button>
           <button id="stroll"><span>Aller au bourg</span><i>Bourg</i></button>
           <button id="train" disabled>S’entraîner<span> sans dégâts</span></button>
         </div>

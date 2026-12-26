@@ -24,6 +24,7 @@ import { LEATHER, type Worn, kitOf } from '../../../shared/src/content/armor.ts'
 import { type Cut, carve, claim, lucky, owed } from '../../../shared/src/loot.ts';
 import { CARVE } from '../../../shared/src/content/harvest.ts';
 import { gemOf } from '../../../shared/src/content/materials.ts';
+import { BOURG } from '../../../shared/src/content/bourg.ts';
 import { Bourg } from '../ville/bourg.ts';
 import { type Spoils, closeReport, noSpoils, showReport } from './bilan.ts';
 import { type Hunter, newTally, ownOf, strike as count, takeOwn } from '../../../shared/src/tally.ts';
@@ -36,7 +37,7 @@ import { foeName, mountBestiary } from './bestiaire.ts';
 import { Preview } from './apercu.ts';
 import { Vault } from './coffre.ts';
 import { mountAccount } from './compte.ts';
-import { Satchel } from './sac.ts';
+import { type Lieu, Satchel } from './sac.ts';
 import { Arrows, type Struck } from './fleches.ts';
 import { Allies, TEAM_COLORS } from './allies.ts';
 import { type Link, connect } from './reseau.ts';
@@ -335,6 +336,7 @@ async function start(): Promise<void> {
   const arrows = new Arrows(scene, LEVEL_COLORS);
   const vault = new Vault();
   const satchel = new Satchel(vault, () => !(link && fighting), (what) => {
+    if (what === 'chasse') { if (lieu) enterPlace('quetes'); return; } // à la forge, il demande où trouver un matériau : le comptoir le dit
     sound.play(what === 'forge' ? 'forge' : 'clic');
     if (what !== 'essai') link?.send({ t: 'choose', ...satchel.look() });
     showControls();
@@ -996,6 +998,20 @@ async function start(): Promise<void> {
   let bourg: Bourg | null = null; // construit à la première visite
   let strolling = false;
   let home = false; // cette chasse est partie du bourg : on y revient après
+  type Place = 'quetes' | Lieu;
+  const PLACES: Record<string, Place> = { quetes: 'quetes', forge: 'forge', coffre: 'coffre' };
+  let lieu: Place | null = null; // le menu est ouvert depuis ce lieu
+  /** Ouvre ce lieu : le menu, réduit à ce qu'on y fait. */
+  function enterPlace(id: Place): void {
+    openMenu();
+    lieu = id;
+    $('menu').dataset.lieu = id;
+    $('title').textContent = BOURG.stations.find((s) => s.id === id)!.name;
+    satchel.at(id === 'quetes' ? null : id);
+    turnTo(id === 'quetes' ? 'chasse' : 'equipement');
+    satchel.reveal();
+    $('foe').querySelector('[aria-pressed=true]')?.scrollIntoView({ block: 'nearest' });
+  }
   const quarry = () => (BOSSES[chosen('foe')] ? foeName(chosen('foe')) : '');
   /** La caméra que tournent la souris et le doigt ; aucune devant le plan. */
   const turning = (): View | null => (!strolling ? view : bourg!.plan ? null : bourg!.view);
@@ -1013,6 +1029,7 @@ async function start(): Promise<void> {
         if (id === 'quetes') return { text: `Cible choisie : ${quarry()}`, act: `${key}choisir une chasse` };
         if (id === 'forge') return { text: 'Fabriquer armes, armures et accessoires.', act: `${key}ouvrir la forge` };
         if (id === 'coffre') return { text: 'Changer d’équipement.', act: `${key}ouvrir ton coffre` };
+        if (id === 'echoppe') return { text: `Ta sacoche est remplie à chaque chasse : ${POTIONS.petite.count} petites et ${POTIONS.grande.count} grandes potions. Pièges et munitions : plus tard.` };
         if (id !== 'portail') return { text };
         if (!bestiary.has(chosen('foe'))) return { text: 'Choisis d’abord un monstre au comptoir de quête.' };
         if (loading) return { text: 'Le monstre arrive…' };
@@ -1022,9 +1039,7 @@ async function start(): Promise<void> {
       act: ({ id }) => {
         sound.play('clic');
         if (id === 'portail') { if (link) bourg!.ready = !bourg!.ready; else void play(false); return; }
-        openMenu();
-        turnTo(id === 'quetes' ? 'chasse' : 'equipement');
-        satchel.reveal();
+        enterPlace(PLACES[id]);
       },
       planned: (on) => { if (on) release(); else { loose = false; grab(); } }, // le plan se regarde curseur libre
     });
@@ -1095,6 +1110,9 @@ async function start(): Promise<void> {
     playing &&= !settled();
     $('title').textContent = !playing ? 'Boss coop' : online() ? 'Le combat continue !' : gather && joined() ? 'La récolte continue !' : 'Pause';
     $('resume').hidden = !playing;
+    lieu = null;
+    delete $('menu').dataset.lieu;
+    satchel.at(null);
     showStroll();
     satchel.show();
     showControls();
@@ -1168,6 +1186,7 @@ async function start(): Promise<void> {
   $('train').onclick = () => void play(true);
   $('again').onclick = () => { closeReport(); $('fight').click(); };
   $('report-close').onclick = () => shutReport();
+  for (const id of ['back', 'accept']) $(id).onclick = () => { sound.play('clic'); closeMenu(); };
   $('stroll').onclick = () => {
     if (gather) { home = true; stopHarvest(); return; } // la récolte est abandonnée : son bilan d'abord
     if (!strolling) enterTown();
@@ -1258,6 +1277,7 @@ async function start(): Promise<void> {
       else if ((playing || strolling) && performance.now() - openedAt > 300) $(playing ? 'resume' : 'stroll').click(); // pas si ce même appui vient d'ouvrir le menu
     }
     if (e.key.toLowerCase() === 'm' && !e.repeat) popup(sound.mute() ? 'son coupé' : 'son remis', hero.pos.clone().setY(2.6), '');
+    if (halted && lieu && e.code === 'KeyF' && !e.repeat) { closeMenu(); return; } // la touche qui ouvre un lieu le referme
     if (halted) return; // le menu garde ses touches
     if (e.code === 'Space' || e.code === 'Tab' || e.code.startsWith('Arrow')) e.preventDefault();
     keys.add(e.code);
@@ -1587,9 +1607,11 @@ async function start(): Promise<void> {
   }
   /** Le bouton du combat : il dit pourquoi il est éteint. */
   function showFight(): void {
-    if (loading) return;
     const id = chosen('foe');
     const shut = !bestiary.has(id);
+    $('accept').textContent = shut ? `Niveau ${OPENS[BOSSES[id].rank - 1]} requis` : 'Accepter la chasse';
+    $('accept').disabled = shut;
+    if (loading) return;
     $('fight').textContent = shut ? `Niveau ${OPENS[BOSSES[id].rank - 1]} requis${link ? ' (★ du salon)' : ''}` : link && members.length > 1 ? 'Combattre ensemble' : 'Combattre';
     $('fight').disabled = shut || (Boolean(link) && fighting);
   }
