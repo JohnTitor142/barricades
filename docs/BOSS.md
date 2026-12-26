@@ -748,7 +748,7 @@ Demandé : « la plupart des dégâts se font dans les attaques chargées », pr
   | Vraie entaille | 55, puis 25 | 122, puis 153 |
   | Balayage, remontée | 32 et 39, puis 12 et 15 | - |
 
-  Charge : x 2,6 / 5,6 / 10 (avant 1,7 / 2,7 / 4), mêmes 350 / 750 / 1200 ms. Part des coups secs dans un combat du robot contre la Vouivre : 8 à 15 % avant, 2 à 7 % maintenant.
+  Charge : x 2,6 / 5,6 / 10 (avant 1,7 / 2,7 / 4), mêmes 350 / 750 / 1200 ms. Part des coups secs dans un combat du robot contre la Vouivre : 8 à 15 % avant, 2 à 6 % maintenant.
 - **Poids** : préparation 420 -> 540 ms, la lame prend son élan 80 ms avant de toucher (`hits.from`), il ne peut enchaîner que 360 ms après au lieu de 200, et l'épée reste plantée au sol avant qu'il l'arrache.
   `heavy` dans la fiche : frappe qui accélère, arrêt sur image jusqu'à 300 ms (avant 195), monstre bousculé d'un rien (`bump`), poussière et choc sourd au sol (`thud`).
 - **Duel de force** (`clash`) : une charge de niveau 1 au moins, lâchée dans l'attaque (elle doit arriver dans les 260 ms), de face. Aucun dégât, l'attaque est coupée, la suite part aussitôt, déjà chargée au niveau 2.
@@ -756,7 +756,8 @@ Demandé : « la plupart des dégâts se font dans les attaques chargées », pr
 - **Charge d'épaule** : le coup suivant garde la moitié de la charge. **Balayage** puis clic gauche : directement l'entaille puissante.
 - **Jauge et Brise-montagne** (`ultimate`) : barre orange sous l'endurance ; une charge donne 5 / 11 / 20 %, un preshot 8 % de plus, un duel 25 %. Pleine : F, deux frappes, 528 dégâts, il encaisse sans broncher.
   Avec une plaie ouverte à portée, F reste la Rupture. Sans plaie, la Rupture ne vaut plus que 45 % (elle dépassait tous les coups secs).
-- **Durée des combats** (robot, 24 monstres) : 138 s avant, 132 s après : les points de vie n'ont pas bougé. Un robot qui cherche les duels gagne en 97 à 142 s contre la Vouivre.
+- **Durée des combats** (robot, 24 monstres comparables) : 138 s avant, 128 s après, donc les points de vie n'ont pas bougé. Les 27 sont battus.
+  Vouivre : 91 à 153 s ; en cherchant les duels, 124 à 174 s, et un combat perdu sur quatre : un duel raté se paie. Chiffres très variables, 4 combats chacun.
 - Coop : le duel passe par le message `parry` (`clash` = niveau de charge), `PROTOCOL` 20 (19 : la monture). Plafond de dégâts d'un coup au serveur : 3000. Bilan : « Gardes parfaites et duels ».
 - Tutoriel : deux leçons de plus (`epee-duel`, `epee-ultime`). Robot : `node tools/duel.mjs vouivre epee 400 - - rang duels`.
 - **Trouvé en chemin, corrigé** : collé de face à la Mante, à la Tisseuse ou au Ver des sables, on n'était JAMAIS attaqué (aucune attaque à cette distance). Au bout de 1,8 s ils se dégagent (`CRAMPED_MS` dans `boss.ts`), et un test
