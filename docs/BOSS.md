@@ -619,7 +619,7 @@ lignes droites : un village le long d'une rivière, un pont, de quoi faire sur l
 - Échoppe : rappelle seulement que les potions sont gratuites à chaque chasse. Panneau des primes : sans usage, à décider.
 - `node tools/lieux.mjs` : les trois lieux sur ordinateur et deux téléphones, chevauchements compris.
 
-### Écus et taverne (demandés et faits le 26/12/2026, EN ATTENTE d'avis, PAS en ligne)
+### Écus et taverne (EN LIGNE le 26/12/2026, EN ATTENTE d'avis)
 - Demandé : une monnaie pour fabriquer armes et armures, et pour les repas de la taverne. Prix et primes sont MON choix, à régler à l'usage : `shared/src/content/monnaie.ts`.
 - Prime d'une victoire selon le rang du monstre : 120, 180, 260, 360 écus ; défaite : 30 % au plus, selon les dégâts faits. Chacun touche la sienne, en coop aussi.
 - Arme selon son niveau : 90, 150, 220, 300 ; pièce d'armure : la moitié ; accessoire : 40 %. S'ajoute aux matériaux. Règle testée : une victoire paie n'importe quel objet de ce monstre ET un repas ; l'or ne force donc jamais à refaire une chasse.
