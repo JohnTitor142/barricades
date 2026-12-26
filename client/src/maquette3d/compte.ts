@@ -57,7 +57,7 @@ export function mountAccount(box: HTMLElement, vault: Vault, changed: () => void
     const data = new FormData(e.target as HTMLFormElement);
     typed = String(data.get('name'));
     const register = form === 'register';
-    const guest = !vault.name && !same(vault.guest, readSave(null));
+    const guest = !vault.name && !same({ ...vault.guest, taught: [], weapon: 'epee' }, readSave(null)); // avoir fermé le tutoriel n'est pas une progression
     busy = true;
     box.querySelector<HTMLButtonElement>('[type=submit]')!.disabled = true;
     try {

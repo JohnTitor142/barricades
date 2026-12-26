@@ -66,7 +66,7 @@ try {
         const flares = await both(() => window.maquette3d.sim.ailing.flare.kind);
         if (flares.some((k) => k !== 'poison')) faults.push(`poison : ${JSON.stringify(flares)}`);
       }
-      for (let i = 0; i < 20; i++) await hit('corps', 700);
+      for (let left = await b.evaluate(() => window.maquette3d.sim.hp); left > 0; left -= 700) await hit('corps', 700);
       await Promise.all([a, b].map((p) => p.waitForFunction(() => window.maquette3d.state().over === 'won', null, { timeout: 6000 }))).catch(() => faults.push('pas de victoire'));
       await sleep(400);
       const want = JSON.stringify(Object.entries([sheet.trophy, ...parts.map((p) => p.gives)].reduce((s, g) => { for (const [k, n] of Object.entries(g ?? {})) s[k] = (s[k] ?? 0) + n; return s; }, {})).sort());

@@ -219,6 +219,23 @@
     body.touch :is(input[type=text], input[type=password], select) { font-size: 16px; } /* plus petit, l'iPhone agrandit la page quand on écrit */
     body.touch .volumes label { min-height: 44px; } body.touch input[type=range] { height: 32px; width: 170px; }
 
+    /* ---- Le tutoriel : client/src/maquette3d/lecons.ts ---- */
+    #lesson { position: absolute; left: 14px; top: 14px; width: min(330px, calc(28vw - 30px)); box-sizing: border-box; padding: 10px 14px 12px; background: #15120fe0; border: 1px solid #8a7452; border-left: 4px solid #f1cf7a; border-radius: 6px; font-size: 16px; line-height: 1.35; }
+    #lesson[hidden] { display: none; } #lesson small { color: #cbbda4; } #lesson-title { display: block; font: 700 21px Georgia, serif; color: #f1cf7a; } #lesson p { margin: 4px 0 8px; }
+    #lesson-got { display: flex; gap: 5px; } #lesson-got i { flex: 1; max-width: 46px; height: 7px; border-radius: 3px; background: #3a3127; } #lesson-got i.on { background: #9df0c8; }
+    #lesson.cue { border-color: #ff9a3c; background: #5b3212f0; } #lesson.cue p { font-size: 24px; font-weight: 700; color: #ffcf4a; } #lesson.well { border-color: #9df0c8; } #lesson.well p { color: #9df0c8; font-weight: 700; }
+    #lesson-skip { pointer-events: auto; margin-top: 9px; padding: 2px 9px; font-size: 13px; background: none; border: 1px solid #4b3f2d; color: #cbbda4; }
+    .lesson #trainer, .lesson #timeline { display: none; }
+    #teach { position: fixed; inset: 0; z-index: 10; display: grid; place-items: center; background: #0d0b0ae0; padding: 12px; box-sizing: border-box; overflow-y: auto; } #teach[hidden] { display: none; }
+    #teach > div { width: min(640px, 100%); box-sizing: border-box; padding: 18px 22px; background: #15120f; border: 1px solid #8a7452; border-radius: 6px; } #teach h2 { font: 700 26px Georgia, serif; margin: 0; color: #f1cf7a; } #teach p { margin: 6px 0 12px; color: #e8ddc8; }
+    #teach-arms { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; } #teach-arms button { --s: 56px; display: grid; justify-items: center; align-content: start; gap: 4px; padding: 10px 6px; min-height: 124px; text-align: center; } #teach-arms small { color: #cbbda4; } #teach-arms button[aria-pressed=true] { border-color: #f1cf7a; }
+    #teach-arms em { font-style: normal; color: #9df0c8; font-weight: 700; } #teach label { display: block; margin: 12px 0 0; } #teach label[hidden] { display: none; } #teach footer { display: flex; justify-content: flex-end; gap: 10px; margin-top: 14px; } #teach footer button { min-width: 120px; min-height: 42px; }
+    @media (max-height: 560px) { #teach > div { padding: 10px 14px; } #teach h2 { font-size: 20px; } #teach p { margin: 3px 0 7px; font-size: 14px; } #teach-arms button { --s: 38px; min-height: 0; padding: 6px 4px; } #teach-arms small { font-size: 11.5px; line-height: 1.15; } #teach footer { margin-top: 8px; } }
+    /* Au doigt : en bas, entre le joystick et les boutons, pour ne pas cacher le monstre */
+    body.touch #lesson { top: auto; bottom: calc(var(--b) + 4px); left: calc(var(--l) + 158 * var(--u)); right: calc(var(--r) + 212 * var(--u)); width: auto; padding: 5px 10px 7px; font-size: 13px; line-height: 1.22; } body.touch #lesson-title { display: inline; font-size: 15px; margin-left: 6px; } body.touch #lesson p { margin: 1px 0 5px; }
+    body.touch #lesson.cue p { font-size: 20px; } body.touch #lesson-skip { position: absolute; right: 0; bottom: calc(100% + 5px); margin: 0; min-height: 34px; background: #15120fd0; touch-action: manipulation; } body.lesson.touch #hint { bottom: calc(var(--b) + 104px); }
+    body.lesson.touch :is(#parts, #weak) { display: none; }
+
     /* ---- Le bilan de la chasse : client/src/maquette3d/bilan.ts ---- */
     #report { position: fixed; inset: 0; z-index: 10; display: flex; align-items: center; justify-content: center; background: #0d0b0af2; padding: max(10px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(10px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left)); }
     #report[hidden] { display: none; } #report > div { width: min(940px, 100%); max-height: 100%; display: flex; flex-direction: column; background: #15120f; border: 1px solid #8a7452; border-radius: 6px; box-sizing: border-box; }
@@ -278,6 +295,7 @@
         <div class="way" id="way-burst"><kbd>F</kbd><b>Rupture</b><small></small></div>
       </div>
       <div id="loot"></div>
+      <div id="lesson" hidden><small><span id="lesson-rank"></span></small><b id="lesson-title"></b><p id="lesson-say"></p><div id="lesson-got"></div><button id="lesson-skip" tabindex="-1">N : passer</button></div>
       <div id="harvest"><b id="harvest-time"></b><span id="harvest-left"></span><button id="harvest-done" tabindex="-1"></button></div>
       <div id="reticle" hidden><i></i><span></span></div>
       <div id="keys">Échap : menu et commandes</div>
@@ -362,6 +380,7 @@
           <button id="resume" hidden>Reprendre</button>
           <button id="fight" disabled>Chargement…</button>
           <button id="train" disabled>S’entraîner<span> sans dégâts</span></button>
+          <button id="tutorial" disabled>Tutoriel</button>
         </div>
       </div>
       <section id="lobby">
@@ -388,6 +407,12 @@
     </div>
   </div>
   <div id="report" role="dialog" aria-modal="true" aria-label="Bilan de la chasse" hidden><div><div id="report-body"></div><footer><button id="report-close">Menu</button><button id="again">Rejouer</button></footer></div></div>
+  <div id="teach" role="dialog" aria-modal="true" aria-labelledby="teach-title" hidden><div>
+    <h2 id="teach-title"></h2><p id="teach-text"></p>
+    <div id="teach-arms"></div>
+    <label id="teach-again" hidden><input type="checkbox" id="teach-all"> Revoir aussi les bases (bouger, rouler, plaies, queue…)</label>
+    <footer><button id="teach-close"></button><button id="teach-go" hidden></button></footer>
+  </div></div>
   <script type="module" src="/src/maquette3d/main.ts"></script>
 </body>
 </html>

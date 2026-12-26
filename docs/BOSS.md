@@ -585,7 +585,7 @@ distincts et animés, dont les parties cassées servent à fabriquer des armes p
 - Contrôle : `node tools/tactile.mjs`, vrais appuis à plusieurs doigts sur 568×320 et 863×360 (cibles de 40 px au moins, rien de caché ni de chevauché).
 - Pas mesuré : un VRAI téléphone (fluidité, chaleur, Safari, encoche, taille ressentie des boutons), et la coop au doigt.
 
-## BOUCLE DE CHASSE (demandée le 26/12/2026 ; par lots ; lots 1 à 3 EN LIGNE le 26, EN ATTENTE d’avis ; la suite PAS en ligne tant que ce n’est pas écrit ici)
+## BOUCLE DE CHASSE (demandée le 26/12/2026 ; par lots ; lots 1 à 3 EN LIGNE le 26, EN ATTENTE d’avis ; lots 4 et 5 finis mais PAS en ligne tant que ce n’est pas écrit ici)
 Décidé avec l'utilisateur : 8 à 10 min par monstre à équipement équivalent, par étapes (5 à 6 min d'abord) ; gemme à 17 % par dépeçage, sûre à la 5e chasse,
 nécessaire une seule fois par set, arme comprise ; tutoriel contre la Vouivre ; pas de signaux en coop (ils jouent en vocal). Ensuite, revue des monstres un par un : phases, milieu, armure ; certains seront retirés.
 
@@ -620,3 +620,14 @@ nécessaire une seule fois par set, arme comprise ; tutoriel contre la Vouivre ;
 - Robot `joueur` (il ne profite que d'une ouverture sur trois), grande épée, 8 monstres : 3 min 20 à 7 min 30, 1,3 à 3,7 temps forts par minute.
 - **À revoir** : le Béhémoth n'a ni rage ni plaie, son combat est plat (moins d'un temps fort par minute). À traiter dans la revue des monstres.
 - `duel.mjs tous|rang2|a,b,c [arme] [secondes] [joueur]` : une ligne par monstre, en moins d'une minute.
+
+### Lot 5 : tutoriel par arme
+- `client/src/maquette3d/lecons.ts` : les leçons et leur ordre (`Course`) ; `main.ts` prête la scène (`stage`, `teach`, `askLesson`). Une consigne à la fois, validée quand le geste est RÉUSSI ; textes clavier et doigt. Au moment d'agir, le bandeau devient orange (« Roule ! »).
+- 13 leçons (12 aux lames) : bouger, courir, rouler ; trois propres à l'arme ; traverser un coup, potion, étourdir, plaie, Rupture, trancher la queue, dépecer.
+- Contre une Vouivre docile : elle ne bouge que si la leçon parle de ses morsures. Ni dégât, ni butin, ni expérience.
+- Proposé à la première visite seulement (compte invité sans expérience, matériau ni objet) ; ensuite, bouton « Tutoriel » du menu (pas en salon). Échap : pause, changer d'arme (ce qui est appris n'est pas à refaire) ou quitter. N, ou « Passer » : leçon suivante ; une leçon passée n'est pas comptée comme apprise.
+- Compte : `taught` = `vu` (proposé une fois), `commun` (les bases), `epee`, `lames`, `lance`, `arc`. Déjà là depuis le lot 1 : rien à changer côté serveur.
+- Au repos, la tête de la Vouivre est à 7 m : hors de portée d'une lame. La leçon « Étourdir » la fait donc mordre, et le dit.
+- `node tools/lecons.mjs [arme|page]` : un robot finit les quatre armes, de vrais clics vérifient la première visite, la pause, le changement d'arme et le téléphone. Les outils qui partent d'un compte neuf ferment d'abord la fenêtre (« Plus tard »).
+- **À décider avec l'utilisateur** : le bourg (autre branche) propose aussi une première visite ; lequel vient d'abord ?
+- `PROTOCOL` 17 (fatigue du monstre, lot 4) ; 16 est réservé au bourg.
