@@ -206,6 +206,7 @@ export function buildArena(scene: THREE.Scene): THREE.DirectionalLight {
   const span = side * SLAB;
   ground.setAttribute('uv', new THREE.Float32BufferAttribute(Array.from({ length: place.count }, (_, k) => [(place.getX(k) + ARENA) / span, 1 - (place.getZ(k) + ARENA) / span]).flat(), 2));
   const slabs = new THREE.Mesh(ground, toon(0xffffff, paving));
+  slabs.name = 'sol';
   slabs.position.y = 0.01;
   slabs.receiveShadow = true;
   scene.add(slabs);
@@ -213,6 +214,7 @@ export function buildArena(scene: THREE.Scene): THREE.DirectionalLight {
 
   const wall = new THREE.Mesh(new THREE.CylinderGeometry(ARENA + 0.6, ARENA + 0.6, 1.4, 96, 1, true), toon(0x6d655b));
   (wall.material as THREE.MeshToonMaterial).side = THREE.DoubleSide;
+  wall.name = 'muret';
   wall.position.y = 0.7;
   scene.add(wall);
   const count = Math.round((ARENA * 2 * Math.PI) / 12);
@@ -221,6 +223,7 @@ export function buildArena(scene: THREE.Scene): THREE.DirectionalLight {
     const h = i % 3 === 0 ? 3 : 5.5;
     const pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.8, 1, h, 8), toon(0x7a7166));
     pillar.position.set(Math.cos(a) * (ARENA + 0.6), h / 2, Math.sin(a) * (ARENA + 0.6));
+    pillar.name = 'pilier';
     pillar.castShadow = pillar.receiveShadow = true;
     scene.add(pillar);
   }

@@ -29,7 +29,7 @@ export class Ambiance {
     scene.traverse((o) => {
       if (!(o instanceof THREE.Mesh) || !(o.material instanceof THREE.MeshToonMaterial)) return;
       const material = o.material;
-      this.set.push({ material, color: material.color.clone(), map: material.map, worn: material.map ? wear(material.map) : null });
+      this.set.push({ material, color: material.color.clone(), map: material.map, worn: material.map && !material.userData.noWear ? wear(material.map) : material.map });
     });
   }
 
