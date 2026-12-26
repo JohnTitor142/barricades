@@ -28,8 +28,9 @@
     .bar i { position: absolute; inset: 0 auto 0 0; }
     #boss-bar { position: absolute; top: 14px; left: 50%; width: min(620px, 44vw); transform: translateX(-50%); text-align: center; font-weight: 600; font-size: 17px; text-transform: capitalize; }
     #boss-hp { background: #b5332a; }
-    #boss-bar > .bar:not(#stagger-bar)::after { content: ''; position: absolute; left: var(--below, 0); top: 0; bottom: 0; width: 2px; background: #f1e3c4aa; } /* seuil de la rage */
+    #boss-bar u { position: absolute; top: 0; bottom: 0; width: 2px; background: #f1e3c4aa; } #boss-bar u.past { background: #f1e3c433; } /* seuils de ses rages */
     #boss-bar.rage #boss-hp { background: linear-gradient(#ff9a3c, #e0401a); } #boss-bar.rage #boss-name { color: #ff9a5a; } #boss-bar.rage #boss-name::after { content: ' · en rage'; text-transform: none; }
+    #boss-bar.tired #boss-name { color: #9fd3e8; } #boss-bar.tired #boss-name::after { content: ' · à bout de souffle'; text-transform: none; }
     #boss-lost { background: #e8c069; transition: width .7s .35s ease-out; } /* ce que le dernier coup a pris */
     #hero-bar { position: absolute; left: 50%; bottom: 20px; width: min(420px, 34vw); transform: translateX(-50%); text-align: center; }
     #hero-bar .bar i { left: 50%; transform: translateX(-50%); } /* elles se vident des deux bords vers le centre */

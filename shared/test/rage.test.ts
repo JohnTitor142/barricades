@@ -1,7 +1,7 @@
-// La Vouivre enrage sous la moitié de ses points de vie : pauses plus courtes et enchaînements, mais des signaux inchangés.
+// La Vouivre enrage par moments (trois seuils de points de vie), puis s'épuise : pauses plus courtes et enchaînements, mais des signaux inchangés.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { type Boss, beginAttack, clipTime, createBoss, hurtBoss, moveBoss, paced, pauseOf, tickAttack } from '../src/boss.ts';
+import { type Boss, beginAttack, clipTime, createBoss, enrage, hurtBoss, moveBoss, paced, pauseOf, tickAttack } from '../src/boss.ts';
 import { BEHEMOTH, VOUIVRE } from '../src/content/bosses.ts';
 import { FELLED } from '../src/content/weapon.ts';
 
@@ -9,15 +9,26 @@ const T = 1000 / 60;
 const RAGE = VOUIVRE.rage!;
 const at = (d: number, angle = 0) => ({ id: 0, x: d * Math.sin(angle), y: d * Math.cos(angle), alive: true });
 const ready = (seed: number, sheet = VOUIVRE): Boss => Object.assign(createBoss(sheet, seed), { x: 0, y: 0, cooldown: 0 });
-const angry = (seed: number): Boss => Object.assign(ready(seed), { rage: true });
+const angry = (seed: number): Boss => { const b = ready(seed); enrage(b); return b; };
 const doing = (b: Boss): string | undefined => b.attack?.id;
 const named = (id: string) => VOUIVRE.attacks.find((a) => a.id === id)!;
 
-test('rage : à la moitié de ses points de vie, une seule fois, après son coup en cours', () => {
+/** Il combat une cible à 9 m pendant `ms`. Rend ses cris de rage. */
+function live(b: Boss, ms: number): number {
+  let cries = 0;
+  for (let t = 0; t < ms; t += T) {
+    const { serial } = b;
+    moveBoss(b, [at(9)], T);
+    if (b.serial !== serial && doing(b) === RAGE.cry) cries++;
+    tickAttack(b, T, [at(9)]);
+  }
+  return cries;
+}
+
+test('rage : au premier seuil, après son coup en cours, pour un temps, puis la fatigue, puis le calme', () => {
   const b = ready(4);
-  hurtBoss(b, b.full * 0.5 - 1, 0);
-  for (let t = 0; t < 20_000; t += T) { moveBoss(b, [at(9)], T); tickAttack(b, T, [at(9)]); }
-  assert.equal(b.rage, false, 'au-dessus de la moitié, elle reste calme');
+  hurtBoss(b, b.full * (1 - RAGE.below[0]) - 1, 0);
+  assert.equal(live(b, 20_000), 0, 'au-dessus du seuil, elle reste calme');
   while (!b.attack) moveBoss(b, [at(9)], T);
   const id = doing(b);
   hurtBoss(b, 1, 0);
@@ -25,14 +36,33 @@ test('rage : à la moitié de ses points de vie, une seule fois, après son coup
   while (b.attack) tickAttack(b, T, [at(9)]);
   moveBoss(b, [at(9)], T);
   assert.deepEqual([doing(b), b.rage], [RAGE.cry, true]);
+  assert.equal(live(b, RAGE.ms - 500), 0);
+  assert.deepEqual([b.rage, b.tired], [true, false]);
+  live(b, 1000);
+  assert.deepEqual([b.rage, b.tired], [false, true], 'la rage retombe en fatigue');
+  assert.ok(pauseOf(b) > pauseOf(ready(1)), 'épuisée, elle laisse de longues ouvertures');
+  live(b, RAGE.tired.ms);
+  assert.deepEqual([b.rage, b.tired], [false, false], 'puis elle se reprend');
+  assert.equal(live(b, 60_000), 0, 'le même seuil ne sert qu’une fois');
+});
+
+test('rage : une par seuil ; deux seuils passés d’un coup n’en font qu’une, et un seuil passé en rage attend la fin de la fatigue', () => {
+  const b = ready(4);
   let cries = 0;
-  for (let t = 0; t < 60_000; t += T) {
-    const { serial } = b;
-    moveBoss(b, [at(9)], T);
-    if (b.serial !== serial && doing(b) === RAGE.cry) cries++;
-    tickAttack(b, T, [at(9)]);
-  }
-  assert.equal(cries, 0);
+  for (const below of RAGE.below) { hurtBoss(b, Math.ceil(b.hp - below * b.full), 0); b.stagger.left = 0; cries += live(b, 70_000); }
+  assert.equal(cries, RAGE.below.length);
+  const hurried = ready(4);
+  hurtBoss(hurried, Math.ceil(hurried.full * (1 - RAGE.below[1])), 0);
+  hurried.stagger.left = 0;
+  assert.equal(live(hurried, 90_000), 1);
+  const pressed = ready(4);
+  hurtBoss(pressed, Math.ceil(pressed.full * (1 - RAGE.below[0])), 0);
+  pressed.stagger.left = 0;
+  live(pressed, 5000);
+  hurtBoss(pressed, Math.ceil(pressed.hp - RAGE.below[1] * pressed.full), 0);
+  pressed.stagger.left = 0;
+  assert.equal(live(pressed, RAGE.ms + RAGE.tired.ms - 7000), 0);
+  assert.equal(live(pressed, 15_000), 1);
 });
 
 test('rage : étourdie, elle attend d’être debout ; morte, elle ne crie pas ; le Béhémoth n’enrage pas', () => {

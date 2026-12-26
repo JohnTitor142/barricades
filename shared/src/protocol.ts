@@ -5,7 +5,7 @@ import type { Shot } from './shots.ts';
 import type { Slayer } from './slayer.ts';
 import type { Hunter, Own } from './tally.ts';
 
-export const PROTOCOL = 15;
+export const PROTOCOL = 17;
 
 /** Ce que les autres voient de mon chasseur, en tableau pour rester court (30 fois par seconde). */
 export type Pose = [x: number, y: number, facing: number, hp: number, stamina: number, drawn: number, action: number, t: number, move: string,
@@ -53,7 +53,8 @@ export interface World {
   t: 'world';
   clock: number; // heure du combat (ms), pour caler les pages dessus
   boss: [x: number, y: number, facing: number, hp: number, attack: string, serial: number, time: number, near: number, walking: number, target: number,
-    stun: number, gauge: number, whole: number, wear: number[], pivot: [by: number, t: number, ms: number] | 0, rage: 0 | 1, keep: number, wound: [zone: string, left: number, sore: number], reel: [t: number, ms: number] | 0, ailing: AilingView]; // wound : voir woundView ; keep : part gardée du repos de cette attaque ; pivot : à-coup en cours ; stun : ms restantes sur whole ; gauge : de 0 à 1 ; wear : usure des parties, dans l'ordre de la fiche
+    stun: number, gauge: number, whole: number, wear: number[], pivot: [by: number, t: number, ms: number] | 0, rage: 0 | 1 | 2, keep: number, wound: [zone: string, left: number, sore: number], reel: [t: number, ms: number] | 0, ailing: AilingView]; // wound : voir woundView ; keep : part gardée du repos de cette attaque ; pivot : à-coup en cours ; stun : ms restantes sur whole ; gauge : de 0 à 1 ; wear : usure des parties, dans l'ordre de la fiche
+  // rage : 1 en rage, 2 épuisé
   shots: PackedShot[];
   players: [id: number, pose: Pose, down: number, lift: number][]; // down : ms restantes à terre ; lift : relevé de 0 à 1
   lives: number;

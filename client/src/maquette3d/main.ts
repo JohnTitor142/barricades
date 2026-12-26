@@ -12,7 +12,7 @@ import { SLAYER } from '../../../shared/src/content/weapon.ts';
 import { ROAR, SLOTS, SPELLS, type Slot } from '../../../shared/src/content/spells.ts';
 import { type SlayerInput, airborne, blade, canCast, carves, chargeLevel, currentHit, grazeSlayer, hurtSlayer, moveOf, noInput, options, roars, canDrink, slayerInvincible, slayerPhase, sweep, weariness } from '../../../shared/src/slayer.ts';
 import { angleDiff, clamp, msOf, ticks } from '../../../shared/src/math.ts';
-import { ARENA, type Boss, beginAttack, bodyRadius, clipTime, createBoss, flying as isFlying, hearRoar, helpless, hurtBoss, isBroken, moveBoss, paced, parry, pauseOf, repels, rushing, safeDistance, tickAttack, tickShots, toughness, twist } from '../../../shared/src/boss.ts';
+import { ARENA, type Boss, beginAttack, bodyRadius, clipTime, createBoss, enrage, flying as isFlying, hearRoar, helpless, hurtBoss, isBroken, moveBoss, paced, parry, pauseOf, repels, rushing, safeDistance, tickAttack, tickShots, toughness, twist } from '../../../shared/src/boss.ts';
 import { type Ailing, ailingView, ailmentNeed, elementDamage, wakeFactor } from '../../../shared/src/ailments.ts';
 import { type Ailment, auraOf, isElement } from '../../../shared/src/content/elements.ts';
 import { showAilments, showFlare, wisps } from './alterations.ts';
@@ -124,7 +124,7 @@ class Actor {
       const now = fresh ? to : w + clamp(to - w, -dt / 0.15, dt / 0.15);
       if (!now && !to) { this.action(name).stop(); this.moods.delete(name); } else { this.moods.set(name, now); sum += now; }
     }
-    for (const [name, w] of this.moods) this.action(name).setEffectiveWeight(w / (sum || 1)).setEffectiveTimeScale(name === 'walk' ? (walking || sheet.walkSpeed * size) / (sheet.walkSpeed * size) : name === 'idle' ? (this.sim.rage ? 1.7 : 1) : 0); // en rage, il halète
+    for (const [name, w] of this.moods) this.action(name).setEffectiveWeight(w / (sum || 1)).setEffectiveTimeScale(name === 'walk' ? (walking || sheet.walkSpeed * size) / (sheet.walkSpeed * size) : name === 'idle' ? (this.sim.rage ? 1.7 : this.sim.tired ? 0.55 : 1) : 0); // en rage, il halète
     const walk = this.moods.has('walk') ? this.action('walk') : null;
     const half = walk ? walk.getClip().duration / 2 : 1;
     const from = Math.floor((walk?.time ?? 0) / half);
@@ -370,6 +370,8 @@ async function start(): Promise<void> {
   let serial = 0; // dernière attaque affichée
   let flash = 0;
   let shake = 0;
+  let weary = false; // il est épuisé
+  let pant = 0; // ms avant son prochain souffle
   let ember = 0; // rougeoiement de la rage, de 0 à 1
   let glow = 0; // éclat du monstre touché (ms)
   let freeze = 0; // arrêt à l'impact (ms) : le temps se fige un instant, le coup pèse
@@ -793,6 +795,11 @@ async function start(): Promise<void> {
         popup('ÉTOURDI !', boss.pos.clone().setY(Math.max(6, 3 * size())), 'pre');
       }
     }
+    if (sim.tired !== weary) {
+      weary = sim.tired;
+      pant = 0;
+      if (weary && sim.hp > 0) popup('À BOUT DE SOUFFLE !', boss.pos.clone().setY(Math.max(6, 3 * size())), 'pre');
+    }
     if (sim.ailing.flare.n !== flared) {
       flared = sim.ailing.flare.n;
       const { kind } = sim.ailing.flare;
@@ -973,7 +980,9 @@ async function start(): Promise<void> {
     hero.reset();
     faceFoe();
     ember = 0;
-    $('boss-bar').style.setProperty('--below', `${100 * (boss.foe.sheet.rage?.below ?? 0)}%`);
+    for (const mark of document.querySelectorAll('#boss-bar u')) mark.remove();
+    $('boss-hp').after(...(boss.foe.sheet.rage?.below ?? []).map((x) => Object.assign(document.createElement('u'), { style: `left:${100 * x}%` })));
+    weary = false;
     $('rage').parentElement!.hidden = !boss.foe.sheet.rage;
     $('boss-name').textContent = boss.foe.name.replace(/^l[ae] /, '');
     for (const other of Object.values(actors)) if (other !== boss) Object.assign(other.sim, { attack: null });
@@ -1076,7 +1085,7 @@ async function start(): Promise<void> {
     closeMenu();
   };
   $('training').addEventListener('change', () => { if ($('training').checked) earns = false; }); // rendu invincible en route : plus de butin
-  $('rage').onchange = () => { if (!online()) boss.sim.rage = $('rage').checked; $('rage').blur(); };
+  $('rage').onchange = () => { if (!online()) enrage(boss.sim, $('rage').checked); $('rage').blur(); };
   for (const id of ['auto', 'speed']) $(id).addEventListener('change', () => $(id).blur());
   for (const id of ['bruits', 'musique'] as const) {
     $(id).value = String(sound.volume[id] * 100);
@@ -1357,7 +1366,7 @@ async function start(): Promise<void> {
     const mine = sim.facing - (doing === gesture.name ? gesture.turned : turned);
     sim.facing = mine + angleDiff(base, mine) * k + turned;
     gesture = { name: doing, turned };
-    Object.assign(sim, { hp, near: close, walking, target, rage: Boolean(rage), keep, wounds: seenWounds({ zone, left: left && Math.max(0, left - late), sore }) });
+    Object.assign(sim, { hp, near: close, walking, target, rage: rage === 1, tired: rage === 2, keep, wounds: seenWounds({ zone, left: left && Math.max(0, left - late), sore }) });
   }
 
   function receive(m: ToClient): void {
@@ -1629,6 +1638,11 @@ async function start(): Promise<void> {
     if (joined() && ++poses % 2 === 0) link!.send({ t: 'pose', p: pack(hero.h, sent.mx, sent.my, sent.sprint, lifting) });
     shake = Math.max(0, shake - ms);
     flash = Math.max(0, flash - ms);
+    if (weary && !over && (pant -= ms) <= 0) { // il souffle, la gueule ouverte
+      pant = 1300;
+      const [mouth] = soreSpots('tête');
+      if (mouth) volumes.breath(mouth, 0.45 * size());
+    }
     if (over !== 'won') wisps(volumes, sim.ailing, boss.pos, sim.size, ms);
     effects.step(ms);
     volumes.step(ms);
@@ -1800,6 +1814,8 @@ async function start(): Promise<void> {
     wave.material.opacity = 0.85 * Math.max(0, 1 - waveAge / 420);
     $('boss-hp').style.width = $('boss-lost').style.width = `${(100 * boss.sim.hp) / full}%`;
     $('boss-bar').classList.toggle('rage', angry);
+    $('boss-bar').classList.toggle('tired', boss.sim.tired && !over);
+    document.querySelectorAll<HTMLElement>('#boss-bar u').forEach((mark) => mark.classList.toggle('past', 100 * boss.sim.hp <= parseFloat(mark.style.left) * full));
     $('rage').checked = boss.sim.rage;
     const { stagger, rules } = boss.sim;
     const ready = !dazed && gauge(stagger, rules) >= 1;

@@ -23,10 +23,12 @@ export function attack(id: string, total: number, damage: number, active: [numbe
 }
 /** Le cri de rage : tous durent autant et hurlent au même instant (820 ms), voir tools/blender/bete.py. */
 export const CRY: BossAttack = attack('rage', 2600, 0, [], 500, { d: [Infinity, Infinity] });
-/** Il enrage à la moitié de ses points de vie. `chains` : ce coup, puis aussitôt cet autre. */
-export const rage = (chains: Rage['chains'] = {}): Rage => ({ below: 0.5, cry: 'rage', calm: 0.6, pauseMs: 600, haste: 0.75, chains });
+/** Rage et fatigue : le même rythme pour tous. */
+export const MOOD = { below: [0.75, 0.45, 0.2], ms: 45_000, tired: { ms: 12_000, pauseMs: 2600, haste: 1.5 }, calm: 0.6, pauseMs: 600, haste: 0.75 };
+/** Ses rages (`MOOD`). `chains` : ce coup, puis aussitôt cet autre. */
+export const rage = (chains: Rage['chains'] = {}): Rage => ({ ...MOOD, cry: 'rage', chains });
 
 /** Plaies : les mêmes règles que la Vouivre. */
-export const WOUND: WoundRules = { share: 0.07, tough: { tête: 1.5, corps: 1.5 }, growth: 0.5, holdMs: 5000, fadeMs: 10_000, openMs: 30_000, factor: 1.3, solid: 0.06, burst: 6, tear: 0.35, reelMs: 1600 };
+export const WOUND: WoundRules = { share: 0.07, tough: { tête: 1.5, corps: 1.5 }, growth: 0.35, holdMs: 8000, fadeMs: 20_000, openMs: 30_000, factor: 1.3, solid: 0.06, burst: 6, tear: 0.35, reelMs: 1600 };
 /** Allure de bête sur pattes ; jerkMs est aussi la durée des animations turn_L et turn_R. */
 export const GAIT = { jerk: [0.52, 0.79] as [number, number], jerkMs: 520, pause: [60, 340] as [number, number], lookMs: 260, slack: 0.42, arc: 0.65, aim: 0.7 };

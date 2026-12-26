@@ -4,7 +4,7 @@
 import type { WoundRules } from '../wound.ts';
 import type { Ailment, Element, Stars } from './elements.ts';
 
-import { BOSS_SIZE } from './monstres/base.ts';
+import { BOSS_SIZE, MOOD } from './monstres/base.ts';
 import { MONSTRES } from './monstres/index.ts';
 
 export { BOSS_SIZE };
@@ -65,9 +65,11 @@ export interface Gait {
   arc: number; // rad/s en marchant
   aim: number; // correction possible pendant qu'il arme son coup
 }
-/** Blessé, il enrage jusqu'à la fin du combat. Ses coups gardent leurs temps de préparation : ce sont ses pauses qui fondent. */
+/** Blessé, il enrage un moment, puis il est épuisé : le combat respire. Ses coups gardent leurs temps de préparation : ce sont ses pauses qui changent. */
 export interface Rage {
-  below: number; // part de ses points de vie de départ
+  below: number[]; // il enrage en passant sous chacune de ces parts de ses points de vie
+  ms: number; // durée d'une rage
+  tired: { ms: number; pauseMs: number; haste: number }; // ensuite, épuisé : de longues pauses, des gestes lents
   cry: string; // l'attaque sans danger qui l'annonce
   calm: number; // part qu'il garde de ses repos après un coup
   pauseMs: number; // pause entre deux attaques
@@ -97,13 +99,16 @@ export interface BossSheet {
 
 /** Points de vie selon le nombre de joueurs : un peu moins que proportionnel, à plusieurs on se gêne et on se relève. */
 export const HP_SCALE = [1, 1.7, 2.4, 3];
+/** Durée des combats : multiplie les points de vie de TOUS les monstres. À 1, le robot de tools/duel.mjs gagne en 2 min 15 avec l'équipement du
+    rang d'avant ; on suppose qu'un joueur met 2,5 fois plus, soit 5 à 6 min. À corriger avec les durées réelles du bilan. */
+export const LENGTH = 1;
 
 export const BITES = [800, 1600, 2850];
 
 export const VOUIVRE: BossSheet = {
   id: 'vouivre',
   rank: 2,
-  hp: 5500,
+  hp: 7400,
   size: BOSS_SIZE, // 27 m : l'un des plus petits
   pace: 1,
   turn: 1.6,
@@ -114,14 +119,14 @@ export const VOUIVRE: BossSheet = {
   frail: { poison: 1, paralysie: 2, sommeil: 2, explosion: 2 },
   gait: { jerk: [0.52, 0.79], jerkMs: 520, pause: [60, 340], lookMs: 260, slack: 0.42, arc: 0.65, aim: 0.7 },
   rage: {
-    below: 0.5, cry: 'fury', calm: 0.6, pauseMs: 600, haste: 0.75,
+    ...MOOD, cry: 'fury',
     chains: {
       cleave: { to: 'cleave', chance: 0.45 }, // la queue repasse, et il se retrouve de face
       charge: { to: 'cleave', chance: 0.5 }, // il t'a dépassé : la queue balaie derrière lui
       gust: { to: 'breath', chance: 0.6 }, // le vent te pousse là où le feu arrive
     },
   },
-  wound: { share: 0.07, tough: { tête: 1.5, corps: 1.5 }, growth: 0.5, holdMs: 5000, fadeMs: 10_000, openMs: 30_000, factor: 1.3, solid: 0.06, burst: 6, tear: 0.35, reelMs: 1600 },
+  wound: { share: 0.07, tough: { tête: 1.5, corps: 1.5 }, growth: 0.35, holdMs: 8000, fadeMs: 20_000, openMs: 30_000, factor: 1.3, solid: 0.06, burst: 6, tear: 0.35, reelMs: 1600 },
   parts: [
     { id: 'tête', name: 'Cornes', share: 0.2, gives: { corne: 2 } },
     { id: 'ailes', name: 'Ailes', share: 0.1, gives: { membrane: 2 } },

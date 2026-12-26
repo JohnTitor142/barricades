@@ -8,7 +8,7 @@ export const VER: Monstre = {
     ver_gemme: { name: 'Rose des sables', from: 'Dépèce le Ver des sables (rare)', look: { shape: 'gemme', tint: '#e2ac7c', rank: 5 } },
   },
   sheet: {
-    id: 'ver', rank: 3, hp: 6800, size: 1.8 * BOSS_SIZE, girth: 1.8, pace: 1, turn: 1.6, walkSpeed: 2.2, stopAt: 11,
+    id: 'ver', rank: 3, hp: 8400, size: 1.8 * BOSS_SIZE, girth: 1.8, pace: 1, turn: 1.6, walkSpeed: 2.2, stopAt: 11,
     parry: { ms: 1500, push: 0.6 },
     weak: { feu: 0, eau: 3, foudre: 1, glace: 2, dragon: 1 },
     frail: { poison: 2, paralysie: 1, sommeil: 1, explosion: 3 },

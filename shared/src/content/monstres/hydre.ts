@@ -8,7 +8,7 @@ export const HYDRE: Monstre = {
     hydre_gemme: { name: 'Saphir des abysses', from: 'Dépèce l’Hydre (rare)', look: { shape: 'gemme', tint: '#2f6cf4', rank: 5 } },
   },
   sheet: {
-    id: 'hydre', rank: 4, hp: 7200, size: 2 * BOSS_SIZE, girth: 1.4, pace: 1, turn: 1.3, walkSpeed: 1.9, stopAt: 11,
+    id: 'hydre', rank: 4, hp: 7700, size: 2 * BOSS_SIZE, girth: 1.4, pace: 1, turn: 1.3, walkSpeed: 1.9, stopAt: 11,
     parry: { ms: 1600, push: 2 },
     weak: { feu: 1, eau: 0, foudre: 3, glace: 2, dragon: 1 },
     frail: { poison: 1, paralysie: 2, sommeil: 3, explosion: 1 },

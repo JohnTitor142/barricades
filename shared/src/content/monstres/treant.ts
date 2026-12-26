@@ -8,7 +8,7 @@ export const TREANT: Monstre = {
     treant_gemme: { name: 'Goutte d’ambre', from: 'Dépèce le Tréant (rare)', look: { shape: 'gemme', tint: '#f29c30', rank: 4 } },
   },
   sheet: {
-    id: 'treant', rank: 2, hp: 5400, size: 1.7 * BOSS_SIZE, girth: 1.3, pace: 0.85, turn: 1.2, walkSpeed: 2, stopAt: 8.5,
+    id: 'treant', rank: 2, hp: 9100, size: 1.7 * BOSS_SIZE, girth: 1.3, pace: 0.85, turn: 1.2, walkSpeed: 2, stopAt: 8.5,
     parry: { ms: 1500, push: 0.5 },
     weak: { feu: 3, eau: 0, foudre: 1, glace: 1, dragon: 2 },
     frail: { poison: 1, paralysie: 2, sommeil: 0, explosion: 3 },

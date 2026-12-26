@@ -8,7 +8,7 @@ export const KARKINOS: Monstre = {
     karkinos_gemme: { name: 'Perle de rempart', from: 'Dépèce le Karkinos (rare)', look: { shape: 'gemme', tint: '#f6b4c4', rank: 4 } },
   },
   sheet: {
-    id: 'karkinos', rank: 2, hp: 6200, size: 1.1 * BOSS_SIZE, girth: 2.4, pace: 1, turn: 1.5, walkSpeed: 2.6, stopAt: 8,
+    id: 'karkinos', rank: 2, hp: 11000, size: 1.1 * BOSS_SIZE, girth: 2.4, pace: 1, turn: 1.5, walkSpeed: 2.6, stopAt: 8,
     parry: { ms: 1400, push: 0.8 },
     weak: { feu: 1, eau: 0, foudre: 3, glace: 2, dragon: 1 },
     frail: { poison: 1, paralysie: 2, sommeil: 1, explosion: 3 },

@@ -8,7 +8,7 @@ export const CERBERE: Monstre = {
     cerbere_gemme: { name: 'Grenat du gardien', from: 'Dépèce le Cerbère (rare)', look: { shape: 'gemme', tint: '#d8283a', rank: 5 } },
   },
   sheet: {
-    id: 'cerbere', rank: 3, hp: 6000, size: 1.5 * BOSS_SIZE, girth: 2, pace: 1, turn: 2, walkSpeed: 3.2, stopAt: 9.5,
+    id: 'cerbere', rank: 3, hp: 6900, size: 1.5 * BOSS_SIZE, girth: 2, pace: 1, turn: 2, walkSpeed: 3.2, stopAt: 9.5,
     parry: { ms: 1400, push: 1 },
     weak: { feu: 0, eau: 3, foudre: 1, glace: 2, dragon: 2 },
     frail: { poison: 1, paralysie: 3, sommeil: 2, explosion: 1 },

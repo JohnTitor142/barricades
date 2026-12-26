@@ -8,7 +8,7 @@ export const COCATRIX: Monstre = {
     cocatrix_gemme: { name: 'Agate du Cocatrix', from: 'Dépèce le Cocatrix (rare)', look: { shape: 'gemme', tint: '#e2706a', rank: 3 } },
   },
   sheet: {
-    id: 'cocatrix', rank: 1, hp: 4400, size: 1.1 * BOSS_SIZE, girth: 1.4, pace: 1, turn: 2.2, walkSpeed: 3.4, stopAt: 7,
+    id: 'cocatrix', rank: 1, hp: 8100, size: 1.1 * BOSS_SIZE, girth: 1.4, pace: 1, turn: 2.2, walkSpeed: 3.4, stopAt: 7,
     parry: { ms: 1400, push: 1 },
     weak: { feu: 2, eau: 0, foudre: 3, glace: 1, dragon: 1 },
     frail: { poison: 0, paralysie: 3, sommeil: 2, explosion: 1 },

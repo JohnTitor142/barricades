@@ -8,7 +8,7 @@ export const STRIGE: Monstre = {
     strige_gemme: { name: 'Pierre de lune', from: 'Dépèce la Strige (rare)', look: { shape: 'gemme', tint: '#d6d0ff', rank: 4 } },
   },
   sheet: {
-    id: 'strige', rank: 2, hp: 5400, size: 1.4 * BOSS_SIZE, girth: 1.5, pace: 1, turn: 1.8, walkSpeed: 2.2, stopAt: 7,
+    id: 'strige', rank: 2, hp: 8000, size: 1.4 * BOSS_SIZE, girth: 1.5, pace: 1, turn: 1.8, walkSpeed: 2.2, stopAt: 7,
     parry: { ms: 1500, push: 1.5 },
     weak: { feu: 2, eau: 1, foudre: 3, glace: 0, dragon: 1 },
     frail: { poison: 3, paralysie: 2, sommeil: 0, explosion: 1 },

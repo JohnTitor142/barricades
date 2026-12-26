@@ -117,6 +117,11 @@ export class Volumes {
     }
   }
 
+  /** Un souffle de fatigue : de la buée qui sort de la gueule et monte. */
+  breath(at: Spot, r: number): void {
+    for (let i = 0; i < 6; i++) this.bit('dust', at, [rand(-1, 1) * r, rand(0.8, 1.8), rand(-1, 1) * r], r * rand(0.35, 0.7), rand(600, 1000), 0xdfe9ee);
+  }
+
   /** De la poussière qui roule au ras du sol vers l'extérieur, de `from` à environ `to` mètres. */
   roll(at: Spot, from: number, to: number, count: number, { r = 0.6, life = 750, color = 0xb09a7c } = {}): void {
     for (let i = 0; i < count; i++) {
