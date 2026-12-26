@@ -280,15 +280,21 @@ async function flames(a, b, code) {
   // Duel de force de C (grande épée) : sa charge pleine part au moment où la gueule arrive. Aucun dégât, et le monstre est renversé chez les trois.
   await drive(c);
   await b.evaluate(() => { window.maquette3d.sound.played.length = 0; });
+  const bites = setInterval(() => { if (!boss.attack && !boss.reel && boss.stagger.left <= 0) beginAttack(boss, 'bite'); }, 200); // le serveur la fait mordre
   const won = await c.evaluate(() => new Promise((ok) => {
     const m = window.maquette3d;
     const until = performance.now() + 40_000;
+    let tries = 0;
+    let bite = -1;
+    window.each = () => { if (m.hero.h.action !== 'attack') m.hero.h.hp = 100; }; // les attaques d'avant ne doivent pas l'abattre
     const look = () => {
       const s = m.state();
-      if (m.tallied().perfect) return ok({ hp: m.hero.h.hp, was: m.was, meter: m.hero.h.meter });
-      if (performance.now() > until) return ok(null);
-      const near = ['bite', 'snap'].includes(s.attack) && s.active.map(([from]) => from - s.time).find((x) => x > -30);
-      if (near !== undefined && near !== false && near < 60) { // charge pleine lâchée à l'instant, à 8 m devant elle
+      if (m.tallied().perfect) return ok({ hp: m.hero.h.hp, was: m.was, meter: m.hero.h.meter, tries });
+      if (performance.now() > until) return ok({ tries, state: s.attack, action: m.hero.h.action });
+      const near = s.attack === 'bite' && s.active[0][0] - s.time;
+      if (near !== false && near > -30 && near < 60 && bite !== m.sim.serial) { // charge pleine lâchée à l'instant, à 8 m devant elle
+        bite = m.sim.serial;
+        tries++;
         const { x, y, facing } = m.sim;
         m.hero.pos.set(x + Math.sin(facing) * 8, 0, y + Math.cos(facing) * 8);
         m.was = m.hero.h.hp;
@@ -298,6 +304,8 @@ async function flames(a, b, code) {
     };
     look();
   }));
+  clearInterval(bites);
+  await c.evaluate(() => { window.each = null; });
   const down = await Promise.all([a, b, c].map((p) => p.waitForFunction(() => { const s = window.maquette3d.state(); return s.stun > 800 && !s.attack && s.stun; }, null, { timeout: 3000, polling: 16 }).then((h) => h.jsonValue(), () => 0)));
   const rang = await b.evaluate(() => window.maquette3d.sound.played.includes('parfaite'));
   check('duel de force de C : aucun dégât, monstre renversé chez les trois, et B le voit', Boolean(won) && won.hp === won.was && won.meter > 0.2 && down.every(Boolean) && boss.stagger.left > 0 && rang, `${JSON.stringify(won)}, encore ${down.map(Math.round).join(' et ')} ms au sol`);

@@ -340,11 +340,20 @@ async function start(): Promise<void> {
     return coming.get(id)!;
   }
   /** Un cri dans la voix du monstre : la sienne, ou une famille existante jouée plus grave ou plus aiguë. */
-  const voice = (kind: string, gain = 1): void => {
+  let quiet = 0; // ms avant qu'il ait de nouveau le droit de donner de la voix
+  /** Il ne crie pour de bon qu'à son entrée, à sa rage et à sa mort. Le reste (effort, douleur) : un grognement de temps en temps. Vrai s'il l'a poussé. */
+  const mutter = (kind: string, gain = 0.6): boolean => {
+    if (quiet > 0) return false;
+    voice(kind, gain);
+    return true;
+  };
+  const voice = (kind: string, gain = 0.6): void => {
+    quiet = 12_000 + 8000 * Math.random();
     const { of, rate } = boss.foe.voice ?? { of: boss.foe.sheet.id, rate: 1 };
     const own = [`${of}_${kind}`, `${of}_${{ rage: 'cri', arme: 'grogne' }[kind]}`].find((name) => sound.has(name));
     sound.play(own ?? `behemoth_${{ rage: 'cri' }[kind] ?? kind}`, { at: boss.pos, gain, rate });
   };
+  const cryOf = (name: string) => /^(?:~|vouivre_|behemoth_)(cri|rage|grogne|arme)$/.exec(name)?.[1];
   const flameOf = (id: string) => boss.foe.attacks.find((a) => a.id === id)?.flame ?? 'feu';
 
   let boss = actors.vouivre;
@@ -500,7 +509,7 @@ async function start(): Promise<void> {
     pain += damage;
     if (pain > full * 0.08 && boss.sim.hp > 0) {
       pain = 0;
-      voice('mal');
+      mutter('mal');
     }
   }
 
@@ -511,7 +520,7 @@ async function start(): Promise<void> {
     effects.play('critique', at, { above: true, size: 1.5 });
     popup('RUPTURE !', at.clone().setY(at.y + 2.6), 'gash');
     sound.play('rupture', { at });
-    voice('mal');
+    mutter('mal');
     pain = 0;
     shake = Math.max(shake, 380);
   }
@@ -819,7 +828,7 @@ async function start(): Promise<void> {
       pulseAge = 0;
       deflect(hero.pos, true);
       const pushed = body && repels(boss.sim);
-      if (pushed) { glow = 90; voice('mal', 0.7); }
+      if (pushed) { glow = 90; mutter('mal'); }
       if (!online()) { if (pushed) parry(boss.sim, hero.pos.x, hero.pos.z); }
       else {
         link!.send({ t: 'parry', serial: pushed ? boss.sim.serial : -1 });
@@ -900,7 +909,7 @@ async function start(): Promise<void> {
       dazed = !dazed;
       if (dazed && !snapped.length) {
         sound.play('etourdi', { at: boss.pos });
-        voice('mal');
+        mutter('mal');
         if (performance.now() - duelAt > 900) popup('ÉTOURDI !', boss.pos.clone().setY(Math.max(6, 3 * size())), 'pre');
       }
     }
@@ -917,7 +926,7 @@ async function start(): Promise<void> {
         showFlare(volumes, kind, soreSpots(sim.ailing.flare.part)[0] ?? boss.pos.clone().setY(2 * size()), sim.size);
         popup(`${auraOf(kind).name.toUpperCase()} !`, at, 'pre');
         sound.play(kind === 'explosion' ? 'feu_choc' : kind === 'paralysie' ? 'parfaite' : 'plaie', { at: boss.pos });
-        if (kind !== 'sommeil') voice('mal');
+        if (kind !== 'sommeil') mutter('mal');
         if (kind === 'explosion') shake = Math.max(shake, 260);
       }
     }
@@ -975,7 +984,7 @@ async function start(): Promise<void> {
     volumes.rocks({ x: at.x, z: at.z }, 10, { speed: 6 });
     popup(cry, at.clone().setY(at.y + 2.5), 'pre');
     sound.play(sounded ?? `casse_${boss.foe.breaks[part].layer}`, { at });
-    voice('mal');
+    mutter('mal');
     shake = Math.max(shake, 300);
   }
   function open(next: Attack): void {
@@ -1951,6 +1960,7 @@ async function start(): Promise<void> {
     between.k = 1;
     hero.was.copy(hero.pos);
     for (const actor of Object.values(actors)) actor.was.set(actor.sim.x, 0, actor.sim.y);
+    if (quiet > 0) quiet -= ms;
     if (hold > 0) hold -= ms; // à plusieurs, l'arrêt à l'impact ne fige que moi
     else {
       hero.step(read());
@@ -2047,7 +2057,16 @@ async function start(): Promise<void> {
       time = from + ms;
       if (online()) sim.time = Math.min(time, attack.total);
       else tickAttack(sim, ms, prey());
-      for (const [at, name, rate] of attack.sounds) if (from <= at && time > at) { if (name.startsWith('~')) voice(name.slice(1)); else sound.play(name, { at: boss.pos, rate }); }
+      for (const [at, name, rate] of attack.sounds) {
+        if (from > at || time <= at) continue;
+        const cry = cryOf(name);
+        if (cry === 'rage') voice(cry);
+        else if (!cry) sound.play(name, { at: boss.pos, rate });
+        else if (!mutter('grogne')) { // sans autre signal que sa voix, on l'entend au moins prendre son souffle
+          const first = beats(attack)[0]?.[0] ?? 0;
+          if (!attack.sounds.some(([t, other]) => !cryOf(other) && t < first - 250)) sound.play('inspire', { at: boss.pos, gain: 0.6 });
+        }
+      }
       if (attack.shakes.some((t) => from < t && time >= t)) {
         shake = 350;
         if (attack.id === sim.sheet.rage?.cry) {
