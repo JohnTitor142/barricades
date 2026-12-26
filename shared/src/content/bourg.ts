@@ -104,8 +104,8 @@ export const BOURG: Town = {
     board.station('primes', 'Panneau des primes', 0, 1.8, 'Plus tard : objectifs et chasses spéciales.'),
     forge.station('forge', 'Forge', 1.2, 4.6, 'Fabriquer armes, armures et accessoires.'),
     store.station('coffre', 'Armurerie et coffre', 0, 2.8, 'Changer d’équipement. Plus tard : ranger accessoires et objets.'),
-    shop.station('echoppe', 'Échoppe', 0, 3.4, 'Plus tard : potions, pièges et munitions.'),
-    tavern.station('taverne', 'Taverne', 0, 2.6, 'Un repas donne des forces pour la prochaine chasse.'),
+    shop.station('echoppe', 'Échoppe', 0, 3.4, 'Légumes et épices, pour cuisiner à la taverne.'),
+    tavern.station('taverne', 'Taverne', 0, 2.6, 'Un repas, servi ou cuisiné soi-même, donne des forces pour la prochaine chasse.'),
   ],
   people: [
     guild.who('Réceptionniste', 0, 1.5, 'Bienvenue à la guilde !', 'robe', 'a23b32', 'c9763a'),
