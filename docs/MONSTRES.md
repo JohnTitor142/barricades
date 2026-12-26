@@ -6,6 +6,7 @@ Trois fichiers au nom du monstre, deux lignes d'index, un modèle fabriqué par 
 | Fichier | Contenu |
 |---|---|
 | `shared/src/content/monstres/<id>.ts` | la fiche : points de vie, faiblesses, parties, matériaux, attaques et leurs temps (ms). **Seule source des temps** |
+| `shared/src/content/vivres.ts` | une ligne dans `FLESH` : sa viande, ou `null` si rien ne s'y mange (un test la réclame) |
 | `tools/blender/monstres/<id>.py` | le modèle et ses animations ; lit la fiche, écrit `client/src/maquette3d/assets/monstres/<id>.glb` |
 | `client/src/maquette3d/monstres/<id>.ts` | ce qui blesse, ce qu'on voit et entend, les zones qu'on frappe, les textes |
 | `shared/src/content/monstres/index.ts` et `client/src/maquette3d/monstres/index.ts` | une ligne d'import et une ligne dans la liste |

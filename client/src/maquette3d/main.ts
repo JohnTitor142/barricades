@@ -21,7 +21,7 @@ import { type Member, type ToClient, type World, pack, unpackShot } from '../../
 import { DROP, shotAt, shotOver } from '../../../shared/src/shots.ts';
 import { gauge, needed, stunned } from '../../../shared/src/stagger.ts';
 import { LEATHER, type Worn, kitOf } from '../../../shared/src/content/armor.ts';
-import { type Cut, carve, claim, lucky, owed, wear as equip } from '../../../shared/src/loot.ts';
+import { type Cut, carve, fleshOf, claim, lucky, owed, wear as equip } from '../../../shared/src/loot.ts';
 import { CARVE } from '../../../shared/src/content/harvest.ts';
 import { gemOf } from '../../../shared/src/content/materials.ts';
 import { MEALS } from '../../../shared/src/content/repas.ts';
@@ -616,7 +616,7 @@ async function start(): Promise<void> {
     }
     return best ?? (hero.pos.distanceTo(boss.pos) < bodyRadius(boss.sim) + CARVE.reach ? { cut: 'corps', at: boss.pos.clone() } : null);
   }
-  /** Le couteau a fini son travail : un matériau au hasard. */
+  /** Le couteau a fini son travail : un matériau au hasard, et une part de viande si la bête se mange. */
   function takeMeat(): void {
     const meat = meatNear();
     if (!meat) return;
@@ -635,7 +635,9 @@ async function start(): Promise<void> {
       popup('GEMME !', hero.pos.clone().setY(3.4), 'perfect');
       volumes.sparks(hero.pos.clone().setY(1.6), 30, 9, 0.13, 0xfff0b0, 800);
     } else sound.play('butin');
-    satchel.earn({ [id]: 1 });
+    const food = fleshOf(sheet.id);
+    satchel.earn({ [id]: 1 }, food);
+    spoils.vivres = addLoot(spoils.vivres, food);
     spoils[meat.cut] = addLoot(spoils[meat.cut], { [id]: 1 });
   }
   function startHarvest(): void {

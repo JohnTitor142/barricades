@@ -21,7 +21,7 @@ async function visit(name, options) {
   page.setDefaultTimeout(8000);
   page.on('pageerror', (e) => say('sans erreur', false, e.message));
   await page.addInitScript((bag) => {
-    localStorage.setItem('sac', JSON.stringify({ v: 1, bag, made: ['vouivre_casque'], worn: {}, xp: 0, gold: 200, taught: ['vu'] }));
+    localStorage.setItem('sac', JSON.stringify({ v: 1, bag, made: ['vouivre_casque'], worn: {}, xp: 0, gold: 200, taught: ['vu'], food: { rouge: 3, carapace: 1 } }));
     const draw = window.requestAnimationFrame.bind(window);
     window.requestAnimationFrame = (f) => setTimeout(() => draw(f), 150); // sans carte graphique, la page ne répondrait plus
   }, cost);
@@ -72,6 +72,7 @@ async function visit(name, options) {
   let arms = await cells('armes');
   say('forge : seulement ce qui n’est pas à lui', arms.includes('lames_vouivre') && !arms.includes('epee') && !(await cells('armure')).includes('vouivre_casque'), `${arms.length} armes`);
   say('forge : s’ouvre sur ce qu’il peut fabriquer', await page.evaluate(() => { const b = document.querySelector('#card [data-act=forge]'); return b && !b.disabled; }));
+  say('forge : pas de vivres', !(await cells('materiaux')).includes('rouge'));
   const made = await page.evaluate(() => document.querySelector('#card [data-act=forge]').value);
   await press('#card [data-act=forge]');
   say('forge : l’objet fabriqué reste sous les yeux, en main', await page.evaluate((made) => document.querySelector('#card [data-act=equip]')?.value === made && window.maquette3d.vault.save.made.includes(made), made), made);
@@ -102,6 +103,10 @@ async function visit(name, options) {
   say('coffre : seulement ce qui est à lui', arms.includes('epee') && [...arms, ...pieces].includes(made) && pieces.includes('vouivre_casque') && !arms.includes('epee_astre'), `${arms.length} armes, ${pieces.length} pièces`);
   await press('[data-tab=accessoires]');
   say('coffre : un rayon vide le dit', /Rien pour l’instant/.test(await page.textContent('#tab-accessoires')));
+  await press('[data-tab=materiaux]');
+  await press('#satchel [value=rouge]');
+  say('coffre : les vivres qu’on a, et leur fiche', (await cells('materiaux')).filter((id) => ['rouge', 'volaille', 'reptile', 'carapace'].includes(id)).join() === 'rouge,carapace' && /tu en as 3/.test(await page.textContent('#card')));
+  await snap('vivres');
   say('coffre : rien ne se chevauche', !(await clashes()).length, (await clashes()).join(' ; '));
   if (!options.hasTouch) {
     await page.keyboard.press('KeyF');

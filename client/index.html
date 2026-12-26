@@ -84,6 +84,7 @@
     #hunter .cell, #satchel .cell { --s: 58px; } #hunter .stars { font-size: 9px; } #satchel b { font-size: 16px !important; }
     .shelf { display: flex; flex-wrap: wrap; gap: 7px; margin-bottom: 9px; } .shelf h3 { flex-basis: 100%; margin: 0 0 -3px; font-size: 13px; font-weight: 600; color: #cbbda4; } .shelf h3::first-letter { text-transform: uppercase; } .shelf small { font-weight: 400; color: #a89a84; margin-left: 7px; }
     .cell { --s: 80px; position: relative; padding: 1px; background: radial-gradient(circle at 50% 42%, var(--lit), var(--deep) 78%); border: 2px solid var(--hue); border-radius: 5px; touch-action: pan-y; cursor: grab; text-shadow: 0 1px 2px #000, 0 0 3px #000; }
+    #satchel h3 { flex-basis: 100%; margin: 0 0 -4px; font-size: 13px; font-weight: 600; color: #cbbda4; } #loot .dish { --s: 30px; } .photo > .dish { margin: auto; }
     #satchel { display: flex; flex-wrap: wrap; gap: 9px; align-content: start; } #satchel .cell { cursor: pointer; }
     .cell:hover:enabled { border-color: #f1e3c4; } .cell.picked { outline: 2px solid #f1cf7a; outline-offset: 2px; }
     .cell[data-state=manque], .cell[data-state='à venir'] { background: radial-gradient(circle at 50% 42%, #453d33, #211c17 78%); border-color: #5a4c3a; } .cell[data-state=manque] .ico, .cell[data-state='à venir'] .ico { opacity: .8; filter: saturate(.65); }

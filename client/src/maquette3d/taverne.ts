@@ -10,6 +10,10 @@ const ART: Record<string, string[]> = {
   tourte: ['............', '............', '....kkkk....', '..kkwyywkk..', '.kwyywwyywk.', 'kwywkwwkwywk', 'kywwwyywwwyk', 'kkkkkkkkkkkk', '.kwowowowok.', '.kowowowowk.', '..kkkkkkkk..', '............'],
   brochette: ['..........kk', '.........kwk', '.......kkbk.', '......krrk..', '.....krork..', '....kggkk...', '...kggk.....', '..krrk......', '.krork......', '.kbkk.......', 'kwk.........', 'kk..........'],
   soupe: ['.........kk.', '........kwbk', '.......kwbk.', '......kwbk..', '.kkkkkwbkkk.', 'kyyhyybyyyyk', 'koyyyyyyhyok', 'kckkkkkkkkck', '.kcccccccck.', '..kccccssk..', '...kccssk...', '....kkkk....'],
+  rouge: ['............', '......kkkk..', '....kkrrrrk.', '...krrrrrrrk', '..krrcccrrrk', '.krrckkkcrrk', '.krrckhkcrrk', '.krrrcccrrk.', '.kcrrrrrrk..', '..kccrrkk...', '...kkkk.....', '............'],
+  volaille: ['............', '...kkkk.....', '..kwwwwkk...', '.kwhwwwwwk..', '.kwhwwwwwok.', '.kwwwwwwook.', '..kwwwwook..', '...kkoookk..', '.....kkkck..', '........kcck', '.........kck', '..........k.'],
+  reptile: ['............', '............', '..kkkkkkkk..', '.kggggggggk.', 'kgtggtggtggk', 'kggggggggggk', 'kcccccccccck', 'kcrccrccrcck', 'kcccccccccck', '.kkkkkkkkkk.', '............', '............'],
+  carapace: ['............', '..kkk..kkk..', '.kook..kook.', 'kook....kook', 'kok.kkkk.kok', 'kookooookook', '.kkohooookk.', '..koooooork.', '.kkoooorrkk.', 'kkckrrrrkckk', '.kk.kkkk.kk.', '............'],
   tisane: ['...h..h.....', '....h..h....', '...h..h.....', '............', '.kkkkkkkk...', '.kttgttttkk.', '.kckkkkkck.k', '.kcccccsck.k', '.kcctccsckk.', '.kccccssck..', '..kcccssk...', '...kkkkk....'],
 };
 /** Un dessin de la taverne, ou un écu. Sa taille vient du CSS. */

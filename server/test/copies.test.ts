@@ -11,7 +11,7 @@ import { copyOfDay, lastCopy, restore } from '../src/copies.ts';
 
 const DAY = 86_400_000;
 const START = Date.UTC(2026, 11, 25, 12);
-const save = (corne: number) => ({ bag: { corne }, made: [], worn: LEATHER, weapon: 'arc', xp: 0, kills: {}, best: {}, dry: {}, taught: [], gold: 60, meal: null });
+const save = (corne: number) => ({ bag: { corne }, made: [], worn: LEATHER, weapon: 'arc', xp: 0, kills: {}, best: {}, dry: {}, taught: [], gold: 60, meal: null, food: {} });
 const within = async (what: (folder: string, base: string) => Promise<void>) => {
   const folder = mkdtempSync(join(tmpdir(), 'boss-'));
   try { await what(folder, join(folder, 'boss.db')); } finally { rmSync(folder, { recursive: true, force: true }); }
