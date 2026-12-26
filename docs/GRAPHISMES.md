@@ -92,12 +92,14 @@ Touche B, ou F2 « Impact à l'essai » (coupée par défaut). `client/src/maque
 - À juger en mouvement : la durée de l'arrêt avec les lames jumelles, la force du recul de caméra, la quantité de poussière.
 - Pas vérifié : la coop (l'arrêt n'y fige que son propre chasseur), la fluidité sur une vraie machine.
 
-## Décor d'arène témoin : la carrière du golem (26/12/2026, en attente d'avis)
-Touche H, ou F2 « Carrière du golem » (coupée par défaut), golem seulement. `client/src/maquette3d/carriere.ts`. Aucune règle touchée.
-- Terre battue, éboulis au bord, blocs taillés, potences, pierres à runes, front de taille en gradins au loin.
-- Tout est hors du cercle de jeu ; les anneaux et allées clairs restent (repères de vitesse).
-- Écarté après capture : une paroi de blocs égaux et de même teinte, qui se lisait comme un mur de cubes.
-- À juger : l'envie que ça donne, et si le golem (pierre) se détache assez d'un lieu en pierre, surtout sans l'ambiance.
+## Décors d'arène à l'essai : carrière (golem), aire sur la lave (vouivre) (26/12/2026, en attente d'avis)
+Touche H, ou F2 « Décors d'arène à l'essai » (coupée par défaut). `client/src/maquette3d/decors.ts`. Aucune règle touchée.
+- Premier avis sur la carrière : « beaucoup mieux », mais trop plate. Ajouté : dalles affleurantes et cailloux, bosses peintes, amas de
+  roche, assises claires sur la falaise. Golem lisible dans le décor avec l'ambiance ; sans elle, pas encore jugé.
+- Aire de la vouivre : basalte, lave au-delà du bord, orgues rocheuses, cages thoraciques, nids et œufs.
+- Règles de pose : le volume haut est hors du cercle de jeu, plafonné selon la distance au bord (la caméra regarde par-dessus) ;
+  sur le sol de jeu, rien au-dessus de 14 cm (les dalles peuvent masquer un morceau de fissure ou de marque au sol).
+- Demande : pas un décor par monstre pour l'instant, seulement ces deux-là.
 - Pas vérifié : la fluidité sur une vraie machine et sur téléphone.
 - Écarté : des zones de danger au sol, contraires à la direction artistique (BOSS.md : les attaques se lisent au corps).
 

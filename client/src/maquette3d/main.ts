@@ -66,7 +66,7 @@ import { Volumes } from './volumes.ts';
 import { View } from './camera.ts';
 import { TOUCH_HELP, Tactile, goWide } from './tactile.ts';
 import { Ambiance } from './ambiance.ts';
-import { Carriere } from './carriere.ts';
+import { Decors } from './decors.ts';
 import { addDropShadow, addGhost, between, blend, breakOff, buildArena, cloneActor, createPixelRenderer, layerOf, loadActors, loadModel, moveSun } from './scene.ts';
 
 const $ = <T extends HTMLElement = HTMLInputElement>(id: string) => document.getElementById(id) as T;
@@ -313,7 +313,7 @@ async function start(): Promise<void> {
   const pixels = createPixelRenderer(canvas);
   const scene = new THREE.Scene();
   const sun = buildArena(scene);
-  const carriere = new Carriere(scene); // avant l'ambiance, qui assombrit tout le décor présent
+  const decors = new Decors(scene); // avant l'ambiance, qui assombrit tout le décor présent
   const ambiance = new Ambiance(scene, sun);
 
   const models = await loadActors();
@@ -2354,7 +2354,7 @@ async function start(): Promise<void> {
     sight.rotation.y = -way;
     sight.position.set(Math.cos(way), 0, Math.sin(way)).multiplyScalar(2).add(hero.seen).setY(0.09);
     hero.veil(camera.position.distanceTo(hero.seen.clone().setY(1.3)) < 3);
-    carriere.use($<HTMLInputElement>('decor').checked && boss.foe.sheet.id === 'golem');
+    decors.use($<HTMLInputElement>('decor').checked ? boss.foe.sheet.id : '');
     moveSun(sun, focus);
     if (shake > 0 && !paused) camera.position.y += Math.sin(shake / 18) * shake / 1200; // secousse à l'impact
     camera.position.add(impacts.kick);
@@ -2391,7 +2391,7 @@ async function start(): Promise<void> {
   addEventListener('keydown', (e) => {
     if (e.code !== 'KeyH' || e.repeat || (e.target instanceof HTMLInputElement && e.target.type === 'text')) return;
     $<HTMLInputElement>('decor').checked = !$<HTMLInputElement>('decor').checked;
-    popup($<HTMLInputElement>('decor').checked ? 'carrière : essai (golem)' : 'décor : actuel', hero.pos.clone().setY(3.4), '');
+    popup($<HTMLInputElement>('decor').checked ? 'décor : essai' : 'décor : actuel', hero.pos.clone().setY(3.4), '');
   });
   const mood = (on: boolean) => { ambiance.use(on); $<HTMLInputElement>('mood').checked = on; };
   $('mood').onchange = () => mood($('mood').checked);
