@@ -217,7 +217,10 @@ la même planche (`gravats`), et le coup de queue rien.
 - `signatures.ts` : la table (instants pris dans les fiches ; une attaque sans signature arrête la page au chargement). `volumes.ts` : le moteur
   (cailloux, poussière, flammes, traits, anneaux, marques, traînées), en vrais objets de la scène, justes sous tous les angles.
 - L'anneau du battement et ceux du Béhémoth s'arrêtent au bord de ce qui touche. Les marques au sol, elles, sont un souvenir : elles ne blessent pas.
-- La trace de l'arme suit la vraie lame (`swing`), au lieu d'un disque plat à 1,30 m du sol.
+- Traînée lumineuse des armes (26/12/2026, `traine.ts`) : à la POINTE seulement, sur tous les coups de lame pour l'instant (à trier après la refonte des
+  armes, dans `Trails.follow`), pour moi et les alliés, mobile compris. Couleur de l'élément ou de l'altération, blanc sinon ; elle ne change plus avec
+  la charge, que la lame montre déjà. Réglages par type : `LOOKS`. Un seul maillage pour tous. L'arc n'en a pas : ses flèches ont la leur.
+  `node tools/traine.mjs [dossier] [armes]` : captures et contrôles.
 - `node tools/effets.mjs [dossier] [monstre] [attaques] [inclinaison] [largeur] [rotation]` : captures et contrôles, 15 s.
 
 ## Caméra libre à la souris (25/12/2026)

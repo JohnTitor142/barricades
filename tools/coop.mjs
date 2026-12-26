@@ -368,9 +368,12 @@ async function bodies(a, b) {
   await sleep(lag + 400);
   await a.evaluate(() => window.maquette3d.play({ left: true, leftHeld: true, aim: 0 }));
   await sleep(1900);
+  await b.evaluate(() => { const m = window.maquette3d; const mine = new Set(); m.hero.root.traverse((o) => mine.add(o)); window.after = () => { const s = m.trails.live.find((x) => !mine.has(x.bone)); if (s) window.glow = `#${s.color.getHexString()}`; }; });
   await a.evaluate(() => window.maquette3d.play({ aim: 0 }));
   await sleep(1000 + lag);
   pb = await at(b);
+  const glow = await b.evaluate(() => { delete window.after; return window.glow; });
+  check('B voit la traînée de la lame de A, blanche car sans élément', glow === '#ffffff', glow);
   check('un coup chargé de A envoie B plus loin, sans dégâts', pb.x > 4 && pb.hp === 100, `B de 1,8 à ${pb.x.toFixed(1)} m, ${pb.hp} PV`);
 
   far = await away();
