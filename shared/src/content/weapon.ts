@@ -64,12 +64,13 @@ export interface Move {
   charges?: boolean;
   stamina?: number;
   armor?: boolean; // encaisse sans broncher pendant la préparation et la frappe
-  cancel?: boolean; // une roulade peut interrompre la préparation
+  cancel?: boolean; // une roulade ou la garde peut interrompre la préparation
   walk?: number; // m/s : on marche en préparant et en chargeant
   arrows?: ArrowSheet; // tire au lieu de trancher
   bursts?: boolean; // Rupture : fait éclater une plaie ouverte (wound.ts). Ailleurs, un coup lent et moyen
   blunt?: number; // Rupture sans plaie ouverte : part des dégâts
   guards?: boolean; // reste derrière son bouclier pendant la préparation et la frappe
+  pierces?: boolean; // traverse le monstre au lieu de buter contre lui
 }
 
 export interface Choice { left: string; right: string } // clic gauche, clic droit
@@ -93,8 +94,9 @@ export interface Weapon {
   /** Duel de force : une charge d'au moins `level` lâchée DANS l'attaque du monstre la brise, si elle arrive dans les `ms` qui suivent.
    *  Aucun dégât, il recule ; au dernier niveau, il est renversé. Le coup suivant part aussitôt, déjà chargé de `prime` ms. */
   clash?: { level: number; ms: number; half: number; prime: number };
-  /** Coup ultime (même touche que la Rupture), jauge pleine. `fill` : part de jauge par charge réussie, selon son niveau ; `preshot` : en plus, si elle était préparée avant l'ouverture ; `clash` : par duel de force. */
-  ultimate?: { move: string; fill: number[]; preshot: number; clash: number };
+  /** Coup ultime (même touche que la Rupture), jauge pleine. `fill` : part de jauge par charge réussie, selon son niveau ; `preshot` : en plus, si elle était préparée avant l'ouverture ; `clash` : par duel de force ;
+   *  `block`, `perfect` : par coup bloqué, et par garde parfaite. */
+  ultimate?: { move: string; fill?: number[]; preshot?: number; clash?: number; block?: number; perfect?: number };
   heavy?: boolean; // l'affichage appuie ses coups : lame qui prend son élan, long arrêt à l'impact, poussière
   /** Clic droit tenu : bloque de face. Levée moins de `perfectMs` avant l'impact : garde parfaite, gratuite, qui repousse le monstre et ouvre une riposte.
    *  `restMs` : repos avant une autre garde parfaite, contre le martèlement ; aucun après une garde parfaite réussie, on les enchaîne à volonté. */
@@ -103,6 +105,7 @@ export interface Weapon {
     chip: number; // part des dégâts qui passe
     cost: number; // endurance perdue par point de dégât bloqué
     poke: string; counter: string; counterMs: number;
+    reply: string; replyMs: number; // riposte plus courte, après un coup simplement bloqué
   };
   /** Rouler À TRAVERS une attaque : les lames tranchent ce qui passe à moins de `reach` m, une fois par roulade. */
   slice?: { damage: number; reach: number };

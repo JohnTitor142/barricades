@@ -36,12 +36,11 @@ Lames jumelles (éclaireur à capuche) : clic gauche entaille, entaille, ciseaux
 30 d'endurance) pendant un enchaînement. Une roulade peut couper la préparation d'une entaille. Fureur, furie et roulade tranchante : voir « Lames jumelles,
 refonte » (l'Élan, + 35 % de dégâts, a été retiré). Arme sortie 5,8 m/s.
 
-Lance et bouclier (chevalier) : clic gauche estocs (4,2 m de portée, étroits), clic droit tenu = garde de face (150°).
+Lance et bouclier (chevalier) : clic gauche estocs (4,2 m de portée, étroits, faibles), clic droit tenu = garde de face (150°), même au milieu d'un estoc.
 Bloquer coûte 0,9 d'endurance par point de dégât et laisse passer 12 % ; endurance vide = garde brisée, moitié des dégâts. Garde levée moins de
-260 ms avant l'impact = parfaite, gratuite, repousse le monstre et ouvre une riposte (clic gauche, 130 dégâts) ;
-pas en martelant : 400 ms de repos après une garde levée POUR RIEN, aucun après une garde réussie (section « Garde parfaite »). Estoc
-en garde protégé. Arme rangée : ruée de 6 m. Mesuré : la garde bloque toutes les attaques après 250 ms de réaction, fenêtre de garde parfaite
-de 117 à 200 ms.
+260 ms avant l'impact = parfaite, gratuite, repousse le monstre ; pas en martelant : 400 ms de repos après une garde levée POUR RIEN, aucun après une garde
+réussie (section « Garde parfaite »). Ripostes, jauge et Perce-rempart : voir « Lance, refonte ». Arme rangée : ruée de 6 m. Mesuré : la garde bloque toutes les
+attaques après 250 ms de réaction, fenêtre de garde parfaite de 117 à 200 ms.
 
 Grande épée (masque à cornes, écharpe) :
 - Demande d'origine : « attaques, mouvements et apparence d'un personnage jouable pour jauger les attaques », esprit Monster
@@ -792,7 +791,7 @@ Demandé après essai : le premier duel n'était « qu'un énorme coup ». Maint
 - **Trouvé en chemin, corrigé** : collé de face à la Mante, à la Tisseuse ou au Ver des sables, on n'était JAMAIS attaqué (aucune attaque à cette distance). Au bout de 1,8 s ils se dégagent (`CRAMPED_MS` dans `boss.ts`), et un test
   le vérifie pour les 27. Coup de queue du Ver : zone active de 220 à 160 ms, pour rester évitable de près (marge minimale 33 -> 100 ms).
 
-### Lames jumelles, refonte (en ligne le 26/12/2026, en attente d'avis)
+### Lames jumelles, refonte (en ligne le 26/12/2026 ; « ok pour l'instant »)
 Approuvé par l'utilisateur : pression continue, l'inverse de la grande épée. Élan RETIRÉ (« un peu trop fort »), furie lancée à la main avec F, l'endurance fond pendant la furie.
 - **Fureur** (`meter`) : + 3,5 % par coup porté, + 25 % par attaque traversée ; tient 4 s sans frapper puis retombe de 3 % par seconde ; pleine, elle attend. Réglages : `fury` dans `content/twinblades.ts`.
 - **Roulade tranchante** (`slice`) : rouler À TRAVERS une attaque coupe ce qui est à moins de 2,8 m, une fois par roulade. Une roulade dans le vide ne coupe rien.
@@ -805,3 +804,15 @@ Approuvé par l'utilisateur : pression continue, l'inverse de la grande épée. 
 - Le robot perd des vies contre le Béhémoth : il use ses roulades sur les deux premiers poings du Piétinement, qui ne l'atteignent pas. L'attaque reste évitable (`dodge.mjs`).
 - Règle des 250 ms avec la roulade de furie : 27 monstres mesurés, rien de moins bon qu'avec la roulade normale. **Défaut ancien, à corriger** : à 12 m du Cerbère, une seule roulade
   ne suffit pas contre son Souffle (1,4 s de feu) avec les lames ni avec l'arc (`node tools/dodge.mjs cerbere lames souffle`). La grande épée passe, la lance garde.
+
+### Lance, refonte (26/12/2026, à essayer)
+Idée : un mur qui riposte. Chaque coup arrêté se rend ; les dégâts sont dans les ripostes, plus dans les estocs. Réglages : `content/lance.ts` ; règles : `slayer.ts` (`reply`, `riposte`, `fillMeter`).
+- **Revers** : un coup simplement bloqué ouvre 0,7 s pour le rendre (clic gauche, 52 dégâts, à l'abri derrière l'écu). La garde tenue n'est donc plus passive.
+- **Triple riposte** : garde parfaite, puis trois clics gauches : 60, 60, puis l'Empalement (130). Protégée de face pendant la préparation et la frappe de chaque coup.
+- **La garde coupe un estoc** qui n'est pas encore parti, et peut être parfaite : on frappe sans cesse et on lève l'écu au dernier moment. Un clic resté en attente n'en fait plus sortir.
+- **Jauge** : + 8 % par coup bloqué, + 20 % par garde parfaite ; rien d'autre ne la remplit. Pleine, F : **Perce-rempart** (loin d'une plaie, où F reste la Rupture). 12 m À TRAVERS le monstre
+  (`pierces`), cinq coups, 360 dégâts sur la fiche ; l'écu protège de face, l'armure ailleurs ; puis 1,2 s pour se remettre.
+- Estocs baissés de 25 % : 17, 17, 40. Robot, 26 monstres, équipement du rang d'avant : 4 min 25 en moyenne (avant 4 min 23 ; épée 4 min 24). Contre la Vouivre, avant le dernier réglage : 43 à 48 % des dégâts
+  viennent des ripostes, 11 à 14 % du Perce-rempart. Le robot réussit presque toutes ses gardes parfaites : un joueur fera moins.
+- Défaut ancien : le Scorpion reste long à la lance (7 min 40 ; il était déjà le plus long avant).
+- Cinq animations de plus dans `lance.py`, deux leçons de plus (Revers, Perce-rempart). `PROTOCOL` 23.

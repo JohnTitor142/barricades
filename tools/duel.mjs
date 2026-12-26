@@ -202,7 +202,7 @@ try {
         if (duels && w.clash && !busy && h.action !== 'roll' && h.action !== 'hurt' && (coming || (until !== null && until > lift))) clashing = 1;
         else if (!busy || s.phase === 'recovery') clashing = -1;
         if (clashing > 0 && !flights.some((x) => x < 160) && (!s.attack || (until !== null && until > -40))) Object.assign(input, { left: !busy, leftHeld: until === null ? h.charge * T < 1800 : until > 130, aim: Math.atan2(boss.z - pos.z, boss.x - pos.x) });
-        else if (w.guard && h.riposte > 0 && (h.action === 'guard' || h.action === 'idle')) Object.assign(input, { left: true, rightHeld: h.action === 'guard', aim: Math.atan2(boss.z - pos.z, boss.x - pos.x) }); // droit sur le monstre : la gueule qu'il vient de parer est peut-être déjà derrière lui
+        else if (w.guard && (((h.riposte > 0 || h.reply > 0) && (h.action === 'guard' || h.action === 'idle')) || h.move === 'counter' || h.move === 'counter2')) Object.assign(input, { left: true, rightHeld: h.action === 'guard', aim: Math.atan2(boss.z - pos.z, boss.x - pos.x) }); // droit sur le monstre : la gueule qu'il vient de parer est peut-être déjà derrière lui
         else if (shield) Object.assign(input, { rightHeld: true, aim: Math.atan2(boss.z - pos.z, boss.x - pos.x) });
         else if (bow && near < (rush === null ? press : 175) && near > (rush === null ? -60 : -400) && h.action !== 'roll') Object.assign(input, { roll: true, mx: bow.side[0], my: bow.side[1] });
         else if (w.fury && !modest && h.fury && to.gap < NEAR + 0.6 && open && near > STORM + 100 && h.move !== w.fury.enter && Math.min(h.meter * w.fury.ms, (1000 * h.stamina) / w.fury.drain) < 3500 && h.action !== 'roll' && h.action !== 'hurt' && (!busy || s.phase !== 'windup')) input.burst = true;
@@ -247,7 +247,7 @@ try {
         was = m.sim.rage;
         if (gash) for (const x of m.struck.slice(n)) if (x.part === gash.zone) { sores.at(-1).damage += x.damage; if (x.burst) sores.at(-1).burst = Math.round((30_000 - gash.left) / 100) / 10; }
         if (m.sim.wounds.open && m.sim.wounds.open !== gash) sores.push({ zone: m.sim.wounds.open.zone, at: Math.round(t / 1000), damage: 0 });
-        for (const x of m.struck.slice(n)) { const key = x.move === w.burst ? 'Rupture' : x.move === w.ultimate?.move || (w.fury && x.move === w.fury.finale) ? 'ultime' : w.fury && !x.move ? 'roulade' : w.fury && ['unleash', 'fang1', 'fang2', 'whirl', 'dash'].includes(x.move) ? 'furie' : `charge ${x.level}`; shares[key] = (shares[key] ?? 0) + x.damage; }
+        for (const x of m.struck.slice(n)) { const key = x.move === w.burst ? 'Rupture' : x.move === w.ultimate?.move || (w.fury && x.move === w.fury.finale) ? 'ultime' : w.fury && !x.move ? 'roulade' : w.fury && ['unleash', 'fang1', 'fang2', 'whirl', 'dash'].includes(x.move) ? 'furie' : w.guard && (x.move?.startsWith('counter') || x.move === w.guard.reply) ? 'riposte' : `charge ${x.level}`; shares[key] = (shares[key] ?? 0) + x.damage; }
         if (m.struck.length > n) { levels[s.level]++; moves[h.move] = (moves[h.move] ?? 0) + m.struck.at(-1).damage; }
       }
       const by = {};

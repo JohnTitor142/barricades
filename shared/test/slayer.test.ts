@@ -298,6 +298,63 @@ test('lance : garde parfaite gratuite, qui ouvre une riposte ; marteler le bouto
   assert.equal(hurtSlayer(spam, 40, FRONT).outcome, 'guard');
 });
 
+test('lance : la triple riposte, protégée de bout en bout, vaut bien plus que trois estocs', () => {
+  const s = held(150);
+  hurtSlayer(s, 40, FRONT);
+  const chain: string[] = [];
+  for (let i = 0; i < 90; i++) {
+    go(s, { left: true });
+    if (s.move !== chain.at(-1)) chain.push(s.move!);
+    if (s.move === 'counter2' && slayerPhase(s) === 'windup') assert.ok(guarding(s));
+  }
+  assert.deepEqual(chain.slice(0, 3), ['counter', 'counter2', 'counter3']);
+  const worth = (...ids: string[]) => ids.reduce((sum, id) => sum + LANCE.moves[id].hits.reduce((n, h) => n + h.power, 0) * LANCE.moves[id].damage, 0);
+  assert.ok(worth('counter', 'counter2', 'counter3') > 2.5 * worth('thrust1', 'thrust2', 'thrust3'));
+});
+
+test('lance : un coup simplement bloqué se rend aussi, une fois, et pas longtemps', () => {
+  const s = held(600);
+  hurtSlayer(s, 20, FRONT);
+  go(s, { left: true, rightHeld: true });
+  assert.equal(s.move, 'reply');
+  assert.equal(s.reply, 0);
+  while (s.action === 'attack') go(s, { rightHeld: true });
+  go(s, { left: true, rightHeld: true });
+  assert.equal(s.move, 'poke');
+  const late = held(600);
+  hurtSlayer(late, 20, FRONT);
+  go(late, { rightHeld: true }, LANCE.guard!.replyMs + 50);
+  go(late, { left: true, rightHeld: true });
+  assert.equal(late.move, 'poke');
+});
+
+test('lance : la garde se lève au milieu d’un estoc qui n’est pas parti, et peut être parfaite', () => {
+  const s = createSlayer(LANCE, 0, 0);
+  s.drawn = true;
+  go(s, { left: true }, 100);
+  assert.equal(slayerPhase(s), 'windup');
+  go(s, { rightHeld: true }, 100);
+  assert.equal(hurtSlayer(s, 40, FRONT).outcome, 'perfect');
+});
+
+test('lance : seuls les coups bloqués remplissent la jauge, une garde parfaite davantage ; pleine, il traverse', () => {
+  const s = held(600);
+  hurtSlayer(s, 20, FRONT);
+  assert.ok(Math.abs(s.meter - LANCE.ultimate!.block!) < 1e-9);
+  const sharp = held(150);
+  hurtSlayer(sharp, 20, FRONT);
+  assert.ok(Math.abs(sharp.meter - LANCE.ultimate!.perfect!) < 1e-9 && sharp.meter > s.meter);
+  sharp.meter = 0.95;
+  go(sharp, { ultimate: true, rightHeld: true });
+  assert.notEqual(sharp.move, 'drive');
+  sharp.meter = 1;
+  const x = sharp.x;
+  go(sharp, { ultimate: true, rightHeld: true }, 1600);
+  assert.equal(sharp.move, 'drive');
+  assert.equal(sharp.meter, 0);
+  assert.ok(sharp.x - x > 10, 'elle passe de l’autre côté');
+});
+
 test('lance : l’estoc en garde reste protégé, l’estoc simple non ; puis il revient en garde', () => {
   const s = held(600);
   go(s, { left: true, rightHeld: true });
@@ -332,7 +389,7 @@ test('aide aux combos : ce qu’elle annonce est exactement ce que le clic décl
     let held = false;
     for (let i = 0; i < 20_000; i++) {
       if (random() < 0.03) held = !held;
-      const turning = (s.stamina === 0 && s.staminaWait === 0) || s.riposte === 1 || (weapon.fury && s.meter >= 1 && s.stamina < weapon.fury.breath && s.stamina > weapon.fury.breath - 1); // change pendant ce tick, juste avant que l'appui soit lu
+      const turning = (s.stamina === 0 && s.staminaWait === 0) || s.riposte === 1 || s.reply === 1 || (weapon.fury && s.meter >= 1 && s.stamina < weapon.fury.breath && s.stamina > weapon.fury.breath - 1); // change pendant ce tick, juste avant que l'appui soit lu
       if (!turning) for (const press of ['left', 'right', 'burst', 'ultimate'] as const) {
         const told = options(s)[press];
         const copy = structuredClone({ ...s, weapon: null, buffer: null }) as unknown as Slayer;
@@ -348,6 +405,7 @@ test('aide aux combos : ce qu’elle annonce est exactement ce que le clic décl
       stepSlayer(s, { ...noInput(), cast: random() < 0.01 ? SLOTS[Math.floor(random() * 3)] : null, roll, left: random() < 0.04, right: random() < 0.04, burst: random() < 0.02, ultimate: random() < 0.02, leftHeld: held, rightHeld: weapon.guard ? held && random() < 0.98 : false, mx: roll ? 1 : 0, sprint: random() < 0.3 });
       if (random() < 0.01 && !s.fury && (weapon.ultimate || weapon.fury)) s.meter = 1;
       if (random() < 0.002) s.riposte = weapon.guard ? 60 : 0;
+      if (random() < 0.002) s.reply = weapon.guard ? 42 : 0;
     }
     for (const id of Object.keys(weapon.moves)) assert.ok(seen.has(id), `${weapon.id} : ${id} jamais annoncé`);
   }

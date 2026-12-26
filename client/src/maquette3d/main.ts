@@ -660,6 +660,18 @@ async function start(): Promise<void> {
     if (force) shake = Math.max(shake, 70 * force);
   }
 
+  /** Il traverse le monstre : la terre vole derrière lui, et le sol gronde à chaque foulée. */
+  function plough(by: Chasseur, mine: boolean): void {
+    const m = moveOf(by.h);
+    if (!m?.pierces || slayerPhase(by.h) !== 'strike') return;
+    const since = by.h.t - ticks(m.windup);
+    const [x, z] = [Math.cos(by.h.facing), Math.sin(by.h.facing)];
+    if (since % 4 === 0) volumes.roll({ x: by.pos.x - x * 0.8, z: by.pos.z - z * 0.8 }, 0.3, 1.1, 6, { r: 0.34, life: 520 });
+    if (!m.hits.some((hit) => since === ticks(hit.from))) return;
+    sound.play('ecrasement', { at: by.pos, rate: 1.5, gain: mine ? 0.45 : 0.25 });
+    if (mine) shake = Math.max(shake, 110);
+  }
+
   /** Garde parfaite, la mienne ou celle d'un allié : l'écu renvoie le coup. */
   function deflect(by: THREE.Vector3, mine: boolean): void {
     const [x, z] = [boss.pos.x - by.x, boss.pos.z - by.z];
@@ -733,7 +745,7 @@ async function start(): Promise<void> {
     const part = boss.foe.parts(boss.foe.model.scene, size(), boss.broken).filter((p) => p.discs.some(reached)).sort((a, b) => near(a) - near(b))[0];
     if (!part) return;
     h.struck.push(cut.hit);
-    const { heavy } = hero.weapon;
+    const heavy = hero.weapon.heavy || h.move === 'counter3' || (moveOf(h)?.pierces && cut.hit === moveOf(h)!.hits.length - 1); // la lance ne pèse qu'au bout de sa triple riposte et de sa charge
     const preshot = Boolean(attack && early && moveOf(h)?.charges && time >= opening());
     const filled = h.meter;
     feed(h, preshot);
@@ -743,7 +755,7 @@ async function start(): Promise<void> {
     const at = new THREE.Vector3(d.x, 0, d.z);
     at.add(hero.pos.clone().sub(at).clampLength(0, d.r)).setY(Math.max(0.8, Math.min(2.4, d.y ?? 1.4)));
     const damage = wound(part, cut.damage, at, Boolean(moveOf(h)?.bursts));
-    freeze = heavy ? 60 + Math.min(240, damage * 0.5) : (h.fury ? 14 : 45) + Math.min(150, damage * 0.45); // en furie, à peine un accroc : le rythme ne retombe pas // plus le coup est chargé, plus il pèse
+    freeze = heavy ? 60 + Math.min(240, damage * 0.5) : moveOf(h)?.pierces ? 30 : (h.fury ? 14 : 45) + Math.min(150, damage * 0.45); // plus le coup est chargé, plus il pèse ; en furie ou en pleine charge, à peine un accroc : le rythme ne retombe pas
     if (heavy) boss.bump(boss.pos.x - hero.pos.x, boss.pos.z - hero.pos.z, Math.min(0.45, 0.06 + damage / 900));
     const top = h.move !== null && (h.move === hero.weapon.ultimate?.move || h.move === hero.weapon.fury?.finale);
     if (top && cut.hit === moveOf(h)!.hits.length - 1) { shocks.play('duel', at, 1.2); sound.play('rupture', { at }); voice('mal'); pain = 0; }
@@ -998,7 +1010,9 @@ async function start(): Promise<void> {
     const training = $('training').checked;
     const hp = hero.h.hp;
     if (training) hero.h.hp = SLAYER.hp; // l'endurance, elle, compte aussi à l'entraînement
+    const filled = hero.h.meter;
     const { outcome, lost } = hurtSlayer(hero.h, by.damage, away, by.fells, body && repels(boss.sim) && !boss.sim.duel, boss.sim.duels);
+    brim(filled);
     if (training) hero.h.hp = hp;
     if (outcome === 'clash') { lock(); return; }
     const safe = outcome === 'guard' || outcome === 'perfect';
@@ -2225,7 +2239,7 @@ async function start(): Promise<void> {
     sim.size = size();
     const toHero = hero.pos.clone().sub(boss.pos).setY(0);
     const distance = toHero.length();
-    if (distance < bodyRadius(sim) && !sim.duel && !flying() && !rushing(sim)) hero.pos.addScaledVector(toHero.normalize(), Math.min(bodyRadius(sim) - distance, EJECT * dt)); // en glissant : un colosse le déplacerait de 7 m d'un coup
+    if (distance < bodyRadius(sim) && !sim.duel && !flying() && !rushing(sim) && !(moveOf(hero.h)?.pierces && slayerPhase(hero.h) === 'strike')) hero.pos.addScaledVector(toHero.normalize(), Math.min(bodyRadius(sim) - distance, EJECT * dt)); // en glissant : un colosse le déplacerait de 7 m d'un coup
 
     if (!over) lasted += ms;
     if (gather?.step(ms, keys.has('KeyG'), !gather.cuts && !debris.some((d) => d.skin) && hero.h.action === 'idle')) { if (joined()) link!.send({ t: 'done' }); else stopHarvest(); }
@@ -2257,6 +2271,8 @@ async function start(): Promise<void> {
     for (const ally of allies.list.values()) if (ally.seen) trails.follow(ally.hero, ally.weaponId);
     trace();
     thud();
+    plough(hero, true);
+    for (const ally of allies.list.values()) if (ally.seen) plough(ally.hero, false);
     heard();
 
     burn();
@@ -2324,6 +2340,8 @@ async function start(): Promise<void> {
     glow = Math.max(0, glow - ms);
   }
 
+  /** Ce coup répond à un coup arrêté par l'écu. */
+  const answers = (id: string) => id.startsWith('counter') || id === hero.weapon.guard?.reply;
   /** Aide aux combos : le coup en cours, puis ce que fera chaque bouton (allumé = possible tout de suite). */
   function advise(): void {
     const { h, weapon: w } = hero;
@@ -2347,11 +2365,11 @@ async function start(): Promise<void> {
       : riding(h) ? 'En selle' : h.action === 'mount' ? 'Il monte' : h.action === 'dead' ? 'À terre' : h.action === 'duel' ? 'Duel de force' : h.action === 'guard' ? 'Garde' : h.action === 'roll' ? (h.tired ? 'Roulade fatiguée' : 'Roulade') : h.action === 'stumble' ? 'Faux pas' : h.action === 'winded' ? 'À bout de souffle' : h.action === 'felled' ? 'Renversé' : h.action === 'cast' ? SPELLS.casque.name : h.action === 'vault' ? SPELLS.bottes.name : h.action === 'drink' ? `${POTIONS[h.thirst ?? 'petite'].name} · ${Math.ceil((DRINK.ms - msOf(h.t)) / 1000)} s` : h.drawn ? 'Arme sortie' : 'Arme rangée';
     $('move').style.color = `#${LEVEL_COLORS[hero.heat].toString(16).padStart(6, '0')}`;
     if (charging) row('way-left', true, 'Relâche pour frapper', level < 3 ? 'tiens encore : plus fort' : 'charge pleine !', level === 3);
-    else if (left?.move) row('way-left', left.ready, name(left.move), then(left.move), left.move === w.guard?.counter);
+    else if (left?.move) row('way-left', left.ready, name(left.move), then(left.move), answers(left.move));
     else row('way-left', false, '…', '');
     if (right?.move) row('way-right', right.ready, name(right.move), then(right.move));
     else if (h.action === 'guard') row('way-right', true, 'Relâche : baisser l’écu', '');
-    else if (w.guard) row('way-right', Boolean(right?.ready), 'Garde (maintenir)', 'au dernier moment : garde parfaite');
+    else if (w.guard) row('way-right', Boolean(right?.ready), 'Garde (maintenir)', m?.cancel ? 'coupe l’estoc · au dernier moment : garde parfaite' : 'au dernier moment : garde parfaite');
     else row('way-right', false, '…', '');
     const gash = boss.sim.wounds.open;
     if (ultimate?.move && !gashNear()) row('way-burst', ultimate.ready, name(ultimate.move), h.fury ? 'finit la furie : ton plus gros coup !' : w.fury ? 'fureur pleine : plus rapide, l’endurance fond' : 'jauge pleine : ton plus gros coup !', true);
@@ -2373,7 +2391,7 @@ async function start(): Promise<void> {
       const b = el.querySelector('b')!;
       if (b.textContent !== text) b.textContent = text;
     };
-    set('left', charging || Boolean(left?.ready), charging ? (level < 3 ? 'Relâche' : 'Relâche !') : left?.move ? w.moves[left.move].name : 'Attaque', charging && level === 3 ? ' hot' : '');
+    set('left', charging || Boolean(left?.ready), charging ? (level < 3 ? 'Relâche' : 'Relâche !') : left?.move ? w.moves[left.move].name : 'Attaque', (charging && level === 3) || (left?.move && answers(left.move)) ? ' hot' : '');
     padButtons.left.style.setProperty('--full', charging && w.charge ? String(Math.min(1, msOf(h.charge) / w.charge.at[3])) : '0');
     padButtons.left.style.setProperty('--heat', `#${LEVEL_COLORS[charging ? level : 0].toString(16).padStart(6, '0')}`);
     set('right', h.action === 'guard' || Boolean(right?.ready), w.guard ? 'Garde' : right?.move ? w.moves[right.move].name : '…', w.guard ? ' shield' : '');
@@ -2480,7 +2498,8 @@ async function start(): Promise<void> {
     const { steed } = h;
     if (steed?.stage === 'wait' && !steed.wants && Math.hypot(steed.x - h.x, steed.y - h.y) < STEED.reach) return touch.on ? 'Ton cheval t’attend : fer à cheval pour monter' : 'Ton cheval t’attend : C pour monter';
     if (gather?.ready && gather.cuts) return 'Approche-toi du corps pour le dépecer';
-    if (h.riposte > 0) return 'Garde parfaite : riposte !';
+    if (h.riposte > 0) return 'Garde parfaite : riposte, trois fois !';
+    if (h.reply > 0) return 'Coup bloqué : rends-le !';
     if (boss.sim.wounds.open && !over) return touch.on ? 'Plaie ouverte : Rupture pour la faire éclater' : 'Plaie ouverte : F pour la faire éclater';
     if (h.clashed && h.action === 'attack') return 'Il cède : enchaîne, ta charge est prête !';
     const { fury, ultimate, moves } = hero.weapon;

@@ -60,6 +60,7 @@ export interface Slayer {
   parried: boolean; // cette garde a été parfaite : on peut la relever sans repos
   slide: number; // recul après un coup bloqué
   riposte: number; // ticks restants pour riposter
+  reply: number; // de même après un coup simplement bloqué
   meter: number; // jauge du coup ultime ou de la fureur, de 0 à 1
   fury: boolean; // en furie : la jauge est le temps qui reste
   lull: number; // ticks avant que la fureur retombe
@@ -84,7 +85,7 @@ export interface Slayer {
 
 export function createSlayer(weapon: Weapon, x: number, y: number, facing = 0, kit: Kit = kitOf(LEATHER)): Slayer {
   return { weapon, kit, x, y, facing, pitch: 0, hp: SLAYER.hp, stamina: kit.stamina, staminaWait: 0, drawn: false, action: 'idle', t: 0, move: null, charge: 0,
-    after: '', struck: [], dirX: 1, dirY: 0, grace: 0, guardRest: 0, parried: false, slide: 0, riposte: 0, meter: 0, fury: false, lull: 0, slice: false, primed: 0, clashed: false, duel: null, settled: null, shell: 0,
+    after: '', struck: [], dirX: 1, dirY: 0, grace: 0, guardRest: 0, parried: false, slide: 0, riposte: 0, reply: 0, meter: 0, fury: false, lull: 0, slice: false, primed: 0, clashed: false, duel: null, settled: null, shell: 0,
     rest: { casque: 0, plastron: 0, bottes: 0 }, flasks: { petite: POTIONS.petite.count, grande: POTIONS.grande.count }, thirst: null, knife: false, grazed: false, rolls: 0, calm: 0, tired: false, fling: 0, steed: null, buffer: null };
 }
 
@@ -183,6 +184,7 @@ function start(s: Slayer, id: string, aim: number): void {
   const cost = s.weapon.moves[id].stamina;
   if (cost) spend(s, cost);
   if (id === s.weapon.guard?.counter) s.riposte = 0;
+  s.reply = 0;
   if (id === s.weapon.ultimate?.move) s.meter = 0;
   if (id === s.weapon.fury?.enter) s.fury = true;
   if (id === s.weapon.fury?.finale) settleDown(s);
@@ -207,7 +209,10 @@ function following(s: Slayer, press: Strike): string | null {
     const id = press === 'burst' ? w.burst : topMove(s);
     return s.action === 'idle' || s.action === 'sheathe' || s.action === 'guard' || inDodge(s) || (moveOf(s) && slayerPhase(s) !== 'charge') ? id : null;
   }
-  if (press === 'left' && s.riposte > 0 && (s.action === 'guard' || s.action === 'idle')) return w.guard!.counter;
+  if (press === 'left' && (s.action === 'guard' || s.action === 'idle')) {
+    if (s.riposte > 0) return w.guard!.counter;
+    if (s.reply > 0) return w.guard!.reply;
+  }
   if (s.action === 'guard') return press === 'left' ? w.guard!.poke : null;
   if (s.action === 'idle' || s.action === 'sheathe' || s.action === 'roll' || s.action === 'vault') return (s.fury ? w.fury!.drawn : s.drawn ? w.drawn : w.sheathed)[press];
   if (!moveOf(s)) return null;
@@ -245,7 +250,7 @@ function free(s: Slayer): boolean {
 const inDodge = (s: Slayer): boolean => s.action === 'roll' || s.action === 'vault';
 /** Fin de roulade ou de bond : il peut déjà enchaîner. À bout de souffle, non. */
 const dodged = (s: Slayer): boolean => (s.action === 'roll' ? s.stamina > 0 && msOf(s.t) >= dodgeOf(s).chain + (s.tired ? TIRED.slowMs : 0) : s.action === 'vault' && msOf(s.t) >= VAULT.chainMs);
-const canGuard = (s: Slayer): boolean => free(s) || dodged(s);
+const canGuard = (s: Slayer): boolean => canLeave(s) || dodged(s);
 const canLeave = (s: Slayer): boolean => free(s) || Boolean(moveOf(s)?.cancel && slayerPhase(s) === 'windup');
 const canRoll = (s: Slayer): boolean => s.stamina > 0 && (canLeave(s) || s.action === 'drink' || s.action === 'carve' || s.action === 'mount'); // on peut toujours fuir : la potion est perdue, le morceau reste
 /** Ce que donnerait la prochaine roulade : 0 entière, 1 moins protégée, 2 faux pas. */
@@ -401,6 +406,7 @@ export function stepSlayer(s: Slayer, input: SlayerInput): void {
   if (s.grace > 0) s.grace--;
   if (s.guardRest > 0) s.guardRest--;
   if (s.riposte > 0) s.riposte--;
+  if (s.reply > 0) s.reply--;
   if (s.shell > 0) s.shell--;
   if (s.action !== 'sheathe' && s.action !== 'drink') s.thirst = null; // un autre geste : il ne boira plus
   if (s.action !== 'sheathe') s.knife = false;
@@ -418,6 +424,7 @@ export function stepSlayer(s: Slayer, input: SlayerInput): void {
 
   if (w.guard && input.rightHeld && s.action !== 'guard' && canGuard(s)) {
     forget(s);
+    if (s.buffer?.press === 'left') s.buffer = null; // un clic d'avant la garde n'en fait pas sortir : elle doit pouvoir être parfaite
     Object.assign(s, { action: 'guard', t: s.guardRest > 0 ? ticks(w.guard.perfectMs) : 0, move: null, charge: 0, drawn: true, slide: 0, parried: false, facing: input.aim });
   }
   if (s.action === 'guard') {
@@ -553,7 +560,7 @@ export function feed(s: Slayer, preshot = false): void {
   const level = chargeLevel(s);
   const { fury } = s.weapon;
   if (fury && m && !s.fury && s.move !== fury.finale) { s.meter = Math.min(1, s.meter + fury.fill); s.lull = ticks(fury.waitMs); }
-  if (m?.charges) fillMeter(s, ((s.weapon.ultimate?.fill[level] ?? 0) + (preshot && level ? s.weapon.ultimate?.preshot ?? 0 : 0)) * m.hits[Math.max(0, currentHit(s))].power);
+  if (m?.charges) fillMeter(s, ((s.weapon.ultimate?.fill?.[level] ?? 0) + (preshot && level ? s.weapon.ultimate?.preshot ?? 0 : 0)) * m.hits[Math.max(0, currentHit(s))].power);
 }
 function fillMeter(s: Slayer, share: number): void { if (s.weapon.ultimate) s.meter = Math.min(1, s.meter + share); }
 
@@ -612,6 +619,7 @@ export function hurtSlayer(s: Slayer, blow: number, away: number, fells = 0, sol
     if (s.action === 'guard' && msOf(s.t) < g.perfectMs) {
       s.riposte = ticks(g.counterMs);
       s.parried = true;
+      fillMeter(s, s.weapon.ultimate?.perfect ?? 0);
       return { outcome: 'perfect', lost: 0 };
     }
     const cost = damage * g.cost;
@@ -619,7 +627,8 @@ export function hurtSlayer(s: Slayer, blow: number, away: number, fells = 0, sol
       spend(s, cost);
       const lost = lose(damage * g.chip);
       if (s.hp > 0) {
-        if (s.action === 'guard') Object.assign(s, { slide: ticks(180), dirX: Math.cos(away), dirY: Math.sin(away) });
+        fillMeter(s, s.weapon.ultimate?.block ?? 0);
+        if (s.action === 'guard') Object.assign(s, { slide: ticks(180), dirX: Math.cos(away), dirY: Math.sin(away), reply: ticks(g.replyMs) });
         return { outcome: 'guard', lost };
       }
     } else {
@@ -635,7 +644,7 @@ export function hurtSlayer(s: Slayer, blow: number, away: number, fells = 0, sol
   leaveGuard(s);
   if (!s.hp) settleDown(s);
   if (s.hp > 0) dismount(s); else if (s.steed) release(s.steed); // le coup le jette à bas
-  Object.assign(s, { action: s.hp <= 0 ? 'dead' : fells ? 'felled' : 'hurt', fling: fells, t: 0, move: null, charge: 0, buffer: null, riposte: 0, dirX: Math.cos(away), dirY: Math.sin(away) });
+  Object.assign(s, { action: s.hp <= 0 ? 'dead' : fells ? 'felled' : 'hurt', fling: fells, t: 0, move: null, charge: 0, buffer: null, riposte: 0, reply: 0, dirX: Math.cos(away), dirY: Math.sin(away) });
   return { outcome: s.hp > 0 ? outcome : 'dead', lost: before - s.hp };
 }
 

@@ -180,7 +180,7 @@ export class Chasseur {
   /** Force du prochain coup, de 0 à 3 : charge, furie ou riposte prête. */
   get heat(): number {
     if (this.h.action === 'attack' && (this.h.move === this.weapon.ultimate?.move || this.h.move === this.weapon.fury?.finale)) return 3;
-    if (this.h.riposte > 0 || this.h.move === this.weapon.guard?.counter) return 3;
+    if (this.h.riposte > 0 || this.h.move?.startsWith('counter')) return 3; // les trois ripostes d'une garde parfaite
     return this.h.fury ? 3 : this.h.action === 'attack' ? chargeLevel(this.h) : 0;
   }
 
