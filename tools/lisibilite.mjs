@@ -15,7 +15,7 @@ const browser = await chromium.launch();
 try {
   const page = await browser.newPage({ viewport: { width: 1920, height: 1080 } });
   page.on('pageerror', (e) => console.error(e.message));
-  await page.goto(server.resolvedUrls.local[0]);
+  await page.goto(`${server.resolvedUrls.local[0]}?bourg=non`);
   await page.waitForFunction(() => window.maquette3d, null, { timeout: 90_000 });
   await page.evaluate((settings) => {
     window.maquette3d.stop();

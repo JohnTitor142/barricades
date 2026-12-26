@@ -10,7 +10,7 @@ const server = await createServer({ root: 'client', configFile: 'client/vite.con
 await server.listen();
 const browser = await chromium.launch();
 const page = await browser.newPage();
-await page.goto(server.resolvedUrls.local[0], { timeout: 120_000 });
+await page.goto(`${server.resolvedUrls.local[0]}?bourg=non`, { timeout: 120_000 });
 await page.waitForFunction(() => window.maquette3d, null, { timeout: 90_000 });
 let never = 0;
 for (const [id, sheet] of Object.entries(BOSSES)) {

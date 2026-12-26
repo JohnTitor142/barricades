@@ -301,12 +301,15 @@
     .order .who { --s: 64px; display: flex; gap: 10px; align-items: center; } .order .who > .face { flex: none; } .order .who b { display: block; font: 700 18px Georgia, serif; } .order small { color: #cbbda4; line-height: 1.2; display: block; }
     .order .want { --s: 48px; display: flex; gap: 8px; align-items: center; padding: 4px 8px 4px 4px; background: #14100c; border-radius: 4px; } .order .want > .ico { flex: none; } .order .want span:not(.ico) { flex: 1; min-width: 0; line-height: 1.15; } .order .want b { color: #ff8f7a; } .order.done .want b { color: #9dffc0; } .order .acts small { display: inline-block; margin-left: 5px; color: #f1cf7a; font-weight: 700; white-space: nowrap; } .order .acts button { padding: 7px 4px; } .order [data-do=deliver] { background: #7c2a20; border-color: #d0694f; font-weight: 700; } #beast .wanted { color: #f1cf7a; font-weight: 600; }
 
-    /* ---- Ouvert depuis un lieu du bourg (data-lieu) : le même menu, réduit à ce qu'on y fait ---- */
-    #menu:not([data-lieu]) :is(#back, #accept), #menu[data-lieu] :is(#account, #options, #resume, #fight, #stroll, #tutorial), #menu[data-lieu=quetes] #outfit, #menu:is([data-lieu=forge], [data-lieu=coffre], [data-lieu=taverne], [data-lieu=echoppe], [data-lieu=primes]) :is(#quest, #lobby), #menu:is([data-lieu=taverne], [data-lieu=echoppe], [data-lieu=primes]) #outfit { display: none !important; }
+    /* ---- Ouvert depuis un lieu du bourg (data-lieu) : le même menu, réduit à ce qu'on y fait. « pause » : Échap ; sans data-lieu : outils d'essai (?bourg=non) ---- */
+    #menu[data-lieu=pause] :is(#foe, #outfit, #fight, #back, #accept, #pages [data-go=chasse], #pages [data-go=equipement]) { display: none !important; } #menu[data-lieu=pause] #sheet { max-width: 860px; } #train-foe { display: block; font-size: 13px; color: #cbbda4; } #menu:not([data-lieu=pause]) #train-foe { display: none; }
+    @media (min-height: 561px) { #menu[data-lieu=pause] #quest { display: block; } #menu[data-lieu=pause] .go { flex-flow: row wrap; } #menu[data-lieu=pause] .go button { flex: 1 1 180px; min-height: 62px; } }
+    body:has(#report:not([hidden])) #sheet { visibility: hidden; } #report { background: #0d0b0ab8; }
+    #menu:not([data-lieu]) :is(#back, #accept), #menu[data-lieu]:not([data-lieu=pause]) :is(#account, #options, #resume, #fight, #stroll, #tutorial), #menu[data-lieu=quetes] #outfit, #menu:is([data-lieu=forge], [data-lieu=coffre], [data-lieu=taverne], [data-lieu=echoppe], [data-lieu=primes]) :is(#quest, #lobby), #menu:is([data-lieu=taverne], [data-lieu=echoppe], [data-lieu=primes]) #outfit { display: none !important; }
     #back { min-height: 44px; padding: 8px 18px; white-space: nowrap; } #accept { background: #7c2a20; border-color: #d0694f; font-weight: 700; } #stash .none { color: #cbbda4; margin: 14px 4px; }
     @media (min-height: 561px) { #menu[data-lieu=quetes] :is(#lair, #beast) { height: max(268px, calc(100vh - 290px)); } #menu[data-lieu=quetes] .go button { flex: 0 0 auto; min-height: 60px; } #menu[data-lieu=quetes] .go { justify-content: flex-end; } }
     @media (max-height: 560px) {
-      #menu[data-lieu] #sheet { grid-template-columns: 1fr auto auto; } #menu[data-lieu] :is(#outfit, #foe, #lobby) { grid-column: 1 / -1; } #back { grid-area: 1 / 3; padding: 0 12px; } #menu:is(:not([data-lieu]), [data-lieu=quetes]) #purse { display: none; } #purse { grid-area: 1 / 2; margin: 0; align-self: center; }
+      #menu[data-lieu] #sheet { grid-template-columns: 1fr auto auto; } #menu[data-lieu] :is(#outfit, #foe, #lobby) { grid-column: 1 / -1; } #back { grid-area: 1 / 3; padding: 0 12px; } #menu:is(:not([data-lieu]), [data-lieu=quetes], [data-lieu=pause]) #purse { display: none; } #purse { grid-area: 1 / 2; margin: 0; align-self: center; }
       #tavern, #shop, #board { grid-area: 2 / 1 / 3 / -1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; } #tavern-tabs { margin-bottom: 7px; } #tavern-tabs button { padding: 0 10px; min-height: 40px; font-size: 14px; } #tavern-tabs p { font-size: 11.5px; line-height: 1.2; }
       #hearth { grid-template-columns: 1fr clamp(180px, 30vw, 260px); gap: 8px; } #pantry h3 { margin: 3px 0 2px; font-size: 12px; } #pantry > div { gap: 5px; } #pantry button { --s: 28px; min-height: 44px; padding: 2px 5px; font-size: 12px; gap: 4px; line-height: 1.05; } #plate { --s: 32px; padding: 7px; font-size: 12.5px; gap: 3px; min-height: 0; } #plate h3 { font-size: 14px; } #cook { min-height: 42px; }
       #orders { gap: 7px; } .order { padding: 8px; gap: 5px; font-size: 13px; } .order .who > .face { --s: 40px; } .order .want { --s: 34px; } .order .acts button { min-height: 42px; padding: 0 6px; }
@@ -393,10 +396,10 @@
   </div>
 
   <div id="turn"><div><svg viewBox="0 0 60 60" aria-hidden="true"><rect x="20" y="8" width="20" height="36" rx="3"/><path d="M8 40q4 14 20 14M22 49l6 5-6 5"/></svg><b>Tourne ton téléphone</b><p>Le jeu se joue à l’horizontale.</p></div></div>
-  <div id="menu" data-page="chasse">
+  <div id="menu" data-page="chasse" data-lieu="pause">
     <div id="sheet">
       <nav id="pages" aria-label="Pages du menu"><button data-go="chasse" aria-current="page">Monstres</button><button data-go="equipement">Équipement<i></i></button><button data-go="salon">Salon</button><button data-go="reglages">Réglages</button></nav>
-      <div id="top"><h1 id="title">Boss coop</h1><span id="purse"></span><button id="back">Retour au bourg</button><div id="account"></div></div>
+      <div id="top"><h1 id="title">Chargement…</h1><span id="purse"></span><button id="back">Retour au bourg</button><div id="account"></div></div>
       <div id="outfit">
         <div id="tip" role="tooltip" hidden></div>
         <section id="doll" aria-label="Ton chasseur">
@@ -430,8 +433,8 @@
           <button id="resume" hidden>Reprendre</button>
           <button id="fight" disabled>Chargement…</button>
           <button id="accept">Accepter la chasse</button>
-          <button id="stroll"><span>Aller au bourg</span><i>Bourg</i></button>
-          <button id="train" disabled>S’entraîner<span> sans dégâts</span></button>
+          <button id="stroll" disabled><span>Retour au bourg</span><i>Bourg</i></button>
+          <button id="train" disabled>S’entraîner<span> sans dégâts</span><small id="train-foe"></small></button>
           <button id="tutorial" disabled>Tutoriel</button>
         </div>
       </div>

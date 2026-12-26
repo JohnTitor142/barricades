@@ -32,7 +32,7 @@ async function open(name, query = '', options = {}) {
 
 /** En combat, tick par tick : l'heure de la page ne compte pas. */
 async function fight() {
-  const page = await open('combat');
+  const page = await open('combat', '?bourg=non');
   await page.click('#foe [value=minotaure]');
   await page.evaluate(() => { document.getElementById('train').addEventListener('click', () => { document.getElementById('auto').checked = false; }); }); // dès le début : sinon il lance une attaque au hasard
   await page.click('#train');
@@ -82,7 +82,6 @@ async function fight() {
 /** Au bourg, seul : la touche, la rivière, les murs. */
 async function town() {
   const page = await open('bourg');
-  await page.click('#stroll');
   await until(page, () => window.maquette3d.bourg);
   const look = () => page.evaluate(() => { const { hero, place } = window.maquette3d.bourg; const { h, horse } = hero; return { stage: h.steed?.stage ?? '', action: h.action, x: place.x, z: place.z, y: place.y, up: hero.root.position.y, horse: horse && [horse.root.position.x, horse.root.position.y, horse.root.position.z] }; });
   const lone = (ms, x, z, sprint) => page.evaluate(([ms, x, z, sprint]) => { const { bourg } = window.maquette3d; for (let i = 0; i < ms * 0.06; i++) bourg.step(x, z, sprint); }, [ms, x, z, sprint]);
@@ -133,7 +132,6 @@ async function town() {
 /** Téléphone : le bouton du bourg, puis celui du combat. */
 async function finger() {
   const page = await open('téléphone', '', { viewport: { width: 740, height: 360 }, hasTouch: true, isMobile: true });
-  await page.tap('#stroll');
   await until(page, () => window.maquette3d.bourg);
   await page.tap('.town-horse');
   check('téléphone : le bouton du bourg l’appelle', await until(page, () => window.maquette3d.bourg.hero.h.steed?.stage === 'ride'));
@@ -156,6 +154,7 @@ async function finger() {
 /** Deux joueurs : chacun voit l'autre à cheval, au bourg puis en combat. */
 async function both() {
   const a = await open('Ana');
+  await a.keyboard.press('Escape');
   await a.fill('#pseudo', 'Ana');
   await a.click('#create');
   await until(a, () => window.maquette3d.bourg && document.getElementById('menu').hidden);
@@ -171,9 +170,7 @@ async function both() {
   check('à deux : Ana voit Bob en selle au bourg', await until(a, mate));
   await a.waitForTimeout(700);
   await snap(a, 'deux-bourg');
-  await a.keyboard.press('Escape');
-  await a.click('#foe [value=minotaure]');
-  await a.click('#fight');
+  await a.evaluate(() => { for (const what of ['#foe [value=minotaure]', '#fight']) document.querySelector(what).click(); }); // sans marcher jusqu'au portail
   check('à deux : le combat commence, sans cheval', await until(b, () => !window.maquette3d.bourg && window.maquette3d.sim.hp && !window.maquette3d.hero.h.steed, null, 30_000));
   await b.evaluate(() => { document.getElementById('menu').hidden || document.getElementById('resume').click(); });
   await b.keyboard.press('KeyC');

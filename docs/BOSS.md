@@ -610,18 +610,25 @@ lignes droites : un village le long d'une rivière, un pont, de quoi faire sur l
 - Suite : 4. vrais modèles Blender ; à part, décors d'arène.
 
 ### Étape 2 : le bourg à plusieurs (EN LIGNE le 26/12/2026, EN ATTENTE d'avis)
-- Créer ou rejoindre un salon ouvre le bourg ; seul, bouton « Aller au bourg » du menu. On s'y sert des lieux avec F, ou le bouton de leur fiche au doigt.
-- Départ : F au portail = « prêt ». Tous prêts : 3 s de décompte (tout de suite si on est seul). S'éloigner de 5 m annule. Le bouton « Combattre » du menu fait toujours partir tout le monde aussitôt.
+- Créer ou rejoindre un salon ouvre le bourg ; seul, le jeu s'ouvre directement au bourg. On s'y sert des lieux avec F, ou le bouton de leur fiche au doigt.
+- Départ : F au portail = « prêt ». Tous prêts : 3 s de décompte (tout de suite si on est seul). S'éloigner de 5 m annule. « Rejouer », au bilan, fait repartir tout le monde aussitôt.
 - Une chasse partie du bourg (toujours, en salon) y revient, devant le portail, sous le bilan. Un onglet caché plus de 2,5 s n'est plus attendu ; une page qui charge l'est 20 s.
 - Serveur : `stroll()` et `depart()` de `rooms.ts`, messages `walk` (20 par seconde) et `town`. `PROTOCOL` 16. Le serveur ne vérifie pas les déplacements : on joue entre amis.
 - Page : `client/src/ville/bourg.ts` sert au jeu ET à `ville.html` ; `compagnons.ts` dessine les autres joueurs. Le chasseur du bourg est une COPIE : le combat n'est pas touché, il est figé pendant ce temps.
 - Les joueurs se traversent au bourg (personne ne peut bloquer une porte). Une cible hors de l'image garde son nom et sa distance au bord.
 - `node tools/bourg.mjs` : deux pages, du salon au retour de chasse, puis seul, puis au doigt. `?bourg=non` : les outils de combat entrent en salon par le menu.
 
+### Le bourg sert de menu (26/12/2026, EN ATTENTE d'avis)
+- Demandé : plus d'ancien menu après un combat ni par Échap. Échap (bourg, combat, entraînement) n'ouvre plus que : reprendre, retour au bourg, s'entraîner sans dégâts (contre la cible du comptoir), tutoriel, salon, compte, réglages. C'est `data-lieu="pause"` sur `#menu`.
+- Monstres : au comptoir. Ce qu'on possède : à l'armurerie seulement. Ce qu'on peut fabriquer : à la forge seulement. Un vrai combat part du portail, ou de « Rejouer » au bilan.
+- Toutes les visites s'ouvrent au bourg. Le bilan se pose sur le bourg, sans menu derrière. Entraînement ou tutoriel finis, salon perdu : retour au bourg.
+- Souris : elle n'est reprise qu'une fois Échap relâché, sinon le navigateur la rendait aussitôt et rouvrait le menu.
+- `?bourg=non` garde l'ancien menu complet, pour les seuls outils d'essai (`tools/`).
+
 ### Étape 3 : un menu par lieu (EN LIGNE le 26/12/2026, EN ATTENTE d'avis)
 - C'est le MÊME menu, réduit à ce qu'on fait dans le lieu : attribut `data-lieu` sur `#menu` (CSS à la fin de `index.html`), `enterPlace()` de `main.ts`, `Satchel.at()` pour l'inventaire. Rien n'est écrit en double.
 - Comptoir : monstres, salon, entraînement ; « Accepter la chasse » ramène au bourg, le départ se fait au portail. Forge : ce qui n'est pas encore à soi, ouverte sur ce qu'on peut fabriquer. Coffre : ce qu'on possède, ouvert sur ce qu'on porte.
-- À la forge, toucher un matériau manquant ouvre le comptoir sur le monstre qui le laisse. F, Échap ou « Retour au bourg » referment. Échap au bourg ouvre toujours le menu complet.
+- À la forge, toucher un matériau manquant ouvre le comptoir sur le monstre qui le laisse. F, Échap ou « Retour au bourg » referment. Un objet fabriqué quitte la grille de la forge pour l'armurerie ; sa fiche reste, pour l'équiper aussitôt. Un essai de la forge vaut pour l'entraînement et s'arrête en entrant à l'armurerie.
 - Échoppe : voir « Cuisine et échoppe ».
 - `node tools/lieux.mjs` : les trois lieux sur ordinateur et deux téléphones, chevauchements compris.
 
@@ -701,7 +708,7 @@ nécessaire une seule fois par set, arme comprise ; tutoriel contre la Vouivre ;
 - Compte : `taught` = `vu` (proposé une fois), `commun` (les bases), `epee`, `lames`, `lance`, `arc`. Déjà là depuis le lot 1 : rien à changer côté serveur.
 - Depuis la revue de la Vouivre, sa tête est à hauteur de lame au repos : la leçon « Étourdir » le dit, et la plaie de la leçon « Rupture » s'ouvre sur la tête.
 - `node tools/lecons.mjs [arme|page]` : un robot finit les quatre armes, de vrais clics vérifient la première visite, la pause, le changement d'arme et le téléphone. Les outils qui partent d'un compte neuf ferment d'abord la fenêtre (« Plus tard »).
-- Première visite, décidé avec l'utilisateur : le tutoriel est proposé, puis, fait ou refusé, on ARRIVE AU BOURG avec l'arme apprise et un mot d'accueil (`arrive()` de `main.ts`). « J'ai déjà un compte » va au menu. Lancé depuis le bourg, le tutoriel y ramène. Les visites suivantes s'ouvrent sur le menu. `?bourg=non` : pas d'arrivée au bourg (outils d'essai).
+- Première visite, décidé avec l'utilisateur : le tutoriel est proposé, puis, fait ou refusé, on ARRIVE AU BOURG avec l'arme apprise et un mot d'accueil (`arrive()` de `main.ts`). « J'ai déjà un compte » ouvre le menu, au bourg. Lancé depuis le bourg, le tutoriel y ramène. Les visites suivantes s'ouvrent aussi au bourg. `?bourg=non` : pas d'arrivée au bourg (outils d'essai).
 - Petit téléphone (720 px au plus) : « Tutoriel » est sur la page Réglages, la barre du haut est pleine.
 - `PROTOCOL` 17 (fatigue du monstre, lot 4) ; 16 était celui du bourg.
 

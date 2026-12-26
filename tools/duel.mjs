@@ -52,7 +52,7 @@ try {
   await Promise.all(Array.from({ length: 4 }, async () => {
     const page = await browser.newPage({ viewport: { width: 500, height: 400 } });
     page.on('pageerror', (e) => console.log('ERREUR', e.message));
-    await page.goto(`${server.resolvedUrls.local[0]}`, { timeout: 120_000 });
+    await page.goto(`${server.resolvedUrls.local[0]}?bourg=non`, { timeout: 120_000 });
     await page.waitForFunction(() => window.maquette3d, null, { timeout: 40_000 });
     while (jobs.length) {
     const { foe, style } = jobs.shift();
