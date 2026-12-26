@@ -614,7 +614,7 @@ lignes droites : un village le long d'une rivière, un pont, de quoi faire sur l
 
 ### Étape 2 : le bourg à plusieurs (EN LIGNE le 26/12/2026, EN ATTENTE d'avis)
 - Créer ou rejoindre un salon ouvre le bourg ; seul, le jeu s'ouvre directement au bourg. On s'y sert des lieux avec F, ou le bouton de leur fiche au doigt.
-- Départ : F au portail = « prêt ». Tous prêts : 3 s de décompte (tout de suite si on est seul). S'éloigner de 5 m annule. « Rejouer », au bilan, fait repartir tout le monde aussitôt.
+- Départ : F au portail = « prêt ». Tous prêts : 3 s de décompte (tout de suite si on est seul). S'éloigner de 5 m annule.
 - Une chasse partie du bourg (toujours, en salon) y revient, devant le portail, sous le bilan. Un onglet caché plus de 2,5 s n'est plus attendu ; une page qui charge l'est 20 s.
 - Serveur : `stroll()` et `depart()` de `rooms.ts`, messages `walk` (20 par seconde) et `town`. `PROTOCOL` 16. Le serveur ne vérifie pas les déplacements : on joue entre amis.
 - Page : `client/src/ville/bourg.ts` sert au jeu ET à `ville.html` ; `compagnons.ts` dessine les autres joueurs. Le chasseur du bourg est une COPIE : le combat n'est pas touché, il est figé pendant ce temps.
@@ -623,7 +623,7 @@ lignes droites : un village le long d'une rivière, un pont, de quoi faire sur l
 
 ### Le bourg sert de menu (26/12/2026, EN ATTENTE d'avis)
 - Demandé : plus d'ancien menu après un combat ni par Échap. Échap (bourg, combat, entraînement) n'ouvre plus que : reprendre, retour au bourg, s'entraîner sans dégâts (contre la cible du comptoir), tutoriel, salon, compte, réglages. C'est `data-lieu="pause"` sur `#menu`.
-- Monstres : au comptoir. Ce qu'on possède : à l'armurerie seulement. Ce qu'on peut fabriquer : à la forge seulement. Un vrai combat part du portail, ou de « Rejouer » au bilan.
+- Monstres : au comptoir. Ce qu'on possède : à l'armurerie seulement. Ce qu'on peut fabriquer : à la forge seulement. Un vrai combat ne part que du portail (« Rejouer » a été retiré du bilan à la demande de l'utilisateur).
 - Toutes les visites s'ouvrent au bourg. Le bilan se pose sur le bourg, sans menu derrière. Entraînement ou tutoriel finis, salon perdu : retour au bourg.
 - Souris : elle n'est reprise qu'une fois Échap relâché, sinon le navigateur la rendait aussitôt et rouvrait le menu.
 - `?bourg=non` garde l'ancien menu complet, pour les seuls outils d'essai (`tools/`).

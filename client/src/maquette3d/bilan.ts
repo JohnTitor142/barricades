@@ -54,13 +54,11 @@ export function showReport(h: Hunted): void {
       ${orders.length ? `<h4>À livrer au panneau des primes</h4><ul class="spoils">${orders.map((id) => `<li>${icon(id)}<span>${MATERIALS[id].name}</span><b>×${ORDERS[id].n}</b></li>`).join('')}</ul>` : ''}
       ${makes.length ? `<h4>Tu peux maintenant fabriquer</h4><ul class="spoils">${makes.map((id) => `<li>${icon(id)}<span>${ITEMS[id].name}</span></li>`).join('')}</ul>` : ''}</section>`;
   find('report-body').scrollTop = 0;
-  find('again').textContent = team ? 'Rejouer ensemble' : 'Rejouer';
   find('report').hidden = false;
   find('menu').inert = true;
-  for (const id of ['again', 'report-close']) { // il martelait peut-être encore le clic
-    (find(id) as HTMLButtonElement).disabled = true;
-    setTimeout(() => { (find(id) as HTMLButtonElement).disabled = false; }, 500);
-  }
+  const close = find('report-close') as HTMLButtonElement;
+  close.disabled = true; // il martelait peut-être encore le clic
+  setTimeout(() => { close.disabled = false; }, 500);
 }
 /** Vrai s'il était ouvert. */
 export function closeReport(): boolean {

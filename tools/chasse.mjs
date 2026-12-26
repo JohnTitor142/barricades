@@ -163,8 +163,9 @@ async function together() {
     check(`${name} : un coup de couteau, une part de viande, dite au bilan`, food.reptile === 1 && told, JSON.stringify(food));
   }
   await b.waitForTimeout(600);
-  await b.click('#again');
-  for (const p of [a, b]) await wait(p, () => document.getElementById('menu').hidden && document.getElementById('report').hidden && !window.maquette3d.state().over, '« Rejouer ensemble » relance chez les deux');
+  for (const p of [a, b]) await p.click('#report-close');
+  await b.click('#fight');
+  for (const p of [a, b]) await wait(p, () => document.getElementById('menu').hidden && document.getElementById('report').hidden && !window.maquette3d.state().over, 'un nouveau combat repart chez les deux');
   check('A : la gemme remet son attente à zéro', !(await a.evaluate(() => window.maquette3d.vault.save.dry.vouivre)));
 }
 
