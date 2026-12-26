@@ -12,6 +12,7 @@
     "test": "node --test shared/test/*.test.ts server/test/*.test.ts",
     "maquette": "node tools/build-maquette.mjs maquette-colosse.html",
     "maquette3d": "node tools/build-maquette.mjs maquette-geant.html client/index.html",
+    "ville": "node tools/build-maquette.mjs maquette-ville.html client/ville.html",
     "server": "node server/src/main.ts",
     "typecheck": "tsc -p tsconfig.json",
     "windows": "node shared/tools/windows.ts"

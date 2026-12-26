@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <title>Bourg des chasseurs</title>
+  <meta name="claude:search" content="Visite en 3D, rendu pixel art, d’un bourg médiéval-fantastique : on y marche avec un chasseur au clavier et à la souris, ou au doigt. Comptoir de quête, portail, forge, armurerie, échoppe, taverne, jardin et belvédère ; un bouton montre le plan vu du dessus.">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <style>
+    html, body { margin: 0; height: 100%; overflow: hidden; background: #15120f; color: #e8ddc8; font: 15px system-ui, sans-serif; user-select: none; -webkit-user-select: none; }
+    [hidden] { display: none !important; }
+    #view { position: absolute; left: 0; top: 0; display: block; image-rendering: pixelated; touch-action: none; }
+    #labels, #me, #stick { pointer-events: none; }
+    .label { position: absolute; left: 0; top: 0; padding: 3px 9px; background: #15120fd9; border: 1px solid #8a7452; border-radius: 4px; color: #f1cf7a; font-weight: 600; font-size: 14px; white-space: nowrap; }
+    #where { position: absolute; left: 16px; top: 14px; font-size: 18px; font-weight: 600; text-shadow: 0 1px 2px #000, 0 0 4px #000; pointer-events: none; }
+    #help { position: absolute; left: 16px; top: 40px; max-width: calc(100vw - 180px); font-size: 13px; text-shadow: 0 1px 2px #000, 0 0 4px #000; pointer-events: none; }
+    #plan { position: absolute; right: 16px; top: 14px; min-height: 40px; background: #2a241e; color: inherit; border: 1px solid #6b5a45; border-radius: 4px; padding: 6px 12px; font: inherit; cursor: pointer; }
+    #plan:hover { border-color: #c9a568; } :focus-visible { outline: 2px solid #f1cf7a; outline-offset: 2px; }
+    #card { position: absolute; left: 50%; bottom: 28px; transform: translateX(-50%); width: min(460px, calc(100vw - 48px)); box-sizing: border-box; padding: 12px 18px; background: #1e1913f2; border: 1px solid #c9a568; border-radius: 6px; text-align: center; pointer-events: none; }
+    #card-name { display: block; color: #f1cf7a; font-size: 19px; margin-bottom: 4px; }
+    #me { display: none; position: absolute; left: -8px; top: -8px; width: 12px; height: 12px; border: 2px solid #fff; border-radius: 50%; background: #e0401a; } .plan #me { display: block; }
+    #loading { position: absolute; inset: 0; display: grid; place-items: center; background: #15120f; font-size: 18px; }
+    #stick { display: none; position: absolute; left: 0; top: 0; width: 0; height: 0; } body.touch #stick.held { display: block; }
+    #stick::before, #stick i { content: ''; position: absolute; border-radius: 50%; border: 2px solid #f1e3c4; background: #15120f66; width: 112px; height: 112px; margin: -58px; } #stick i { width: 50px; height: 50px; margin: -27px; background: #e8ddc866; }
+    #stick.sprint::before { border-color: #f1cf7a; }
+  </style>
+</head>
+<body>
+  <canvas id="view"></canvas>
+  <div id="labels"></div>
+  <div id="me"></div>
+  <div id="where"></div>
+  <div id="help"></div>
+  <button id="plan">Voir le plan</button>
+  <div id="card" hidden><b id="card-name"></b><span id="card-text"></span></div>
+  <div id="stick"><i></i></div>
+  <div id="pad" hidden><button id="pad-track"></button></div>
+  <div id="loading">Ouverture du bourg…</div>
+  <script type="module" src="/src/ville/main.ts"></script>
+</body>
+</html>
