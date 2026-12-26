@@ -1,6 +1,8 @@
 // La signature visuelle de chaque attaque : un seul coup d'œil dit laquelle vient de partir. Une couleur et une forme par attaque,
 // jamais partagées par deux attaques du même monstre. Les instants viennent des fiches (shared/src/content/bosses.ts).
 //   Vouivre : queue = arc ivoire · morsure = crocs rouges · battement = vent blanc-bleu · piqué = cratère · ruée = sillons et poussière
+//             coup de croc = une griffure orangée · retour de queue = arc bleu acier · bond = éventail de griffes au sol
+//             recul = poussière poussée devant elle · volte = grand arc doré debout
 //             braises = éclair de gueule · souffle = sol brûlé · pluie = gerbe vers le ciel · rage = ondes sonores rouges
 //   Béhémoth : poings = deux cratères · queue = arc brun et cailloux · piétinement = anneaux au sol · charge = mur de poussière
 import * as THREE from 'three';
@@ -23,6 +25,9 @@ const DUST = 0xb09a7c;
 const STONE = 0x7d7160;
 const BONE = 0xfff0cc;
 const WIND = 0xe4f1ff;
+const STEEL = 0x9fc4e8;
+const GOLD = 0xffc94a;
+const AMBER = 0xff9a4d;
 const BLOOD = 0xff3b2a;
 const FLAME = 0xff8a1f;
 
@@ -58,6 +63,38 @@ export const sweep = (blade: (on: Stage) => [Point, Point], color: number, span:
 const SIGNATURES: Record<string, Record<string, Cue[]>> = {
   vouivre: {
     cleave: sweep((on) => (on.broken('queue') ? [['tail3', 0.8], ['tail4', 0.6]] : [['tail4', 0], ['tail5', 3]]), BONE, times(VOUIVRE, 'cleave').active[0], 0),
+    lash: sweep((on) => (on.broken('queue') ? [['tail3', 0.8], ['tail4', 0.6]] : [['tail4', 0], ['tail5', 3]]), STEEL, times(VOUIVRE, 'lash').active[0], 0),
+    snap: [
+      { from: 550, to: 710, every: 1, draw: (fx, on) => fx.trail('croc', bone(on, 'head', 1.4), bone(on, 'head', 2.7), AMBER, 160) },
+      { at: [650], draw: (fx, on) => fx.sparks({ ...flat(bone(on, 'head', 2)), y: 0.6 }, 14, 15, 0.1, AMBER) },
+    ],
+    pounce: [
+      { from: 300, to: 700, every: 70, draw: (fx, on) => { for (const n of ['L', 'R']) fx.bit('dust', flat(bone(on, `toe_${n}`)), [Math.random() - 0.5, 1, Math.random() - 0.5], 0.35, 420, DUST); } },
+      { at: [1000], draw: (fx, on) => { // trois sillons par patte, et le sol qui saute
+        const way = heading(on);
+        for (const n of ['L', 'R']) {
+          const at = flat(bone(on, `hand_${n}`));
+          for (const k of [-1, 0, 1]) fx.print('gouge', { x: at.x + 0.6 * k * way.z, z: at.z - 0.6 * k * way.x }, 0.35 * on.size, 1.5 * on.size, Math.atan2(way.x, way.z) + 0.25 * k, 2200, 0x2b2522);
+          fx.rocks(at, 9, { speed: 8, r: 0.2 });
+          fx.roll(at, 0.4, 1.8 * on.size, 10, { r: 0.45, life: 700 });
+        }
+      } },
+    ],
+    hop: [{ at: [230, 560], draw: (fx, on) => {
+      const way = heading(on).multiplyScalar(5);
+      for (const n of ['L', 'R']) for (let i = 0; i < 7; i++) fx.bit('dust', flat(bone(on, `toe_${n}`)), [way.x + 4 * (Math.random() - 0.5), 1 + Math.random(), way.z + 4 * (Math.random() - 0.5)], 0.5 + 0.4 * Math.random(), 750, DUST);
+    } }],
+    flip: [
+      { from: 890, to: 1180, every: 1, draw: (fx, on) => { // un ruban debout : il suit la queue, et un second, étalé en travers, se voit de face
+        const tip = bone(on, 'tail5', 3);
+        const way = heading(on);
+        const side = new THREE.Vector3(way.z, 0, -way.x).multiplyScalar(0.7 * on.size);
+        fx.trail('volte', bone(on, 'tail4'), tip, GOLD, 300);
+        fx.trail('fil', tip.clone().sub(side), tip.clone().add(side), GOLD, 260);
+      } },
+      { at: [955], draw: (fx, on) => { const at = on.discs().at(-1); if (at) { fx.rocks(at, 18, { speed: 12, r: 0.25 }); fx.roll(at, 0.4, 2.4, 14, { r: 0.5, life: 700 }); } } },
+      { at: [1790], draw: (fx, on) => fx.roll(flat(on.root.position), 1.5, 4 * on.size, 22, { r: 0.55, life: 750 }) },
+    ],
     bite: [
       { from: BITES[0] - 130, to: BITES[2] + 30, every: 1, draw: (fx, on, ms) => { // un coup de croc : deux griffures rouges dans l'air
         if (!BITES.some((b) => ms > b - 130 && ms < b + 30)) return;
@@ -73,7 +110,7 @@ const SIGNATURES: Record<string, Record<string, Cue[]>> = {
       } },
     ],
     gust: [
-      { at: [1200], draw: (fx, on) => { // les anneaux s'arrêtent au bord de ce qui touche ; les traits de vent filent au-delà, comme le chasseur repoussé
+      { at: [950], draw: (fx, on) => { // les anneaux s'arrêtent au bord de ce qui touche ; les traits de vent filent au-delà, comme le chasseur repoussé
         const { x, z, r } = on.discs().at(-1)!;
         for (const [i, k] of [1, 1, 0.8].entries()) fx.ring({ x, z, y: 0.12 + 0.02 * i }, 1, r * k, 480, WIND, { wide: 0.14, delay: 110 * i });
         for (let i = 0; i < 90; i++) {
@@ -85,8 +122,8 @@ const SIGNATURES: Record<string, Record<string, Cue[]>> = {
       } },
     ],
     dive: [
-      { at: [700], draw: (fx, on) => fx.roll(flat(on.root.position), 1.5, 4.5 * on.size, 26, { r: 0.6, life: 800 }) }, // le sol soufflé au décollage
-      { at: [3650], draw: (fx, on) => {
+      { at: [500], draw: (fx, on) => fx.roll(flat(on.root.position), 1.5, 4.5 * on.size, 26, { r: 0.6, life: 800 }) }, // le sol soufflé au décollage
+      { at: [2400], draw: (fx, on) => {
         const at = on.discs().at(-1)!;
         fx.print('crack', at, 1.9 * at.r, 1.9 * at.r, 0, 3200, 0x1f1a18);
         fx.rocks(at, 40, { speed: 15, r: 0.42, spread: at.r * 0.7, color: STONE });
@@ -95,7 +132,7 @@ const SIGNATURES: Record<string, Record<string, Cue[]>> = {
       } },
     ],
     charge: [
-      { from: 350, to: rushOf(VOUIVRE).from, every: 90, draw: (fx, on) => { // elle gratte le sol : la poussière part derrière
+      { from: 260, to: rushOf(VOUIVRE).from, every: 90, draw: (fx, on) => { // elle gratte le sol : la poussière part derrière
         const back = heading(on).multiplyScalar(-5);
         for (const n of ['L', 'R']) fx.bit('dust', flat(bone(on, `toe_${n}`)), [back.x + Math.random() - 0.5, 1.6, back.z + Math.random() - 0.5], 0.42, 520, DUST);
       } },
@@ -117,7 +154,7 @@ const SIGNATURES: Record<string, Record<string, Cue[]>> = {
       fx.ring(at, 0.3, 1.6, 200, FLAME, { way, wide: 0.3, drift: 1.2 });
       for (let i = 0; i < 12; i++) { const k = 5 + 12 * Math.random(); fx.bit('streak', at, [way.x * k + 5 * (Math.random() - 0.5), 4 * (Math.random() - 0.4), way.z * k + 5 * (Math.random() - 0.5)], 0.11, 320, 0xffc23d); }
     } }],
-    breath: [{ from: 1360, to: 2700, every: 55, draw: (fx, on) => { // là où le jet touche le sol, la pierre noircit et fume
+    breath: [{ from: 1100, to: 2050, every: 45, draw: (fx, on) => { // là où le jet touche le sol, la pierre noircit et fume
       const low = on.discs().filter((d) => (d.y ?? 1) < 1.6);
       if (!low.length) return;
       const at = low[Math.floor(Math.random() * low.length)];

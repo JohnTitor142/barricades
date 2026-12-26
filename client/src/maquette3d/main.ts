@@ -67,6 +67,7 @@ const LIVES = 3;
 const TRAINING_REST_MS = 4000; // à l'entraînement, les sorts reviennent vite
 const LYING = 2000; // milieu du clip « stun », joué en boucle : il tombe avant, se relève après
 const SNAP = 330; // début du clip « reel » : la tête part en arrière
+const MELT = 180; // ms : la pose quittée se fond dans le coup qui commence
 const PUSH_MS = 450; // durée d'une poussée : le joueur ne contrôle plus son chasseur
 
 const JERK = Math.PI / 4; // angle des clips turn_L et turn_R (PIVOT, tools/blender/vouivre.py)
@@ -95,6 +96,7 @@ class Actor {
     this.sim = createBoss(foe.sheet, 0);
     this.mixer = new THREE.AnimationMixer(foe.model.scene);
     foe.model.scene.traverse((o) => { if (o instanceof THREE.Mesh) { this.bodies.push(o); this.layers.set(o.geometry, layerOf(o)); } });
+    foe.model.scene.traverse((o) => { if (o instanceof THREE.Bone) this.bones.push(o); });
     this.shadows = addDropShadow(foe.model.scene);
     this.fly(false);
     for (const clip of foe.model.animations) this.actions.set(clip.name, this.mixer.clipAction(clip));
@@ -160,7 +162,16 @@ class Actor {
     });
   }
   /** Rend au squelette la pose de l'animation, avant de la faire avancer. */
-  private unbend(): void { this.bent.forEach((turn, i) => this.spine[i].quaternion.copy(turn)); this.bent = []; }
+  private unbend(): void {
+    this.bent.forEach((turn, i) => this.spine[i].quaternion.copy(turn));
+    this.bent = [];
+    for (const { bone, q, p } of this.melted) { bone.quaternion.copy(q); bone.position.copy(p); }
+    this.melted = [];
+  }
+  private left: { bone: THREE.Object3D; q: THREE.Quaternion; p: THREE.Vector3 }[] = []; // la pose qu'il quitte
+  private melted: { bone: THREE.Object3D; q: THREE.Quaternion; p: THREE.Vector3 }[] = []; // celle de l'animation, avant le fondu
+  private readonly bones: THREE.Object3D[] = [];
+  private pose = () => this.bones.map((bone) => ({ bone, q: bone.quaternion.clone(), p: bone.position.clone() }));
   private readonly spine: THREE.Object3D[] = [];
   private readonly chains: { tail: boolean; length: number }[];
   private bent: THREE.Quaternion[] = [];
@@ -171,6 +182,7 @@ class Actor {
   private readonly moods = new Map<string, number>(); // animations hors attaque, et leur part
 
   begin(attack: Attack): void {
+    this.left = this.pose(); // d'un coup à l'autre, le corps glisse au lieu de sauter
     this.unbend();
     this.mixer.stopAllAction();
     this.moods.clear();
@@ -188,6 +200,10 @@ class Actor {
       action.setEffectiveWeight(attack.clips.length === 1 ? 1 : i ? near : 1 - near);
     });
     this.mixer.update(0);
+    if (time >= MELT) return;
+    this.melted = this.pose();
+    const k = 1 - (time / MELT) ** 2 * (3 - (2 * time) / MELT);
+    for (const { bone, q, p } of this.left) { bone.quaternion.slerp(q, k); bone.position.lerp(p, k); }
   }
 
   /** Étourdi depuis `ms`, sur `total` : il s'effondre depuis la pose où le coup l'a pris. */
@@ -791,6 +807,7 @@ async function start(): Promise<void> {
       if (attack) finish();
       open(paced(foe.attacks.find((a) => a.id === sim.attack!.id)!, sim.keep));
     } else if (!sim.attack && attack) finish();
+    else if (sim.attack && attack && attack.total !== sim.attack.total) attack = paced(foe.attacks.find((a) => a.id === sim.attack!.id)!, sim.keep);
     const snapped = foe.sheet.parts.filter((p) => boss.broken(p.id) && !boss.shown.has(p.id));
     for (const { id } of snapped) snap(id);
     if (playing && !over) collect();
@@ -1616,7 +1633,10 @@ async function start(): Promise<void> {
     if (number !== sim.serial || Boolean(id) !== Boolean(sim.attack)) {
       const next = sim.sheet.attacks.find((a) => a.id === id) ?? null;
       Object.assign(sim, { serial: number, attack: next && paced(next, keep), time: next ? now : 0 });
-    } else if (sim.attack) sim.time = Math.abs(now - sim.time) > 250 ? now : sim.time + (now - sim.time) * 0.1;
+    } else if (sim.attack) {
+      if (keep !== sim.keep) sim.attack = paced(sim.sheet.attacks.find((a) => a.id === id)!, keep); // il renonce à enchaîner : il finit son geste
+      sim.time = Math.abs(now - sim.time) > 250 ? now : sim.time + (now - sim.time) * 0.1;
+    }
     if (sim.attack) sim.time = Math.min(sim.time, sim.attack.total);
     const { ailing } = sim;
     ailing.gauges = Object.fromEntries(ail.gauges.map(([kind, share]) => [kind, share * ailmentNeed(ailing, kind, sim.sheet.frail[kind], toughness(sim))]));

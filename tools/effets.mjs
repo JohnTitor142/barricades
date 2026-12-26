@@ -11,7 +11,7 @@ const [out = '-', only = '', some = '', tilt = '12', view = '42', yaw = '0'] = p
 if (out !== '-') mkdirSync(out, { recursive: true });
 // Distance du chasseur (négative : derrière le monstre) et instants photographiés.
 const PLAN = {
-  vouivre: { cleave: [10, 1300, 1600, 1850], bite: [9, 830, 950, 1650], gust: [5, 1210, 1350, 1550], dive: [18, 900, 3700, 3900], charge: [20, 1100, 1700, 2300], embers: [18, 960, 1650, 2300], breath: [15, 1500, 2100, 2800], rain: [14, 1010, 2350, 3400], fury: [12, 880, 1100, 1400] },
+  vouivre: { snap: [9, 620, 700, 800], cleave: [10, 1050, 1200, 1340], lash: [10, 720, 860, 980], bite: [9, 780, 900, 1290], gust: [5, 960, 1100, 1300], pounce: [12, 500, 850, 1050], hop: [6, 260, 420, 620], flip: [9, 700, 970, 1040], dive: [18, 700, 2440, 2640], charge: [20, 900, 1400, 1900], embers: [18, 760, 1350, 2000], breath: [15, 1250, 1650, 2100], rain: [14, 960, 1700, 2700], fury: [12, 860, 1050, 1300] },
   behemoth: { slam: [18, 1360, 1480, 1700], tail: [-20, 1200, 1400, 1600], stomp: [10, 910, 1460, 2600], charge: [40, 1200, 1900, 2600] },
 };
 // Les autres monstres : distance et instants sont déduits de leur fiche.

@@ -38,6 +38,12 @@ export interface BossAttack {
   again?: { max: number; beyond: number; chance: number };
   /** Fréquence par rapport aux autres attaques possibles au même moment (1 par défaut). */
   weight?: number;
+  /** S'il enchaîne sur un autre coup, il coupe son geste à cet instant, sans se remettre. */
+  flow?: number;
+  /** Il bondit de `by` mètres devant lui (négatif : en arrière) entre `from` et `to`. */
+  leap?: { from: number; to: number; by: number };
+  /** Il ne la tente qu'à partir de ce nombre de rages : le combat change d'acte. */
+  after?: number;
   /** En l'air de `from` à `to` : il survole sa cible jusqu'à `lock`, à `speed` m/s ; `ahead` = où il tombe devant lui (modèle). */
   flight?: { from: number; lock: number; to: number; speed: number; ahead: number };
 }
@@ -76,11 +82,17 @@ export interface Rage {
   haste: number; // durée de ses à-coups et de ses arrêts, en part de l'allure calme
   chains: Record<string, { to: string; chance: number }>; // après ce coup, l'autre part aussitôt
 }
+/** Un coup qui peut en suivre un autre : si sa cible est à cette distance `d` (m) et à cet angle `a` (0 = devant, π = derrière). */
+export interface Link { to: string; chance: number; angry?: number; d: [number, number]; a?: [number, number] } // angry : chances en rage
 export interface BossSheet {
   id: string;
   rank: number; // de 1 à 4 : le niveau de compte qui l'ouvre est dans rank.ts ; ses armes sont du niveau rank + 1
   rage?: Rage;
   wound?: WoundRules; // absent : on ne peut pas lui ouvrir de plaie
+  /** Ses suites de coups, même calme : `max` coups d'affilée au plus, [calme, en rage]. Le dernier laisse toujours son ouverture. Remplace `rage.chains`. */
+  combos?: { max: [number, number]; after: Record<string, Link[]> };
+  pauseMs?: number; // pause entre deux attaques (1200 par défaut)
+  run?: number; // m/s : au plus vite, pour rejoindre une cible lointaine (6,5 par défaut)
   gait?: Gait; // absent : il pivote d'un bloc, à la vitesse `turn`
   hp: number; // pour un joueur seul, voir HP_SCALE
   girth?: number; // rayon du corps qui repousse le chasseur, dans l'unité du modèle (1,7 par défaut)
@@ -103,27 +115,40 @@ export const HP_SCALE = [1, 1.7, 2.4, 3];
     rang d'avant ; on suppose qu'un joueur met 2,5 fois plus, soit 5 à 6 min. À corriger avec les durées réelles du bilan. */
 export const LENGTH = 1;
 
-export const BITES = [800, 1600, 2850];
+/** Triple morsure : deux coups secs, puis un troisième qui se fait attendre. */
+export const BITES = [750, 1250, 2200];
 
+const BACK = Math.PI;
+/** Règle de la Vouivre : une annonce qu'on a le temps de lire (0,5 à 1 s), une frappe foudroyante (0,1 à 0,35 s), et l'ouverture au bout de la suite.
+    Les temps des clips viennent de tools/blender/vouivre.py : changer l'un oblige à changer l'autre. */
 export const VOUIVRE: BossSheet = {
   id: 'vouivre',
   rank: 2,
   hp: 7400,
   size: BOSS_SIZE, // 27 m : l'un des plus petits
-  pace: 1,
-  turn: 1.6,
+  pace: 1.25,
+  turn: 2.2,
   walkSpeed: 2.53,
-  stopAt: 11,
+  run: 9.5,
+  stopAt: 10,
+  pauseMs: 750,
   parry: { ms: 1500, push: 1 },
   weak: { feu: 0, eau: 2, foudre: 2, glace: 1, dragon: 3 },
   frail: { poison: 1, paralysie: 2, sommeil: 2, explosion: 2 },
-  gait: { jerk: [0.52, 0.79], jerkMs: 520, pause: [60, 340], lookMs: 260, slack: 0.42, arc: 0.65, aim: 0.7 },
-  rage: {
-    ...MOOD, cry: 'fury',
-    chains: {
-      cleave: { to: 'cleave', chance: 0.45 }, // la queue repasse, et il se retrouve de face
-      charge: { to: 'cleave', chance: 0.5 }, // il t'a dépassé : la queue balaie derrière lui
-      gust: { to: 'breath', chance: 0.6 }, // le vent te pousse là où le feu arrive
+  gait: { jerk: [0.6, 0.85], jerkMs: 400, pause: [30, 180], lookMs: 170, slack: 0.42, arc: 0.9, aim: 0.7 },
+  rage: { ...MOOD, cry: 'fury', pauseMs: 450, chains: {} },
+  combos: {
+    max: [3, 4],
+    after: {
+      snap: [{ to: 'cleave', chance: 0.25, angry: 0.35, d: [4.5, 13] }, { to: 'bite', chance: 0.2, angry: 0.3, d: [6, 13], a: [0, 0.6] }],
+      cleave: [{ to: 'lash', chance: 0.4, angry: 0.7, d: [0, 14] }], // la queue repasse dans l'autre sens, et il se retrouve de face
+      lash: [{ to: 'snap', chance: 0, angry: 0.35, d: [4, 12], a: [0, 0.9] }],
+      bite: [{ to: 'cleave', chance: 0, angry: 0.4, d: [4.5, 13] }],
+      pounce: [{ to: 'snap', chance: 0.4, d: [4, 12], a: [0, 0.9] }, { to: 'cleave', chance: 0.25, angry: 0.4, d: [4.5, 13] }],
+      charge: [{ to: 'cleave', chance: 0.45, angry: 0.65, d: [4.5, 14] }], // il t'a dépassé : la queue balaie derrière lui
+      hop: [{ to: 'pounce', chance: 0.45, d: [8, 24], a: [0, 0.8] }, { to: 'charge', chance: 0.3, d: [13, 42], a: [0, 0.8] }, { to: 'breath', chance: 0.25, d: [8, 26], a: [0, 0.6] }], // il ne recule que pour mieux sauter
+      gust: [{ to: 'pounce', chance: 0.3, angry: 0.45, d: [8, 24], a: [0, 0.8] }, { to: 'breath', chance: 0, angry: 0.4, d: [8, 26], a: [0, 0.6] }], // le vent te pousse là où il arrive
+      flip: [{ to: 'flip', chance: 0, angry: 0.5, d: [4, 16], a: [0, 0.7] }],
     },
   },
   wound: { share: 0.07, tough: { tête: 1.5, corps: 1.5 }, growth: 0.35, holdMs: 8000, fadeMs: 20_000, openMs: 30_000, factor: 1.3, solid: 0.06, burst: 6, tear: 0.35, reelMs: 1600 },
@@ -134,37 +159,55 @@ export const VOUIVRE: BossSheet = {
   ],
   trophy: { ecaille: 3 },
   attacks: [
+    { // le coup de tous les jours : il part vite, il ne fait pas tomber
+      id: 'snap', total: 1850, rest: { at: 1050, ms: 450, sway: 200 }, flow: 900, damage: 15, active: [[600, 690]], aims: (ms) => ms < 200,
+      range: (d, a) => d >= 5 && d < 12.5 && a < 0.8, weight: 1.6,
+    },
     {
-      id: 'cleave', low: true, fells: 7, total: 4400, rest: { at: 2350, ms: 1500, sway: 350 }, spin: { from: 1000, to: 1800, by: Math.PI, behind: 1.2 }, damage: 35, active: [[1050, 1850]], aims: (ms) => ms < 900,
+      id: 'cleave', low: true, fells: 7, total: 3500, rest: { at: 1670, ms: 1400, sway: 300 }, flow: 1500, spin: { from: 950, to: 1300, by: BACK, behind: 1.2 }, damage: 35, active: [[970, 1330]], aims: (ms) => ms < 700,
       // Collé à ses pattes, le cleave passe au-dessus : il le tente encore parfois, c'est une ouverture pour le joueur.
-      range: (d, a, random) => (d > 4.5 || random() < 0.4) && d < 14 && (d < 8.5 || a > 0.7 || random() < 0.7),
+      range: (d, a, random) => (d > 4.5 || random() < 0.35) && d < 14 && (d < 8.5 || a > 0.7 || random() < 0.6),
       broken: { part: 'queue', within: 9.5 }, // tranchée, elle ne porte plus loin
     },
+    { // le retour de la queue : seulement après un premier passage
+      id: 'lash', low: true, fells: 7, total: 3300, rest: { at: 1370, ms: 1500, sway: 300 }, flow: 1200, spin: { from: 620, to: 950, by: -BACK, behind: 1.2 }, damage: 26, active: [[640, 980]], aims: () => false,
+      range: () => false, broken: { part: 'queue', within: 9.5 },
+    },
     {
-      id: 'bite', fells: 5, total: 5100, rest: { at: 3650, ms: 800, sway: 500 }, damage: 25, active: BITES.map((b) => [b - 50, b + 40]),
-      aims: (ms) => ms < 2850 && !BITES.some((b) => ms > b - 450 && ms < b + 180), // la gueule s'ouvre = il ne vise plus
+      id: 'bite', fells: 5, total: 4300, rest: { at: 2850, ms: 800, sway: 450 }, flow: 2600, damage: 25, active: BITES.map((b) => [b - 50, b + 40]),
+      aims: (ms) => ms < BITES[2] && !BITES.some((b) => ms > b - 450 && ms < b + 180), // la gueule s'ouvre = il ne vise plus ; les deux premières partent sur la même ligne
       range: (d, a) => d >= 6 && d < 13.5 && a < 0.6,
     },
-    { id: 'gust', low: true, fells: 8, total: 3500, rest: { at: 2050, ms: 500, sway: 250 }, damage: 15, active: [[1190, 1240]], aims: (ms) => ms < 700, range: (d, _, random) => d < 5.5 && random() < 0.75, push: 7 },
-    {
-      id: 'dive', fells: 6, total: 7500, rest: { at: 5000, ms: 1500, sway: 900 }, damage: 40, active: [[3600, 3700]], aims: (ms) => ms < 3000,
-      range: (d, _, random) => (d > 13.5 && d < 38) || (d < 5.5 && random() < 0.4), // de loin ; parfois aussi pour se dégager d'un joueur collé
-      broken: { part: 'ailes', within: 0 }, // déchirées, elles ne le portent plus
-      flight: { from: 700, lock: 3000, to: 3650, speed: 16, ahead: 5.28 },
+    { id: 'gust', low: true, fells: 8, total: 2700, rest: { at: 1650, ms: 400, sway: 200 }, flow: 1500, damage: 15, active: [[940, 990]], aims: (ms) => ms < 500, range: (d, _, random) => d < 5.5 && random() < 0.6, push: 7 },
+    { // il ramasse ses pattes, puis il est sur toi
+      id: 'pounce', fells: 5, total: 2500, rest: { at: 1320, ms: 700, sway: 250 }, flow: 1240, damage: 24, active: [[930, 1040]], aims: (ms) => ms < 300, // en l'air, elle passe au-dessus : ce sont les griffes qui retombent qui blessent
+     
+      range: (d, a) => d >= 9 && d < 21 && a < 0.6, rush: { from: 740, to: 1000, skid: 120, past: -5, min: 10, max: 50 }, weight: 1.5, push: 3,
     },
-    { // va chercher qui reste loin ; elle ne vise plus 350 ms avant de partir
-      id: 'charge', fells: 7, total: 5000, rest: { at: 3450, ms: 1200, sway: 520 }, damage: 30, active: [[1000, 2450]], aims: (ms) => ms < 650, range: (d, a) => d > 13 && d < 42 && a < 0.7,
-      rush: { from: 1000, to: 2200, skid: 450, past: 6, min: 17, max: 30 }, again: { max: 2, beyond: 9, chance: 0.6 }, weight: 2.5, push: 3,
+    { id: 'hop', total: 1000, flow: 640, damage: 0, active: [], aims: (ms) => ms < 200, leap: { from: 200, to: 560, by: -11 }, range: (d, a, random) => d < 8 && a < 1.6 && random() < 0.4 }, // il se dégage d'un bond
+    { // à partir de la première rage : tout son corps se retourne, la queue passe par-dessous et fouette devant lui
+      id: 'flip', fells: 10, total: 3900, rest: { at: 2000, ms: 1400, sway: 300 }, flow: 1850, damage: 42, active: [[935, 1030]], aims: (ms) => ms < 540, after: 1,
+      range: (d, a) => d >= 4 && d < 14 && a < 0.6, broken: { part: 'queue', within: 0 }, weight: 1.3, // tranchée, elle ne la tente plus
+    },
+    {
+      id: 'dive', fells: 6, total: 5900, rest: { at: 3530, ms: 1500, sway: 500 }, damage: 40, active: [[2370, 2450]], aims: (ms) => ms < 1900,
+      range: (d, _, random) => (d > 13.5 && d < 38) || (d < 5.5 && random() < 0.25), // de loin ; parfois aussi pour se dégager d'un joueur collé
+      broken: { part: 'ailes', within: 0 }, // déchirées, elles ne le portent plus
+      flight: { from: 500, lock: 1900, to: 2400, speed: 24, ahead: 5.28 },
+    },
+    { // va chercher qui reste loin ; elle ne vise plus 300 ms avant de partir
+      id: 'charge', fells: 7, total: 3950, rest: { at: 2600, ms: 1050, sway: 350 }, flow: 2050, damage: 30, active: [[800, 2000]], aims: (ms) => ms < 500, range: (d, a) => d > 13 && d < 42 && a < 0.7,
+      rush: { from: 800, to: 1750, skid: 350, past: 6, min: 20, max: 38 }, again: { max: 2, beyond: 9, chance: 0.7 }, weight: 2, push: 3,
     },
     // À plusieurs, chaque boule vise un joueur différent. Sous sa gueule, elles passent au-dessus : s'approcher est la réponse.
     {
-      id: 'embers', total: 4200, rest: { at: 2900, ms: 500, sway: 250 }, damage: 20, active: [], aims: (ms) => ms < 2150, range: (d, a) => d > 12.5 && d < 65 && a < 0.7,
-      shoots: { muzzle: 8.05, volleys: [{ at: 950, kind: 'ball' }, { at: 1550, kind: 'ball' }, { at: 2250, kind: 'ball', fan: 5 }] },
+      id: 'embers', total: 3450, rest: { at: 2450, ms: 400, sway: 200 }, damage: 17, active: [], aims: (ms) => ms < 1850, range: (d, a) => d > 12.5 && d < 65 && a < 0.7,
+      shoots: { muzzle: 8.05, volleys: [{ at: 750, kind: 'ball' }, { at: 1250, kind: 'ball' }, { at: 1950, kind: 'ball', fan: 5 }] },
     },
-    { id: 'breath', steady: true, fells: 4, total: 5400, rest: { at: 3600, ms: 1000, sway: 500 }, damage: 30, active: [[1300, 2700]], aims: (ms) => ms < 850, range: (d, a) => d > 8 && d < 26 && a < 0.5 },
+    { id: 'breath', steady: true, fells: 4, total: 4300, rest: { at: 2800, ms: 1000, sway: 400 }, damage: 26, active: [[1050, 2050]], aims: (ms) => ms < 700, range: (d, a) => d > 8 && d < 26 && a < 0.5 },
     { // même contre un joueur collé : il doit frapper en bougeant
-      id: 'rain', total: 5200, rest: { at: 4050, ms: 500, sway: 250 }, damage: 20, active: [], aims: (ms) => ms < 700, range: (d, _, random) => random() < (d > 6 ? 0.5 : 0.35),
-      shoots: { muzzle: 1.9, volleys: [1000, 1450, 1900, 2350, 2800].map((at) => ({ at, kind: 'drop', extra: 2 })) },
+      id: 'rain', total: 4300, rest: { at: 3300, ms: 500, sway: 250 }, damage: 17, active: [], aims: (ms) => ms < 600, range: (d, _, random) => random() < (d > 6 ? 0.35 : 0.2),
+      shoots: { muzzle: 1.9, volleys: [900, 1250, 1600, 1950, 2300].map((at) => ({ at, kind: 'drop', extra: 2 })) },
     },
     { id: 'fury', total: 2600, damage: 0, active: [], aims: (ms) => ms < 500, range: () => false }, // cri de rage : ne blesse pas, voir `rage`
   ],

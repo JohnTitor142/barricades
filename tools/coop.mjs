@@ -124,7 +124,7 @@ async function flames(a, b, code) {
       `${gaps.length} comparaisons, ${most(0)?.toFixed(2)} m et ${Math.round(most(1))} ms d'écart (95 %)`);
   }
   // La ruée : le serveur la mène, les pages la suivent ; elle doit passer au même endroit chez les deux.
-  for (const p of [a, b]) await p.evaluate(() => { window.log = []; window.after = () => { const m = window.maquette3d; if (m.state().attack === 'charge' && m.state().time > 1000) window.log.push([performance.timeOrigin + performance.now(), m.sim.x, m.sim.y, m.state().time]); }; });
+  for (const p of [a, b]) await p.evaluate(() => { window.log = []; window.after = () => { const m = window.maquette3d; if (m.state().attack === 'charge' && m.state().time > 800) window.log.push([performance.timeOrigin + performance.now(), m.sim.x, m.sim.y, m.state().time]); }; });
   await far();
   for (const p of [a, b]) await p.evaluate(() => { window.blind = true; }); // une image de 200 ms au départ (25 m/s) ferait 5 m d'écart : c'est l'outil qui rame, pas le jeu
   await sleep(lag + 800);
@@ -140,9 +140,11 @@ async function flames(a, b, code) {
   for (const p of [a, b]) await p.evaluate(() => { window.log = []; window.after = () => { const m = window.maquette3d; window.log.push([performance.timeOrigin + performance.now(), m.sim.facing, m.sim.x, m.sim.y, m.sim.attack?.id ?? (m.sim.pivot ? 'à-coup' : '')]); }; });
   Object.assign(boss, { attack: null, cooldown: 1e9, eager: null });
   for (const p of [a, b]) { const s = await a.evaluate(() => ({ x: window.maquette3d.sim.x, y: window.maquette3d.sim.y, facing: window.maquette3d.sim.facing })); await put(p, s.x - Math.sin(s.facing) * 9, s.y - Math.cos(s.facing) * 9, 0); }
+  for (const p of [a, b]) await p.evaluate(() => { window.blind = true; }); // un à-coup va à 230° par seconde : une image de 60 ms ferait 14° d'écart
   await sleep(4000);
   beginAttack(boss, 'cleave');
   await sleep(2600);
+  for (const p of [a, b]) await p.evaluate(() => { window.blind = false; });
   const [ta, tb] = [await a.evaluate(() => window.log), await b.evaluate(() => window.log)];
   for (const [kind, name] of [['à-coup', 'il se tourne par à-coups'], ['cleave', 'le cleave le retourne']]) {
     const seen = ta.filter((r) => r[4] === kind);
@@ -151,7 +153,7 @@ async function flames(a, b, code) {
     check(`${name}, pareil chez les deux`, gaps.length > 30 && worst < 12, `${gaps.length} comparaisons, ${worst?.toFixed(1)}° d'écart (95 %)`);
   }
 
-  // Sous un seuil de points de vie, il enrage ; un coup de queue enchaîné sur un autre arrive chez les deux au même moment.
+  // Sous un seuil de points de vie, il enrage ; un retour de queue enchaîné sur un premier coup arrive chez les deux au même moment.
   Object.assign(boss, { attack: null, cooldown: 1e9, hp: Math.round(0.45 * boss.full) });
   await sleep(600 + lag);
   const cry = [a, b].map((p) => p.evaluate(() => { const m = window.maquette3d; return [m.sim.rage, m.sim.attack?.id, document.getElementById('boss-bar').classList.contains('rage')]; }));
@@ -166,12 +168,13 @@ async function flames(a, b, code) {
   for (const p of [a, b]) await p.evaluate(() => { window.log = []; let last = -1; window.after = () => { const { sim } = window.maquette3d; if (sim.attack && sim.serial !== last) { last = sim.serial; window.log.push([performance.timeOrigin + performance.now() - sim.time, sim.attack.id, sim.attack.total]); } }; });
   for (const p of [a, b]) await p.evaluate(() => { window.blind = true; }); // une image prend 200 ms ici : elle fausserait l'heure relevée
   await sleep(300);
-  do beginAttack(boss, 'cleave'); while (boss.keep); // jusqu'à tirer un enchaînement
+  do { boss.step = 0; beginAttack(boss, 'cleave'); } while (boss.keep); // jusqu'à tirer un enchaînement
   await sleep(4200);
   const [ca, cb] = [await a.evaluate(() => window.log), await b.evaluate(() => window.log)];
   for (const p of [a, b]) await p.evaluate(() => { window.blind = false; });
-  const pair = (log) => log.length === 2 && log.every((x) => x[1] === 'cleave') && log[0][2] === 2900 && Math.abs(log[1][0] - log[0][0] - 2900) < 80;
-  check('le double coup de queue arrive au même moment chez les deux', pair(ca) && pair(cb) && ca.every((x, i) => Math.abs(x[0] - cb[i][0]) < 60), JSON.stringify([ca, cb].map((l) => l.map((x) => [Math.round(x[0] - ca[0][0]), x[1], x[2]]))));
+  const { flow } = boss.sheet.attacks.find((x) => x.id === 'cleave');
+  const pair = (log) => log.length >= 2 && log[0][1] === 'cleave' && log[1][1] === 'lash' && log[0][2] === flow && Math.abs(log[1][0] - log[0][0] - flow) < 80;
+  check('le double coup de queue arrive au même moment chez les deux', pair(ca) && pair(cb) && ca.length === cb.length && ca.every((x, i) => Math.abs(x[0] - cb[i][0]) < 60), JSON.stringify([ca, cb].map((l) => l.map((x) => [Math.round(x[0] - ca[0][0]), x[1], x[2]]))));
   for (const p of [a, b]) await p.evaluate(() => { window.each = () => { window.maquette3d.hero.h.hp = 100; }; });
   Object.assign(boss, { attack: null, cooldown: 1500 });
 

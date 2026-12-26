@@ -11,11 +11,12 @@ const browser = await chromium.launch();
 let failed = 0;
 const check = (what, ok, detail = '') => { if (!ok) failed++; console.log(`${ok ? 'ok ' : 'NON'} ${what}${detail === '' ? '' : ` : ${detail}`}`); };
 const CASES = [ // partie visée, disque, distance, attaque figée (nom, instant), réglages de vue
-  { name: 'tête', d: 14 }, { name: 'tête', d: 9 }, { name: 'tête', d: 24 }, { name: 'ailes', d: 14 }, { name: 'queue', d: 16, side: true },
+  { name: 'tête', d: 14 }, { name: 'tête', d: 9 }, { name: 'tête', d: 24 }, { name: 'ailes', d: 18 }, { name: 'queue', d: 16, side: true },
   { name: 'tête', d: 11 }, { name: 'tête', d: 60, far: true }, // trop loin : le viseur le dit et rien n'est touché
-  { name: 'tête', d: 14, attack: 'breath', at: 1400 }, { name: 'corps', d: 20, attack: 'dive', at: 1600, any: true },
+  { name: 'tête', d: 14, attack: 'breath', at: 1400 }, { name: 'corps', d: 20, attack: 'dive', at: 1200, any: true },
+  // À 9 m, sa tête est au-dessus du chasseur : on vise d'un peu plus loin.
   // De près, tête dressée ou plongeante : la flèche touche ce qui est sous le viseur, quoi que ce soit.
-  ...['cleave', 'bite', 'gust', 'dive', 'charge', 'embers', 'breath', 'rain'].flatMap((attack) => [9, 14].map((d) => ({ name: 'tête', d, attack, at: 180, shown: true }))),
+  ...['snap', 'cleave', 'lash', 'bite', 'gust', 'pounce', 'hop', 'flip', 'dive', 'charge', 'embers', 'breath', 'rain'].flatMap((attack) => [12.5, 16].map((d) => ({ name: 'tête', d, attack, at: 180, shown: true }))),
 ];
 try {
   await Promise.all([0, 1].map(async (k) => {

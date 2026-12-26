@@ -114,7 +114,7 @@ test('garde parfaite : elle repousse le monstre et coupe son attaque, à chaque 
 test('garde parfaite : ni un jet de flammes, ni un piqué, ni un cri ne se repoussent', () => {
   const b = createBoss(VOUIVRE, 1);
   assert.equal(parry(b, 0, 9), false);
-  for (const [id, time] of [['breath', 1500], ['dive', 3620], ['fury', 900]] as const) {
+  for (const [id, time] of [['breath', 1500], ['dive', 2390], ['fury', 900]] as const) {
     beginAttack(b, id);
     b.time = time;
     assert.equal(parry(b, 0, 9), false, id);
