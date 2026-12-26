@@ -5,7 +5,7 @@ import { PIECES } from '../../../shared/src/content/armor.ts';
 import { FOODS } from '../../../shared/src/content/vivres.ts';
 import { MATERIALS, gemOf } from '../../../shared/src/content/materials.ts';
 import { type Bag, type Save, canMake } from '../../../shared/src/loot.ts';
-import { MEALS } from '../../../shared/src/content/repas.ts';
+import { mealOf } from '../../../shared/src/content/repas.ts';
 import { LEVEL_XP, levelOf, openFoes, payOf } from '../../../shared/src/rank.ts';
 import type { Hunter, Tally } from '../../../shared/src/tally.ts';
 import { clock, foeName } from './bestiaire.ts';
@@ -45,7 +45,7 @@ export function showReport(h: Hunted): void {
   find('report-body').innerHTML = `
     <header>${portrait(foe)}<div><h2 class="${won ? 'won' : 'lost'}">${won ? 'Chasse réussie' : 'Chasse perdue'}</h2>
       <p>${foeName(foe)} · ${clock(h.ms)}${record ? ` <em>${before.best[foe] ? `record battu (${clock(before.best[foe])})` : 'première victoire'}</em>` : won ? ` · record ${clock(after.best[foe] ?? h.ms)}` : ` · il lui restait ${Math.max(1, Math.round(100 * h.left))} %`}</p></div>
-      <div class="xp"><b>Niveau ${level}${level > was ? ' <em>niveau gagné !</em>' : ''}</b><div class="bar"><i style="width:${(100 * (after.xp % LEVEL_XP)) / LEVEL_XP}%"></i></div><small>+${gained} d’expérience · <em>+${payOf({ foe, won, share: 1 - h.left })} écus</em>${before.meal ? `<br>Repas digéré : ${MEALS[before.meal].name}` : ''}</small></div></header>
+      <div class="xp"><b>Niveau ${level}${level > was ? ' <em>niveau gagné !</em>' : ''}</b><div class="bar"><i style="width:${(100 * (after.xp % LEVEL_XP)) / LEVEL_XP}%"></i></div><small>+${gained} d’expérience · <em>+${payOf({ foe, won, share: 1 - h.left })} écus</em>${before.meal ? `<br>Repas digéré : ${mealOf(before.meal)!.name}` : ''}</small></div></header>
     <section class="deeds"><table>${team ? `<thead><tr><th></th>${h.team.map((p) => `<th style="color:${p.color}">${clean(p.name)}</th>`).join('')}</tr></thead>` : ''}<tbody>${LINES.map(([k, name, good]) => `<tr><th>${name}</th>${h.team.map((p) => `<td${team && good && p.tally[k] && p.tally[k] === best(k) ? ' class="best"' : ''}>${Math.round(p.tally[k])}</td>`).join('')}</tr>`).join('')}</tbody></table></section>
     <section class="haul">${loot || '<p>Rien rapporté cette fois. Casser une partie paie, même si la chasse est perdue.</p>'}
       ${opened.length ? `<h4>Nouveaux monstres</h4><ul class="spoils foes">${opened.map((id) => `<li>${portrait(id)}<span>${foeName(id)}</span></li>`).join('')}</ul>` : ''}

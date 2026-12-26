@@ -616,7 +616,7 @@ lignes droites : un village le long d'une rivière, un pont, de quoi faire sur l
 - C'est le MÊME menu, réduit à ce qu'on fait dans le lieu : attribut `data-lieu` sur `#menu` (CSS à la fin de `index.html`), `enterPlace()` de `main.ts`, `Satchel.at()` pour l'inventaire. Rien n'est écrit en double.
 - Comptoir : monstres, salon, entraînement ; « Accepter la chasse » ramène au bourg, le départ se fait au portail. Forge : ce qui n'est pas encore à soi, ouverte sur ce qu'on peut fabriquer. Coffre : ce qu'on possède, ouvert sur ce qu'on porte.
 - À la forge, toucher un matériau manquant ouvre le comptoir sur le monstre qui le laisse. F, Échap ou « Retour au bourg » referment. Échap au bourg ouvre toujours le menu complet.
-- Échoppe : rappelle seulement que les potions sont gratuites à chaque chasse. Panneau des primes : sans usage, à décider.
+- Échoppe : voir « Cuisine et échoppe ». Panneau des primes : sans usage, à décider.
 - `node tools/lieux.mjs` : les trois lieux sur ordinateur et deux téléphones, chevauchements compris.
 
 ### Écus et taverne (EN LIGNE le 26/12/2026, EN ATTENTE d'avis)
@@ -627,13 +627,19 @@ lignes droites : un village le long d'une rivière, un pont, de quoi faire sur l
 - Sauvegarde : `gold` et `meal`. Nouveau chasseur : 60 écus. Une sauvegarde d'avant reçoit 60 écus plus la prime de chaque victoire déjà comptée ; ce qui est fabriqué reste acquis. Page restée sur l'ancienne version : le serveur garde ses écus, comme pour les niveaux.
 - Page : `client/src/maquette3d/taverne.ts` (bourse et carte, dessins en grilles de pixels).
 
-### Viandes au dépeçage (demandées et faites le 26/12/2026, EN ATTENTE d'avis, PAS en ligne)
+### Viandes au dépeçage (EN LIGNE le 26/12/2026, EN ATTENTE d'avis)
 - Chaque coup de couteau (corps ou queue) donne UNE part de viande EN PLUS du matériau : les 17 % de gemme et le butin ne changent pas. 3 parts par chasse, 4 avec la queue.
 - Quatre sortes, `shared/src/content/vivres.ts` : rouge, volaille, reptile, carapace. Pas de poisson : aucun monstre n'en est un (une pêche au ponton, un jour ?). Rien sur Tréant, Golem, Méduse, Spectre, Cyclope, Astre.
-- Rangées dans `Save.food`, à part du sac : une page restée sur l'ancienne version ne les efface pas. Visibles dans l'onglet Matériaux (menu et coffre), le bilan, la fiche du monstre. Elles ne servent encore à rien.
+- Rangées dans `Save.food`, à part du sac : une page restée sur l'ancienne version ne les efface pas. Visibles dans l'onglet Matériaux (menu et coffre), le bilan, la fiche du monstre.
+
+### Cuisine et échoppe (faites le 26/12/2026, EN ATTENTE d'avis, PAS en ligne)
+- Échoppe : 3 légumes à 10 écus, 3 épices à 20. Taverne, onglet « Cuisiner » : une viande + un légume + une épice = un plat, qui prend la place du repas.
+- La viande donne l'effet principal (rouge +6 % d'attaque, volaille +18 d'endurance, reptile 10 % de dégâts en moins, carapace potions +24 %), le légume un petit (carotte +8 d'endurance, chou 4 % de dégâts en moins, champignon sorts 8 % plus vite),
+  l'épice renforce : piment viande x1,5 ; thym légume x2 ; sel gris viande x1,25 et légume x1,5. Valeurs dans `content/vivres.ts` (MON choix, à régler à l'usage).
+- 36 plats, 30 écus d'ingrédients : le prix d'un repas de la carte, donc la règle des primes tient. Testé : un plat bat toujours le repas de la carte du même effet, attaque +10 % au plus.
+- Sauvegarde : `grocery` (légumes et épices), à part de `food` (viandes) pour qu'une page d'avant ne les efface pas ; le plat est dans `meal`, « rouge+chou+piment ». Une page d'avant qui enregistre perd seulement le plat déjà cuisiné.
 
 #### Idées de l'utilisateur pour plus tard, RIEN n'est fait
-- Cuisiner soi-même, avec ces viandes. Légumes et épices : vendus au village (échoppe).
 - Un potager : une parcelle privée par joueur, où planter ses légumes.
 
 ## BOUCLE DE CHASSE (demandée le 26/12/2026 ; par lots ; lots 1 à 3 EN LIGNE le 26, EN ATTENTE d’avis ; lots 4 et 5 mis en ligne le 26 aussi, EN ATTENTE d’avis)

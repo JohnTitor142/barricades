@@ -72,7 +72,7 @@ try {
   for (const p of [a, b]) await go(p, GATE.portail[0], GATE.portail[1], GATE.portail[2]);
   await until(a, () => /prêt/.test(document.querySelector('.town-card button').textContent));
   await a.keyboard.press('KeyF');
-  await a.evaluate(() => { const { vault } = window.maquette3d; vault.save = { ...vault.save, gold: 30, meal: 'ragout' }; });
+  await a.evaluate(() => { const { vault } = window.maquette3d; vault.save = { ...vault.save, gold: 30, meal: 'rouge+chou+sel' }; });
   check('le premier prêt attend l’autre, qui le sait', await until(b, () => /1\/2 au portail · on attend toi/.test(document.querySelector('.town-news').textContent)), await text(b, '.town-news'));
   await snap(b, 'portail');
   await b.waitForTimeout(3500);
@@ -84,7 +84,7 @@ try {
   await snap(a, 'chasse');
 
   const force = (page) => page.evaluate(() => Math.round(1000 * window.maquette3d.hero.h.kit.power));
-  check('le repas compte dans la chasse, pour elle seule', await force(a) === 1050 && await force(b) === 1000, `${await force(a)} et ${await force(b)}`);
+  check('le repas compte dans la chasse, pour elle seule', await force(a) === 1080 && await force(b) === 1000, `${await force(a)} et ${await force(b)}`);
 
   // Victoire, récolte votée : le bilan, puis le bourg.
   const [room] = game.rooms.all.values();

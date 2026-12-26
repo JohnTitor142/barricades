@@ -24,7 +24,7 @@ import { LEATHER, type Worn, kitOf } from '../../../shared/src/content/armor.ts'
 import { type Cut, carve, fleshOf, claim, lucky, owed, wear as equip } from '../../../shared/src/loot.ts';
 import { CARVE } from '../../../shared/src/content/harvest.ts';
 import { gemOf } from '../../../shared/src/content/materials.ts';
-import { MEALS } from '../../../shared/src/content/repas.ts';
+import { mealOf } from '../../../shared/src/content/repas.ts';
 import { BOURG } from '../../../shared/src/content/bourg.ts';
 import { Bourg } from '../ville/bourg.ts';
 import { type Spoils, closeReport, noSpoils, showReport } from './bilan.ts';
@@ -344,7 +344,7 @@ async function start(): Promise<void> {
     if (what !== 'essai') link?.send({ t: 'choose', ...satchel.look() });
     showControls();
   });
-  mountTavern(vault, () => { sound.play('butin'); satchel.show(); });
+  mountTavern(vault, (paid) => { sound.play(paid ? 'butin' : 'clic'); satchel.show(); });
   const preview = new Preview($<HTMLCanvasElement>('preview'), dressed, (root, look) => wear(root, wardrobe, look).length > 0);
   let lasted = 0; // durée du combat (ms)
   let paid = new Set<string>(); // butin de ce combat déjà reçu
@@ -1151,8 +1151,8 @@ async function start(): Promise<void> {
   let bourg: Bourg | null = null; // construit à la première visite
   let strolling = false;
   let home = false; // cette chasse est partie du bourg : on y revient après
-  type Place = 'quetes' | 'taverne' | Lieu;
-  const PLACES: Record<string, Place> = { quetes: 'quetes', forge: 'forge', coffre: 'coffre', taverne: 'taverne' };
+  type Place = 'quetes' | 'taverne' | 'echoppe' | Lieu;
+  const PLACES: Record<string, Place> = { quetes: 'quetes', forge: 'forge', coffre: 'coffre', taverne: 'taverne', echoppe: 'echoppe' };
   let lieu: Place | null = null; // le menu est ouvert depuis ce lieu
   /** Ouvre ce lieu : le menu, réduit à ce qu'on y fait. */
   function enterPlace(id: Place): void {
@@ -1183,8 +1183,8 @@ async function start(): Promise<void> {
         if (id === 'quetes') return { text: `Cible choisie : ${quarry()}`, act: `${key}choisir une chasse` };
         if (id === 'forge') return { text: 'Fabriquer armes, armures et accessoires.', act: `${key}ouvrir la forge` };
         if (id === 'coffre') return { text: 'Changer d’équipement.', act: `${key}ouvrir ton coffre` };
-        if (id === 'taverne') { const { meal } = vault.save; return { text: meal ? `Repas pris : ${MEALS[meal].help}, pour la prochaine chasse.` : 'Un repas donne des forces pour la prochaine chasse.', act: `${key}voir la carte` }; }
-        if (id === 'echoppe') return { text: `Ta sacoche est remplie à chaque chasse : ${POTIONS.petite.count} petites et ${POTIONS.grande.count} grandes potions. Pièges et munitions : plus tard.` };
+        if (id === 'taverne') { const { meal } = vault.save; return { text: meal ? `Repas pris : ${mealOf(meal)!.help}, pour la prochaine chasse.` : 'Un repas donne des forces pour la prochaine chasse.', act: `${key}voir la carte` }; }
+        if (id === 'echoppe') return { text: `Ta sacoche est remplie à chaque chasse : ${POTIONS.petite.count} petites et ${POTIONS.grande.count} grandes potions. Ici, légumes et épices pour cuisiner.`, act: `${key}voir l’étal` };
         if (id !== 'portail') return { text };
         if (!bestiary.has(chosen('foe'))) return { text: 'Choisis d’abord un monstre au comptoir de quête.' };
         if (loading) return { text: 'Le monstre arrive…' };
@@ -1246,7 +1246,7 @@ async function start(): Promise<void> {
   /** Relu deux fois par seconde : la sauvegarde est un texte, l'ouvrir à chaque image coûterait. */
   let counted = { at: -Infinity, text: '' };
   function purse(): string {
-    if (performance.now() - counted.at > 500) { const { gold, meal } = vault.save; counted = { at: performance.now(), text: `${gold} écus${meal ? ` · ${MEALS[meal].name}` : ''}` }; }
+    if (performance.now() - counted.at > 500) { const { gold, meal } = vault.save; counted = { at: performance.now(), text: `${gold} écus${meal ? ' · repas pris' : ''}` }; }
     return counted.text;
   }
   /** Qui est prêt au portail, et le décompte du départ. */

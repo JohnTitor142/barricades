@@ -8,12 +8,12 @@ import { CHARMS, type Charms, FAMILIES, type Trinket } from '../../../shared/src
 import { ARMS } from '../../../shared/src/content/arsenal.ts';
 import { auraOf } from '../../../shared/src/content/elements.ts';
 import { WEAPONS } from '../../../shared/src/content/weapons.ts';
-import { MEALS } from '../../../shared/src/content/repas.ts';
-import { type Bag, type Place, addLoot, canMake, comingSoon, costOf, make, owns, placeOf, priceOf, sourceOf, takeOff, wear } from '../../../shared/src/loot.ts';
+import { mealOf } from '../../../shared/src/content/repas.ts';
+import { type Bag, type Place, addLoot, canMake, comingSoon, costOf, larder, make, owns, placeOf, priceOf, sourceOf, takeOff, wear } from '../../../shared/src/loot.ts';
 import type { Look } from './armes.ts';
 import type { Vault } from './coffre.ts';
 import { icon } from './icones.ts';
-import { dish, showTavern } from './taverne.ts';
+import { dish, effectOf, showTavern } from './taverne.ts';
 
 const find = (id: string) => document.getElementById(id)!;
 const DRAG_PX = 6; // en deçà, c'est un clic
@@ -100,7 +100,7 @@ export class Satchel {
     if (training) return kitOf(worn, ARMS[arme].power);
     const { save } = this.vault;
     const kit = kitOf(save.worn, ARMS[save.weapon].power);
-    if (save.meal) MEALS[save.meal].gives(kit);
+    if (save.meal) mealOf(save.meal)!.gives(kit);
     return kit;
   }
   /** L'arme en main ; `shown`, celle qu'on voit au menu et à l'entraînement, essais compris. */
@@ -192,7 +192,7 @@ export class Satchel {
   }
   private kept(id: string): boolean {
     const { save } = this.vault;
-    if (isFood(id)) return !this.lieu || (this.lieu === 'coffre' && Boolean(save.food[id])); // la forge n'en fait rien
+    if (isFood(id)) return !this.lieu || (this.lieu === 'coffre' && Boolean(larder(save)[id])); // la forge n'en fait rien
     if (Object.hasOwn(MATERIALS, id)) return !this.lieu || Boolean(save.bag[id]);
     return !this.lieu || owns(save, id) === (this.lieu === 'coffre') || this.forged.has(id);
   }
@@ -258,7 +258,7 @@ export class Satchel {
     const { save } = this.vault;
     const id = this.picked[this.tab];
     if (!this.kept(id)) return ''; // ce rayon est vide
-    if (isFood(id)) return `<div class="name"><div class="photo r1">${dish(id)}</div><div><h3>${nameOf(id)}</h3><p class="kind">Vivres · tu en as ${save.food[id] ?? 0}</p></div></div><p>${FOODS[id].help}.</p><p class="kind">Une part à chaque coup de couteau. La cuisine viendra plus tard : garde-la.</p>`;
+    if (isFood(id)) return `<div class="name"><div class="photo r1">${dish(id)}</div><div><h3>${nameOf(id)}</h3><p class="kind">Vivres · tu en as ${larder(save)[id] ?? 0}</p></div></div><p>${FOODS[id].help}.</p><p>Dans un plat : ${effectOf(id)}.</p><p class="kind">${FOODS[id].price ? 'S’achète à l’échoppe' : 'Une part à chaque coup de couteau'}. Se cuisine à la taverne.</p>`;
     if (this.tab === 'materiaux') {
       const uses = GOODS.filter((x) => costOf(x)?.[id]);
       return `<div class="name"><div class="photo r${rank(id)}">${icon(id)}</div><div><h3>${nameOf(id)}</h3><p class="kind">Matériau · tu en as ${save.bag[id] ?? 0}</p></div></div><p>${MATERIALS[id].from}.</p><p class="kind">Sert à fabriquer</p><div class="uses">${uses.map((x) => `<span title="${nameOf(x)}">${icon(x)}</span>`).join('')}</div>`;
@@ -300,7 +300,7 @@ export class Satchel {
     const kit = this.kit(true);
     const whole = fullSet(on);
     const facts = [['Attaque', Math.round(100 * kit.power)], ['Dégâts reçus', change(kit.taken)], ['Endurance', kit.stamina], ['Vitesse', change(kit.speed)], ['Potions', change(kit.heal)], ['Attente des sorts', change(kit.rest)],
-      ['Sorts', kit.spells.map((s) => SPELLS[s].name).join(', ') || 'aucun'], ['Trois pièces', whole?.help || 'pas de bonus'], ['Repas', save.meal ? `${MEALS[save.meal].help}, prochaine chasse` : 'aucun']];
+      ['Sorts', kit.spells.map((s) => SPELLS[s].name).join(', ') || 'aucun'], ['Trois pièces', whole?.help || 'pas de bonus'], ['Repas', save.meal ? mealOf(save.meal)!.help : 'aucun']];
     find('stats').innerHTML = facts.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('');
     find('trial-note').hidden = !Object.keys(trial).length;
 
@@ -315,7 +315,7 @@ export class Satchel {
     find('gear').innerHTML = orNone(SLOTS.map((slot) => shelf(slot, pieces.filter((id) => PIECES[id].slot === slot))).join(''));
     find('trinkets').innerHTML = orNone(Object.entries(FAMILIES).map(([family, f]) => shelf(f.name, charms.filter((id) => CHARMS[id].family === family))).join(''));
     // Ce qu'on a d'abord : avec tous les monstres, il y en a plus de soixante-dix
-    const had = { ...bag, ...save.food };
+    const had = { ...bag, ...larder(save) };
     const pile = (ids: string[]) => ids.map((id) => `<button class="cell r${rank(id)}${id === this.picked.materiaux ? ' picked' : ''}" value="${id}" data-state="${had[id] ? 'à toi' : 'manque'}" aria-label="${nameOf(id)} : ${had[id] ?? 0}" title="${nameOf(id)}">${art(id)}<b>${had[id] ?? 0}</b>${this.won[id] ? `<em>+${this.won[id]}</em>` : ''}</button>`).join('');
     find('satchel').innerHTML = `${food.length ? `<h3>Vivres</h3>${pile(food)}${stuff.length ? '<h3>Matériaux</h3>' : ''}` : ''}${pile(stuff.sort((a, b) => Number(Boolean(bag[b])) - Number(Boolean(bag[a])) || rank(a) - rank(b)))}` || '<p class="none">Aucun matériau pour l’instant : les monstres en laissent.</p>';
     find('card').innerHTML = this.card();

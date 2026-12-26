@@ -6,7 +6,7 @@ import { BOSSES } from '../src/content/bosses.ts';
 import { CARVE } from '../src/content/harvest.ts';
 import { MATERIALS, gemOf } from '../src/content/materials.ts';
 import { CHARMS } from '../src/content/trinkets.ts';
-import { FLESH, FOODS } from '../src/content/vivres.ts';
+import { FLESH, FOODS, ofKind } from '../src/content/vivres.ts';
 import { WEAPONS } from '../src/content/weapons.ts';
 import { addLoot, carve, fleshOf, lucky, meat, merge, owed, readSave, same, writeSave } from '../src/loot.ts';
 import { nextRandom, ticks } from '../src/math.ts';
@@ -96,8 +96,8 @@ test('dépecer : l’arme se range d’abord, un seul morceau par geste, sans bo
 
 test('viandes : chaque monstre a la sienne, ou rien par choix ; chacune vient de plusieurs monstres', () => {
   assert.deepEqual(Object.keys(FLESH).sort(), Object.keys(BOSSES).sort());
-  for (const id of Object.keys(FOODS)) assert.ok(Object.keys(BOSSES).filter((foe) => FLESH[foe] === id).length >= 3, id);
-  assert.ok(Object.values(FLESH).every((id) => id === null || Object.hasOwn(FOODS, id)));
+  for (const id of ofKind('viande')) assert.ok(Object.keys(BOSSES).filter((foe) => FLESH[foe] === id).length >= 3, id);
+  assert.ok(Object.values(FLESH).every((id) => id === null || FOODS[id].kind === 'viande'));
   assert.ok(new Set(Object.values(BOSSES).filter((b) => b.rank === 1).map((b) => FLESH[b.id])).size >= 3, 'un débutant en trouve déjà trois');
   assert.deepEqual([fleshOf('crapaud'), fleshOf('golem')], [{ reptile: 1 }, {}]);
 });

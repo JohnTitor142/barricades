@@ -6,8 +6,8 @@ import { MATERIALS, gemOf } from './content/materials.ts';
 import { SLOTS, type Slot } from './content/spells.ts';
 import { ARMS } from './content/arsenal.ts';
 import { ARM_PRICE, CHARM_SHARE, MOST_GOLD, PAY, PIECE_SHARE, START_GOLD } from './content/monnaie.ts';
-import { MEALS } from './content/repas.ts';
-import { FLESH, FOODS } from './content/vivres.ts';
+import { MEALS, dishId, mealOf } from './content/repas.ts';
+import { FLESH, FOODS, ofKind } from './content/vivres.ts';
 import { MOST_XP, xpFor } from './rank.ts';
 import { CHARMS, type Charms, TRINKETS, type Trinket } from './content/trinkets.ts';
 
@@ -64,10 +64,11 @@ export interface Save {
   taught: string[]; // leçons déjà proposées ou finies : un type d'arme, ou « vu »
   gold: number; // écus (monnaie.ts)
   meal: string | null; // repas pris à la taverne, pour la prochaine chasse (repas.ts)
-  food: Bag; // vivres, pour cuisiner (vivres.ts)
+  food: Bag; // viandes (vivres.ts)
+  grocery: Bag; // légumes et épices
 }
 /** Ce qu'une page d'une version d'avant n'envoie pas : le serveur garde alors ce qu'il avait. */
-export const LATER = ['xp', 'kills', 'best', 'dry', 'taught', 'gold', 'meal', 'food'] as const;
+export const LATER = ['xp', 'kills', 'best', 'dry', 'taught', 'gold', 'meal', 'food', 'grocery'] as const;
 /** Un emplacement du chasseur. */
 export type Place = 'arme' | Slot | Trinket;
 export const placeOf = (id: string): Place => (Object.hasOwn(ARMS, id) ? 'arme' : Object.hasOwn(CHARMS, id) ? CHARMS[id].place : PIECES[id].slot);
@@ -93,6 +94,20 @@ export function make(s: Save, id: string): Save {
 }
 /** Commande un repas, qui remplace celui qu'on avait. Rend la même sauvegarde si ce n'est pas possible. */
 export const order = (s: Save, id: string): Save => (s.meal === id || s.gold < MEALS[id].price ? s : { ...s, gold: s.gold - MEALS[id].price, meal: id });
+/** Tous ses vivres. */
+export const larder = (s: Save): Bag => ({ ...s.food, ...s.grocery });
+/** Achète un légume ou une épice. Rend la même sauvegarde si ce n'est pas possible. */
+export function buy(s: Save, id: string): Save {
+  const { price } = FOODS[id];
+  return !price || s.gold < price || (s.grocery[id] ?? 0) >= MOST ? s : { ...s, gold: s.gold - price, grocery: addLoot(s.grocery, { [id]: 1 }) };
+}
+/** Cuisine un plat, qui remplace le repas qu'on avait. Rend la même sauvegarde s'il manque quelque chose, ou si c'est déjà ce repas. */
+export function cook(s: Save, viande: string, legume: string, epice: string): Save {
+  const meal = dishId(viande, legume, epice);
+  if (!mealOf(meal) || s.meal === meal || !s.food[viande] || !s.grocery[legume] || !s.grocery[epice]) return s;
+  const less = (from: Bag, ...ids: string[]) => { const rest = { ...from }; for (const id of ids) if (!(rest[id] -= 1)) delete rest[id]; return rest; };
+  return { ...s, meal, food: less(s.food, viande), grocery: less(s.grocery, legume, epice) };
+}
 export const wear = (s: Save, id: string): Save => (!owns(s, id) ? s : placeOf(id) === 'arme' ? { ...s, weapon: id } : { ...s, worn: { ...s.worn, [placeOf(id)]: id } });
 /** Retire un accessoire. Une arme ou une pièce d'armure ne s'enlève pas : elle se remplace. */
 export function takeOff(s: Save, place: Trinket): Save { const worn = { ...s.worn }; delete worn[place]; return { ...s, worn }; }
@@ -111,6 +126,7 @@ export function readSave(text: string | null): Save {
   try { saved = Object(JSON.parse(text ?? '')); } catch { /* rien de lisible */ }
   const stock = (from: unknown, known: object): Bag => Object.fromEntries(Object.entries(Object(from)).filter((x): x is [string, number] => Object.hasOwn(known, x[0]) && Number.isInteger(x[1]) && (x[1] as number) > 0).map(([id, n]) => [id, Math.min(MOST, n)]));
   const bag = stock(saved.bag, MATERIALS);
+  const pick = (...kinds: Parameters<typeof ofKind>[0][]) => Object.fromEntries(kinds.flatMap(ofKind).map((id) => [id, 1]));
   const made = [...new Set(Array.isArray(saved.made) ? saved.made : [])].filter((id): id is string => typeof id === 'string' && Boolean(costOf(id)));
   const whole = (n: unknown): n is number => Number.isInteger(n) && (n as number) > 0;
   const byFoe = (from: unknown, most: number) => Object.fromEntries(Object.entries(Object(from)).filter((x): x is [string, number] => Object.hasOwn(BOSSES, x[0]) && whole(x[1])).map(([id, n]) => [id, Math.min(most, n)]));
@@ -119,7 +135,8 @@ export function readSave(text: string | null): Save {
     xp: whole(saved.xp) || saved.xp === 0 ? Math.min(MOST_XP, saved.xp as number) : xpFor([...Object.keys(bag), ...made.flatMap((id) => Object.keys(costOf(id)!))]),
     kills: byFoe(saved.kills, MOST), best: byFoe(saved.best, 86_400_000), dry: byFoe(saved.dry, MOST),
     taught: [...new Set(Array.isArray(saved.taught) ? saved.taught : [])].filter((x): x is string => typeof x === 'string' && x.length < 12).slice(0, 12),
-    gold: START_GOLD, meal: typeof saved.meal === 'string' && Object.hasOwn(MEALS, saved.meal) ? saved.meal : null, food: stock(saved.food, FOODS),
+    gold: START_GOLD, meal: typeof saved.meal === 'string' && mealOf(saved.meal) ? saved.meal : null,
+    food: stock(saved.food, pick('viande')), grocery: stock(saved.grocery, pick('legume', 'epice')),
   };
   // Une sauvegarde d'avant les écus : la prime de chaque victoire déjà comptée.
   s.gold = Math.min(MOST_GOLD, whole(saved.gold) || saved.gold === 0 ? saved.gold as number : START_GOLD + Object.entries(s.kills).reduce((sum, [id, n]) => sum + n * PAY[BOSSES[id].rank - 1], 0));
@@ -133,7 +150,7 @@ export function readSave(text: string | null): Save {
 
 /** Deux appareils ont avancé depuis `base` : on garde les gains des deux. Ce que j'ai changé moi (armure, arme) l'emporte. */
 export function merge(base: Save, mine: Save, theirs: Save): Save {
-  const both = (key: 'bag' | 'kills' | 'food'): Bag => {
+  const both = (key: 'bag' | 'kills' | 'food' | 'grocery'): Bag => {
     const sum: Bag = {};
     for (const id of Object.keys({ ...mine[key], ...theirs[key] })) {
       const n = Math.min(MOST, (theirs[key][id] ?? 0) + (mine[key][id] ?? 0) - (base[key][id] ?? 0));
@@ -151,13 +168,13 @@ export function merge(base: Save, mine: Save, theirs: Save): Save {
   return {
     bag: both('bag'), made: [...new Set([...theirs.made, ...mine.made])], worn, weapon: mine.weapon !== base.weapon ? mine.weapon : theirs.weapon,
     xp: Math.max(0, Math.min(MOST_XP, theirs.xp + mine.xp - base.xp)), kills: both('kills'), best, dry, taught: [...new Set([...theirs.taught, ...mine.taught])],
-    gold: Math.max(0, Math.min(MOST_GOLD, theirs.gold + mine.gold - base.gold)), meal: mine.meal !== base.meal ? mine.meal : theirs.meal, food: both('food'),
+    gold: Math.max(0, Math.min(MOST_GOLD, theirs.gold + mine.gold - base.gold)), meal: mine.meal !== base.meal ? mine.meal : theirs.meal, food: both('food'), grocery: both('grocery'),
   };
 }
 
 /** Mêmes contenus, quel que soit l'ordre dans lequel on les a gagnés. */
 export function same(a: Save, b: Save): boolean {
   const sorted = (table: Bag) => Object.entries(table).sort(([x], [y]) => (x < y ? -1 : 1));
-  const flat = (s: Save) => JSON.stringify([sorted(s.bag), [...s.made].sort(), [...SLOTS, ...TRINKETS].map((place) => s.worn[place]), s.weapon, s.xp, sorted(s.kills), sorted(s.best), sorted(s.dry), [...s.taught].sort(), s.gold, s.meal, sorted(s.food)]);
+  const flat = (s: Save) => JSON.stringify([sorted(s.bag), [...s.made].sort(), [...SLOTS, ...TRINKETS].map((place) => s.worn[place]), s.weapon, s.xp, sorted(s.kills), sorted(s.best), sorted(s.dry), [...s.taught].sort(), s.gold, s.meal, sorted(s.food), sorted(s.grocery)]);
   return flat(a) === flat(b);
 }

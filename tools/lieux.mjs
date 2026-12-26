@@ -21,7 +21,7 @@ async function visit(name, options) {
   page.setDefaultTimeout(8000);
   page.on('pageerror', (e) => say('sans erreur', false, e.message));
   await page.addInitScript((bag) => {
-    localStorage.setItem('sac', JSON.stringify({ v: 1, bag, made: ['vouivre_casque'], worn: {}, xp: 0, gold: 200, taught: ['vu'], food: { rouge: 3, carapace: 1 } }));
+    localStorage.setItem('sac', JSON.stringify({ v: 1, bag, made: ['vouivre_casque'], worn: {}, xp: 0, gold: 230, taught: ['vu'], food: { rouge: 3, carapace: 1 } }));
     const draw = window.requestAnimationFrame.bind(window);
     window.requestAnimationFrame = (f) => setTimeout(() => draw(f), 150); // sans carte graphique, la page ne répondrait plus
   }, cost);
@@ -33,7 +33,7 @@ async function visit(name, options) {
   /** Ce qui se voit, et les boutons de la barre qui débordent ou se chevauchent. */
   const seen = (...ids) => page.evaluate((ids) => ids.filter((id) => document.getElementById(id).checkVisibility()), ids);
   const clashes = () => page.evaluate(() => {
-    const boxes = [...document.querySelectorAll('#title, #purse, #pages button, .go button, #back, #tabs button, #create, #join')].filter((e) => e.checkVisibility()).map((e) => ({ id: e.id || e.textContent, r: e.getBoundingClientRect() }));
+    const boxes = [...document.querySelectorAll('#title, #purse, #pages button, .go button, #back, #tabs button, #tavern-tabs button, #cook, #create, #join')].filter((e) => e.checkVisibility()).map((e) => ({ id: e.id || e.textContent, r: e.getBoundingClientRect() }));
     const out = boxes.filter(({ r, id }) => r.right > innerWidth + 1 || r.left < -1 || (r.height < 40 && id !== 'title' && id !== 'purse' && document.body.classList.contains('touch'))).map((b) => b.id);
     boxes.forEach((a, i) => boxes.slice(i + 1).forEach((b) => { if (a.r.left < b.r.right - 1 && b.r.left < a.r.right - 1 && a.r.top < b.r.bottom - 1 && b.r.top < a.r.bottom - 1) out.push(`${a.id}/${b.id}`); }));
     return out;
@@ -82,17 +82,41 @@ async function visit(name, options) {
   await press('#back');
   say('« Retour au bourg » referme', await page.evaluate(() => document.getElementById('menu').hidden));
 
+  const purse = () => page.evaluate(() => [window.maquette3d.vault.save.gold, window.maquette3d.vault.save.meal, document.querySelector('#purse b').textContent].join());
+  say('forge : l’arme a coûté 150 écus', await purse() === '80,,80', await purse());
+
+  say('l’échoppe s’ouvre', await enter('echoppe'));
+  await page.waitForTimeout(300);
+  shown = await seen('shop', 'tavern', 'outfit', 'foe', 'lobby', 'purse', 'back');
+  say('échoppe : l’étal seul', shown.join() === 'shop,purse,back', shown.join());
+  await press('#goods [value=chou]');
+  await press('#goods [value=piment]');
+  say('échoppe : légume et épice achetés', await purse() === '50,,50' && /tu en as 1/.test(await page.textContent('#goods [value=chou]')), await purse());
+  say('échoppe : rien ne se chevauche', !(await clashes()).length, (await clashes()).join(' ; '));
+  await snap('echoppe');
+  await press('#back');
+
   say('la taverne s’ouvre', await enter('taverne'));
   await page.waitForTimeout(300);
   shown = await seen('tavern', 'outfit', 'foe', 'lobby', 'purse', 'back');
   say('taverne : la carte seule, et la bourse', shown.join() === 'tavern,purse,back', shown.join());
   say('taverne : rien ne se chevauche', !(await clashes()).length, (await clashes()).join(' ; '));
-  const purse = () => page.evaluate(() => [window.maquette3d.vault.save.gold, window.maquette3d.vault.save.meal, document.querySelector('#purse b').textContent].join());
-  say('forge : l’arme a coûté 150 écus', await purse() === '50,,50', await purse());
   await press('#meals [value=ragout]');
   say('taverne : un repas se paie', await purse() === '20,ragout,20', await purse());
   say('taverne : trop pauvre pour un autre', await page.evaluate(() => document.querySelector('#meals [value=soupe]').disabled && /manque 10/.test(document.querySelector('#meals [value=soupe]').textContent)));
   await snap('taverne');
+  await press('#tavern-tabs [value=hearth]');
+  say('cuisine : proposée avec ce qu’on a', await page.textContent('#plate h3') === 'Rôti au chou et au piment', await page.textContent('#plate h3'));
+  await press('#pantry [value=thym]');
+  say('cuisine : ce qui manque est dit', await page.evaluate(() => document.getElementById('cook').disabled) && /Thym : à l’échoppe/.test(await page.textContent('#plate')));
+  await snap('manque');
+  await press('#pantry [value=piment]');
+  say('cuisine : rien ne se chevauche, « Cuisiner » est sous les yeux', !(await clashes()).length && await page.evaluate(() => { const r = document.getElementById('cook').getBoundingClientRect(); return r.bottom <= innerHeight; }), (await clashes()).join(' ; '));
+  await snap('cuisine');
+  const tight = await page.evaluate(() => [...document.querySelectorAll('#pantry button')].filter((b) => { const [name, n] = ['span', 'b'].map((x) => { const range = document.createRange(); range.selectNodeContents(b.querySelector(x)); return range.getBoundingClientRect(); }); const box = b.getBoundingClientRect(); return name.right > box.right || (name.right > n.left && name.left < n.right && name.bottom > n.top + 2 && name.top < n.bottom - 2); }).map((b) => b.value));
+  say('cuisine : chaque nom tient dans sa case, sans toucher sa quantité', !tight.length, tight.join(' '));
+  await press('#cook');
+  say('cuisine : le plat remplace le repas, un de chaque est parti', await page.evaluate(() => { const { meal, food, grocery } = window.maquette3d.vault.save; return meal === 'rouge+chou+piment' && food.rouge === 2 && !Object.keys(grocery).length; }));
   await press('#back');
 
   say('le coffre s’ouvre', await enter('coffre'));
@@ -105,7 +129,7 @@ async function visit(name, options) {
   say('coffre : un rayon vide le dit', /Rien pour l’instant/.test(await page.textContent('#tab-accessoires')));
   await press('[data-tab=materiaux]');
   await press('#satchel [value=rouge]');
-  say('coffre : les vivres qu’on a, et leur fiche', (await cells('materiaux')).filter((id) => ['rouge', 'volaille', 'reptile', 'carapace'].includes(id)).join() === 'rouge,carapace' && /tu en as 3/.test(await page.textContent('#card')));
+  say('coffre : les vivres qu’on a, et leur fiche', (await cells('materiaux')).filter((id) => ['rouge', 'volaille', 'reptile', 'carapace'].includes(id)).join() === 'rouge,carapace' && /tu en as 2/.test(await page.textContent('#card')));
   await snap('vivres');
   say('coffre : rien ne se chevauche', !(await clashes()).length, (await clashes()).join(' ; '));
   if (!options.hasTouch) {
