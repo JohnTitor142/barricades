@@ -219,7 +219,8 @@ async function flames(a, b, code) {
   // Sorts : le cri de B monte la jauge chez les deux ; A voit B bondir sous ses écailles.
   const jauge = () => Promise.all([a, b].map((p) => p.evaluate(() => window.maquette3d.state().gauge)));
   const cast = (slot) => b.evaluate((slot) => { const { h } = window.maquette3d.hero; Object.assign(h, { action: 'idle', grace: 200, hp: 100 }); window.maquette3d.play({ cast: slot }); }, slot);
-  while (['charge', 'dive'].includes(boss.attack?.id)) await sleep(20); // lancé, il serait hors de portée (14 m) avant le cri
+  while (boss.attack) await sleep(5); // lancé, il serait hors de portée (14 m) avant le cri
+  boss.cooldown = 2500;
   await b.evaluate(() => { const m = window.maquette3d; m.hero.pos.set(m.sim.x + 5, 0, m.sim.y + 5); });
   await sleep(2 * lag + 200);
   const calm = await jauge();
