@@ -25,6 +25,7 @@ export interface Prey { id: number; x: number; y: number; alive: boolean }
 /** Il chancelle depuis `t`, sur `ms`, et recule de (dx, dy) mètres en tout. */
 export interface Reel { t: number; ms: number; dx: number; dy: number }
 const PARRY_FILL = 0.15; // part de la jauge d'étourdissement que remplit une garde parfaite
+const CLASH_MS = [0, 1000, 1500, 3000]; // un duel de force ouvre d'autant plus longtemps que l'arme était chargée
 const PARRY_EXTRA = 1100; // une garde parfaite ouvre au moins d'autant (ms) plus longtemps que le repos de l'attaque
 const REEL_SLIDE = 380; // ms pendant lesquelles il glisse en arrière
 
@@ -177,16 +178,24 @@ function fill(b: Boss, share: number): void {
 }
 /** Son attaque du moment se repousse-t-elle ? Ni un tir, ni un jet de flammes, ni un piqué. */
 export const repels = (b: Boss): boolean => Boolean(b.attack?.active.length && !b.attack.steady && b.hp && !flying(b) && !helpless(b));
-/** Un chasseur en (x, y) vient de réussir une garde parfaite contre son corps : il est repoussé, toutes les fois. Vrai s'il chancelle. */
-export function parry(b: Boss, x: number, y: number): boolean {
+/** Un chasseur en (x, y) vient de réussir une garde parfaite contre son corps : il est repoussé, toutes les fois. Vrai s'il chancelle.
+ *  `clash` : c'est un duel de force, gagné avec ce niveau de charge ; au troisième il est renversé. */
+export function parry(b: Boss, x: number, y: number, clash = 0): boolean {
   if (!repels(b)) return false;
   const { ms, push } = b.sheet.parry;
   const l = Math.hypot(b.x - x, b.y - y) || 1;
   fill(b, PARRY_FILL);
   const lost = b.attack!.total - b.attack!.active.at(-1)![1]; // le repos qu'il aurait pris : le couper sans le rendre desservirait le chasseur
-  return recoil(b, Math.max(ms, lost + PARRY_EXTRA), ((b.x - x) / l) * push, ((b.y - y) / l) * push);
+  if (clash >= 3) {
+    endAttack(b);
+    Object.assign(b, { walking: 0, eager: null, repeats: 0, reel: null });
+    topple(b.stagger, CLASH_MS[3]);
+    return true;
+  }
+  return recoil(b, clash ? Math.max(ms, lost + CLASH_MS[clash]) : Math.max(ms, lost + PARRY_EXTRA), ((b.x - x) / l) * push, ((b.y - y) / l) * push);
 }
 
+const CRAMPED_MS = 1800;
 const WAKE_MS = 1100;
 /** Une altération se déclenche, s'il y a lieu. Figé ou endormi, il lâche ce qu'il faisait. */
 function flare(b: Boss, part: string): Ailment | null {
@@ -380,7 +389,9 @@ export function moveBoss(b: Boss, prey: Prey[], ms: number, auto = true): void {
   const angle = Math.abs(angleDiff(want, b.facing));
   if (gait && angle > ASIDE && nextRandom(b) < (distance > FAR - 1 ? 0.85 : 0.5)) { b.cooldown = 0.75 * pauseOf(b); return; } // il se retourne plutôt que de frapper derrière lui, mais pas toujours
   const able = b.sheet.attacks.filter((x) => canUse(b, x, distance));
-  const options = able.filter((x) => x.range(distance, angle, () => nextRandom(b)));
+  let options = able.filter((x) => x.range(distance, angle, () => nextRandom(b)));
+  // Collé à lui, de face, certains n'avaient rien à lancer et attendaient sans fin : il se dégage avec ce qu'il ferait à quelqu'un dans son dos.
+  if (!options.length && b.cooldown < -CRAMPED_MS && distance < bodyRadius(b) + 2.5) options = able.filter((x) => x.range(distance, Math.PI, () => nextRandom(b)));
   const fresh = options.filter((x) => b.lastTwo.length < 2 || b.lastTwo.some((id) => id !== x.id)); // pas trois fois de suite…
   const from = fresh.length ? fresh : options; // …sauf s'il n'a rien d'autre
   if (!from.length) return;

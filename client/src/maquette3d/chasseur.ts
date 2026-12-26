@@ -161,6 +161,7 @@ export class Chasseur {
 
   /** Force du prochain coup, de 0 à 3 : charge, Élan ou riposte prête. */
   get heat(): number {
+    if (this.h.action === 'attack' && this.h.move === this.weapon.ultimate?.move) return 3;
     if (this.h.riposte > 0 || this.h.move === this.weapon.guard?.counter) return 3;
     return this.h.flow > 0 ? 2 : this.h.action === 'attack' ? chargeLevel(this.h) : 0;
   }
@@ -218,7 +219,8 @@ export class Chasseur {
     if (h.action === 'attack') { // chaque segment du clip est étiré sur la durée donnée par les règles
       const { rule, clip } = marks(this.weapon.moves[h.move!]);
       const i = Math.max(1, rule.findIndex((x) => ms < x));
-      at = clip[i - 1] + (clip[i] - clip[i - 1]) * Math.min(1, (ms - rule[i - 1]) / (rule[i] - rule[i - 1]));
+      const k = Math.min(1, (ms - rule[i - 1]) / (rule[i] - rule[i - 1]));
+      at = clip[i - 1] + (clip[i] - clip[i - 1]) * (this.weapon.heavy && i % 2 === 0 && i < rule.length - 1 ? k ** 1.7 : k); // une frappe lourde part lentement, puis s'abat
       if (slayerPhase(h) === 'charge') at = 500 - (4 + 5 * chargeLevel(h)) * (1 + Math.sin(this.tick * 1.9)); // il tremble de plus en plus
     } else if (h.action === 'roll') { // fatigué, il fait la même roulade mais peine à se redresser
       const slow = h.tired ? TIRED.slowMs : 0;

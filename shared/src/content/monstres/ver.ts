@@ -23,7 +23,7 @@ export const VER: Monstre = {
       attack('abat', 4600, 40, [[1600, 1700]], 1100, { d: [6, 22], a: [0, 0.7] }, { fells: 8, low: true, rest: { at: 2500, ms: 1200, sway: 500 } }),
       attack('plongee', 6000, 36, [[3100, 3220]], 2500, { d: [12, 45] }, { fells: 8, low: true, rest: { at: 4300, ms: 900, sway: 400 }, flight: { from: 1000, lock: 2500, to: 3100, speed: 17, ahead: 0 } }),
       attack('rochers', 5000, 20, [], 2200, { d: [10, 50] }, { fells: 4, rest: { at: 3400, ms: 800, sway: 400 }, shoots: { muzzle: 3.6, volleys: [{ at: 1500, kind: 'ball', fan: 3 }, { at: 2100, kind: 'ball' }, { at: 2700, kind: 'ball', fan: 5 }] } }),
-      attack('queue', 3900, 26, [[1300, 1520]], 600, { d: [0, 17], a: [0.5, Math.PI] }, { fells: 7, push: 3, low: true, rest: { at: 2400, ms: 800, sway: 350 } }),
+      attack('queue', 3900, 26, [[1300, 1460]], 600, { d: [0, 17], a: [0.5, Math.PI] }, { fells: 7, push: 3, low: true, rest: { at: 2400, ms: 800, sway: 350 } }),
       CRY,
     ],
   },

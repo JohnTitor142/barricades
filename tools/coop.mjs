@@ -276,6 +276,33 @@ async function flames(a, b, code) {
   await c.waitForFunction(() => window.maquette3d.state().shown.includes('queue'), null, { timeout: 15_000 });
   const [late] = await bags(c);
   check('butin : arrivé après, la queue ne lui rapporte rien', late === '{}', late);
+
+  // Duel de force de C (grande épée) : sa charge pleine part au moment où la gueule arrive. Aucun dégât, et le monstre est renversé chez les trois.
+  await drive(c);
+  await b.evaluate(() => { window.maquette3d.sound.played.length = 0; });
+  const won = await c.evaluate(() => new Promise((ok) => {
+    const m = window.maquette3d;
+    const until = performance.now() + 40_000;
+    const look = () => {
+      const s = m.state();
+      if (m.tallied().perfect) return ok({ hp: m.hero.h.hp, was: m.was, meter: m.hero.h.meter });
+      if (performance.now() > until) return ok(null);
+      const near = ['bite', 'snap'].includes(s.attack) && s.active.map(([from]) => from - s.time).find((x) => x > -30);
+      if (near !== undefined && near !== false && near < 60) { // charge pleine lâchée à l'instant, à 8 m devant elle
+        const { x, y, facing } = m.sim;
+        m.hero.pos.set(x + Math.sin(facing) * 8, 0, y + Math.cos(facing) * 8);
+        m.was = m.hero.h.hp;
+        Object.assign(m.hero.h, { action: 'attack', move: 'chop', drawn: true, charge: 74, t: 34, struck: [], facing: Math.atan2(-Math.cos(facing), -Math.sin(facing)), grace: 0 });
+      }
+      setTimeout(look, 8);
+    };
+    look();
+  }));
+  const down = await Promise.all([a, b, c].map((p) => p.waitForFunction(() => { const s = window.maquette3d.state(); return s.stun > 800 && !s.attack && s.stun; }, null, { timeout: 3000, polling: 16 }).then((h) => h.jsonValue(), () => 0)));
+  const rang = await b.evaluate(() => window.maquette3d.sound.played.includes('parfaite'));
+  check('duel de force de C : aucun dégât, monstre renversé chez les trois, et B le voit', Boolean(won) && won.hp === won.was && won.meter > 0.2 && down.every(Boolean) && boss.stagger.left > 0 && rang, `${JSON.stringify(won)}, encore ${down.map(Math.round).join(' et ')} ms au sol`);
+  await a.waitForFunction(() => window.maquette3d.state().stun === 0, null, { timeout: 8000 });
+
   await b.evaluate(() => { for (let i = 0; i < 20; i++) window.maquette3d.link.send({ t: 'hit', damage: 790, part: 'corps', back: true, x: 0, y: 0, h: 1 }); });
   await sleep(2 * lag + 1500);
   const all = await bags(a, b, c);

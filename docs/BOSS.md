@@ -46,7 +46,7 @@ de 117 à 200 ms.
 Grande épée (masque à cornes, écharpe) :
 - Demande d'origine : « attaques, mouvements et apparence d'un personnage jouable pour jauger les attaques », esprit Monster
   Hunter (préparations, combos, preshot). Preshot = lancer sa charge avant l'ouverture pour que le coup tombe dedans.
-- Clic gauche : entaille -> puissante -> vraie entaille (2 frappes), chacune chargeable : 350 / 750 / 1200 ms = dégâts x 1,7 /
+- (AVANT la refonte du 26/12, voir « Grande épée, refonte ») Clic gauche : entaille -> puissante -> vraie entaille (2 frappes), chacune chargeable : 350 / 750 / 1200 ms = dégâts x 1,7 /
   2,7 / 4 ; à 1900 ms elle part seule, au niveau 2. Clic droit : balayage -> remontée. Clic droit pendant une charge : charge
   d'épaule, moitié des dégâts reçus, sans broncher, l'enchaînement avance. Pas de roulade pendant préparation ni charge.
 - Arme sortie 4,2 m/s, rangée 6,5, sprint 9 (Maj range l'arme en 450 ms). Les coups ne coûtent pas d'endurance.
@@ -544,7 +544,7 @@ Demandé : des armures dans les mêmes matériaux que les armes, comme Monster H
 - Les pièces se voient sur le chasseur et sur les alliés. `tools/blender/armures.py` → `armures.glb`, posées sur le corps commun ; `armes.ts` découpe
   la tenue d'origine par endroit du corps. Restent propres à chaque chasseur : cheveux et capes, avant-bras, bassin et cuisses.
   Le cuir garde la tenue d'origine, donc son icône ne ressemble pas à ce qui est porté. Les accessoires ne se voient qu'au menu.
-- En salon, chacun annonce aussi ses trois pièces (PROTOCOL 13). Plafond de dégâts d'un coup au serveur : 1300.
+- En salon, chacun annonce aussi ses trois pièces (PROTOCOL 13). Plafond de dégâts d'un coup au serveur : 1300 (3000 depuis la refonte de l'épée).
 - Menu : autour du chasseur, l'image seule, sans texte ; au survol, un panneau (image, titre, stats). Potions retirées du menu : tout le monde
   les a. Emplacements et fiche ont une taille fixe ; `tools/equipement.mjs` parcourt toutes les fiches et vérifie que rien ne bouge.
 - Pas mesuré : l'effet sur la durée et la difficulté des combats. Équipement maximal céleste : 1,27 fois plus d'attaque, à arme égale.
@@ -727,4 +727,28 @@ Demandé : dans le jeu, tout ce que fait chaque monstre, illustré, ouvert une f
 - Contrôle : `node tools/feuilleter.mjs`.
 - Ce que montre la revue : à part la Vouivre, aucun monstre n'a de vraies suites, d'attaque réservée à la rage, ni plus de 6 attaques ; 17 sur 27 ont au moins une partie hors d'épée au repos.
 
-## ARMES : recherche et proposition dans [ARMES.md](ARMES.md) (26/12/2026, EN ATTENTE du choix)
+## ARMES : recherche et proposition dans [ARMES.md](ARMES.md) (26/12/2026) ; la grande épée d'abord
+### Grande épée, refonte (26/12/2026, sur la branche, EN ATTENTE d'essai et d'accord de mise en ligne)
+Demandé : « la plupart des dégâts se font dans les attaques chargées », préparées avant l'ouverture ; coups secs bien plus faibles ; coups plus lourds, plus lents, dont on sent l'impact ; duel de force ; F à double usage.
+- **Dégâts** (`content/greatsword.ts`), par seconde, avant puis après :
+  | Coup | sans charger | à pleine charge |
+  |---|---|---|
+  | Entaille | 41, puis 15 | 61, puis 71 |
+  | Entaille puissante | 57, puis 21 | 83, puis 97 |
+  | Vraie entaille | 55, puis 25 | 122, puis 153 |
+  | Balayage, remontée | 32 et 39, puis 12 et 15 | - |
+
+  Charge : x 2,6 / 5,6 / 10 (avant 1,7 / 2,7 / 4), mêmes 350 / 750 / 1200 ms. Part des coups secs dans un combat du robot contre la Vouivre : 8 à 15 % avant, 2 à 7 % maintenant.
+- **Poids** : préparation 420 -> 540 ms, la lame prend son élan 80 ms avant de toucher (`hits.from`), il ne peut enchaîner que 360 ms après au lieu de 200, et l'épée reste plantée au sol avant qu'il l'arrache.
+  `heavy` dans la fiche : frappe qui accélère, arrêt sur image jusqu'à 300 ms (avant 195), monstre bousculé d'un rien (`bump`), poussière et choc sourd au sol (`thud`).
+- **Duel de force** (`clash`) : une charge de niveau 1 au moins, lâchée dans l'attaque (elle doit arriver dans les 260 ms), de face. Aucun dégât, l'attaque est coupée, la suite part aussitôt, déjà chargée au niveau 2.
+  Le monstre chancelle ; à pleine charge il est RENVERSÉ 3 s. Aucune limite de fréquence, comme pour la garde parfaite. Ni tir, ni souffle, ni piqué (`repels`).
+- **Charge d'épaule** : le coup suivant garde la moitié de la charge. **Balayage** puis clic gauche : directement l'entaille puissante.
+- **Jauge et Brise-montagne** (`ultimate`) : barre orange sous l'endurance ; une charge donne 5 / 11 / 20 %, un preshot 8 % de plus, un duel 25 %. Pleine : F, deux frappes, 528 dégâts, il encaisse sans broncher.
+  Avec une plaie ouverte à portée, F reste la Rupture. Sans plaie, la Rupture ne vaut plus que 45 % (elle dépassait tous les coups secs).
+- **Durée des combats** (robot, 24 monstres) : 138 s avant, 132 s après : les points de vie n'ont pas bougé. Un robot qui cherche les duels gagne en 97 à 142 s contre la Vouivre.
+- Coop : le duel passe par le message `parry` (`clash` = niveau de charge), `PROTOCOL` 19. Plafond de dégâts d'un coup au serveur : 3000. Bilan : « Gardes parfaites et duels ».
+- Tutoriel : deux leçons de plus (`epee-duel`, `epee-ultime`). Robot : `node tools/duel.mjs vouivre epee 400 - - rang duels`.
+- **Trouvé en chemin, corrigé** : collé de face à la Mante, à la Tisseuse ou au Ver des sables, on n'était JAMAIS attaqué (aucune attaque à cette distance). Au bout de 1,8 s ils se dégagent (`CRAMPED_MS` dans `boss.ts`), et un test
+  le vérifie pour les 27. Coup de queue du Ver : zone active de 220 à 160 ms, pour rester évitable de près (marge minimale 33 -> 100 ms).
+

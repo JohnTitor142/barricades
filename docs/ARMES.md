@@ -1,5 +1,5 @@
 # Refonte des armes : recherche et proposition (26/12/2026)
-Demandé : « le gameplay est assez banal et mou ». Source principale : Monster Hunter WILDS (l'utilisateur y a beaucoup joué ; il ne connaît ni World ni Rise). EN ATTENTE du choix de l'utilisateur, aucune règle d'arme n'est changée.
+Demandé : « le gameplay est assez banal et mou ». Source principale : Monster Hunter WILDS (l'utilisateur y a beaucoup joué ; il ne connaît ni World ni Rise). Accepté : la touche F à double usage, et commencer par la grande épée (FAITE, en attente d'essai : voir `BOSS.md`, « Grande épée, refonte »). Les autres suivent l'ordre du tableau, une par une.
 
 ## Pourquoi c'est mou aujourd'hui (lu dans nos fiches)
 | Arme | Coups (hors Rupture) | Ce qui répond à l'attaque du monstre | Ressource à remplir |

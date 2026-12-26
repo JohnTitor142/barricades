@@ -121,3 +121,18 @@ test('garde parfaite : ni un jet de flammes, ni un piqué, ni un cri ne se repou
     assert.equal(b.attack?.id, id);
   }
 });
+
+test('duel de force : il coupe l’attaque, d’autant plus longtemps que l’arme était chargée ; à pleine charge, il renverse', () => {
+  const opening = (level: number) => {
+    const b = createBoss(VOUIVRE, 1);
+    beginAttack(b, 'bite');
+    assert.equal(parry(b, 0, 9, level), true);
+    assert.equal(b.attack, null);
+    assert.equal(b.stagger.left > 0, level === 3);
+    assert.ok(b.stagger.buildup > 0 && b.stagger.stuns === 0); // la jauge monte, sans compter pour un étourdissement
+    let ms = 0;
+    for (; b.reel || b.stagger.left > 0; ms += T) moveBoss(b, [{ id: 1, x: 0, y: 9, alive: true }], T);
+    return ms;
+  };
+  assert.ok(opening(1) < opening(2) && opening(2) >= 1500 && opening(3) >= 3000);
+});

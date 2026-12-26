@@ -24,7 +24,7 @@ const TICK = 1000 / 60;
 const LOADING_MS = 20_000; // sa page ouvre le bourg : on l'attend, mais pas indéfiniment
 export const DEPART_MS = 3000; // tous prêts au portail : le temps de se raviser
 /** Plus que le plus gros coup possible (vérifié dans rooms.test.ts) : au-delà, le message est faux. */
-export const MOST_DAMAGE = 1300;
+export const MOST_DAMAGE = 3000;
 
 interface Player {
   id: number; name: string; weapon: string; worn: Worn; send: (m: ToClient) => void;
@@ -146,8 +146,9 @@ export class Rooms {
       this.toAll(room, { t: 'hit', by: player.id, damage, part, x: m.x as number, y: m.y as number, h: m.h as number, burst }, player);
       if (room.boss.hp <= 0) this.end(room, true);
     } else if (m.t === 'parry' && room.boss && player.pose && !player.down) {
-      if (m.serial === room.boss.serial) parry(room.boss, player.pose[0], player.pose[1]);
-      this.toAll(room, { t: 'parry', by: player.id }, player);
+      const clash = ARMS[player.weapon].kind === 'epee' && [1, 2, 3].includes(m.clash as number) ? (m.clash as number) : 0;
+      if (m.serial === room.boss.serial) parry(room.boss, player.pose[0], player.pose[1], clash);
+      this.toAll(room, { t: 'parry', by: player.id, clash }, player);
     } else if (m.t === 'roar' && room.boss && player.pose && !player.down) {
       this.toAll(room, { t: 'roar', by: player.id, heard: hearRoar(room.boss, player.pose[0], player.pose[1]) });
     } else if (m.t === 'shove' && room.boss && finite(m.x, m.y)) {

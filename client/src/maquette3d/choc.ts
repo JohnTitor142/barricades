@@ -1,4 +1,4 @@
-// Les deux grands moments : la garde parfaite (éclat bleu et or) et la plaie qui éclate (gerbe de braise).
+// Les grands moments : la garde parfaite (éclat bleu et or), la plaie qui éclate (gerbe de braise) et le duel de force (or et blanc).
 // Un éclair en étoile et un anneau face à la caméra, une onde au sol, des étincelles. Tout est dessiné ici, sans image.
 import * as THREE from 'three';
 
@@ -14,6 +14,7 @@ interface Look { colors: Color[]; rays: number; sparks: number; wave: number; re
 const LOOKS = {
   parfaite: { colors: [[255, 255, 255], [206, 244, 255], [96, 196, 255], [255, 208, 92]], rays: 8, sparks: 22, wave: 5, reach: 9 },
   rupture: { colors: [[255, 252, 220], [255, 214, 84], [255, 122, 30], [176, 26, 14]], rays: 11, sparks: 34, wave: 6, reach: 12 },
+  duel: { colors: [[255, 255, 255], [255, 240, 190], [255, 190, 90], [96, 196, 255]], rays: 14, sparks: 46, wave: 8, reach: 13 },
 } satisfies Record<string, Look>;
 export type ShockName = keyof typeof LOOKS;
 

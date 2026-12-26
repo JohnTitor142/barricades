@@ -68,6 +68,7 @@ export interface Move {
   walk?: number; // m/s : on marche en préparant et en chargeant
   arrows?: ArrowSheet; // tire au lieu de trancher
   bursts?: boolean; // Rupture : fait éclater une plaie ouverte (wound.ts). Ailleurs, un coup lent et moyen
+  blunt?: number; // Rupture sans plaie ouverte : part des dégâts
   guards?: boolean; // reste derrière son bouclier pendant la préparation et la frappe
 }
 
@@ -88,7 +89,13 @@ export interface Weapon {
   /** Niveaux atteints après `at` ms tenues. Au-delà de `max`, le coup part tout seul, retombé à `overLevel`. */
   charge?: { at: number[]; power: number[]; max: number; overLevel: number; drain?: number }; // drain : endurance par seconde ; à sec, le coup part
   /** Clic droit pendant une charge : remplace le coup chargé et fait avancer l'enchaînement d'un cran. */
-  tackle?: { move: string; after: Record<string, string> };
+  tackle?: { move: string; after: Record<string, string>; keep?: number }; // keep : part de la charge gardée pour le coup qui suit
+  /** Duel de force : une charge d'au moins `level` lâchée DANS l'attaque du monstre la brise, si elle arrive dans les `ms` qui suivent.
+   *  Aucun dégât, il recule ; au dernier niveau, il est renversé. Le coup suivant part aussitôt, déjà chargé de `prime` ms. */
+  clash?: { level: number; ms: number; half: number; prime: number };
+  /** Coup ultime (même touche que la Rupture), jauge pleine. `fill` : part de jauge par charge réussie, selon son niveau ; `preshot` : en plus, si elle était préparée avant l'ouverture ; `clash` : par duel de force. */
+  ultimate?: { move: string; fill: number[]; preshot: number; clash: number };
+  heavy?: boolean; // l'affichage appuie ses coups : lame qui prend son élan, long arrêt à l'impact, poussière
   /** Clic droit tenu : bloque de face. Levée moins de `perfectMs` avant l'impact : garde parfaite, gratuite, qui repousse le monstre et ouvre une riposte.
    *  `restMs` : repos avant une autre garde parfaite, contre le martèlement ; aucun après une garde parfaite réussie, on les enchaîne à volonté. */
   guard?: {
