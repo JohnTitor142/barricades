@@ -65,6 +65,14 @@ Ordre conseillé (effet visuel rapporté au travail, estimation non mesurée) :
 
 Les points 1 à 4 touchent le rendu seul (`scene.ts`), aucune règle. Les points 5 et 6 demandent plus de travail artistique.
 
+## Scène témoin à la forge (26/12/2026, en attente d'avis)
+Points 1 à 4 essayés sur la page de visite du bourg seulement (`ville.html`, boutons ou touches 1, 2, 3) : le jeu en ligne ne change pas.
+`client/src/ville/ambiance.ts` (lumières, soir) ; halo, flou et bords assombris dans `createPixelRenderer` (`scene.ts`).
+- 8 lumières données aux lampes et au foyer les plus proches du chasseur ; elles traversent les murs (pas d'ombre).
+- Le « toon » de three.js éclaire aussi les faces qui tournent le dos : coupé pour les seules lumières locales.
+- Coût en Chromium SANS carte graphique, 1600 x 900, devant la forge : 14 à 15 images/s avant, 8 avec tout, 12 avec halo et flou sans
+  lumières. Les lumières coûtent le plus. Ces chiffres ne disent PAS la fluidité sur une vraie machine : à lire sur le compteur de la page.
+
 ## Risques à mesurer
 - Lisibilité des attaques : halo et flou ne doivent rien masquer (règle des 250 ms de réaction).
 - Fluidité sur téléphone et petite carte graphique : prévoir de couper les effets avec la baisse automatique de qualité.

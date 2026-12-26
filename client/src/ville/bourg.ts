@@ -11,7 +11,7 @@ import { type Place, type Station, atGate, arrival, buried, floorAt, spawn, stan
 import { type Look, keyOf } from '../maquette3d/armes.ts';
 import { View } from '../maquette3d/camera.ts';
 import type { Chasseur } from '../maquette3d/chasseur.ts';
-import { addLights, between, buildHorizon, type createPixelRenderer, moveSun } from '../maquette3d/scene.ts';
+import { type Fx, addLights, between, buildHorizon, type createPixelRenderer, moveSun } from '../maquette3d/scene.ts';
 import { type Dress, type Dressed, Mates } from './compagnons.ts';
 import { buildTown } from './decor.ts';
 import { Folk } from './pnj.ts';
@@ -247,7 +247,7 @@ export class Bourg {
     this.reach = far * this.pull;
   }
 
-  draw(ms: number, pixels: Pixels, outline = true): void {
+  draw(ms: number, pixels: Pixels, outline = true, fx?: Fx): void {
     this.aim(ms);
     const { hero, plan, view, canvas, scene, sun, above, folk, point, place } = this;
     const { camera } = view;
@@ -271,7 +271,7 @@ export class Bourg {
     for (const f of [...folk].sort((a, b) => a.root.position.distanceToSquared(hero.seen) - b.root.position.distanceToSquared(hero.seen))) f.draw(ms, hero.seen, eyeing, plan, taken);
     const fog = scene.fog;
     if (plan) scene.fog = null;
-    pixels.render(scene, eyeing, outline);
+    pixels.render(scene, eyeing, outline, plan ? undefined : fx);
     scene.fog = fog;
 
     this.showTexts(plan ? null : this.near);
