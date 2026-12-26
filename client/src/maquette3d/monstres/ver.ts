@@ -21,7 +21,7 @@ export const ver: Bete = {
   parts: zones({
     tête: { lines: [[[['head', 0], ['head', 1.7]], 0.8]] },
     queue: { lines: [[[['tail4', 0], ['tail5', 0], ['tail5', 1.8]], 0.55]], bare: 1.2 },
-    corps: { lines: [[[['hips', 0], ['spine', 0], ['chest', 0], ['neck1', 0], ['head', 0]], 0.95], [[['tail1', 0], ['tail2', 0], ['tail3', 0], ['tail4', 0]], 0.65]] },
+    corps: { lines: [[[['hips', 0], ['spine', 0], ['chest', 0], ['neck1', 0], ['head', 0]], 0.95], [[['tail1', 0], ['tail2', 0], ['tail3', 0], ['tail4', 0]], 0.65]], factor: 1.15 }, // chair molle entre les anneaux : la tête est loin devant, il faut que le corps vaille le coup
   }),
   breaks: {
     tête: { layer: 'machoires', cry: 'MÂCHOIRES BRISÉES !', falls: true, bone: 'head', sound: 'casse_cornes' },

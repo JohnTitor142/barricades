@@ -560,4 +560,10 @@ distincts et animés, dont les parties cassées servent à fabriquer des armes p
 - **Armes de monstre** (`PRIZES` dans `arsenal.ts`, modèles dans `tools/blender/trophees.py`) : 25, chacune tirée d'un monstre et payée avec son trophée et ses parties cassées.
   La grille est inchangée. À rareté égale, une arme à élément a un peu moins de force ; une arme sans élément en a plus (tests).
 - **Voix** : sept familles de cris fabriquées par synthèse (`tools/sons/bruitages.py`), jouées plus ou moins grave selon le monstre. PERSONNE ne les a encore écoutées.
-- Pas mesuré : durée et difficulté des combats contre les nouveaux monstres ; seules l'esquive et la justesse des effets le sont, attaque par attaque.
+- **Durée des combats**, épée de départ, robot `tools/duel.mjs` (4 combats par monstre, tous gagnés ; un très bon joueur, pas un humain) : Crapaud 46 s ; Karkinos 65 ;
+  Basilic, Tisseuse, Cocatrix, Minotaure, Treant 75 à 78 ; Tigre, Salamandre, Griffon, Mammouth, Scorpion, Strige 84 à 99 ; Golem, Tortue, Ver, Méduse, Mante, Cyclope, Long
+  104 à 120 ; Hydre, Astre, Cerbère, Phénix, Spectre 131 à 142. Repères : Béhémoth 129, Vouivre 136. Les points de vie ont été réglés là-dessus.
+- **Têtes à portée** : Cyclope, Golem, Méduse, Spectre, Strige et Treant ne baissaient jamais la tête à hauteur d'épée, donc pas d'étourdissement possible à l'épée. Ils se courbent
+  maintenant après deux de leurs attaques (`b.bows` dans leur script Blender). Contrôle : `node tools/portee.mjs`.
+- À deux joueurs, `node tools/meute.mjs` ouvre le combat contre chacun des 25, casse toutes les parties, empoisonne, gagne et compte le butin des deux.
+- Pas mesuré : la difficulté pour un humain, les combats avec les armes à élément, l'esquive avec une autre arme que l'épée (l'invincibilité de la roulade est la même pour toutes).

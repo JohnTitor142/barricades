@@ -43,5 +43,8 @@ python tools/blender/monstres/<id>.py        # Python avec bpy
 node tools/voir.mjs <id> planche.png         # planche contact : REGARDER l'image ; "silhouette" ou "clip,clip" pour voir de près
 node tools/dodge.mjs <id>                    # aucune ligne NON
 node tools/effets.mjs captures <id>          # aucune ligne NON ; REGARDER les captures
+node tools/portee.mjs <id>                   # chaque partie descend-elle à hauteur d'épée ? Sinon : b.bows = {attaque: pose courbée} avant b.basics
+node tools/duel.mjs <id>                     # le robot le combat : 75 à 140 s à l'épée de départ, sinon régler hp
+node tools/meute.mjs <id>                    # à deux joueurs : casse, poison, victoire, butin
 npm run typecheck && npm test                # (les images du menu : node tools/icones.mjs)
 ```

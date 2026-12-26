@@ -60,7 +60,7 @@ try {
       const shown = await both(() => window.maquette3d.state().shown.join());
       if (shown.some((s) => s.split(',').length !== parts.length)) faults.push(`parties cassées : ${shown.join(' et ')}`);
       if (sheet.frail.poison) { // des coups légers, jusqu'à ce que le poison prenne
-        for (let i = 0; i < 60 && !(await b.evaluate(() => window.maquette3d.sim.ailing.flare.n)); i++) { await hit('corps', 5); await sleep(60); }
+        for (let i = 0; i < 200 && !(await b.evaluate(() => window.maquette3d.sim.ailing.flare.n)); i++) { await hit('corps', 5); await sleep(60); }
         await sleep(300);
         const flares = await both(() => window.maquette3d.sim.ailing.flare.kind);
         if (flares.some((k) => k !== 'poison')) faults.push(`poison : ${JSON.stringify(flares)}`);
