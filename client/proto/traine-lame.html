@@ -1,0 +1,232 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Proto : traînée lumineuse de lame</title>
+  <style>
+    body { margin: 0; background: #0d0b10; color: #ddd; font: 14px system-ui, sans-serif; overflow: hidden; }
+    #ui { position: fixed; left: 10px; top: 10px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; z-index: 1; }
+    button { background: #2a2433; color: inherit; border: 1px solid #5a4d6b; border-radius: 4px; padding: 6px 12px; cursor: pointer; font: inherit; }
+    button:hover { background: #3a3046; }
+    label { display: flex; gap: 4px; align-items: center; background: rgba(13, 11, 16, .6); padding: 2px 6px; border-radius: 4px; }
+    #hint { position: fixed; left: 10px; bottom: 10px; color: #8a8094; }
+  </style>
+</head>
+<body>
+  <div id="ui">
+    <button id="swing">Attaque (ou clic)</button>
+    <label>Durée de la traînée <input id="life" type="range" min="0.1" max="1.5" step="0.05" value="0.45"> <span id="lifeV">0.45 s</span></label>
+    <label>Longueur de lame traînée <input id="span" type="range" min="0" max="1" step="0.05" value="0.25"> <span id="spanV">25 %</span></label>
+    <label>Couleur <input id="color" type="color" value="#7fd8ff"></label>
+    <label><input id="halo" type="checkbox" checked> halo à la pointe</label>
+  </div>
+  <div id="hint">Prototype isolé : la lame, la traînée (ruban procédural, fondu, additif) et le halo. Aucun asset externe.</div>
+  <script type="module">
+    import * as THREE from 'three';
+
+    // ---------- Scène ----------
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+    renderer.setSize(innerWidth, innerHeight);
+    document.body.appendChild(renderer.domElement);
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x0d0b10);
+    const camera = new THREE.PerspectiveCamera(40, innerWidth / innerHeight, 0.1, 100);
+    camera.position.set(0, 0.5, 4.2);
+    camera.lookAt(0, 0.3, 0);
+    addEventListener('resize', () => {
+      renderer.setSize(innerWidth, innerHeight);
+      camera.aspect = innerWidth / innerHeight;
+      camera.updateProjectionMatrix();
+    });
+
+    scene.add(new THREE.AmbientLight(0xffffff, 0.6));
+    const sun = new THREE.DirectionalLight(0xffffff, 1.6);
+    sun.position.set(2, 3, 4);
+    scene.add(sun);
+
+    // ---------- Lame ----------
+    // Le pivot est au pommeau ; la lame part vers +y. Pointe et base sont des points locaux.
+    const BASE = new THREE.Vector3(0, 0.3, 0);
+    const TIP = new THREE.Vector3(0, 1.7, 0);
+    const pivot = new THREE.Group();
+    pivot.position.set(0, -0.6, 0);
+    scene.add(pivot);
+
+    const bladeMat = new THREE.MeshStandardMaterial({ color: 0xb8bcc8, metalness: 0.8, roughness: 0.3 });
+    const blade = new THREE.Mesh(new THREE.BoxGeometry(0.08, TIP.y - BASE.y, 0.02), bladeMat);
+    blade.position.y = (TIP.y + BASE.y) / 2;
+    pivot.add(blade);
+    const hilt = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.06, 0.06), new THREE.MeshStandardMaterial({ color: 0x6b4f2a }));
+    hilt.position.y = BASE.y - 0.05;
+    pivot.add(hilt);
+
+    // ---------- Traînée : ruban procédural ----------
+    const MAX = 64;                              // nombre maximum d'échantillons
+    const samples = [];                          // { base: Vector3, tip: Vector3, t: secondes }
+    const geometry = new THREE.BufferGeometry();
+    const positions = new Float32Array(MAX * 2 * 3);
+    const uvs = new Float32Array(MAX * 2 * 2);
+    const alphas = new Float32Array(MAX * 2);
+    const indices = [];
+    for (let i = 0; i < MAX - 1; i++) {
+      const a = 2 * i, b = a + 1, c = a + 2, d = a + 3;
+      indices.push(a, b, c, b, d, c);
+    }
+    geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3).setUsage(THREE.DynamicDrawUsage));
+    geometry.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+    geometry.setAttribute('alpha', new THREE.BufferAttribute(alphas, 1).setUsage(THREE.DynamicDrawUsage));
+    geometry.setIndex(indices);
+
+    const trailMat = new THREE.ShaderMaterial({
+      uniforms: { uColor: { value: new THREE.Color('#7fd8ff') } },
+      vertexShader: `
+        attribute float alpha;
+        varying float vAlpha;
+        varying vec2 vUv;
+        void main() {
+          vAlpha = alpha;
+          vUv = uv;
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }`,
+      fragmentShader: `
+        uniform vec3 uColor;
+        varying float vAlpha;
+        varying vec2 vUv;
+        void main() {
+          // vUv.y = 0 à la base, 1 à la pointe : le bord tranchant est le plus lumineux, et blanc au cœur.
+          float edge = vUv.y;
+          float a = vAlpha * pow(edge, 1.5);
+          vec3 c = mix(uColor, vec3(1.0), pow(edge, 6.0) * 0.7);
+          gl_FragColor = vec4(c, a);
+        }`,
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      side: THREE.DoubleSide,
+    });
+    const trail = new THREE.Mesh(geometry, trailMat);
+    trail.frustumCulled = false;
+    scene.add(trail);
+
+    // ---------- Halo à la pointe ----------
+    const haloCanvas = document.createElement('canvas');
+    haloCanvas.width = haloCanvas.height = 128;
+    const g = haloCanvas.getContext('2d');
+    const grad = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+    grad.addColorStop(0, 'rgba(255,255,255,1)');
+    grad.addColorStop(0.25, 'rgba(255,255,255,0.5)');
+    grad.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = grad;
+    g.fillRect(0, 0, 128, 128);
+    const haloMat = new THREE.SpriteMaterial({
+      map: new THREE.CanvasTexture(haloCanvas),
+      color: 0x7fd8ff,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      transparent: true,
+    });
+    const halo = new THREE.Sprite(haloMat);
+    halo.visible = false;
+    scene.add(halo);
+
+    // ---------- Contrôles ----------
+    const ui = {
+      swing: document.getElementById('swing'),
+      life: document.getElementById('life'),
+      lifeV: document.getElementById('lifeV'),
+      span: document.getElementById('span'),
+      spanV: document.getElementById('spanV'),
+      color: document.getElementById('color'),
+      halo: document.getElementById('halo'),
+    };
+    ui.life.oninput = () => { ui.lifeV.textContent = `${(+ui.life.value).toFixed(2)} s`; };
+    ui.span.oninput = () => { ui.spanV.textContent = `${Math.round(ui.span.value * 100)} %`; };
+    ui.color.oninput = () => {
+      trailMat.uniforms.uColor.value.set(ui.color.value);
+      haloMat.color.set(ui.color.value);
+    };
+
+    // ---------- Animation ----------
+    const SWING_TIME = 0.45;                     // secondes pour un coup
+    const ANGLE_FROM = 1.3, ANGLE_TO = -1.3;     // radians, de droite à gauche
+    let swingT = -1;                             // -1 = au repos
+    let clock = 0;
+    const tmp = new THREE.Vector3();
+
+    function startSwing() { if (swingT < 0) swingT = 0; }
+    ui.swing.onclick = startSwing;
+    renderer.domElement.addEventListener('pointerdown', startSwing);
+
+    function pushSample(now) {
+      pivot.updateMatrixWorld(true);
+      const tip = TIP.clone().applyMatrix4(pivot.matrixWorld);
+      const base = BASE.clone().applyMatrix4(pivot.matrixWorld);
+      // La traînée ne couvre qu'une partie de la lame, à partir de la pointe.
+      const span = +ui.span.value;
+      base.lerp(tip, 1 - span);
+      samples.push({ base, tip, t: now });
+      if (samples.length > MAX) samples.shift();
+    }
+
+    function rebuild(now, life) {
+      // Retire les échantillons morts, puis remplit les buffers.
+      while (samples.length && now - samples[0].t > life) samples.shift();
+      const n = samples.length;
+      for (let i = 0; i < n; i++) {
+        const s = samples[i];
+        const alpha = Math.max(0, 1 - (now - s.t) / life);
+        const k = i / Math.max(1, n - 1);       // le plus ancien = 0, le plus récent = 1
+        const vb = 2 * i, vt = vb + 1;
+        positions.set([s.base.x, s.base.y, s.base.z], vb * 3);
+        positions.set([s.tip.x, s.tip.y, s.tip.z], vt * 3);
+        uvs.set([k, 0, k, 1], vb * 2);
+        alphas[vb] = alpha * 0.6;               // la base est plus sombre
+        alphas[vt] = alpha;
+      }
+      geometry.attributes.position.needsUpdate = true;
+      geometry.attributes.alpha.needsUpdate = true;
+      geometry.attributes.uv.needsUpdate = true;
+      geometry.setDrawRange(0, Math.max(0, n - 1) * 6);
+    }
+
+    let last = performance.now();
+    function frame(ms) {
+      const dt = Math.min(0.05, (ms - last) / 1000);
+      last = ms;
+      clock += dt;
+
+      if (swingT >= 0) {
+        swingT += dt / SWING_TIME;
+        const k = Math.min(swingT, 1);
+        const eased = 1 - Math.pow(1 - k, 3);   // départ rapide, fin qui ralentit
+        pivot.rotation.z = ANGLE_FROM + (ANGLE_TO - ANGLE_FROM) * eased;
+        pushSample(clock);
+        if (swingT >= 1) swingT = -2;           // fin du coup : on ne pousse plus d'échantillons
+      } else if (swingT === -2) {
+        swingT = -1;
+      }
+
+      const life = +ui.life.value;
+      rebuild(clock, life);
+
+      // Halo : suit la pointe tant qu'il reste de la traînée.
+      halo.visible = ui.halo.checked && samples.length > 0;
+      if (samples.length) {
+        const newest = samples[samples.length - 1];
+        halo.position.copy(newest.tip);
+        const pulse = 0.9 + 0.1 * Math.sin(clock * 40);
+        halo.scale.setScalar(0.45 * pulse);
+      }
+
+      renderer.render(scene, camera);
+      requestAnimationFrame(frame);
+    }
+    requestAnimationFrame(frame);
+    // Expose pour les tests automatiques (Playwright) : déclenche un coup.
+    window.__swing = startSwing;
+  </script>
+</body>
+</html>
