@@ -5,6 +5,7 @@ export const COCATRIX: Monstre = {
     cocatrix_crete: { name: 'Crête écarlate', from: 'Brise la crête du Cocatrix', look: { shape: 'corne', tint: '#e8262c', rank: 3 } },
     cocatrix_queue: { name: 'Queue vipérine', from: 'Tranche la queue du Cocatrix', look: { shape: 'queue', tint: '#2f8c55', rank: 3 } },
     cocatrix_eperon: { name: 'Éperon doré', from: 'Terrasse le Cocatrix', look: { shape: 'griffe', tint: '#e8b42e', rank: 3 } },
+    cocatrix_gemme: { name: 'Agate du Cocatrix', from: 'Dépèce le Cocatrix (rare)', look: { shape: 'gemme', tint: '#e2706a', rank: 3 } },
   },
   sheet: {
     id: 'cocatrix', rank: 1, hp: 4400, size: 1.1 * BOSS_SIZE, girth: 1.4, pace: 1, turn: 2.2, walkSpeed: 3.4, stopAt: 7,

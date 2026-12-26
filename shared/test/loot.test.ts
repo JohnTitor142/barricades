@@ -6,11 +6,11 @@ import { BOSSES, VOUIVRE } from '../src/content/bosses.ts';
 import { GREATSWORD } from '../src/content/greatsword.ts';
 import { CHARMS, FAMILIES } from '../src/content/trinkets.ts';
 import { type SlayerInput, createSlayer, noInput, stepSlayer } from '../src/slayer.ts';
-import { MATERIALS } from '../src/content/materials.ts';
+import { MATERIALS, gemOf } from '../src/content/materials.ts';
 import { type Save, addLoot, canMake, claim, comingSoon, make, merge, owns, readSave, same, takeOff, wear, writeSave } from '../src/loot.ts';
 
 test('butin : chaque matériau existe, et peut s’obtenir si son monstre est là', () => {
-  const given = Object.values(BOSSES).flatMap((s) => [s.trophy, ...s.parts.map((p) => p.gives)]);
+  const given = Object.values(BOSSES).flatMap((s) => [s.trophy, ...s.parts.map((p) => p.gives), { [gemOf(s.id)]: 1 }]);
   for (const loot of given) assert.ok(Object.values(loot).every((n) => n > 0) && Object.keys(loot).length > 0);
   assert.deepEqual([...new Set(given.flatMap((g) => Object.keys(g)))].sort(), Object.keys(MATERIALS).filter((id) => !MATERIALS[id].soon).sort());
 });

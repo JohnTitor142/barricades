@@ -65,7 +65,7 @@ export class Allies {
   clear(): void { for (const ally of [...this.list.values()]) this.remove(ally); }
   hide(): void { for (const a of this.list.values()) { a.seen = false; a.hero.show(false); a.ring.visible = false; a.tag.hidden = true; } }
 
-  receive(world: World): void {
+  receive(world: Pick<World, 'players'>): void {
     for (const [id, pose, down, lift] of world.players) {
       const ally = this.list.get(id);
       if (!ally) continue;

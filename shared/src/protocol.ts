@@ -9,7 +9,7 @@ export const PROTOCOL = 15;
 /** Ce que les autres voient de mon chasseur, en tableau pour rester court (30 fois par seconde). */
 export type Pose = [x: number, y: number, facing: number, hp: number, stamina: number, drawn: number, action: number, t: number, move: string,
   charge: number, flow: number, riposte: number, slide: number, dirX: number, dirY: number, mx: number, my: number, sprint: number, lifting: number, shell: number, pitch: number];
-const ACTIONS: Slayer['action'][] = ['idle', 'roll', 'attack', 'guard', 'sheathe', 'hurt', 'dead', 'cast', 'vault', 'drink', 'stumble', 'winded', 'felled'];
+const ACTIONS: Slayer['action'][] = ['idle', 'roll', 'attack', 'guard', 'sheathe', 'hurt', 'dead', 'cast', 'vault', 'drink', 'stumble', 'winded', 'felled', 'carve'];
 const round = (v: number) => Math.round(v * 100) / 100;
 
 /** lifting : identifiant de l'allié que je relève, 0 sinon. */
@@ -39,6 +39,7 @@ export type ToServer =
   | { t: 'hit'; damage: number; part: string; back: boolean; x: number; y: number; h: number; burst?: boolean } // back : dans le dos ; burst : Rupture sur une plaie
   | { t: 'parry'; serial: number } // garde parfaite contre cette attaque
   | { t: 'roar' }
+  | { t: 'done' } // j'ai fini de récolter
   | { t: 'shove'; to: number; x: number; y: number } // déplacement en mètres
   | { t: 'ping'; at: number };
 /** Un projectile, en tableau lui aussi ; age à l'heure `clock`. */
@@ -64,6 +65,8 @@ export type ToClient =
   | { t: 'roar'; by: number; heard: boolean } // heard : à portée du monstre
   | { t: 'shove'; by: number; x: number; y: number }
   | { t: 'up'; hp: number; x: number; y: number; lifted: boolean } // debout : relevé sur place, ou revenu à distance
-  | { t: 'end'; won: boolean }
+  | { t: 'end'; won: boolean } // gagné : la récolte commence ; perdu : le salon est de nouveau libre
+  | { t: 'harvest'; left: number; votes: number[]; players: World['players'] } // left : ms restantes ; votes : ceux qui ont fini
+  | { t: 'over' } // fin de la récolte
   | { t: 'pong'; at: number }
   | { t: 'refused'; why: string };

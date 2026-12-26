@@ -5,6 +5,7 @@ export const HYDRE: Monstre = {
     hydre_crete: { name: 'Crête des profondeurs', from: 'Brise la crête de l’Hydre', look: { shape: 'aile', tint: '#f2c83a', rank: 4 } },
     hydre_croc: { name: 'Croc d’Hydre', from: 'Tranche ses deux cous de côté', look: { shape: 'croc', tint: '#e8e0c8', rank: 4 } },
     hydre_ecaille: { name: 'Écaille abyssale', from: 'Terrasse l’Hydre', look: { shape: 'ecaille', tint: '#2a55b0', rank: 4 } },
+    hydre_gemme: { name: 'Saphir des abysses', from: 'Dépèce l’Hydre (rare)', look: { shape: 'gemme', tint: '#2f6cf4', rank: 5 } },
   },
   sheet: {
     id: 'hydre', rank: 4, hp: 7200, size: 2 * BOSS_SIZE, girth: 1.4, pace: 1, turn: 1.3, walkSpeed: 1.9, stopAt: 11,

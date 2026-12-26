@@ -4,6 +4,7 @@ export const LONG: Monstre = {
   materials: { // leurs images sont dans tools/blender/armes.py, avec l'armure et les armes du Long
     jade: { name: 'Écaille de jade', from: 'Terrasse le Long, ou tranche sa queue' },
     perle: { name: 'Perle du Long', from: 'Brise les bois du Long' },
+    long_gemme: { name: 'Émeraude du fleuve', from: 'Dépèce le Long (rare)', look: { shape: 'gemme', tint: '#3fd69a', rank: 5 } },
   },
   sheet: {
     id: 'long', rank: 3, hp: 6600, size: 1.6 * BOSS_SIZE, girth: 1.5, pace: 1, turn: 1.7, walkSpeed: 2.4, stopAt: 11,

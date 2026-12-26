@@ -7,6 +7,7 @@ import { SLAYER } from '../../shared/src/content/weapon.ts';
 import type { Worn } from '../../shared/src/content/armor.ts';
 import { armorOf } from '../../shared/src/loot.ts';
 import { ARMS } from '../../shared/src/content/arsenal.ts';
+import { HARVEST } from '../../shared/src/content/harvest.ts';
 import { gauge } from '../../shared/src/stagger.ts';
 import { COOP, roomCode } from '../../shared/src/coop.ts';
 import { ailingView } from '../../shared/src/ailments.ts';
@@ -26,7 +27,7 @@ interface Player {
   pose: Pose | null; silent: number; down: number; lift: number; rising: number;
 }
 interface Room {
-  code: string; players: Player[]; foe: string; boss: Boss | null; lives: number; nextId: number; empty: number; wiped: number; tick: number;
+  code: string; players: Player[]; foe: string; boss: Boss | null; harvest: { left: number; votes: Set<number> } | null; lives: number; nextId: number; empty: number; wiped: number; tick: number;
 }
 export interface Seat { room: Room; player: Player }
 
@@ -53,7 +54,7 @@ export class Rooms {
       if (this.all.size >= MAX_ROOMS) return refuse('Trop de salons ouverts, réessaie plus tard.');
       let code = roomCode(this.random);
       while (this.all.has(code)) code = roomCode(this.random);
-      room = { code, players: [], foe: 'behemoth', boss: null, lives: COOP.lives, nextId: 1, empty: 0, wiped: 0, tick: 0 };
+      room = { code, players: [], foe: 'behemoth', boss: null, harvest: null, lives: COOP.lives, nextId: 1, empty: 0, wiped: 0, tick: 0 };
       this.all.set(code, room);
     }
     const id = room.nextId++;
@@ -75,8 +76,9 @@ export class Rooms {
     const members = room.players.map(({ id, name, weapon, worn }) => ({ id, name, weapon, worn }));
     const [host] = room.players;
     if (!host) return;
-    if (!room.boss && !host.open.includes(room.foe)) room.foe = 'behemoth'; // le premier est parti, le suivant n'a pas ce rang
-    for (const p of room.players) p.send({ t: 'room', code: room.code, you: p.id, members, foe: room.foe, fighting: Boolean(room.boss), host: host.id, open: host.open });
+    const busy = Boolean(room.boss || room.harvest);
+    if (!busy && !host.open.includes(room.foe)) room.foe = 'behemoth'; // le premier est parti, le suivant n'a pas ce rang
+    for (const p of room.players) p.send({ t: 'room', code: room.code, you: p.id, members, foe: room.foe, fighting: busy, host: host.id, open: host.open });
   }
   private toAll(room: Room, m: ToClient, except?: Player): void { for (const p of room.players) if (p !== except) p.send(m); }
 
@@ -92,14 +94,14 @@ export class Rooms {
     if (!m || typeof m !== 'object') return;
     if (m.t === 'ping' && finite(m.at)) player.send({ t: 'pong', at: m.at as number });
     else if (m.t === 'choose') {
-      if (room.boss) return; // pas en plein combat
+      if (room.boss || room.harvest) return; // pas en plein combat
       if (Object.hasOwn(ARMS, String(m.weapon))) player.weapon = String(m.weapon);
       if (m.worn) player.worn = armorOf(m.worn);
       if (m.open) player.open = openOf(m.open);
       if (room.players[0].open.includes(String(m.foe))) room.foe = String(m.foe);
       this.tell(room);
     } else if (m.t === 'start') {
-      if (room.boss) return;
+      if (room.boss || room.harvest) return;
       const n = room.players.length;
       room.boss = createBoss(BOSSES[room.foe], (this.random.seed = (this.random.seed * 31 + room.nextId + 1) | 0), n, HP_SCALE[n - 1]);
       room.lives = COOP.lives;
@@ -111,6 +113,8 @@ export class Rooms {
       if (player.rising > 0) return; // message parti avant qu'il sache qu'il est debout
       if (isDown(m.p) && !player.down && player.pose && room.boss) Object.assign(player, { down: COOP.downMs, lift: 0 });
       player.pose = m.p;
+    } else if (m.t === 'done') {
+      room.harvest?.votes.add(player.id);
     } else if (m.t === 'hit' && room.boss && player.pose && finite(m.damage, m.x, m.y, m.h)) {
       const part = m.part === 'tête' || room.boss.sheet.parts.some((p) => p.id === m.part) ? String(m.part) : 'corps';
       const { wounds, sheet } = room.boss;
@@ -135,6 +139,13 @@ export class Rooms {
   private end(room: Room, won: boolean): void {
     this.snapshot(room); // les derniers points de vie
     room.boss = null;
+    if (won) {
+      room.harvest = { left: HARVEST.ms, votes: new Set() };
+      for (const p of room.players) { // plus de danger : ceux qui étaient à terre se relèvent
+        if (p.down) p.send({ t: 'up', hp: COOP.liftHp, x: p.pose![0], y: p.pose![1], lifted: true });
+        Object.assign(p, { down: 0, lift: 0 });
+      }
+    }
     this.toAll(room, { t: 'end', won });
     this.tell(room);
   }
@@ -161,11 +172,24 @@ export class Rooms {
       if (!room.players.length) {
         room.empty += TICK;
         if (room.empty > EMPTY_MS) this.all.delete(room.code);
-        if (room.boss && room.empty > 5000) room.boss = null;
+        if (room.empty > 5000) room.boss = room.harvest = null;
         continue;
       }
       if (room.boss) this.fight(room, room.boss);
+      else if (room.harvest) this.gather(room, room.harvest);
     }
+  }
+
+  /** Une minute pour dépecer. Elle finit plus tôt quand tous ceux qui sont là ont voté. */
+  private gather(room: Room, harvest: NonNullable<Room['harvest']>): void {
+    harvest.left -= TICK;
+    for (const p of room.players) p.silent += TICK;
+    const here = room.players.filter((p) => p.pose && p.silent < AWAY_MS);
+    if (harvest.left <= 0 || (here.length > 0 && here.every((p) => harvest.votes.has(p.id)))) {
+      room.harvest = null;
+      this.toAll(room, { t: 'over' });
+      this.tell(room);
+    } else if (++room.tick % 2 === 0) this.toAll(room, { t: 'harvest', left: Math.ceil(harvest.left), votes: [...harvest.votes], players: room.players.filter((p) => p.pose).map((p) => [p.id, p.pose!, 0, 0]) });
   }
 
   private fight(room: Room, boss: Boss): void {

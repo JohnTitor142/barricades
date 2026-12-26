@@ -5,6 +5,7 @@ import { WebSocket } from 'ws';
 import { beginAttack, createBoss } from '../../shared/src/boss.ts';
 import { BOSSES } from '../../shared/src/content/bosses.ts';
 import { COOP } from '../../shared/src/coop.ts';
+import { HARVEST } from '../../shared/src/content/harvest.ts';
 import { GREATSWORD } from '../../shared/src/content/greatsword.ts';
 import { PROTOCOL, type ToClient, type World, pack } from '../../shared/src/protocol.ts';
 import { createSlayer } from '../../shared/src/slayer.ts';
@@ -77,16 +78,60 @@ test('salon : créer, rejoindre avec le code, plein à 4, refus clairs', () => {
 });
 
 test('salon : à plusieurs le monstre a plus de points de vie ; les coups de chacun comptent jusqu’à la victoire', () => {
-  const { bots: [a, b], room } = fight();
+  const { bots: [a, b], room, run } = fight();
   assert.equal(a.last('go')!.hp, Math.round(3700 * 1.7));
   a.say({ t: 'hit', damage: 300, part: 'tête', x: 0, y: 0, h: 1 });
   assert.equal(room.boss!.hp, 6290 - 300);
   assert.equal(b.last('hit')!.damage, 300);
   assert.equal(a.last('hit'), undefined); // il l'a déjà affiché lui-même
   for (let i = 0; i < 30 && room.boss; i++) b.say({ t: 'hit', damage: 300, part: 'corps', x: 0, y: 0, h: 1 });
-  assert.deepEqual([a.last('end')!.won, room.boss, a.last('room')!.fighting], [true, null, false]);
+  assert.deepEqual([a.last('end')!.won, room.boss, a.last('room')!.fighting], [true, null, true]);
+  a.say({ t: 'start' });
+  assert.equal(room.boss, null, 'pas pendant la récolte');
+  for (const bot of [a, b]) bot.say({ t: 'done' });
+  run(50);
+  assert.ok(a.last('over') && !a.last('room')!.fighting);
   a.say({ t: 'start' });
   assert.ok(room.boss); // on peut recommencer
+});
+
+test('récolte : une minute au plus, plus tôt si tous ceux qui sont là ont voté ; les alliés à terre se relèvent', () => {
+  const win = (n = 2) => {
+    const f = fight(n);
+    f.bots[1].h.action = 'dead';
+    f.run(50);
+    f.room.boss!.hp = 10;
+    f.bots[0].say({ t: 'hit', damage: 300, part: 'corps', x: 0, y: 0, h: 1 });
+    f.bots[1].h.action = 'idle';
+    return f;
+  };
+  const { bots: [a, b], room, run } = win();
+  assert.deepEqual([b.last('up')!.lifted, a.last('end')!.won], [true, true]);
+  run(1000);
+  a.say({ t: 'done' });
+  run(50);
+  assert.deepEqual([a.last('harvest')!.votes, a.last('harvest')!.players.length, a.last('over')], [[1], 2, undefined]);
+  b.say({ t: 'done' });
+  run(50);
+  assert.deepEqual([room.harvest, Boolean(b.last('over')), b.last('room')!.fighting], [null, true, false]);
+
+  const slow = win();
+  slow.run(HARVEST.ms - 500);
+  assert.ok(slow.room.harvest && !slow.bots[0].last('over'));
+  slow.run(600);
+  assert.ok(!slow.room.harvest && slow.bots[0].last('over'));
+
+  const gone = win(); // le second est parti sans voter : il ne bloque personne
+  gone.rooms.leave(gone.bots[1].seat);
+  gone.bots[0].say({ t: 'done' });
+  gone.run(50);
+  assert.equal(gone.room.harvest, null);
+
+  const lost = fight();
+  lost.room.lives = 1;
+  for (const bot of lost.bots) bot.h.action = 'dead';
+  lost.run(COOP.respawnMs + 200);
+  assert.deepEqual([lost.bots[0].last('end')!.won, lost.room.harvest, lost.bots[0].last('room')!.fighting], [false, null, false]);
 });
 
 test('étourdissement et projectiles : le serveur les tient, tout le monde les reçoit', () => {

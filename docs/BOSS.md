@@ -594,3 +594,13 @@ nécessaire une seule fois par set, arme comprise ; tutoriel contre la Vouivre ;
 - Sauvegarde : `xp`, `kills`, `best`, `dry`, `taught`. Une sauvegarde d'avant reçoit le rang des monstres dont elle a des matériaux ou des objets. Un onglet resté sur l'ancienne page n'envoie pas ces champs :
   le serveur garde les siens (`accounts.ts`), et la page neuve relit le serveur (`coffre.ts`, version -1).
 - Coop : le plus ancien du salon (★) décide des monstres ouverts, tout le monde peut choisir parmi eux. `PROTOCOL` 15.
+
+### Lot 2 : dépeçage, queue, gemmes, récolte
+- Règles : `shared/src/content/harvest.ts` (temps et taux) et `loot.ts` (`carve`). Corps, 3 fois : 60 % trophée, 23 % parties, 17 % gemme. Queue tranchée, 1 fois, pendant ou après le combat : 60 % queue, 23 % trophée, 17 % gemme.
+  5e victoire sans gemme (`dry`) : le premier coup de couteau dans le corps en donne une. Cela s'AJOUTE au butin sûr ; la fiche du monstre montre les deux.
+- 27 gemmes `<id>_gemme`. Une par set, testé : sur le plastron des 4 panoplies, sinon sur l'arme du monstre.
+- Le geste : action `carve` de `slayer.ts` (l'arme se range, 2,2 s, un coup reçu ou une roulade l'arrête). F : relever > Rupture si une plaie est ouverte à portée > dépecer > Rupture. Au téléphone, le bouton Rupture devient « Dépecer ».
+- Récolte (`recolte.ts`) : 60 s, aucun danger, alliés relevés. Tenir G 1 s ou « Terminer » vote la fin ; vote tout seul 2,6 s après le dernier morceau. En coop le serveur tient le temps et les votes (`rooms.ts`, `gather`) ; un joueur parti ne bloque personne.
+  Un joueur arrivé après la coupe n'a pas droit à la queue. Entraînement : rien à dépecer.
+- `tools/chasse.mjs` : 27 corps et 9 queues atteints à pied de quatre côtés, puis une chasse à deux.
+- **Piège** : `Rig.export` a `step=2` (30 images/s) ; les chasseurs doivent sortir en `step=1` (`Hero.export`), sinon les coups rapides perdent des images.

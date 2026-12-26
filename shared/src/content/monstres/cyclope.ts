@@ -5,6 +5,7 @@ export const CYCLOPE: Monstre = {
     cyclope_casque: { name: 'Fer du casque', from: 'Brise le casque du Cyclope', look: { shape: 'carapace', tint: '#5a5862', rank: 4 } },
     cyclope_brassard: { name: 'Brassard de géant', from: 'Arrache le fer de son gros bras', look: { shape: 'os', tint: '#c49a4a', rank: 4 } },
     cyclope_oeil: { name: 'Œil d’ambre', from: 'Terrasse le Cyclope', look: { shape: 'oeil', tint: '#ff961e', rank: 4 } },
+    cyclope_gemme: { name: 'Ambre d’orage', from: 'Dépèce le Cyclope (rare)', look: { shape: 'gemme', tint: '#ffb22e', rank: 5 } },
   },
   sheet: {
     id: 'cyclope', rank: 4, hp: 7600, size: 2.1 * BOSS_SIZE, girth: 1.3, pace: 0.85, turn: 1.1, walkSpeed: 1.8, stopAt: 10,

@@ -4,6 +4,7 @@ export const ASTRE: Monstre = {
   materials: { // leurs images sont dans tools/blender/armes.py, avec l'armure et les armes célestes
     eclat: { name: 'Éclat d’astre', from: 'Terrasse la Bête céleste, ou brise ses sabots' },
     coeur: { name: 'Cœur d’astre', from: 'Brise les bois de la Bête céleste' },
+    astre_gemme: { name: 'Larme d’éclipse', from: 'Dépèce la Bête céleste (rare)', look: { shape: 'gemme', tint: '#9a6af2', rank: 5 } },
   },
   sheet: {
     id: 'astre', rank: 4, hp: 7800, size: 1.45 * BOSS_SIZE, girth: 1.4, pace: 1.1, turn: 2, walkSpeed: 3, stopAt: 9,

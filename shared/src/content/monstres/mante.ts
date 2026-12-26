@@ -5,6 +5,7 @@ export const MANTE: Monstre = {
     mante_faux: { name: 'Faux draconique', from: 'Brise les faux de la Mante', look: { shape: 'griffe', tint: '#d97cff', rank: 4 } },
     mante_elytre: { name: 'Élytre violet', from: 'Déchire les ailes de la Mante', look: { shape: 'aile', tint: '#9a6ad8', rank: 4 } },
     mante_chitine: { name: 'Chitine de Mante', from: 'Terrasse la Mante', look: { shape: 'ecaille', tint: '#9eda80', rank: 4 } },
+    mante_gemme: { name: 'Améthyste dentelée', from: 'Dépèce la Mante (rare)', look: { shape: 'gemme', tint: '#c46cff', rank: 5 } },
   },
   sheet: {
     id: 'mante', rank: 3, hp: 6800, size: 1.05 * BOSS_SIZE, girth: 1.4, pace: 1, turn: 2.1, walkSpeed: 3.2, stopAt: 7.5,

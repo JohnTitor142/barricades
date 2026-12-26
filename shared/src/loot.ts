@@ -1,7 +1,8 @@
 // Le butin, la fabrication et ce qu'on porte. PUR : pas de hasard, pas d'accès au navigateur (la page lit et écrit le texte).
 import { LEATHER, PIECES, type Worn } from './content/armor.ts';
 import { BOSSES, type BossSheet } from './content/bosses.ts';
-import { MATERIALS } from './content/materials.ts';
+import { CARVE } from './content/harvest.ts';
+import { MATERIALS, gemOf } from './content/materials.ts';
 import { SLOTS, type Slot } from './content/spells.ts';
 import { ARMS } from './content/arsenal.ts';
 import { MOST_XP, xpFor } from './rank.ts';
@@ -26,13 +27,32 @@ export function claim(sheet: BossSheet, broken: (part: string) => boolean, dead:
   return loot;
 }
 
+export type Cut = 'corps' | 'queue';
+/** Ce que ce monstre laisse au couteau : le matériau principal, puis les autres. */
+export function meat(sheet: BossSheet, cut: Cut): { main: string; others: string[] } {
+  const [trophy] = Object.keys(sheet.trophy);
+  const from = (tail: boolean) => sheet.parts.filter((p) => (p.id === 'queue') === tail).flatMap((p) => Object.keys(p.gives));
+  return cut === 'queue' ? { main: from(true)[0], others: [trophy] } : { main: trophy, others: sheet.parts.length ? [...from(false), ...from(true)] : [trophy] }; // le Béhémoth n'a rien à casser
+}
+/** Un coup de couteau : un matériau. roll : hasard de 0 à 1, fourni par l'appelant ; sure : la gemme est due. */
+export function carve(sheet: BossSheet, cut: Cut, roll: number, sure = false): string {
+  if (sure || roll < CARVE.gem) return gemOf(sheet.id);
+  const { main, others } = meat(sheet, cut);
+  const rest = (roll - CARVE.gem - CARVE.main) / (1 - CARVE.gem - CARVE.main);
+  return rest < 0 ? main : others[Math.min(others.length - 1, Math.floor(rest * others.length))];
+}
+/** La gemme est due : assez de victoires d'affilée sans elle, celle-ci comprise (record l'a déjà comptée). */
+export const owed = (s: Save, foe: string): boolean => (s.dry[foe] ?? 0) >= CARVE.sure;
+/** Il vient de trouver sa gemme : on recompte à partir de zéro. */
+export function lucky(s: Save, foe: string): Save { const dry = { ...s.dry }; delete dry[foe]; return { ...s, dry }; }
+
 /** Tout ce qu'un joueur possède. made : tout ce qu'il a fabriqué ; worn : armure, et accessoires s'il en porte ; weapon : l'arme en main (arsenal.ts). */
 export interface Save {
   bag: Bag; made: string[]; worn: Worn & Charms; weapon: string;
   xp: number; // expérience du compte (rank.ts)
   kills: Bag; // victoires, par monstre
   best: Record<string, number>; // meilleur temps (ms), par monstre
-  dry: Bag; // chasses d'affilée sans sa gemme, par monstre
+  dry: Bag; // victoires d'affilée sans sa gemme, par monstre
   taught: string[]; // leçons déjà proposées ou finies : un type d'arme, ou « vu »
 }
 /** Ce qu'une page d'avant les niveaux n'envoie pas : le serveur garde alors ce qu'il avait. */

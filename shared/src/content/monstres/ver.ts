@@ -5,6 +5,7 @@ export const VER: Monstre = {
     ver_machoire: { name: 'Mâchoire annelée', from: 'Brise les mâchoires du Ver des sables', look: { shape: 'croc', tint: '#d69c46', rank: 3 } },
     ver_dard: { name: 'Dard de pierre', from: 'Tranche la queue du Ver des sables', look: { shape: 'pierre', tint: '#a08c74', rank: 4 } },
     ver_anneau: { name: 'Anneau du désert', from: 'Terrasse le Ver des sables', look: { shape: 'ecaille', tint: '#88303c', rank: 3 } },
+    ver_gemme: { name: 'Rose des sables', from: 'Dépèce le Ver des sables (rare)', look: { shape: 'gemme', tint: '#e2ac7c', rank: 5 } },
   },
   sheet: {
     id: 'ver', rank: 3, hp: 6800, size: 1.8 * BOSS_SIZE, girth: 1.8, pace: 1, turn: 1.6, walkSpeed: 2.2, stopAt: 11,

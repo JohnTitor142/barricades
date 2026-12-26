@@ -5,6 +5,7 @@ export const SALAMANDRE: Monstre = {
     salamandre_braise: { name: 'Braise vivace', from: 'Tranche la crête de la Salamandre', look: { shape: 'queue', tint: '#ff7a1f', rank: 4 } },
     salamandre_poche: { name: 'Poche ardente', from: 'Crève les poches de son dos', look: { shape: 'poche', tint: '#ffb02a', rank: 4 } },
     salamandre_peau: { name: 'Peau ignifuge', from: 'Terrasse la Salamandre', look: { shape: 'fourrure', tint: '#33282c', rank: 4 } },
+    salamandre_gemme: { name: 'Pyrope vivace', from: 'Dépèce la Salamandre (rare)', look: { shape: 'gemme', tint: '#f03c1e', rank: 5 } },
   },
   sheet: {
     id: 'salamandre', rank: 3, hp: 7400, size: 1.2 * BOSS_SIZE, girth: 1.8, pace: 1, turn: 1.6, walkSpeed: 2.4, stopAt: 8.5,

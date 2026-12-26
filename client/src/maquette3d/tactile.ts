@@ -179,6 +179,7 @@ export const TOUCH_HELP = (weapon: string[], spells: string[]): string[] => [
   'Bouton « Suivre » : la caméra garde le monstre devant toi ; éteins-le pour la tourner toi-même',
   'Roulade : d’affilée, elle protège moins, puis tu trébuches (1 s de repos suffit)',
   'Rupture : sur une plaie ouverte, énormes dégâts et le monstre chancelle. Près d’un allié à terre, le bouton devient « Relever » : tiens-le',
+  'Monstre vaincu : approche-toi, le bouton Rupture devient « Dépecer » (3 fois). Une queue tranchée se dépèce aussi, même en plein combat',
   ...spells,
   'Potions, en haut à gauche : 2 s, l’arme se range ; un coup reçu interrompt',
   'Un gros coup te renverse : intouchable, le temps de te relever',

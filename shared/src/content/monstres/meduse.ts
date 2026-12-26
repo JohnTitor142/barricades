@@ -5,6 +5,7 @@ export const MEDUSE: Monstre = {
     meduse_ombrelle: { name: 'Voile d’abysse', from: 'Perce l’ombrelle de la Méduse', look: { shape: 'poche', tint: '#7fd8e8', rank: 4 } },
     meduse_filament: { name: 'Filament pétrifiant', from: 'Tranche les bras de la Méduse', look: { shape: 'soie', tint: '#f2d24a', rank: 4 } },
     meduse_coeur: { name: 'Cœur translucide', from: 'Terrasse la Méduse', look: { shape: 'noyau', tint: '#d46ad0', rank: 4 } },
+    meduse_gemme: { name: 'Opale d’abysse', from: 'Dépèce la Méduse (rare)', look: { shape: 'gemme', tint: '#a8f2e6', rank: 5 } },
   },
   sheet: {
     id: 'meduse', rank: 3, hp: 6000, size: 1.35 * BOSS_SIZE, girth: 1.5, pace: 1, turn: 1.6, walkSpeed: 2.2, stopAt: 7.5,

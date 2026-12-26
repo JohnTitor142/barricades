@@ -22,15 +22,15 @@ export function xpFor(materials: Iterable<string>): number {
   return (OPENS[best - 1] - 1) * LEVEL_XP;
 }
 
-/** Une chasse finie. share : part de ses points de vie qu'on lui a prise ; ms : durée. */
-export interface Hunt { foe: string; won: boolean; share: number; ms: number }
+/** Une chasse finie. share : part de ses points de vie qu'on lui a prise ; ms : durée ; gem : sa queue a déjà donné la gemme. */
+export interface Hunt { foe: string; won: boolean; share: number; ms: number; gem?: boolean }
 export function gainOf(xp: number, { foe, won, share }: Hunt): number {
   return won ? (BOSSES[foe].rank >= rankAt(xp) ? XP.peer : XP.win) : Math.floor(XP.loss * Math.max(0, Math.min(1, share)));
 }
-/** L'expérience, le nombre de victoires et le meilleur temps. */
+/** L'expérience, le nombre de victoires, le meilleur temps, et les victoires sans gemme. */
 export function record(s: Save, hunt: Hunt): Save {
   const next = { ...s, xp: Math.min(MOST_XP, s.xp + gainOf(s.xp, hunt)) };
   if (!hunt.won) return next;
   const ms = Math.max(1, Math.round(hunt.ms));
-  return { ...next, kills: { ...s.kills, [hunt.foe]: (s.kills[hunt.foe] ?? 0) + 1 }, best: { ...s.best, [hunt.foe]: Math.min(s.best[hunt.foe] ?? ms, ms) } };
+  return { ...next, kills: { ...s.kills, [hunt.foe]: (s.kills[hunt.foe] ?? 0) + 1 }, best: { ...s.best, [hunt.foe]: Math.min(s.best[hunt.foe] ?? ms, ms) }, dry: hunt.gem ? s.dry : { ...s.dry, [hunt.foe]: (s.dry[hunt.foe] ?? 0) + 1 } };
 }

@@ -5,6 +5,7 @@ export const TISSEUSE: Monstre = {
     tisseuse_crochet: { name: 'Crochet doré', from: 'Brise les crochets de la Tisseuse', look: { shape: 'croc', tint: '#e8b42c', rank: 4 } },
     tisseuse_fil: { name: 'Fil d’or', from: 'Déchire l’abdomen de la Tisseuse', look: { shape: 'soie', tint: '#f4e2a0', rank: 4 } },
     tisseuse_rubis: { name: 'Œil rubis', from: 'Terrasse la Tisseuse', look: { shape: 'oeil', tint: '#e8243c', rank: 4 } },
+    tisseuse_gemme: { name: 'Cocon d’or', from: 'Dépèce la Tisseuse (rare)', look: { shape: 'gemme', tint: '#f6cc52', rank: 5 } },
   },
   sheet: {
     id: 'tisseuse', rank: 3, hp: 7200, size: 1.05 * BOSS_SIZE, girth: 1.6, pace: 1, turn: 2, walkSpeed: 3.2, stopAt: 8,

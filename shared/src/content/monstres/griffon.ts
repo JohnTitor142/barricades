@@ -5,6 +5,7 @@ export const GRIFFON: Monstre = {
     griffon_bec: { name: 'Bec fendu', from: 'Brise le bec du Griffon', look: { shape: 'corne', tint: '#e8a33a', rank: 3 } },
     griffon_plume: { name: 'Plume d’orage', from: 'Déchire les ailes du Griffon', look: { shape: 'plume', tint: '#e9dcc0', rank: 3 } },
     griffon_serre: { name: 'Serre de Griffon', from: 'Terrasse le Griffon', look: { shape: 'griffe', tint: '#3a3230', rank: 3 } },
+    griffon_gemme: { name: 'Citrine des cimes', from: 'Dépèce le Griffon (rare)', look: { shape: 'gemme', tint: '#f6e05a', rank: 4 } },
   },
   sheet: {
     id: 'griffon', rank: 2, hp: 5600, size: 1.25 * BOSS_SIZE, pace: 1, turn: 1.8, walkSpeed: 2.6, stopAt: 8.5,

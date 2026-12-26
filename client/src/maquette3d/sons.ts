@@ -145,6 +145,7 @@ export function heroSounds(sound: Sound, hero: Chasseur, volume = 1): () => void
     if (began && h.action === 'cast') say('rugissement');
     if (began && h.action === 'vault') say('bond');
     if (h.action === 'drink' && Math.floor(h.t / 36) !== (before.action === 'drink' ? Math.floor(before.t / 36) : -1) && h.t < 110) say('gorgee');
+    if (h.action === 'carve' && [0, 1, 2].some((i) => h.t === ticks(480 + 330 * i))) say('taille');
     if (h.shell > before.shell) say('ecailles');
     else if (h.shell && h.hp < before.hp) say('ecailles_choc'); // elles encaissent une part du coup
     if (h.riposte > before.riposte) say('parfaite');

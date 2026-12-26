@@ -5,6 +5,7 @@ export const SCORPION: Monstre = {
     scorpion_pince: { name: 'Pince d’obsidienne', from: 'Brise les pinces du Scorpion', look: { shape: 'pince', tint: '#5a4a78', rank: 3 } },
     scorpion_dard: { name: 'Dard paralysant', from: 'Tranche la queue du Scorpion', look: { shape: 'dard', tint: '#e6c23a', rank: 4 } },
     scorpion_plaque: { name: 'Plaque de Scorpion', from: 'Terrasse le Scorpion', look: { shape: 'carapace', tint: '#4a3d66', rank: 3 } },
+    scorpion_gemme: { name: 'Onyx venimeux', from: 'Dépèce le Scorpion (rare)', look: { shape: 'gemme', tint: '#8a62dc', rank: 4 } },
   },
   sheet: {
     id: 'scorpion', rank: 2, hp: 6200, size: 1.2 * BOSS_SIZE, girth: 1.9, pace: 1, turn: 2, walkSpeed: 3, stopAt: 8,

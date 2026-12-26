@@ -206,6 +206,15 @@ class Hero:
         self.clip('run', 560, lambda t: self.run(t, 560, 0.46, 0.3, 16, 16, **self.sheathed, **swing_arms(t, 560), flow=34, wind=11))
         self.clip('sprint', 440, lambda t: self.run(t, 440, 0.55, 0.38, 30, 20, **self.sheathed, **swing_arms(t, 440), flow=46, wind=14))
 
+    def carving(self):
+        """Dépecer, arme rangée : un genou à terre, trois coups de couteau, puis il arrache le morceau. Temps : CARVE de shared/src/content/harvest.ts. Le couteau est dans chasseur.ts."""
+        knee = dict(chest=38, pitch=20, head=-6, hips=(0,-0.06,-0.6), foot_L=(0.12,-0.36,0), foot_R=(-0.1,0.5,0), heel_R=62); near, far = (-0.26,-0.36,-0.36), (0.0,-0.68,-0.56)
+        keys = [(0, dict(chest=2, pitch=0, head=0, twist=0, hips=(0,0,-0.02), foot_L=(0.02,-0.06,0), foot_R=(-0.02,0.06,0), heel_R=0, hand_R=(-0.44,-0.06,-0.64), hand_L=(0.44,-0.06,-0.64))), (300, knee | dict(hand_R=(-0.34,-0.3,-0.3), hand_L=(0.24,-0.62,-0.58)))]
+        for i in range(3): t = 430+330*i; keys += [(t, dict(hand_R=far, chest=43, twist=12)), (t+165, dict(hand_R=near, chest=37, twist=-8))]
+        keys += [(1420, dict(hand_R=far, chest=44, twist=8)), (1560, dict(hand_L=(0.2,-0.64,-0.6))), (1700, dict(hand_R=(-0.34,-0.3,-0.5), hand_L=(0.26,-0.52,-0.16), chest=22, twist=-10, head=4)), (1900, dict(hand_L=(0.36,-0.1,-0.6), chest=26, twist=0)),
+            (2200, dict(chest=2, pitch=0, head=0, hips=(0,0,-0.02), foot_L=(0.02,-0.06,0), foot_R=(-0.02,0.06,0), heel_R=0, hand_R=(-0.44,-0.06,-0.64), hand_L=(0.44,-0.06,-0.64)))]
+        self.keyed('carve', 2200, keys, **self.sheathed, flow=14, wind=7)
+
     def rolls(self, ms, drawn):
         """Roulade arme rangée, puis arme sortie (`drawn` = comment il la tient)."""
         rig = self.rig; q = ms/500
@@ -267,4 +276,4 @@ class Hero:
 
     def export(self, path):
         print('mains loin de la poignée (m) :', {n: round(x, 2) for n, x in self.gaps.items() if x > 0.05} or 'aucune')
-        self.rig.export(path)
+        self.rig.export(path, step=1)  # toutes les images : à 30 par seconde, un coup rapide perdrait son geste

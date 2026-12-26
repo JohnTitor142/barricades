@@ -40,6 +40,7 @@ try {
     same('jamais deux fois', await bag(page), { aiguillon: 1, corne: 2 });
     same('un vrai coup le termine', await kill(page), 'won');
     same('victoire : les écailles en plus', await bag(page), { aiguillon: 1, corne: 2, ecaille: 3 });
+    await page.evaluate(() => { const m = window.maquette3d; m.keys.add('KeyG'); for (let i = 0; i < 70; i++) m.step(1000 / 60); m.keys.delete('KeyG'); }); // rien à dépecer ici : tools/chasse.mjs s'en charge
     await page.waitForFunction(() => !document.getElementById('menu').hidden, null, { timeout: 5000 });
     same('le menu montre ce que ce combat a donné', await page.evaluate(() => Object.fromEntries([...document.querySelectorAll('#satchel .cell')].filter((d) => d.querySelector('em')).map((d) => [d.value, d.querySelector('em').textContent]))), { corne: '+2', aiguillon: '+1', ecaille: '+3' });
     if (shots) await page.screenshot({ path: `${shots}-menu.png` });

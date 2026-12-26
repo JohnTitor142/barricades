@@ -139,6 +139,7 @@ export class Satchel {
     this.won = addLoot(this.won, loot);
     for (const [id, n] of Object.entries(loot)) {
       const line = document.createElement('div');
+      line.className = id.endsWith('_gemme') ? 'gem' : '';
       line.innerHTML = `${icon(id)}<b>+${n}</b> ${MATERIALS[id].name}`;
       find('loot').append(line);
       setTimeout(() => line.remove(), 5000);

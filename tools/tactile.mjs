@@ -108,9 +108,9 @@ async function phone([name, { defaultBrowserType, ...device }]) {
   check('lâcher à côté ne change rien', !await page.locator('#carried').count() && (await slot('bottes')).includes('ailées'));
 
   // ---- Le combat ---- (la page n'avance plus toute seule : on compte les ticks)
-  const fight = async (weapon) => {
+  const fight = async (weapon, button = '#train') => {
     if (weapon) await page.evaluate((w) => { document.querySelector('[data-tab=armes]').click(); document.querySelector(`#hunter [value=${w}]`).dispatchEvent(new MouseEvent('dblclick', { bubbles: true })); }, weapon);
-    await page.tap('#train');
+    await page.tap(button);
     await page.waitForFunction(() => document.getElementById('menu').hidden);
     await page.waitForTimeout(700); // au moins une image, pour les noms des coups
     await page.evaluate(() => { const m = window.maquette3d; document.getElementById('auto').checked = false; m.stop(); m.place(0, 14, 0, 0, 0); m.view.face(-Math.PI / 2); });
@@ -261,6 +261,25 @@ async function phone([name, { defaultBrowserType, ...device }]) {
   await page.evaluate(() => { window.maquette3d.hero.h.hp = 30; });
   await touch(1, ...await middle('#flasks .spell:nth-child(1)')); await run(3); a = await see(); await lift(1);
   check('potion', a.action === 'drink' || a.action === 'sheathe', a.action);
+
+  // ---- La récolte : le bouton Rupture dépèce, « Terminer » se tient ----
+  await run(200); await menu();
+  await fight('epee', '#fight');
+  await page.evaluate(() => { const m = window.maquette3d; m.sim.hp = 1; for (let i = 0; i < 900 && !m.state().over; i++) { const b = m.targets().balls.toSorted((p, q) => p.h - p.r - q.h + q.r)[0]; m.hero.h.hp = 100; if (i % 90 === 0) m.hero.pos.set(b.x, 0, b.y + b.r + 1.5); m.play({ aim: Math.atan2(b.y - m.hero.pos.z, b.x - m.hero.pos.x), left: i % 20 === 0 }); m.step(1000 / 60); } m.play(null); });
+  check('un vrai coup termine le monstre', await page.evaluate(() => window.maquette3d.state().over) === 'won');
+  await run(200);
+  await page.evaluate(() => { const m = window.maquette3d; m.hero.pos.set(m.sim.x, 0, m.sim.y + 4); m.step(16); m.advance(1); });
+  await page.waitForTimeout(600);
+  await shot('recolte');
+  check('récolte : cibles', !(await targets('#hud')).length, (await targets('#hud')).join(', '));
+  check('récolte : le bouton dit « Dépecer »', (await page.textContent('[data-press=burst]')).trim() === 'Dépecer', (await page.textContent('[data-press=burst]')).trim());
+  await touch(1, ...await middle('[data-press=burst]')); await run(100); a = await see(); await lift(1);
+  check('récolte : le bouton dépèce', a.action === 'carve', a.action);
+  await run(100);
+  await touch(1, ...await middle('#harvest-done')); await run(30); await lift(1); await run(60);
+  check('récolte : « Terminer » effleuré ne suffit pas', await page.evaluate(() => Boolean(window.maquette3d.gather)));
+  await touch(1, ...await middle('#harvest-done')); await run(70); await lift(1);
+  check('récolte : « Terminer » tenu ramène au menu', await page.evaluate(() => !window.maquette3d.gather && !document.getElementById('menu').hidden));
 
   // ---- Téléphone debout : pause et consigne ----
   await load(page);

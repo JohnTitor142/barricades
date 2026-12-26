@@ -5,6 +5,7 @@ export const TIGRE: Monstre = {
     tigre_sabre: { name: 'Sabre d’ivoire', from: 'Brise les sabres du Tigre-foudre', look: { shape: 'croc', tint: '#f2e8c8', rank: 4 } },
     tigre_queue: { name: 'Queue à étincelles', from: 'Tranche la queue du Tigre-foudre', look: { shape: 'queue', tint: '#f2d22a', rank: 3 } },
     tigre_fourrure: { name: 'Fourrure d’orage', from: 'Terrasse le Tigre-foudre', look: { shape: 'fourrure', tint: '#35488c', rank: 3 } },
+    tigre_gemme: { name: 'Pierre de foudre', from: 'Dépèce le Tigre-foudre (rare)', look: { shape: 'gemme', tint: '#ffe640', rank: 4 } },
   },
   sheet: {
     id: 'tigre', rank: 2, hp: 6000, size: 1.15 * BOSS_SIZE, girth: 1.4, pace: 1, turn: 2.4, walkSpeed: 3.6, stopAt: 8,

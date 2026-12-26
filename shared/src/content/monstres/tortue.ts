@@ -5,6 +5,7 @@ export const TORTUE: Monstre = {
     tortue_basalte: { name: 'Écaille de basalte', from: 'Fends le cratère de la Tortue-volcan', look: { shape: 'carapace', tint: '#6a5a62', rank: 4 } },
     tortue_bec: { name: 'Bec de braise', from: 'Brise le bec de la Tortue-volcan', look: { shape: 'corne', tint: '#e8a050', rank: 4 } },
     tortue_coeur: { name: 'Cœur de lave', from: 'Terrasse la Tortue-volcan', look: { shape: 'noyau', tint: '#ff7a2a', rank: 4 } },
+    tortue_gemme: { name: 'Obsidienne vive', from: 'Dépèce la Tortue-volcan (rare)', look: { shape: 'gemme', tint: '#d6502e', rank: 5 } },
   },
   sheet: {
     id: 'tortue', rank: 4, hp: 8000, size: 2.1 * BOSS_SIZE, girth: 2.1, pace: 0.8, turn: 1, walkSpeed: 1.1, stopAt: 12.5,

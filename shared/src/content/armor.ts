@@ -50,22 +50,22 @@ const ROWS: Record<string, Record<Slot, Row>> = {
   },
   behemoth: {
     casque: { name: 'Crâne du colosse', defense: 6, cost: { cuir: 3 }, ...tough(10) },
-    plastron: { name: 'Carapace du colosse', defense: 12, cost: { cuir: 5 }, ...tough(10) },
+    plastron: { name: 'Carapace du colosse', defense: 12, cost: { cuir: 5, behemoth_gemme: 1 }, ...tough(10) },
     bottes: { name: 'Pattes du colosse', defense: 6, cost: { cuir: 3 }, ...tough(5) },
   },
   vouivre: {
     casque: { name: 'Heaume à cornes', defense: 4, cost: { corne: 2, ecaille: 2 }, ...cast('casque') },
-    plastron: { name: 'Cuirasse d’écailles', defense: 9, cost: { ecaille: 4, aiguillon: 1, cuir: 2 }, ...cast('plastron') },
+    plastron: { name: 'Cuirasse d’écailles', defense: 9, cost: { ecaille: 4, aiguillon: 1, cuir: 2, vouivre_gemme: 1 }, ...cast('plastron') },
     bottes: { name: 'Grèves ailées', defense: 4, cost: { membrane: 2, cuir: 2 }, ...cast('bottes') },
   },
   long: {
     casque: { name: 'Coiffe du fleuve', defense: 6, cost: { jade: 3, perle: 1 }, ...quick('casque') },
-    plastron: { name: 'Plastron de jade', defense: 13, cost: { jade: 6, perle: 1 }, ...quick('plastron') },
+    plastron: { name: 'Plastron de jade', defense: 13, cost: { jade: 6, perle: 1, long_gemme: 1 }, ...quick('plastron') },
     bottes: { name: 'Bottes du courant', defense: 6, cost: { jade: 4 }, ...quick('bottes') },
   },
   astre: {
     casque: { name: 'Couronne de nuit', defense: 8, cost: { eclat: 4, coeur: 1 }, ...fierce('casque') },
-    plastron: { name: 'Cuirasse céleste', defense: 16, cost: { eclat: 7, coeur: 1 }, ...fierce('plastron') },
+    plastron: { name: 'Cuirasse céleste', defense: 16, cost: { eclat: 7, coeur: 1, astre_gemme: 1 }, ...fierce('plastron') },
     bottes: { name: 'Pas de l’éclipse', defense: 8, cost: { eclat: 5 }, ...fierce('bottes') },
   },
 };

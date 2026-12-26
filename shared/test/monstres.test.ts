@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import { ARENA, createBoss, moveBoss, tickAttack, tickShots } from '../src/boss.ts';
 import { ARMS } from '../src/content/arsenal.ts';
 import { BOSSES } from '../src/content/bosses.ts';
-import { MATERIALS } from '../src/content/materials.ts';
+import { MATERIALS, gemOf } from '../src/content/materials.ts';
 import { MONSTRES } from '../src/content/monstres/index.ts';
 
 const ASSETS = new URL('../../client/src/maquette3d/assets/', import.meta.url);
@@ -15,7 +15,7 @@ test('monstres : une fiche, un modèle et des matériaux à soi pour chacun', ()
   assert.equal(new Set(MONSTRES.flatMap((m) => Object.keys(m.materials))).size, MONSTRES.flatMap((m) => Object.keys(m.materials)).length);
   for (const { sheet, materials } of MONSTRES) {
     assert.ok(existsSync(new URL(`monstres/${sheet.id}.glb`, ASSETS)), `${sheet.id} : modèle absent`);
-    const given = [sheet.trophy, ...sheet.parts.map((p) => p.gives)].flatMap((bag) => Object.keys(bag));
+    const given = [sheet.trophy, ...sheet.parts.map((p) => p.gives), { [gemOf(sheet.id)]: 1 }].flatMap((bag) => Object.keys(bag));
     assert.deepEqual([...new Set(given)].sort(), Object.keys(materials).sort(), `${sheet.id} : ses matériaux sont ceux qu'il donne`);
     for (const [id, m] of Object.entries(materials)) assert.ok(id.startsWith(`${sheet.id}_`) ? m.look : ['long', 'astre'].includes(sheet.id), id); // ces deux-là avaient déjà leurs matériaux
   }

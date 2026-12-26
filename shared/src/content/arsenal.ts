@@ -1,5 +1,6 @@
 // Les armes qu'on collectionne. Un modèle garde les coups et la portée de son type (weapons.ts) : seuls changent sa force, son élément et son allure.
 import type { Charge } from '../ailments.ts';
+import { gemOf } from './materials.ts';
 import { MONSTRES } from './monstres/index.ts';
 
 export interface Arm {
@@ -59,6 +60,7 @@ function prize([monster, kind, level, power, charge, dose, name, help, take]: Pr
   if (!sheet) return [];
   const cost: Record<string, number> = {};
   [sheet.trophy, ...sheet.parts.map((p) => p.gives)].forEach((bag, i) => { if (take[i]) cost[Object.keys(bag)[0]] = take[i]; });
+  cost[gemOf(monster)] = 1; // sa panoplie n'existe pas encore : la gemme du set est sur l'arme (une seule par set, vérifié dans harvest.test.ts)
   return [[`${kind}_${monster}`, { kind, level, power, charge: charge && { kind: charge, value: Math.round((TOUCH[kind] * dose) / 10) * 10 }, name, help, cost }]];
 }
 

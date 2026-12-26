@@ -48,6 +48,13 @@
     #reticle::after { content: ''; position: absolute; width: 4px; height: 4px; margin: -2px; background: currentColor; box-shadow: 0 0 0 1px #000a; } #reticle span { position: absolute; left: 26px; top: 10px; font-weight: 700; font-size: 14px; white-space: nowrap; }
     #loot { position: absolute; left: 20px; bottom: 90px; display: flex; flex-direction: column; gap: 6px; font-size: 17px; }
     #loot div { display: flex; align-items: center; gap: 8px; padding: 5px 14px 5px 8px; background: linear-gradient(90deg, #15120fe6 70%, #15120f00); animation: loot 5s forwards; } #loot b { color: #f1cf7a; }
+    #loot .gem { background: linear-gradient(90deg, #5a4312f2 70%, #5a431200); color: #fff0b8; font-weight: 700; }
+    /* La récolte : le bandeau prend la place des barres du monstre */
+    #harvest { display: none; } .gather #boss-bar { display: none; }
+    .gather #harvest { position: absolute; top: 14px; left: 50%; transform: translateX(-50%); display: grid; grid-template-columns: auto auto; gap: 4px 14px; align-items: center; padding: 8px 16px 10px; background: #15120fd9; border: 1px solid #8a7452; border-radius: 6px; font-size: 16px; white-space: nowrap; }
+    #harvest-time { font: 700 26px Georgia, serif; color: #f1cf7a; } #harvest.late #harvest-time { color: #ff8f7a; }
+    #harvest-done { grid-column: 1 / -1; pointer-events: auto; touch-action: none; font-size: 14px; padding: 6px 14px; border-color: #8a7452; background: linear-gradient(90deg, #7c5a20 calc(var(--held, 0) * 100%), #2a241e 0); }
+    .touch #harvest { top: max(8px, env(safe-area-inset-top)); padding: 5px 12px 7px; font-size: 14px; } .touch #harvest-time { font-size: 20px; } .touch #harvest-done { min-height: 42px; }
     @keyframes loot { from { opacity: 0; transform: translateX(-30px); } 6%, 85% { opacity: 1; transform: none; } to { opacity: 0; } }
     /* Une icône : une case de la planche assets/icones.png, agrandie sans flou */
     .ico { flex: none; display: block; width: var(--s, 40px); height: var(--s, 40px); image-rendering: pixelated; background: var(--icones) calc(-1 * var(--x) * var(--s, 40px)) calc(-1 * var(--y) * var(--s, 40px)) / calc(var(--colonnes) * var(--s, 40px)) calc(var(--rangees) * var(--s, 40px)); }
@@ -84,7 +91,7 @@
     #satchel b { top: auto; bottom: 1px; font-size: 19px; } #satchel em { position: absolute; left: 5px; top: 2px; font-style: normal; font-weight: 700; color: #9dffc0; }
     .stars { font-style: normal; color: #ffd54a; font-size: 11px; letter-spacing: -1px; } .cell .stars { position: absolute; left: 4px; bottom: 1px; }
     #card { background: #14100c; border: 1px solid #4a3f30; border-radius: 5px; padding: 11px; font-size: 14px; line-height: 1.35; display: flex; flex-direction: column; gap: 4px; box-sizing: border-box; height: 462px; overflow-y: auto; } /* hauteur fixe : changer d'objet ne déplace rien */
-    #card .name { display: grid; grid-template-columns: 76px 1fr; gap: 0 10px; align-items: center; } #card .name .photo { --s: 72px; height: 76px; } #card .name h3 { font-size: 18px; line-height: 1.15; } #card .cost { --s: 32px; } #card .cost li { grid-template-columns: 32px 1fr auto; } #card .cost small { font-size: 11.5px; } #card .acts button { padding: 6px 4px; }
+    #card .name { display: grid; grid-template-columns: 76px 1fr; gap: 0 10px; align-items: center; } #card .name .photo { --s: 72px; height: 76px; } #card .name h3 { font-size: 18px; line-height: 1.15; } #card .cost { --s: 32px; } #card .cost li { grid-template-columns: 32px 1fr auto; } #card .cost small { font-size: 11px; line-height: 1.12; } #card .acts button { padding: 6px 4px; }
     #card .set { font-size: 13px; } #card .set button { padding: 3px 9px; margin-top: 4px; font-size: 13px; }
     #card h3, #tip h3 { margin: 2px 0 0; font: 700 19px Georgia, serif; color: #f1e3c4; } #card p, #tip p { margin: 0; } #card .kind, #tip .kind { color: #cbbda4; font-size: 13px; } #card .kind::first-letter, #tip .kind::first-letter { text-transform: uppercase; } #card .stars, #tip .stars { font-size: 13px; }
     .photo { --s: 120px; display: grid; place-items: center; height: 128px; background: radial-gradient(circle, var(--lit), var(--deep) 72%); border: 1px solid var(--hue); border-radius: 4px; }
@@ -257,6 +264,7 @@
         <div class="way" id="way-burst"><kbd>F</kbd><b>Rupture</b><small></small></div>
       </div>
       <div id="loot"></div>
+      <div id="harvest"><b id="harvest-time"></b><span id="harvest-left"></span><button id="harvest-done" tabindex="-1"></button></div>
       <div id="reticle" hidden><i></i><span></span></div>
       <div id="keys">Échap : menu et commandes</div>
       <div id="banner"></div>

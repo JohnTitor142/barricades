@@ -269,6 +269,15 @@ def loot():
     save('forge', mix(1.8, *blow(0, 0.7), *blow(0.26, 0.8), *blow(0.52, 1), (0.6, 0.35, whoosh(0.8, 3000, 5200, 2400, 1.2, 0.1))), -18, 0.3)
 
 
+def carving():
+    """Dépecer : le couteau entre dans la peau, scie, et la chair cède. Puis la gemme : un éclat clair qui monte et reste en l'air."""
+    for i in range(1, 4):
+        saw = 1 + 0.7 * np.sign(np.sin(2 * np.pi * (30 + 4 * i) * T(0.26)))
+        save(f'taille_{i}', mix(0.5, (0, 0.9, thump(0.12, 210 + 20 * i, 80, 0.035, 2)), (0.02, 1, band(noise(0.26), 500 + 80 * i, 3800) * saw * curve(0.26, (0, 0.2), (0.3, 1), (1, 0))), (0.03, 0.35, ring(0.3, [2300 + 170 * i, 3650], 0.05, 0.6)),
+                                 (0.16, 0.6, crackle(0.16, 14, 400, 2600, 0.007, 1))), -19, 0.12)
+    save('gemme', mix(2.6, *[(0.09 * i, 0.55 + 0.05 * i, ring(1.6 - 0.1 * i, [f, 2 * f, 3.01 * f], 0.42)) for i, f in enumerate([659, 880, 1109, 1319, 1760])], (0.45, 0.35, high(noise(1.2), 6000) * decay(1.2, 0.3, 0.05)), (0, 0.6, thump(0.3, 150, 70, 0.09))), -14, 0.5, 1.4)
+
+
 def potion():
     """Une gorgée : deux bulles graves qui montent, et un peu de liquide."""
     glug = lambda a, b: unit(np.sin(2 * np.pi * np.cumsum(np.linspace(a, b, len(T(0.13)))) / SR) * np.hanning(len(T(0.13))))
@@ -404,7 +413,7 @@ def voices():
 if __name__ == '__main__':
     folder, only = Path(sys.argv[1]), sys.argv[2:]
     folder.mkdir(parents=True, exist_ok=True)
-    for group in (hunters, monsters, interface, breaks, spells, bow, loot, potion, falls, wounds, voices): group()
+    for group in (hunters, monsters, interface, breaks, spells, bow, loot, potion, falls, wounds, voices, carving): group()  # un nouveau groupe va à la fin : le hasard des autres ne change pas
     for name, x in OUT.items():
         if only and name not in only: continue
         if not np.isfinite(x).all(): raise SystemExit(f'{name} : valeurs invalides')

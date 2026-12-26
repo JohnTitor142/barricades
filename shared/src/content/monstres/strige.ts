@@ -5,6 +5,7 @@ export const STRIGE: Monstre = {
     strige_aigrette: { name: 'Aigrette de Strige', from: 'Brise les aigrettes de la Strige', look: { shape: 'corne', tint: '#e8b848', rank: 3 } },
     strige_plume: { name: 'Plume de nuit', from: 'Déchire les ailes de la Strige', look: { shape: 'plume', tint: '#5a4a9a', rank: 3 } },
     strige_oeil: { name: 'Prunelle d’or', from: 'Terrasse la Strige', look: { shape: 'oeil', tint: '#ffc233', rank: 3 } },
+    strige_gemme: { name: 'Pierre de lune', from: 'Dépèce la Strige (rare)', look: { shape: 'gemme', tint: '#d6d0ff', rank: 4 } },
   },
   sheet: {
     id: 'strige', rank: 2, hp: 5400, size: 1.4 * BOSS_SIZE, girth: 1.5, pace: 1, turn: 1.8, walkSpeed: 2.2, stopAt: 7,

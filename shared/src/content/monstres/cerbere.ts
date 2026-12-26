@@ -5,6 +5,7 @@ export const CERBERE: Monstre = {
     cerbere_collier: { name: 'Maillon de la chaîne', from: 'Brise les colliers du Cerbère', look: { shape: 'corne', tint: '#8a8f9c', rank: 4 } },
     cerbere_serpent: { name: 'Crochet du serpent', from: 'Tranche la queue du Cerbère', look: { shape: 'croc', tint: '#7ac25a', rank: 4 } },
     cerbere_braise: { name: 'Cœur de braise', from: 'Terrasse le Cerbère', look: { shape: 'noyau', tint: '#ff7a2a', rank: 4 } },
+    cerbere_gemme: { name: 'Grenat du gardien', from: 'Dépèce le Cerbère (rare)', look: { shape: 'gemme', tint: '#d8283a', rank: 5 } },
   },
   sheet: {
     id: 'cerbere', rank: 3, hp: 6000, size: 1.5 * BOSS_SIZE, girth: 2, pace: 1, turn: 2, walkSpeed: 3.2, stopAt: 9.5,

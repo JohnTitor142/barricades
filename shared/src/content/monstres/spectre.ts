@@ -5,6 +5,7 @@ export const SPECTRE: Monstre = {
     spectre_couronne: { name: 'Éclat de couronne', from: 'Brise la couronne du Spectre', look: { shape: 'cristal', tint: '#bfeaff', rank: 4 } },
     spectre_lame: { name: 'Lame de givre', from: 'Brise la faux du Spectre', look: { shape: 'pince', tint: '#8fd4f4', rank: 4 } },
     spectre_flamme: { name: 'Flamme sans corps', from: 'Terrasse le Spectre', look: { shape: 'noyau', tint: '#4fb0ff', rank: 4 } },
+    spectre_gemme: { name: 'Larme gelée', from: 'Dépèce le Spectre (rare)', look: { shape: 'gemme', tint: '#8ed8ff', rank: 5 } },
   },
   sheet: {
     id: 'spectre', rank: 4, hp: 5000, size: 1.4 * BOSS_SIZE, girth: 1.4, pace: 1, turn: 1.6, walkSpeed: 2.2, stopAt: 8,
