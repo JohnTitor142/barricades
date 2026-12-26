@@ -1,11 +1,16 @@
-// Décors d'arène à l'essai (touche H, docs/GRAPHISMES.md) : une carrière pour le golem, une aire sur la lave pour la vouivre.
+// Décors d'arène à l'essai (touche H, docs/GRAPHISMES.md) : une carrière pour le golem, une grotte pour la vouivre.
 // Décor seulement, aucune règle touchée. Ce qui a du volume est HORS du cercle de jeu, ou assez bas pour ne rien cacher (14 cm).
 import * as THREE from 'three';
 import { ARENA } from '../../../shared/src/boss.ts';
 import { toon } from './scene.ts';
 
-/** Ce qu'un décor remplace dans l'arène ordinaire (noms posés par buildArena). */
-const REPLACED = ['sol', 'muret', 'pilier'];
+/** Ce que chaque décor remplace dans l'arène ordinaire (noms posés par buildArena). La grotte n'a ni ciel ni plaine. */
+const REPLACED: Record<string, string[]> = {
+  golem: ['sol', 'muret', 'pilier', 'lointain'],
+  vouivre: ['sol', 'muret', 'pilier', 'lointain', 'ciel', 'plaine', 'socle'],
+};
+/** La brume de la grotte : sombre et proche. */
+const CAVE_HAZE = new THREE.Fog(0x2b1512, 80, 260);
 /** Près du bord, rien de haut : la caméra regarde le chasseur de derrière, par-dessus le décor. */
 const cap = (r: number) => 1.5 + 0.4 * (r - ARENA);
 
@@ -13,10 +18,12 @@ export class Decors {
   private readonly scene: THREE.Scene;
   private readonly groups: Record<string, THREE.Group>;
   private shown = '';
+  private readonly haze: THREE.Scene['fog'];
 
   /** À construire avant Ambiance, qui assombrit tout le décor présent. */
   constructor(scene: THREE.Scene) {
     this.scene = scene;
+    this.haze = scene.fog;
     this.groups = { golem: carriere(), vouivre: aire() };
     for (const g of Object.values(this.groups)) { g.visible = false; scene.add(g); }
   }
@@ -27,7 +34,8 @@ export class Decors {
     if (next === this.shown) return;
     this.shown = next;
     for (const [id, g] of Object.entries(this.groups)) g.visible = id === next;
-    for (const o of this.scene.children) if (REPLACED.includes(o.name)) o.visible = !next;
+    for (const o of this.scene.children) if (REPLACED.vouivre.includes(o.name)) o.visible = !REPLACED[next]?.includes(o.name);
+    this.scene.fog = next === 'vouivre' ? CAVE_HAZE : this.haze;
   }
 }
 
@@ -66,14 +74,14 @@ const block = new THREE.BoxGeometry(1, 1, 1);
 
 /** Le relief du sol : dalles affleurantes et cailloux. Très bas, rien qui gêne la course ni cache un effet. */
 function relief({ many, inside, spot, between, random }: Kit, slab: number, pebble: number): void {
-  many(230, new THREE.CylinderGeometry(1, 1.25, 1, 6), slab, () => {
+  many(60, new THREE.CylinderGeometry(1, 1.25, 1, 6), slab, () => {
     const [a, r] = inside(2);
     const h = between(0.09, 0.14);
     spot.position.set(Math.cos(a) * r, h / 2, Math.sin(a) * r);
     spot.rotation.y = random() * 6.3;
     spot.scale.set(between(0.6, 2), h, between(0.5, 1.4));
   });
-  many(1300, rock, pebble, () => {
+  many(450, rock, pebble, () => {
     const [a, r] = inside(0.5);
     const s = between(0.06, 0.17);
     spot.position.set(Math.cos(a) * r, s * 0.4, Math.sin(a) * r);
@@ -174,14 +182,17 @@ function carriere(): THREE.Group {
   return group;
 }
 
-/** L'aire de la vouivre : un plateau de basalte au milieu de la lave, des orgues rocheuses, les restes de ses proies, ses nids. */
+/** L'antre de la vouivre : une grotte, un plateau de basalte au-dessus de la lave, les restes de ses proies, ses nids. */
 function aire(): THREE.Group {
   const k = kit(61);
   const { group, random, between, spot, many, around, turn } = k;
   floor(group, random, { base: '#4a4044', patches: [[480, '#38303466', 8, 40], [360, '#5c4c4a66', 6, 28], [90, '#6e3a2a55', 8, 26]], grit: ['#776a6c', '#5f5356'], marks: ['#6f6568', '#665c60'] });
   relief(k, 0x584c50, 0x6a5c5e);
 
-  // La lave, au-delà du bord : des croûtes noires dans un lac orange.
+  // La grotte : un plateau qui tombe à pic sur un lac de lave, et une paroi tout autour.
+  const EDGE = ARENA + 3.5; // bord du plateau
+  const DEEP = -1.8; // niveau de la lave : plus bas, le bord du plateau la cacherait
+  const WALL = ARENA + 28;
   const crust = Object.assign(document.createElement('canvas'), { width: 256, height: 256 });
   const pen = crust.getContext('2d')!;
   pen.fillStyle = '#e8661c';
@@ -194,34 +205,72 @@ function aire(): THREE.Group {
   for (let i = 0; i < 130; i++) blob(random() < 0.5 ? '#3a1712' : '#5a2014', random() * 256, random() * 256, between(9, 26));
   const map = new THREE.CanvasTexture(crust);
   Object.assign(map, { colorSpace: THREE.SRGBColorSpace, magFilter: THREE.NearestFilter, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping });
-  map.repeat.set(9, 9);
-  const lava = new THREE.Mesh(new THREE.RingGeometry(ARENA + 7, ARENA + 110, 96, 1).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map }));
-  lava.position.y = -0.1;
+  map.repeat.set(7, 7);
+  const lava = new THREE.Mesh(new THREE.RingGeometry(EDGE - 3, WALL + 8, 96, 1).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map }));
+  lava.position.y = DEEP;
   group.add(lava);
-
-  // Le bord du plateau : roches sombres, puis une rive déchiquetée.
-  for (const [count, from, to, small, big] of [[150, 0.9, 2.8, 0.6, 1.8], [130, 5.5, 8.5, 1, 2.4]] as const) {
-    many(count, rock, 0x54464a, (i) => {
-      const s = between(small, big);
-      around(turn(i, count), ARENA + between(from, to), s * 0.3);
-      spot.rotation.set(random() * 6.3, random() * 6.3, random() * 6.3);
-      spot.scale.set(s, s * between(0.6, 1), s);
-    });
+  const stone = toon(0x4a3d40);
+  const lip = new THREE.Mesh(new THREE.RingGeometry(ARENA + 0.7, EDGE, 96, 1).rotateX(-Math.PI / 2), stone);
+  lip.receiveShadow = true;
+  group.add(lip);
+  /** Une surface de roche brute autour du centre : bosselée, à facettes franches. */
+  const rough = (top: number, bottom: number, from: number, to: number, around: number, up: number, bump: number) => {
+    const shape = new THREE.CylinderGeometry(top, bottom, to - from, around, up, true);
+    const at = shape.getAttribute('position');
+    const push = Array.from({ length: (around) * (up + 1) }, () => between(-bump, bump));
+    for (let i = 0; i < at.count; i++) { // la couture (dernière colonne = première) reste fermée
+      const d = push[Math.floor(i / (around + 1)) * around + ((i % (around + 1)) % around)];
+      const r = Math.hypot(at.getX(i), at.getZ(i));
+      at.setXYZ(i, at.getX(i) * (1 + d / r), at.getY(i), at.getZ(i) * (1 + d / r));
+    }
+    const facets = shape.toNonIndexed();
+    facets.computeVertexNormals();
+    facets.translate(0, (from + to) / 2, 0);
+    return facets;
+  };
+  // Le flanc du plateau, qu'on voit descendre vers la lave.
+  group.add(new THREE.Mesh(rough(EDGE, EDGE - 1.2, DEEP - 1, -0.02, 110, 2, 0.9), stone));
+  // La paroi : seules ses faces tournées vers l'intérieur sont dessinées. Quand la caméra est derrière, elle voit à travers.
+  const shape = rough(WALL - 9, WALL + 2, DEEP - 1, 46, 56, 10, 4.5);
+  const at = shape.getAttribute('position');
+  const [hot, cold, dark, mix] = [new THREE.Color(0xff7a2a), new THREE.Color(0x6a4a46), new THREE.Color(0x24181c), new THREE.Color()];
+  const shades: number[] = [];
+  for (let i = 0; i < at.count; i += 3) { // une couleur par facette : rougie par la lave en bas, noire en haut
+    const y = (at.getY(i) + at.getY(i + 1) + at.getY(i + 2)) / 3;
+    if (y < 7) mix.copy(hot).lerp(cold, Math.max(0, (y - DEEP) / (7 - DEEP)));
+    else mix.copy(cold).lerp(dark, Math.min(1, (y - 7) / 18));
+    mix.multiplyScalar(between(0.7, 1.3));
+    for (let k = 0; k < 3; k++) shades.push(mix.r, mix.g, mix.b);
   }
-  // Orgues de basalte : des bouquets de prismes qui sortent de la lave.
-  const column = new THREE.CylinderGeometry(1, 1, 1, 6);
-  const organs = Array.from({ length: 34 }, (_, i) => ({ a: turn(i, 34), r: ARENA + (i % 2 ? between(11, 19) : between(24, 42)) }));
-  many(organs.length * 7, column, 0x55474e, (i) => {
-    const organ = organs[Math.floor(i / 7)];
-    const n = i % 7; // un au milieu, six autour
-    const r = organ.r + (n ? Math.sin(n) * 2.4 : 0);
-    const h = cap(r) * (n ? between(0.35, 0.85) : 1.1);
-    around(organ.a + (n ? (Math.cos(n) * 2.4) / organ.r : 0), r, h / 2 - 1);
-    spot.scale.set(1.45, h + 1, 1.45);
-  }, { vary: 0.2 });
+  shape.setAttribute('color', new THREE.Float32BufferAttribute(shades, 3));
+  const rock3 = toon(0xffffff);
+  Object.assign(rock3, { side: THREE.BackSide, vertexColors: true });
+  group.add(new THREE.Mesh(shape, rock3));
+
+  // Quelques roches sur la lèvre du plateau.
+  many(110, rock, 0x54464a, (i) => {
+    const s = between(0.5, 1.4);
+    around(turn(i, 110), ARENA + between(1.2, 2.8), s * 0.3);
+    spot.rotation.set(random() * 6.3, random() * 6.3, random() * 6.3);
+    spot.scale.set(s, s * between(0.6, 1), s);
+  });
+  // Stalagmites qui montent de la lave, stalactites accrochées haut à la paroi.
+  const spike = new THREE.ConeGeometry(1, 1, 6);
+  many(70, spike, 0x6a5052, (i) => {
+    const r = ARENA + between(7, 20);
+    const top = between(1, cap(r));
+    around(turn(i, 90), r, (top + DEEP) / 2);
+    spot.scale.set(between(1.6, 3.4), top - DEEP, between(1.6, 3.4));
+  }, { vary: 0.22 });
+  many(130, spike, 0x4c3a3c, (i) => {
+    const h = between(5, 15);
+    around(turn(i, 130), WALL - between(4, 8), between(14, 30) - h / 2);
+    spot.rotation.set(Math.PI, 0, 0);
+    spot.scale.set(between(0.8, 2), h, between(0.8, 2));
+  }, { shade: false, vary: 0.22 });
   // Les restes de ses proies : des cages thoraciques à moitié enfouies.
   const rib = new THREE.TorusGeometry(1, 0.11, 5, 12, Math.PI);
-  const remains = Array.from({ length: 5 }, (_, i) => ({ a: turn(i, 5) + 0.35, r: ARENA + between(3.5, 4.5), lean: between(-0.3, 0.3) }));
+  const remains = Array.from({ length: 5 }, (_, i) => ({ a: turn(i, 5) + 0.35, r: ARENA + between(2.4, 3), lean: between(-0.3, 0.3) }));
   many(remains.length * 5, rib, 0xd8ccb0, (i) => {
     const bones = remains[Math.floor(i / 5)];
     const n = i % 5;
@@ -231,7 +280,7 @@ function aire(): THREE.Group {
     spot.scale.set(s, s * 1.15, s);
   });
   // Ses nids : des couronnes de branches et leurs œufs.
-  const nests = Array.from({ length: 4 }, (_, i) => ({ a: turn(i, 4) + 1.1, r: ARENA + 4.5 }));
+  const nests = Array.from({ length: 4 }, (_, i) => ({ a: turn(i, 4) + 1.1, r: ARENA + 2.6 }));
   const centre = (n: number) => [Math.cos(nests[n].a) * nests[n].r, Math.sin(nests[n].a) * nests[n].r] as const;
   many(nests.length * 40, block, 0x6b4a2e, (i) => {
     const [x, z] = centre(Math.floor(i / 40));
@@ -264,14 +313,14 @@ function floor(group: THREE.Group, random: () => number, soil: Soil): void {
     for (let a = -r; a < r; a += 3) for (let b = -r; b < r; b += 3) if (Math.hypot(a, b) < r * (0.65 + 0.35 * random())) fill(color, x + a, y + b, 3, 3);
   };
   // De faux reliefs : chaque bosse a son ombre d'un côté et son arête éclairée de l'autre (le soleil vient toujours du même).
-  for (let i = 0; i < 240; i++) {
+  for (let i = 0; i < 90; i++) {
     const [x, y, r] = [random() * size, random() * size, 7 + random() * 24];
-    patch('#00000055', x + 4, y + 7, r);
-    patch('#ffffff2c', x - 3, y - 4, r * 0.94);
+    patch('#00000040', x + 4, y + 7, r);
+    patch('#ffffff1c', x - 3, y - 4, r * 0.94);
     patch(soil.base + 'a8', x, y, r * 0.84);
   }
   for (const [count, color, small, big] of soil.patches) for (let i = 0; i < count; i++) patch(color, random() * size, random() * size, small + random() * (big - small));
-  for (let i = 0; i < 5200; i++) { // gravier : une arête claire, une ombre
+  for (let i = 0; i < 2600; i++) { // gravier : une arête claire, une ombre
     const [x, y, w] = [random() * size, random() * size, 2 + Math.floor(random() * 3)];
     fill('#2e251d99', x, y + 2, w, 1);
     fill(soil.grit[random() < 0.5 ? 0 : 1], x, y, w, 2);

@@ -92,16 +92,20 @@ Touche B, ou F2 « Impact à l'essai » (coupée par défaut). `client/src/maque
 - À juger en mouvement : la durée de l'arrêt avec les lames jumelles, la force du recul de caméra, la quantité de poussière.
 - Pas vérifié : la coop (l'arrêt n'y fige que son propre chasseur), la fluidité sur une vraie machine.
 
-## Décors d'arène à l'essai : carrière (golem), aire sur la lave (vouivre) (26/12/2026, en attente d'avis)
+## Décors d'arène à l'essai : carrière (golem), grotte (vouivre) (26/12/2026, en attente d'avis)
 Touche H, ou F2 « Décors d'arène à l'essai » (coupée par défaut). `client/src/maquette3d/decors.ts`. Aucune règle touchée.
-- Premier avis sur la carrière : « beaucoup mieux », mais trop plate. Ajouté : dalles affleurantes et cailloux, bosses peintes, amas de
-  roche, assises claires sur la falaise. Golem lisible dans le décor avec l'ambiance ; sans elle, pas encore jugé.
-- Aire de la vouivre : basalte, lave au-delà du bord, orgues rocheuses, cages thoraciques, nids et œufs.
-- Règles de pose : le volume haut est hors du cercle de jeu, plafonné selon la distance au bord (la caméra regarde par-dessus) ;
-  sur le sol de jeu, rien au-dessus de 14 cm (les dalles peuvent masquer un morceau de fissure ou de marque au sol).
-- Demande : pas un décor par monstre pour l'instant, seulement ces deux-là.
-- Pas vérifié : la fluidité sur une vraie machine et sur téléphone.
-- Écarté : des zones de danger au sol, contraires à la direction artistique (BOSS.md : les attaques se lisent au corps).
+- Avis après essai : bien mieux qu'avant et fluide, mais le sol reste plat, les objets posés chargeaient sans donner de relief, et les
+  montagnes en triangles du fond ne vont pas. Fait : sol allégé, montagnes retirées, la vouivre passée dans une grotte.
+- Grotte : plateau de basalte sur la lave, paroi éclairée par le bas (dessinée de l'intérieur seulement : la caméra voit à travers
+  quand elle est derrière), stalactites, stalagmites, restes de proies, nids.
+- Règles de pose : rien de haut près du bord ; sur le sol de jeu, rien au-dessus de 14 cm.
+- Pas un décor par monstre pour l'instant.
+
+### Le relief sur le sol de jeu
+La limite vient des RÈGLES, pas du rendu : `shared/` place tout le monde sur un plan, sans hauteur de terrain. Des dalles ou des
+ombres peintes ne font pas un relief. Trois voies : (1) combat à plat, relief autour (choix conseillé) ; (2) bosses douces seulement
+à l'image : chasseur et monstre montés par le client, mais portée des coups, ombres, marques et effets supposent un sol plat ;
+(3) vrai relief dans les règles : pentes, portée, déplacements, attaques et esquive à refaire et à retester pour chaque monstre.
 
 ## Risques à mesurer
 - Lisibilité des attaques : halo et flou ne doivent rien masquer (règle des 250 ms de réaction).

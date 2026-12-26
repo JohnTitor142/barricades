@@ -164,6 +164,7 @@ export function addDropShadow(root: THREE.Object3D): THREE.Mesh[] {
 /** Sol dallé, muret et piliers au bord. Rien au milieu : on doit pouvoir sprinter tout droit. Renvoie le soleil. */
 export function buildArena(scene: THREE.Scene): THREE.DirectionalLight {
   const floor = new THREE.Mesh(new THREE.CylinderGeometry(ARENA + 0.7, ARENA + 0.7, 1, 96), toon(0x55504a));
+  floor.name = 'socle';
   floor.position.y = -0.5;
   floor.receiveShadow = true;
   scene.add(floor);
@@ -258,11 +259,13 @@ export function buildHorizon(scene: THREE.Scene): void {
         gl_FragColor = vec4(h < 0.23 ? mix(low, mid, h / 0.23) : mix(mid, top, min(1.0, (h - 0.23) / 0.5)), 1.0);
       }`,
   }));
+  sky.name = 'ciel';
   sky.renderOrder = -10;
   sky.frustumCulled = false;
   scene.add(sky);
 
   const plain = new THREE.Mesh(new THREE.RingGeometry(ARENA + 0.5, 900, 96, 1).rotateX(-Math.PI / 2), toon(0x4b4038));
+  plain.name = 'plaine';
   plain.position.y = -0.3;
   scene.add(plain);
 
@@ -272,6 +275,7 @@ export function buildHorizon(scene: THREE.Scene): void {
     const spot = new THREE.Object3D();
     for (let i = 0; i < count; i++) { at(spot, i); spot.updateMatrix(); mesh.setMatrixAt(i, spot.matrix); }
     mesh.frustumCulled = false;
+    mesh.name = 'lointain'; // montagnes et tours
     scene.add(mesh);
   };
   const around = (o: THREE.Object3D, a: number, r: number, y = 0) => { o.position.set(Math.cos(a) * r, y, Math.sin(a) * r); o.rotation.set(0, random() * 6.3, 0); };
