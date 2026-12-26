@@ -2,16 +2,8 @@
 // Rien ici ne touche au jeu en ligne.
 import * as THREE from 'three';
 import { BOURG } from '../../../shared/src/content/bourg.ts';
+import '../maquette3d/lumieres.ts';
 import type { Fx } from '../maquette3d/scene.ts';
-
-// Le rendu « toon » de three.js éclaire aussi un peu les faces qui tournent le dos à la lumière : le feu de la forge rougissait le
-// dessus de l'auvent. On coupe cela pour les seules lumières locales (le soleil garde son rendu d'avant).
-{
-  const read = 'getPointLightInfo( pointLight, geometryPosition, directLight );';
-  const chunk = THREE.ShaderChunk.lights_fragment_begin;
-  if (!chunk.includes(read)) throw new Error('three.js a changé : revoir la coupure des lumières locales (ambiance.ts)');
-  THREE.ShaderChunk.lights_fragment_begin = chunk.replace(read, `${read}\n\t\tdirectLight.color *= smoothstep( -0.05, 0.1, dot( geometryNormal, directLight.direction ) );`);
-}
 
 export const MODES = ['Avant', 'Effets', 'Effets, le soir'];
 /** Chaque lumière coûte à chaque pixel éclairé : on n'en garde que quelques-unes, données aux flammes les plus proches du chasseur. */

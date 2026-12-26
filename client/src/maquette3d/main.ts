@@ -64,6 +64,7 @@ import { Trails } from './traine.ts';
 import { Volumes } from './volumes.ts';
 import { View } from './camera.ts';
 import { TOUCH_HELP, Tactile, goWide } from './tactile.ts';
+import { Ambiance } from './ambiance.ts';
 import { addDropShadow, addGhost, between, blend, breakOff, buildArena, cloneActor, createPixelRenderer, layerOf, loadActors, loadModel, moveSun } from './scene.ts';
 
 const $ = <T extends HTMLElement = HTMLInputElement>(id: string) => document.getElementById(id) as T;
@@ -310,6 +311,7 @@ async function start(): Promise<void> {
   const pixels = createPixelRenderer(canvas);
   const scene = new THREE.Scene();
   const sun = buildArena(scene);
+  const ambiance = new Ambiance(scene, sun);
 
   const models = await loadActors();
   stable(models.cheval);
@@ -498,6 +500,7 @@ async function start(): Promise<void> {
     const weapon = ARMS[arm].kind;
     const weak = Boolean(head) || gash;
     const heavy = damage >= 80;
+    ambiance.flash(at, damage, gash ? 0xff5a40 : weak ? 0xffe08a : 0xfff2dc);
     popup(String(damage), at, mine ? (gash ? 'gash' : weak ? 'weak' : heavy ? 'big' : '') : 'ally');
     effects.play(heavy ? 'critique' : weak ? 'eclat_tete' : 'eclat', at, { above: true, size: heavy ? Math.min(1, 0.5 + damage / 600) : mine ? 1 : 0.7, flip: at.x < hero.pos.x, rate: 1.4 });
     const k = mine ? 1 : 0.5;
@@ -2346,7 +2349,9 @@ async function start(): Promise<void> {
     volumes.draw();
     trails.draw(camera);
     shocks.draw(stopped ? 0 : ms);
-    pixels.render(scene, camera, $('outline').checked);
+    const fx = ambiance.frame(stopped ? 0 : ms, { camera, hero: hero.seen, boss: boss.pos, actors: Object.values(actors).map((a) => a.foe.model.scene),
+      rage: boss.sim.rage, heat: hero.heat, heatColor: LEVEL_COLORS[hero.heat] });
+    pixels.render(scene, camera, $('outline').checked, fx);
     const last = opening();
     $('clock').textContent = attack ? `${Math.round(time)} ms · ${window(time) >= 0 ? 'ça touche' : time < last ? 'préparation' : 'récupération : frappe !'}` : '';
     $('time').value = String(attack ? Math.round((time / attack.total) * 1000) : 0);
@@ -2362,6 +2367,13 @@ async function start(): Promise<void> {
     Object.assign(canvas.style, { width: `${(columns * zoom) / devicePixelRatio}px`, height: `${(rows * zoom) / devicePixelRatio}px` });
   };
   $('res').onchange = resize;
+  const mood = (on: boolean) => { ambiance.use(on); $<HTMLInputElement>('mood').checked = on; };
+  $('mood').onchange = () => mood($('mood').checked);
+  addEventListener('keydown', (e) => {
+    if (e.code !== 'KeyV' || e.repeat || (e.target instanceof HTMLInputElement && e.target.type === 'text')) return;
+    mood(!ambiance.on);
+    popup(ambiance.on ? 'ambiance : essai' : 'ambiance : actuelle', hero.pos.clone().setY(3.4), '');
+  });
   addEventListener('resize', resize);
   resize();
   pick(satchel.weapon);

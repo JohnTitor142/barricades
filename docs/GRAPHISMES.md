@@ -73,6 +73,15 @@ Points 1 à 4 essayés sur la page de visite du bourg seulement (`ville.html`, b
 - Coût en Chromium SANS carte graphique, 1600 x 900, devant la forge : 14 à 15 images/s avant, 8 avec tout, 12 avec halo et flou sans
   lumières. Les lumières coûtent le plus. Ces chiffres ne disent PAS la fluidité sur une vraie machine : à lire sur le compteur de la page.
 
+## Scène témoin en combat (26/12/2026, en attente d'avis)
+Touche V en jeu, ou F2 « Ambiance à l'essai » (coupée par défaut). `client/src/maquette3d/ambiance.ts`.
+- But : la LECTURE. Sol et murs assombris (x 0,42) et usés dalle par dalle, contre-jour bleu, lueurs du monstre avec halo, éclair de
+  lumière à chaque coup porté, flou au-delà du combat seulement. Aucune règle touchée.
+- Écarté après capture : de longues fissures au sol, qui se lisaient comme des traits de danger.
+- Coût sans carte graphique, 1600 x 900 : 44 à 54 ms par image avant, 73 à 83 avec. À mesurer sur une vraie machine.
+- À juger en mouvement : éclair d'impact, usure du sol, et si les allées claires (repères de vitesse) restent assez visibles.
+- Pas fait : halo sur les armes à élément et les attaques au sol, réglage par monstre.
+
 ## Risques à mesurer
 - Lisibilité des attaques : halo et flou ne doivent rien masquer (règle des 250 ms de réaction).
 - Fluidité sur téléphone et petite carte graphique : prévoir de couper les effets avec la baisse automatique de qualité.
