@@ -49,7 +49,7 @@ export class Satchel {
   private trial: Partial<Record<Place, string>> = {}; // objets pas encore fabriqués, mis à l'essai pour l'entraînement
   private tab: Tab = 'armes';
   private lieu: Lieu | null = null;
-  private forged = new Set<string>(); // fabriqué pendant cette visite : reste sous les yeux
+  private forged = new Set<string>(); // fabriqué pendant cette visite : quitte la grille, sa fiche reste sous les yeux
   private picked: Record<Tab, string>; // l'objet dont on lit la fiche
   private readonly vault: Vault;
   private readonly changed: (what: Change) => void;
@@ -185,6 +185,7 @@ export class Satchel {
     if (lieu === this.lieu) return;
     this.lieu = lieu;
     this.forged.clear();
+    if (lieu === 'coffre') this.trial = {}; // ici, seulement ce qu'on possède : un essai s'arrête à la porte
     if (lieu === 'coffre') for (const id of Object.values(this.on)) if (id) this.picked[tabOf(placeOf(id))] = id; // d'abord ce qu'on porte
     if (lieu !== 'forge') { this.show(); return; }
     const ready = GOODS.find((id) => canMake(this.vault.save, id));
@@ -195,7 +196,7 @@ export class Satchel {
     const { save } = this.vault;
     if (isFood(id)) return !this.lieu || (this.lieu === 'coffre' && Boolean(larder(save)[id])); // la forge n'en fait rien
     if (Object.hasOwn(MATERIALS, id)) return !this.lieu || Boolean(save.bag[id]);
-    return !this.lieu || owns(save, id) === (this.lieu === 'coffre') || this.forged.has(id);
+    return !this.lieu || owns(save, id) === (this.lieu === 'coffre');
   }
 
   /** L'objet choisi sous les yeux, sans faire défiler la page. */
@@ -258,7 +259,7 @@ export class Satchel {
   private card(): string {
     const { save } = this.vault;
     const id = this.picked[this.tab];
-    if (!this.kept(id)) return ''; // ce rayon est vide
+    if (!this.kept(id) && !this.forged.has(id)) return ''; // ce rayon est vide
     if (isFood(id)) return `<div class="name"><div class="photo r1">${dish(id)}</div><div><h3>${nameOf(id)}</h3><p class="kind">Vivres · tu en as ${larder(save)[id] ?? 0}</p></div></div><p>${FOODS[id].help}.</p><p>Dans un plat : ${effectOf(id)}.</p><p class="kind">${FOODS[id].price ? 'S’achète à l’échoppe' : 'Une part à chaque coup de couteau'}. Se cuisine à la taverne.</p>`;
     if (this.tab === 'materiaux') {
       const uses = GOODS.filter((x) => costOf(x)?.[id]);
@@ -269,7 +270,7 @@ export class Satchel {
     const on = this.on[place] === id;
     const arm = ARMS[id];
     const what = this.about(id);
-    if (mine) return `${what}<div class="acts"><button data-act="equip" value="${id}"${on || (arm && !this.mayArm()) ? ' disabled' : ''}>${on ? (arm ? 'En main' : 'Porté') : 'Équiper'}</button>${on && CHARMS[id] ? `<button data-act="off" value="${id}">Retirer</button>` : ''}</div>`;
+    if (mine) return `${what}${this.lieu === 'forge' ? '<p class="set full">Fabriqué ! Il t’attend à l’armurerie, ou équipe-le tout de suite.</p>' : ''}<div class="acts"><button data-act="equip" value="${id}"${on || (arm && !this.mayArm()) ? ' disabled' : ''}>${on ? (arm ? 'En main' : 'Porté') : 'Équiper'}</button>${on && CHARMS[id] ? `<button data-act="off" value="${id}">Retirer</button>` : ''}</div>`;
     const cost = Object.entries(costOf(id)!).map(([m, n]) => `<li ${(save.bag[m] ?? 0) >= n ? '' : `class="short" data-hunt="${sourceOf(m)}" title="Choisir ce monstre"`}>${icon(m)}<span>${nameOf(m)}<small>${MATERIALS[m].from}</small></span><b>${save.bag[m] ?? 0}/${n}</b></li>`).join('');
     return `${what}<ul class="cost">${cost}</ul><div class="acts">${comingSoon(id) ? '' : `<button data-act="forge" value="${id}"${canMake(save, id) ? '' : ' disabled'}>Fabriquer<small${save.gold >= priceOf(id) ? '' : ' class="less" title="Chaque chasse rapporte des écus"'}>${save.gold >= priceOf(id) ? '' : `${save.gold}/`}${priceOf(id)} ${dish('ecu')}</small></button>`}<button data-act="try" value="${id}">${on ? 'Finir l’essai' : 'Essayer'}</button></div>`;
   }
@@ -280,7 +281,7 @@ export class Satchel {
     const { help, name } = SETS[p.set];
     const worn = SLOTS.filter((s) => PIECES[this.on[s]].set === p.set).length;
     const gap = p.defense - PIECES[this.vault.save.worn[p.slot]].defense;
-    const bonus = help ? `<p class="set${worn === 3 ? ' full' : ''}">${name}, ${worn}/3 : ${help}.${worn < 3 && !lone ? ` <button data-act="set" value="${p.set}">Mettre les trois</button>` : ''}</p>` : '';
+    const bonus = help ? `<p class="set${worn === 3 ? ' full' : ''}">${name}, ${worn}/3 : ${help}.${worn < 3 && !lone && (this.lieu !== 'coffre' || SLOTS.every((s) => owns(this.vault.save, `${p.set}_${s}`))) ? ` <button data-act="set" value="${p.set}">Mettre les trois</button>` : ''}</p>` : '';
     return `${head(`${p.slot} ${stars(rank(id))}`)}<p class="force">Défense <b>${p.defense}</b>${gap ? `<em class="${gap > 0 ? 'more' : 'less'}">${gap > 0 ? '+' : '−'}${Math.abs(gap)}</em>` : ''}</p><p>${p.help}</p>${bonus}`;
   }
 
@@ -308,7 +309,7 @@ export class Satchel {
     // L'inventaire et la fiche
     const kept = (all: object) => Object.keys(all).filter((id) => this.kept(id));
     const [arms, pieces, charms, stuff, food] = [ARMS, PIECES, CHARMS, MATERIALS, FOODS].map(kept);
-    for (const [tab, ids] of Object.entries({ armes: arms, armure: pieces, accessoires: charms, materiaux: [...stuff, ...food] }) as [Tab, string[]][]) if (ids.length && !ids.includes(this.picked[tab])) this.picked[tab] = ids[0];
+    for (const [tab, ids] of Object.entries({ armes: arms, armure: pieces, accessoires: charms, materiaux: [...stuff, ...food] }) as [Tab, string[]][]) if (ids.length && !ids.includes(this.picked[tab]) && !this.forged.has(this.picked[tab])) this.picked[tab] = ids[0];
     /** Un rayon, sauf s'il est vide. */
     const shelf = (title: string, ids: string[]) => (ids.length ? `<div class="shelf"><h3>${title}</h3>${ids.map((id) => this.cell(id)).join('')}</div>` : '');
     const orNone = (html: string) => html || `<p class="none">${this.lieu === 'forge' ? 'Tu as déjà tout fabriqué ici.' : 'Rien pour l’instant. La forge en fabrique, avec ce que laissent les monstres.'}</p>`;

@@ -843,7 +843,13 @@ async function start(): Promise<void> {
     document.body.classList.remove('gather');
     openReport();
   }
-  /** Le menu, et le bilan par-dessus. */
+  /** L'entraînement est fini : le bourg, sans passer par un menu. */
+  function goHome(): void {
+    if (offBourg || course) { openMenu(); return; }
+    enterTown(true);
+    if (halted) openMenu(); else closeMenu();
+  }
+  /** Le bilan, par-dessus le bourg. */
   function openReport(): void {
     if (home) enterTown(true);
     openMenu();
@@ -877,7 +883,7 @@ async function start(): Promise<void> {
     }
     const fresh = serial; // un autre combat a pu commencer entre-temps
     if (result === 'won' && earns) startHarvest();
-    else setTimeout(() => { if (over === result && serial === fresh) { if (earns) openReport(); else openMenu(); } }, 2600);
+    else setTimeout(() => { if (over === result && serial === fresh) { if (earns) openReport(); else goHome(); } }, 2600);
     $('banner').textContent = result === 'won' ? 'VICTOIRE' : 'VAINCU';
     $('banner').className = result;
     $('name').textContent = result === 'won' ? `Tu as terrassé ${boss.foe.name}` : `${boss.foe.name.replace(/^l/, 'L')} t’a vaincu`;
@@ -1289,7 +1295,6 @@ async function start(): Promise<void> {
   let carved = 0;
   let wanted = ''; // le monstre choisi au menu avant le tutoriel
   let newcomer = false; // il découvre le jeu : le bourg l'accueille
-  let toTown = false; // ce tutoriel mène au bourg : première visite, ou parti de là
   const stage: Stage = {
     get h() { return hero.h; }, get sim() { return boss.sim; }, get tally() { return tally; }, get blocks() { return blocks; }, get carved() { return carved; }, struck,
     get tail() { return debris.some((d) => d.skin); },
@@ -1308,7 +1313,7 @@ async function start(): Promise<void> {
     if (link || !await fetched(TEACHER)) return;
     $('teach').hidden = true;
     if (course) course.change(kind);
-    else { wanted = chosen('foe'); course = new Course(kind, whole); toTown ||= strolling; leaveTown(); }
+    else { wanted = chosen('foe'); course = new Course(kind, whole); leaveTown(); }
     $('training').checked = true;
     earns = false;
     $('auto').checked = false;
@@ -1320,7 +1325,7 @@ async function start(): Promise<void> {
     playing = true;
     closeMenu();
   }
-  /** Fini ou abandonné : retour au menu, avec le bourg derrière s'il y mène. */
+  /** Fini ou abandonné : retour au bourg, menu ouvert. */
   function leaveCourse(): void {
     learned('vu', ...course!.learned);
     course = null;
@@ -1330,8 +1335,7 @@ async function start(): Promise<void> {
     $('auto').checked = true;
     pick(satchel.weapon);
     press('foe', wanted);
-    if (toTown) enterTown();
-    toTown = false;
+    if (!offBourg) enterTown();
     openMenu();
   }
   const learned = (...what: string[]) => { vault.save = { ...vault.save, taught: [...new Set([...vault.save.taught, ...what])] }; };
@@ -1392,7 +1396,7 @@ async function start(): Promise<void> {
       card.onclick = () => {
         if (touch.on) void goWide();
         if (course && course.kind === kind) { $('teach').hidden = true; closeMenu(); return; }
-        if (why === 'debut') { toTown = newcomer = !offBourg; learned('vu'); vault.save = equip(vault.save, kind); satchel.show(); }
+        if (why === 'debut') { newcomer = !offBourg; learned('vu'); vault.save = equip(vault.save, kind); satchel.show(); }
         void teach(kind, !basics || $('teach-all').checked);
       };
       return card;
@@ -1410,6 +1414,8 @@ async function start(): Promise<void> {
     $('teach-login').onclick = () => { // un joueur connu, sur un nouvel appareil : le menu, là où l'on se connecte
       learned('vu');
       $('teach').hidden = true;
+      if (!offBourg) enterTown();
+      openMenu();
       turnTo('salon');
       $('account').querySelector('button')?.focus();
     };
@@ -1422,7 +1428,7 @@ async function start(): Promise<void> {
   $('tutorial').onclick = () => { if (!link) askLesson('menu'); };
   $('lesson-skip').onclick = pass;
   // ---- Le bourg (client/src/ville/) : une autre scène, avec son propre chasseur. Le combat, lui, reste figé pendant ce temps. ----
-  const offBourg = new URLSearchParams(location.search).get('bourg') === 'non'; // les outils d'essai entrent en salon par le menu, comme avant
+  const offBourg = new URLSearchParams(location.search).get('bourg') === 'non'; // réservé aux outils d'essai (tools/) : l'ancien menu complet, qui lance un combat sans traverser le bourg
   let bourg: Bourg | null = null; // construit à la première visite
   let strolling = false;
   let home = false; // cette chasse est partie du bourg : on y revient après
@@ -1499,7 +1505,6 @@ async function start(): Promise<void> {
     $('town').hidden = true;
   }
   function showStroll(): void {
-    $('stroll').firstElementChild!.textContent = strolling ? 'Retour au bourg' : 'Aller au bourg'; // petit écran : juste « Bourg »
     $('stroll').hidden = joined();
   }
   /** Ferme le bilan ; vrai s'il était ouvert. */
@@ -1551,10 +1556,14 @@ async function start(): Promise<void> {
     touch.reset();
     sound.calm(true);
     playing &&= !settled();
-    $('title').textContent = !playing ? 'Boss coop' : online() ? 'Le combat continue !' : gather && joined() ? 'La récolte continue !' : 'Pause';
+    $('title').textContent = !playing ? 'Menu' : online() ? 'Le combat continue !' : gather && joined() ? 'La récolte continue !' : 'Pause';
     $('resume').hidden = !playing;
     lieu = null;
-    delete $('menu').dataset.lieu;
+    if (offBourg) delete $('menu').dataset.lieu;
+    else {
+      $('menu').dataset.lieu = 'pause'; // ni monstres ni équipement : ils sont au comptoir, à la forge et à l'armurerie
+      if ($('menu').dataset.page !== 'reglages') turnTo('salon');
+    }
     satchel.at(null);
     showStroll();
     satchel.show();
@@ -1578,7 +1587,7 @@ async function start(): Promise<void> {
     const foe = chosen('foe');
     if (!training && !bestiary.has(foe)) return;
     if (!await fetched(foe)) { if (!halted) openMenu(); return; } // parti du portail : le menu dit pourquoi
-    home = strolling;
+    home = !offBourg || strolling;
     leaveTown();
     $('training').checked = training;
     earns = !training;
@@ -1628,7 +1637,7 @@ async function start(): Promise<void> {
   for (const id of ['fight', 'train', 'resume', 'stroll', 'create', 'join']) $(id).addEventListener('click', () => { if (touch.on) void goWide(); });
   $('fight').onclick = () => { if (link) link.send({ t: 'start' }); else void play(false); };
   $('train').onclick = () => void play(true);
-  $('again').onclick = () => { closeReport(); $('fight').click(); };
+  $('again').onclick = () => { shutReport(); $('fight').click(); };
   $('report-close').onclick = () => shutReport();
   for (const id of ['back', 'accept']) $(id).onclick = () => { sound.play('clic'); closeMenu(); };
   $('stroll').onclick = () => {
@@ -1674,15 +1683,17 @@ async function start(): Promise<void> {
   // La souris tourne la vue : le navigateur la « capture » (plus de curseur). Il la rend quand on appuie sur Échap.
   // S'il refuse, on vise au curseur en attendant : cliquer dans l'image redemande.
   let loose = false; // libérée exprès, pour cliquer dans les panneaux
+  let escaping = false; // Échap encore enfoncé : reprise maintenant, la souris serait aussitôt rendue, et le menu se rouvrirait
   const free = () => touch.on || $('camera').value === 'libre';
   const held = () => document.pointerLockElement === canvas;
   function grab(again = true): void {
-    if (touch.on || !free() || halted || stopped || loose || held()) return;
+    if (touch.on || !free() || halted || stopped || loose || escaping || held()) return;
     const refused = () => { if (again) setTimeout(() => grab(false), 1400); }; // juste après Échap, il refuse pendant une seconde
     try { void (canvas.requestPointerLock() as Promise<void> | undefined)?.catch(refused); } catch { /* cadre sans ce droit */ }
   }
   function release(): void { loose = true; if (held()) document.exitPointerLock(); }
   document.addEventListener('pointerlockchange', () => {
+    if (held() && halted) { document.exitPointerLock(); return; } // accordée trop tard : un menu s'est ouvert entre-temps
     if (held() || halted || stopped || loose || (settled() && !strolling) || !document.hasFocus()) return;
     openMenu(); // Échap
   });
@@ -1715,6 +1726,7 @@ async function start(): Promise<void> {
       $('timeline').hidden = $('lab').hidden && $('trainer').hidden;
       if (!$('lab').hidden) release();
     }
+    if (e.code === 'Escape') escaping = true;
     if (e.code === 'Escape' && !e.repeat) {
       if (closeNotes() || shutReport()) return;
       if (!$('teach').hidden && !course) { $('teach-close').click(); return; }
@@ -1743,10 +1755,13 @@ async function start(): Promise<void> {
     const flask = ['Digit1', 'Digit2'].indexOf(e.code); // sans Maj, même sur un clavier français
     if (flask >= 0) sip(FLASKS[flask]);
   });
-  addEventListener('keyup', (e) => keys.delete(e.code));
+  addEventListener('keyup', (e) => {
+    keys.delete(e.code);
+    if (e.code === 'Escape' && escaping) { escaping = false; grab(); }
+  });
   addEventListener('blur', () => { // sans clavier, on ne laisse pas le monstre frapper
     keys.clear();
-    mouse.left = mouse.right = false;
+    escaping = mouse.left = mouse.right = false;
     if (!halted && !stopped && !settled() && !joined() && !strolling) openMenu();
   });
 
@@ -2080,6 +2095,7 @@ async function start(): Promise<void> {
     const shut = !bestiary.has(id);
     $('accept').textContent = shut ? `Niveau ${OPENS[BOSSES[id].rank - 1]} requis` : 'Accepter la chasse';
     $('accept').disabled = shut;
+    $('train-foe').textContent = foeName(id);
     if (loading) return;
     $('fight').textContent = shut ? `Niveau ${OPENS[BOSSES[id].rank - 1]} requis${link ? ' (★ du salon)' : ''}` : link && members.length > 1 ? 'Combattre ensemble' : 'Combattre';
     $('fight').disabled = shut || (Boolean(link) && fighting);
@@ -2115,6 +2131,7 @@ async function start(): Promise<void> {
     if (bourg) { bourg.ready = false; bourg.news = ''; }
     try { history.replaceState(null, '', lagParam() ? `?${lagParam().slice(0, -1)}` : location.pathname); } catch { /* cadre sans adresse */ }
     if (during) { playing = false; choose(boss.foe.sheet.id); }
+    if (!strolling && !offBourg) enterTown();
     if (!halted) openMenu();
     showStroll();
     $('resume').hidden = !playing;
@@ -2619,13 +2636,17 @@ async function start(): Promise<void> {
   };
   requestAnimationFrame(frame);
   showProgress();
-  $('train').disabled = $('tutorial').disabled = $('create').disabled = $('join').disabled = false;
+  $('stroll').disabled = $('train').disabled = $('tutorial').disabled = $('create').disabled = $('join').disabled = false;
   const invited = new URLSearchParams(location.search).get('salon');
+  if (offBourg) delete $('menu').dataset.lieu;
+  $('title').textContent = offBourg ? 'Boss coop' : 'Menu';
   if (invited) {
     $('code').value = invited;
     turnTo('salon');
     if ($('pseudo').value) enterRoom(invited);
     else {
+      if (!offBourg) enterTown();
+      showStroll();
       $('error').textContent = `Tu es invité dans le salon ${invited.slice(0, 4).toUpperCase()} : écris ton nom, puis « Rejoindre ».`;
       $('pseudo').focus();
     }
@@ -2633,6 +2654,11 @@ async function start(): Promise<void> {
 
   const { taught, xp, bag, made } = vault.save;
   if (!invited && !vault.name && !taught.length && !xp && !made.length && !Object.keys(bag).length) askLesson('debut');
+  else if (!invited && !offBourg) { // le bourg est l'accueil du jeu
+    enterTown();
+    closeMenu();
+    addEventListener('pointerup', () => { if (touch.on) void goWide(); }, { once: true }); // le plein écran demande un geste
+  }
 
   // Pour les captures et les mesures automatiques.
   const attackNamed = (id: string) => boss.foe.attacks.find((a) => a.id === id)!;
@@ -2672,7 +2698,7 @@ async function start(): Promise<void> {
 }
 
 start().catch((e: unknown) => {
-  $('fight').textContent = 'Indisponible';
+  $('fight').textContent = $('title').textContent = 'Indisponible';
   $('error').textContent = `La scène 3D n’a pas pu démarrer : ${e instanceof Error ? e.message : String(e)}`;
   console.error(e);
 });

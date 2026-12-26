@@ -34,8 +34,21 @@ const go = (page, x, z, y) => page.evaluate(([x, z, y]) => { const { bourg } = w
 const GATE = await (async () => { const { BOURG } = await import('../shared/src/content/bourg.ts'); return Object.fromEntries(BOURG.stations.map((s) => [s.id, s.at])); })();
 const text = (page, what) => page.evaluate((what) => document.querySelector(what)?.textContent ?? '', what);
 
+const menu = async (page) => { if (await page.evaluate(() => document.getElementById('menu').hidden)) await page.keyboard.press('Escape'); };
+/** Ce que montre le menu d'Échap : ni monstres, ni équipement, ni combat. */
+const bare = (page) => page.evaluate(() => ['foe', 'outfit', 'fight', 'back', 'accept'].every((id) => !document.getElementById(id).checkVisibility()) && ['stroll', 'lobby'].every((id) => document.getElementById(id).checkVisibility()));
+
 try {
   const a = await open('Ana');
+  check('le jeu s’ouvre au bourg, sans menu', await until(a, () => window.maquette3d.bourg && document.getElementById('menu').hidden));
+  await menu(a);
+  check('Échap : salon et réglages, ni monstres ni équipement', await bare(a));
+  await snap(a, 'menu');
+  await a.waitForTimeout(400);
+  await a.keyboard.press('Escape');
+  await a.waitForTimeout(2500); // la souris est reprise après 1,4 s : cela ne doit rien rouvrir
+  check('Échap deux fois : le bourg, et le menu reste fermé', await a.evaluate(() => Boolean(window.maquette3d.bourg) && document.getElementById('menu').hidden));
+  await menu(a);
   await a.fill('#pseudo', 'Ana');
   await a.click('#create');
   check('créer un salon ouvre le bourg', await until(a, () => window.maquette3d.bourg && document.getElementById('menu').hidden));
@@ -97,6 +110,7 @@ try {
   check('après la récolte, le bilan s’ouvre', await report(a) && await report(b));
   await a.waitForTimeout(700);
   await snap(a, 'bilan');
+  check('aucun menu derrière le bilan', await a.evaluate(() => !document.getElementById('sheet').checkVisibility({ visibilityProperty: true })));
   const paid = await a.evaluate(() => ({ told: Number(/\+(\d+) écus/.exec(document.getElementById('report').textContent)?.[1]), eaten: /Repas digéré/.test(document.getElementById('report').textContent), gold: window.maquette3d.vault.save.gold, meal: window.maquette3d.vault.save.meal }));
   check('la prime est versée et le repas digéré', paid.told >= 120 && paid.gold === 30 + paid.told && paid.eaten && paid.meal === null, JSON.stringify(paid));
   check('son bouton ramène au bourg', await text(a, '#report-close') === 'Au bourg');
@@ -117,7 +131,6 @@ try {
   await a.keyboard.press('Escape');
   await a.click('#leave');
   check('quitter le salon garde le bourg derrière le menu', await a.evaluate(() => Boolean(window.maquette3d.bourg) && !window.maquette3d.link));
-  await a.click('#foe [value=behemoth]');
   await a.click('#stroll');
   await go(a, GATE.portail[0], GATE.portail[1], GATE.portail[2]);
   await until(a, () => /partir en chasse/.test(document.querySelector('.town-card button').textContent));
@@ -128,11 +141,18 @@ try {
   await a.waitForTimeout(400);
   await a.click('#stroll');
   check('on peut abandonner la chasse pour revenir au bourg', await until(a, () => window.maquette3d.bourg && document.getElementById('menu').hidden));
+  await menu(a);
+  await a.click('#train');
+  check('l’entraînement part du menu', await until(a, () => !window.maquette3d.bourg && document.getElementById('menu').hidden));
+  await a.waitForTimeout(400);
+  await menu(a);
+  check('en combat aussi, Échap ne montre que le menu réduit', await bare(a));
+  await a.click('#stroll');
+  check('de l’entraînement, retour au bourg', await until(a, () => window.maquette3d.bourg && document.getElementById('menu').hidden));
   await a.context().close();
 
   // Au doigt : le bouton de la fiche remplace la touche F, les boutons d'attaque sont rangés.
   const c = await open('Téléphone', '', { viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true });
-  await c.tap('#stroll');
   await until(c, () => window.maquette3d.bourg);
   await go(c, GATE.portail[0], GATE.portail[1], GATE.portail[2]);
   await until(c, () => !document.querySelector('.town-card').hidden);
