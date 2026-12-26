@@ -584,7 +584,7 @@ distincts et animés, dont les parties cassées servent à fabriquer des armes p
 - Contrôle : `node tools/tactile.mjs`, vrais appuis à plusieurs doigts sur 568×320 et 863×360 (cibles de 40 px au moins, rien de caché ni de chevauché).
 - Pas mesuré : un VRAI téléphone (fluidité, chaleur, Safari, encoche, taille ressentie des boutons), et la coop au doigt.
 
-## BOUCLE DE CHASSE (demandée le 26/12/2026 ; par lots, PAS en ligne tant que ce n'est pas écrit ici)
+## BOUCLE DE CHASSE (demandée le 26/12/2026 ; par lots ; lots 1 à 3 EN LIGNE le 26, EN ATTENTE d’avis ; la suite PAS en ligne tant que ce n’est pas écrit ici)
 Décidé avec l'utilisateur : 8 à 10 min par monstre à équipement équivalent, par étapes (5 à 6 min d'abord) ; gemme à 17 % par dépeçage, sûre à la 5e chasse,
 nécessaire une seule fois par set, arme comprise ; tutoriel contre la Vouivre ; pas de signaux en coop (ils jouent en vocal). Ensuite, revue des monstres un par un : phases, milieu, armure ; certains seront retirés.
 
