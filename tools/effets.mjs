@@ -31,7 +31,7 @@ let bad = 0;
 try {
   const page = await browser.newPage({ viewport: { width: 960, height: 540 } });
   page.on('pageerror', (e) => { bad++; console.error('ERREUR DE PAGE', e.message); });
-  await page.goto(server.resolvedUrls.local[0], { timeout: 120_000 });
+  await page.goto(`${server.resolvedUrls.local[0]}?bourg=non`, { timeout: 120_000 });
   await page.waitForFunction(() => { const why = document.getElementById('error')?.textContent; if (why && !window.maquette3d) throw new Error(why); return window.maquette3d; }, null, { timeout: 90_000 });
   for (const [foe, attacks] of Object.entries(PLAN)) {
     if (only && only !== foe) continue;

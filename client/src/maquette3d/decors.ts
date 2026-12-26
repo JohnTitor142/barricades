@@ -1,4 +1,4 @@
-// Décors d'arène à l'essai (touche H, docs/GRAPHISMES.md) : une carrière pour le golem, une grotte pour la vouivre.
+// Décors d'arène (touche H, docs/GRAPHISMES.md) : une carrière pour le golem, une grotte pour la vouivre.
 // Décor seulement, aucune règle touchée. Ce qui a du volume est HORS du cercle de jeu, ou assez bas pour ne rien cacher (14 cm).
 import * as THREE from 'three';
 import { ARENA } from '../../../shared/src/boss.ts';

@@ -1,7 +1,8 @@
 // Les salons : le serveur tient le monstre, les vies et les relèves ; chaque joueur tient son propre chasseur et dit s'il est touché.
 // (Ce que je vois est ce qui compte : une roulade réussie à l'écran l'est toujours. On joue entre amis, pas de triche à craindre.)
 // Aucune horloge ni réseau ici : on lui donne le temps et une fonction d'envoi, donc tout se teste.
-import { ARENA, type Boss, createBoss, hearRoar, hurtBoss, moveBoss, parry, type Prey, safeDistance, tickAttack, tickShots, toughness } from '../../shared/src/boss.ts';
+import { WEAPONS } from '../../shared/src/content/weapons.ts';
+import { ARENA, type Boss, beginDuel, createBoss, hearRoar, hurtBoss, moveBoss, parry, type Prey, safeDistance, settleDuel, tickAttack, tickShots, toughness } from '../../shared/src/boss.ts';
 import { BOSSES, HP_SCALE } from '../../shared/src/content/bosses.ts';
 import { SLAYER } from '../../shared/src/content/weapon.ts';
 import type { Worn } from '../../shared/src/content/armor.ts';
@@ -146,9 +147,12 @@ export class Rooms {
       this.toAll(room, { t: 'hit', by: player.id, damage, part, x: m.x as number, y: m.y as number, h: m.h as number, burst }, player);
       if (room.boss.hp <= 0) this.end(room, true);
     } else if (m.t === 'parry' && room.boss && player.pose && !player.down) {
-      const clash = ARMS[player.weapon].kind === 'epee' && [1, 2, 3].includes(m.clash as number) ? (m.clash as number) : 0;
-      if (m.serial === room.boss.serial) parry(room.boss, player.pose[0], player.pose[1], clash);
-      this.toAll(room, { t: 'parry', by: player.id, clash }, player);
+      if (m.serial === room.boss.serial) parry(room.boss, player.pose[0], player.pose[1]);
+      this.toAll(room, { t: 'parry', by: player.id }, player);
+    } else if (m.t === 'duel' && room.boss && player.pose && !player.down) {
+      if (WEAPONS[ARMS[player.weapon].kind].clash && m.serial === room.boss.serial && beginDuel(room.boss, player.id)) this.toAll(room, { t: 'duel', by: player.id }, player);
+    } else if (m.t === 'settle' && room.boss) {
+      if (settleDuel(room.boss, player.id, m.won === true)) this.toAll(room, { t: 'settle', by: player.id, won: m.won === true }, player);
     } else if (m.t === 'roar' && room.boss && player.pose && !player.down) {
       this.toAll(room, { t: 'roar', by: player.id, heard: hearRoar(room.boss, player.pose[0], player.pose[1]) });
     } else if (m.t === 'shove' && room.boss && finite(m.x, m.y)) {
@@ -272,6 +276,6 @@ export class Rooms {
     const gash = woundView(b.wounds);
     const players = room.players.filter((p) => p.pose).map((p): [number, Pose, number, number] => [p.id, p.pose!, Math.round(p.down), r(p.lift)]);
     this.toAll(room, { t: 'world', clock: Math.round(room.tick * TICK), boss: [r(b.x), r(b.y), r(b.facing), b.hp, b.attack?.id ?? '', b.serial, Math.round(b.time), r(b.near), r(b.walking), b.target, Math.round(b.stagger.left), r(gauge(b.stagger, b.rules)), b.stagger.whole, b.sheet.parts.map((p) => r(Math.floor(b.wear[p.id] * 1000) / 1000)), b.pivot ? [r(b.pivot.by), Math.round(b.pivot.t), b.pivot.ms] : 0, b.rage ? 1 : b.tired ? 2 : 0, b.keep, [gash.zone, Math.round(gash.left), r(gash.sore)], b.reel ? [Math.round(b.reel.t), b.reel.ms] : 0, ailingView(b.ailing, (k) => b.sheet.frail[k], toughness(b))],
-      shots: b.shots.map(packShot), players, lives: room.lives });
+      shots: b.shots.map(packShot), players, lives: room.lives, duel: [b.duel?.by ?? 0, b.duels] });
   }
 }

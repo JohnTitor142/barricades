@@ -5,6 +5,7 @@ import { createRequire } from 'node:module';
 import { createServer } from 'vite';
 import { createApp } from '../server/src/app.ts';
 import { beginAttack } from '../shared/src/boss.ts';
+import { topple } from '../shared/src/stagger.ts';
 import { createWounds } from '../shared/src/wound.ts';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
@@ -209,7 +210,7 @@ async function flames(a, b, code) {
   if (shots) await a.screenshot({ path: `${shots}-feu.png` });
 
   await a.waitForFunction(() => window.maquette3d.state().attack !== 'dive', null, { timeout: 8000 });
-  await a.evaluate(() => { for (const part of ['corps', 'corps', 'tête']) window.maquette3d.link.send({ t: 'hit', damage: 790, part, back: true, x: 0, y: 0, h: 1 }); });
+  await a.evaluate(() => { for (const part of ['corps', 'corps', 'corps', 'corps', 'tête', 'tête']) window.maquette3d.link.send({ t: 'hit', damage: 790, part, back: true, x: 0, y: 0, h: 1 }); });
   await sleep(lag + 700);
   const [sa, sb] = await Promise.all([a, b].map((p) => p.evaluate(() => window.maquette3d.state())));
   check('étourdi chez les deux, attaque coupée', sa.stun > 3000 && Math.abs(sa.stun - sb.stun) < 150 && !sa.attack && !sb.attack, `encore ${Math.round(sa.stun)} et ${Math.round(sb.stun)} ms`);
@@ -219,7 +220,8 @@ async function flames(a, b, code) {
   // Sorts : le cri de B monte la jauge chez les deux ; A voit B bondir sous ses écailles.
   const jauge = () => Promise.all([a, b].map((p) => p.evaluate(() => window.maquette3d.state().gauge)));
   const cast = (slot) => b.evaluate((slot) => { const { h } = window.maquette3d.hero; Object.assign(h, { action: 'idle', grace: 200, hp: 100 }); window.maquette3d.play({ cast: slot }); }, slot);
-  while (['charge', 'dive'].includes(boss.attack?.id)) await sleep(20); // lancé, il serait hors de portée (14 m) avant le cri
+  while (boss.attack) await sleep(5); // lancé, il serait hors de portée (14 m) avant le cri
+  boss.cooldown = 2500;
   await b.evaluate(() => { const m = window.maquette3d; m.hero.pos.set(m.sim.x + 5, 0, m.sim.y + 5); });
   await sleep(2 * lag + 200);
   const calm = await jauge();
@@ -277,41 +279,63 @@ async function flames(a, b, code) {
   const [late] = await bags(c);
   check('butin : arrivé après, la queue ne lui rapporte rien', late === '{}', late);
 
-  // Duel de force de C (grande épée) : sa charge pleine part au moment où la gueule arrive. Aucun dégât, et le monstre est renversé chez les trois.
+  // Duel de force de C (grande épée) : sa charge pleine part au moment où la gueule arrive. Sans cliquer il est écrasé, en cliquant il renverse le monstre chez les trois.
   await drive(c);
-  await b.evaluate(() => { window.maquette3d.sound.played.length = 0; });
-  const bites = setInterval(() => { if (!boss.attack && !boss.reel && boss.stagger.left <= 0) beginAttack(boss, 'bite'); }, 200); // le serveur la fait mordre
-  const won = await c.evaluate(() => new Promise((ok) => {
-    const m = window.maquette3d;
-    const until = performance.now() + 40_000;
-    let tries = 0;
-    let bite = -1;
-    window.each = () => { if (m.hero.h.action !== 'attack') m.hero.h.hp = 100; }; // les attaques d'avant ne doivent pas l'abattre
-    const look = () => {
-      const s = m.state();
-      if (m.tallied().perfect) return ok({ hp: m.hero.h.hp, was: m.was, meter: m.hero.h.meter, tries });
-      if (performance.now() > until) return ok({ tries, state: s.attack, action: m.hero.h.action });
-      const near = s.attack === 'bite' && s.active[0][0] - s.time;
-      if (near !== false && near > -30 && near < 60 && bite !== m.sim.serial) { // charge pleine lâchée à l'instant, à 8 m devant elle
-        bite = m.sim.serial;
-        tries++;
-        const { x, y, facing } = m.sim;
-        m.hero.pos.set(x + Math.sin(facing) * 8, 0, y + Math.cos(facing) * 8);
-        m.was = m.hero.h.hp;
-        Object.assign(m.hero.h, { action: 'attack', move: 'chop', drawn: true, charge: 74, t: 34, struck: [], facing: Math.atan2(-Math.cos(facing), -Math.sin(facing)), grace: 0 });
-      }
-      setTimeout(look, 8);
-    };
-    look();
-  }));
-  clearInterval(bites);
-  await c.evaluate(() => { window.each = null; });
+  // D'abord, le monstre tombe étourdi à l'instant même du choc (son coup, ou celui d'un allié). Le serveur le refuse, C ne doit pas rester bloqué dedans.
+  const clinch = async (clicks, brim = false) => {
+    await b.evaluate(() => { window.maquette3d.sound.played.length = 0; });
+    boss.stagger.buildup = 0;
+    const fall = brim && setInterval(() => { if (boss.attack?.id === 'bite' && (boss.duel || boss.time >= 680)) { topple(boss.stagger, 3000); boss.attack = boss.duel = null; } }, 3);
+    const bites = setInterval(() => { if (!boss.attack && !boss.reel && boss.stagger.left <= 0) beginAttack(boss, 'bite'); }, 200); // le serveur la fait mordre
+    const met = await c.evaluate(() => new Promise((ok) => {
+      const m = window.maquette3d;
+      const until = performance.now() + 40_000;
+      let bite = -1;
+      m.hero.h.hp = 100;
+      window.each = () => { if (!['attack', 'duel'].includes(m.hero.h.action)) m.hero.h.hp = 100; }; // les attaques d'avant ne doivent pas l'abattre
+      const look = () => {
+        const s = m.state();
+        if (m.hero.h.action === 'duel') { window.each = null; return ok(true); }
+        if (performance.now() > until) return ok(false);
+        const near = s.attack === 'bite' && s.active[0][0] - s.time;
+        if (near !== false && near > -30 && near < 60 && bite !== m.sim.serial) { // charge pleine lâchée à l'instant, à 8 m devant elle
+          bite = m.sim.serial;
+          const { x, y, facing } = m.sim;
+          m.hero.pos.set(x + Math.sin(facing) * 8, 0, y + Math.cos(facing) * 8);
+          Object.assign(m.hero.h, { hp: 100, action: 'attack', move: 'chop', drawn: true, charge: 74, t: 34, struck: [], facing: Math.atan2(-Math.cos(facing), -Math.sin(facing)), grace: 0 });
+        }
+        setTimeout(look, 8);
+      };
+      look();
+    }));
+    clearInterval(bites);
+    if (brim) await sleep(2 * lag + 300);
+    if (brim) await c.waitForFunction(() => window.maquette3d.hero.h.action !== 'duel', null, { timeout: 2000, polling: 16 }).catch(() => {}); // trois pages sans carte graphique : 2 images par seconde
+    clearInterval(fall);
+    if (!met) return { met };
+    const before = await c.evaluate(() => window.maquette3d.tallied().perfect);
+    if (brim) return { met, stun: boss.stagger.left, refused: !boss.duel, ...await c.evaluate(() => ({ action: window.maquette3d.hero.h.action, clashed: window.maquette3d.hero.h.clashed })) };
+    await sleep(2 * lag + 250);
+    const held = [Boolean(boss.duel), ...await Promise.all([a, b, c].map((p) => p.evaluate(() => Boolean(window.maquette3d.sim.duel))))];
+    const until = Date.now() + 9000;
+    const busy = () => c.evaluate(() => window.maquette3d.hero.h.action === 'duel');
+    while (Date.now() < until && await busy()) if (clicks) await c.mouse.click(400, 300); else await sleep(40);
+    return { met, held, ...await c.evaluate(() => { const { h } = window.maquette3d.hero; return { hp: h.hp, action: h.action, meter: h.meter, won: window.maquette3d.tallied().perfect }; }).then((x) => ({ ...x, won: x.won - before })) };
+  };
+  const dizzy = await clinch(false, true);
+  check('étourdi à l’instant du choc : pas de duel, C enchaîne aussitôt', dizzy.met && dizzy.stun > 0 && dizzy.refused && dizzy.action !== 'duel', JSON.stringify(dizzy));
+  await c.waitForFunction(() => window.maquette3d.state().stun === 0, null, { timeout: 12_000 });
+  const lost = await clinch(false);
+  await sleep(2 * lag + 300);
+  check('duel de force de C sans cliquer : les trois et le serveur le voient, il est à terre et blessé, le monstre debout', lost.met && lost.held.every(Boolean) && lost.hp < 100 && !lost.won && ['felled', 'dead'].includes(lost.action) && !boss.duel && boss.stagger.left <= 0, JSON.stringify(lost));
+  await c.waitForFunction(() => window.maquette3d.hero.h.action !== 'felled', null, { timeout: 8000 });
+  const won = await clinch(true);
   const down = await Promise.all([a, b, c].map((p) => p.waitForFunction(() => { const s = window.maquette3d.state(); return s.stun > 800 && !s.attack && s.stun; }, null, { timeout: 3000, polling: 16 }).then((h) => h.jsonValue(), () => 0)));
   const rang = await b.evaluate(() => window.maquette3d.sound.played.includes('parfaite'));
-  check('duel de force de C : aucun dégât, monstre renversé chez les trois, et B le voit', Boolean(won) && won.hp === won.was && won.meter > 0.2 && down.every(Boolean) && boss.stagger.left > 0 && rang, `${JSON.stringify(won)}, encore ${down.map(Math.round).join(' et ')} ms au sol`);
+  check('duel de force de C en cliquant : aucun dégât, monstre renversé chez les trois, et B le voit', won.met && won.held.every(Boolean) && won.won === 1 && won.hp === 100 && won.meter > 0.2 && down.every(Boolean) && boss.stagger.left > 0 && rang, `${JSON.stringify(won)}, encore ${down.map(Math.round).join(' et ')} ms au sol`);
   await a.waitForFunction(() => window.maquette3d.state().stun === 0, null, { timeout: 8000 });
 
-  await b.evaluate(() => { for (let i = 0; i < 20; i++) window.maquette3d.link.send({ t: 'hit', damage: 790, part: 'corps', back: true, x: 0, y: 0, h: 1 }); });
+  await b.evaluate(() => { for (let i = 0; i < 40; i++) window.maquette3d.link.send({ t: 'hit', damage: 790, part: 'corps', back: true, x: 0, y: 0, h: 1 }); });
   await sleep(2 * lag + 1500);
   const all = await bags(a, b, c);
   check('butin : la victoire paie les trois', all.join() === '{"aiguillon":1,"ecaille":3},{"aiguillon":1,"ecaille":3},{"ecaille":3}', all.join(' ; '));
@@ -366,15 +390,27 @@ async function bodies(a, b) {
   await sleep(lag + 300); // B doit d'abord voir A s'éloigner, sinon son écran le pousse
   await put(b, 1.8, far, Math.PI);
   await sleep(lag + 400);
+  await b.evaluate(() => { const m = window.maquette3d; const mine = new Set(); m.hero.root.traverse((o) => mine.add(o)); window.blind = true; window.each = () => { const s = m.trails.live.find((x) => !mine.has(x.bone)); if (s) window.glow = `#${s.color.getHexString()}`; }; }); // sans dessiner : une image lente ferait lire d'un bloc toute la frappe de A
   await a.evaluate(() => window.maquette3d.play({ left: true, leftHeld: true, aim: 0 }));
   await sleep(1900);
-  await b.evaluate(() => { const m = window.maquette3d; const mine = new Set(); m.hero.root.traverse((o) => mine.add(o)); window.after = () => { const s = m.trails.live.find((x) => !mine.has(x.bone)); if (s) window.glow = `#${s.color.getHexString()}`; }; });
   await a.evaluate(() => window.maquette3d.play({ aim: 0 }));
   await sleep(1000 + lag);
   pb = await at(b);
-  const glow = await b.evaluate(() => { delete window.after; return window.glow; });
+  const glow = await b.evaluate(() => { delete window.each; window.blind = false; return window.glow; });
   check('B voit la traînée de la lame de A, blanche car sans élément', glow === '#ffffff', glow);
   check('un coup chargé de A envoie B plus loin, sans dégâts', pb.x > 4 && pb.hp === 100, `B de 1,8 à ${pb.x.toFixed(1)} m, ${pb.hp} PV`);
+
+  // B lance sa furie : A la voit commencer, puis finir par la Tempête.
+  far = await away();
+  const furious = (want) => a.waitForFunction((want) => window.maquette3d.allies[0].fury === want, want, { timeout: 4000 }).then(() => true, () => false);
+  const push = (page) => page.evaluate(() => { const m = window.maquette3d; m.play({ burst: true, aim: 0 }); });
+  await b.evaluate(() => { Object.assign(window.maquette3d.hero.h, { meter: 1, stamina: 100 }); });
+  await push(b);
+  const began = await furious(true);
+  await sleep(900);
+  await push(b);
+  check('A voit la furie de B commencer, puis finir', began && await furious(false), began ? '' : 'jamais vue');
+  await sleep(1800);
 
   far = await away();
   await put(a, 0, far, 0);
@@ -437,7 +473,7 @@ async function bodies(a, b) {
   check('les attaques tombent au même moment chez les deux', gaps.length > 100 && most < 60, `${gaps.length} comparaisons, écart ${half} ms (médiane), ${most} ms (95 %), ${Math.round(gaps.at(-1))} ms au pire, ${place.toFixed(2)} m`);
   const [sa, sb] = [await a.evaluate(() => window.maquette3d.state()), await b.evaluate(() => window.maquette3d.state())];
   check('B roule à travers les coups malgré la latence', sb.hits === 0 && sb.feats > 1, `${sb.feats} esquives parfaites, touché ${sb.hits} fois`);
-  check('les dégâts de B comptent chez A', sa.hp < 6290 && Math.abs(sa.hp - sb.hp) < 200, `${sa.hp} et ${sb.hp} PV`);
+  check('les dégâts de B comptent chez A', sa.hp < boss.full && Math.abs(sa.hp - sb.hp) < 200, `${sa.hp} et ${sb.hp} PV`);
   if (shots) await a.screenshot({ path: `${shots}-combat.png` });
   boss.cooldown = 1500;
 
@@ -456,7 +492,7 @@ async function bodies(a, b) {
   const lives = await a.evaluate(() => window.maquette3d.state().lives);
   check('B est debout, sans perdre de vie', up.action !== 'dead' && up.hp === 40 && lives === 3, `${up.hp} PV, ${lives} vies`);
 
-  await a.evaluate(() => { const m = window.maquette3d; m.keys.clear(); for (let i = 0; i < 12; i++) m.link.send({ t: 'hit', damage: 800, part: 'corps', x: 0, y: 0, h: 1 }); });
+  await a.evaluate(() => { const m = window.maquette3d; m.keys.clear(); for (let i = 0; i < 24; i++) m.link.send({ t: 'hit', damage: 800, part: 'corps', x: 0, y: 0, h: 1 }); });
   await b.waitForFunction(() => window.maquette3d.state().over === 'won', null, { timeout: 5000 }).catch(() => {});
   check('victoire chez les deux', await a.evaluate(() => window.maquette3d.state().over) === 'won' && await b.evaluate(() => window.maquette3d.state().over) === 'won');
 }

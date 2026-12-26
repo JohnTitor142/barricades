@@ -15,7 +15,7 @@ avance par petites étapes testables, mesure avant de conclure. On parle frança
 
 ## Refonte des armes (proposition) : [docs/ARMES.md](docs/ARMES.md)
 
-## Graphismes, étude des technos (proposition) : [docs/GRAPHISMES.md](docs/GRAPHISMES.md)
+## Graphismes : étude, ambiance, impact et décors : [docs/GRAPHISMES.md](docs/GRAPHISMES.md)
 
 ## Architecture (TypeScript partout)
 - `shared/` : simulation PURE (aucune entrée-sortie, ni horloge, ni affichage), 60 ticks/s ; valeurs de jeu dans

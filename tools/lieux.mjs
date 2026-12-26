@@ -46,7 +46,6 @@ async function visit(name, options) {
     return until((id) => document.getElementById('menu').dataset.lieu === id && !document.getElementById('menu').hidden, id);
   };
   const cells = (tab) => page.evaluate((tab) => [...document.querySelectorAll(`#tab-${tab} .cell`)].map((c) => c.value), tab);
-  await press('#stroll');
   await until(() => window.maquette3d.bourg);
 
   say('le comptoir s’ouvre', await enter('quetes'));
@@ -75,7 +74,8 @@ async function visit(name, options) {
   say('forge : pas de vivres', !(await cells('materiaux')).includes('rouge'));
   const made = await page.evaluate(() => document.querySelector('#card [data-act=forge]').value);
   await press('#card [data-act=forge]');
-  say('forge : l’objet fabriqué reste sous les yeux, en main', await page.evaluate((made) => document.querySelector('#card [data-act=equip]')?.value === made && window.maquette3d.vault.save.made.includes(made), made), made);
+  say('forge : l’objet fabriqué quitte la grille', !(await cells('armes')).includes(made) && (await cells('armes')).length === arms.length - 1);
+  say('forge : sa fiche reste sous les yeux, prête à équiper', await page.evaluate((made) => document.querySelector('#card [data-act=equip]')?.value === made && window.maquette3d.vault.save.made.includes(made), made), made);
   await press(`#tab-armes [value=${await page.evaluate(() => document.querySelector('#tab-armes .cell[data-state=manque]').value)}]`);
   await press('#card [data-hunt]');
   say('forge : un matériau manquant mène au monstre, au comptoir', await page.evaluate(() => document.getElementById('menu').dataset.lieu === 'quetes' && document.getElementById('foe').checkVisibility()));
@@ -139,6 +139,7 @@ async function visit(name, options) {
   say('le coffre s’ouvre', await enter('coffre'));
   await page.waitForTimeout(300);
   await snap('coffre');
+  say('coffre : l’essai de la forge n’y est plus', !(await page.locator('#doll .trial').count()));
   arms = await cells('armes');
   const pieces = await cells('armure');
   say('coffre : seulement ce qui est à lui', arms.includes('epee') && [...arms, ...pieces].includes(made) && pieces.includes('vouivre_casque') && !arms.includes('epee_astre'), `${arms.length} armes, ${pieces.length} pièces`);
@@ -155,8 +156,13 @@ async function visit(name, options) {
     await page.keyboard.press('Escape');
   } else { await press('#back'); await page.tap('#pad-menu'); }
   await until(() => !document.getElementById('menu').hidden);
-  const all = await cells('armes');
-  say('le menu général montre toujours tout', all.length === Object.keys(ARMS).length && (await seen('fight', 'stroll')).length === 2 && !(await seen('back', 'accept')).length, `${all.length} armes`);
+  shown = await seen('foe', 'outfit', 'fight', 'accept', 'back', 'lobby', 'stroll', 'train');
+  say('menu d’Échap : salon, bourg et entraînement seulement', shown.join() === 'lobby,stroll,train', shown.join());
+  say('menu d’Échap : rien ne se chevauche', !(await clashes()).length, (await clashes()).join(' ; '));
+  await snap('menu');
+  if (options.hasTouch) await page.tap('#pages [data-go=reglages]');
+  say('menu d’Échap : réglages et tutoriel', (await seen('options', 'tutorial')).length === 2);
+  await snap('reglages');
   await page.context().close();
 }
 const PHONE = { hasTouch: true, isMobile: true };

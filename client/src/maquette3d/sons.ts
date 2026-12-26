@@ -142,7 +142,7 @@ export function heroSounds(sound: Sound, hero: Chasseur, volume = 1): () => void
     }
     if (level > before.level && moveOf(h)?.charges) say(`charge_${level}`);
     if (moveOf(h)?.arrows && (h.move !== before.move || h.t < before.t)) say('bande');
-    if (h.flow > before.flow) say('elan');
+    if (h.fury && !before.fury) say('elan', { rate: 1.15 });
     if (began && h.action === 'cast') say('rugissement');
     if (began && h.action === 'vault') say('bond');
     if (h.action === 'drink' && Math.floor(h.t / 36) !== (before.action === 'drink' ? Math.floor(before.t / 36) : -1) && h.t < 110) say('gorgee');

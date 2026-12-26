@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { pack, unpack, validPose } from '../src/protocol.ts';
 import { test } from 'node:test';
 import { BOW } from '../src/content/bow.ts';
 import { GREATSWORD } from '../src/content/greatsword.ts';
@@ -132,7 +133,8 @@ test('tant que la charge est tenue, la lame ne touche pas ; relâchée, elle tou
 test('fiches d’armes cohérentes : enchaînements connus, frappes dans l’ordre, récupération plus longue que l’enchaînement', () => {
   for (const w of WEAPONS) {
     const known = (id: string) => assert.ok(w.moves[id], `${w.id} : ${id}`);
-    for (const c of [w.drawn, w.sheathed, ...Object.values(w.next)]) { known(c.left); known(c.right); }
+    for (const c of [w.drawn, w.sheathed, ...Object.values(w.next), ...(w.fury ? [w.fury.drawn, ...Object.values(w.fury.next)] : [])]) { known(c.left); known(c.right); }
+    for (const d of [w.dodge, ...(w.fury ? [w.fury.dodge] : [])]) assert.ok(d.chain >= d.iframeTo, `${w.id} : attaquer tôt après une roulade ne doit pas lui ôter sa protection`);
     if (w.guard) { known(w.guard.poke); known(w.guard.counter); }
     for (const [id, m] of Object.entries(w.moves)) {
       if (id !== w.tackle?.move) assert.ok(w.next[id], `${w.id} : suite de ${id}`);
@@ -167,17 +169,101 @@ test('lames : une roulade interrompt la préparation d’une entaille, pas celle
   assert.equal(d.move, 'dance');
 });
 
-test('lames : rouler à travers une attaque donne l’Élan, une fois par roulade, et des coups plus forts', () => {
-  const s = createSlayer(TWINBLADES, 0, 0);
-  s.drawn = true;
+const FURY = TWINBLADES.fury!;
+const settle = (s: Slayer) => { while (s.action === 'attack') go(s); };
+const blades = (more: Partial<Slayer> = {}) => Object.assign(createSlayer(TWINBLADES, 0, 0), { drawn: true }, more);
+/** Touche avec chaque frappe du coup en cours, comme le fait la page. */
+const land = (s: Slayer): number[] => { const dealt: number[] = []; const { move } = s; while (s.action === 'attack' && s.move === move && slayerPhase(s) !== 'recovery') { const b = blade(s); if (b) { s.struck.push(b.hit); feed(s); dealt.push(b.damage); } go(s); } return dealt; };
+
+test('lames : rouler à travers une attaque la tranche au passage, une fois par roulade, et remplit la fureur', () => {
+  const s = blades();
   assert.equal(grazeSlayer(s), false);
   go(s, { roll: true, mx: 1 }, 100);
+  assert.equal(blade(s), null); // une roulade dans le vide ne tranche rien
   assert.equal(grazeSlayer(s), true);
   assert.equal(grazeSlayer(s), false);
+  assert.equal(s.meter, FURY.graze);
+  const cut = blade(s)!;
+  assert.deepEqual([cut.shape.kind, cut.damage], ['circle', dealt(TWINBLADES.slice!.damage)]);
+  s.struck.push(cut.hit);
+  assert.equal(blade(s), null);
   while (s.action === 'roll') go(s);
-  assert.deepEqual(swing(s, { left: true }).damage, [dealt(TWINBLADES.moves.cut1.damage * TWINBLADES.flow!.power)]);
-  go(s, {}, TWINBLADES.flow!.ms);
-  assert.deepEqual(swing(s, { left: true }).damage, [dealt(TWINBLADES.moves.cut1.damage)]);
+  assert.deepEqual(swing(s, { left: true }).damage, [dealt(TWINBLADES.moves.cut1.damage)]); // plus d'Élan : les coups suivants sont ordinaires
+  recover(s);
+  while (s.action !== 'idle') go(s);
+  go(s, { roll: true, mx: 1 }, 100);
+  assert.equal(blade(s), null, 'la suivante repart de zéro');
+});
+
+test('lames : la fureur monte à chaque coup porté, tient un moment, puis retombe ; pleine, elle attend', () => {
+  const s = blades();
+  go(s, { left: true });
+  land(s);
+  assert.equal(s.meter, FURY.fill);
+  go(s, {}, FURY.waitMs - 500);
+  assert.equal(s.meter, FURY.fill);
+  go(s, {}, 1000 + (1000 * FURY.fill) / FURY.fade);
+  assert.equal(s.meter, 0);
+  s.meter = 1;
+  go(s, {}, 20_000);
+  assert.equal(s.meter, 1);
+});
+
+test('lames : la furie se déclenche à la main, change les coups, vide l’endurance et s’arrête à sec', () => {
+  const s = blades();
+  go(s, { ultimate: true });
+  assert.equal(s.action, 'idle', 'rien sans fureur pleine');
+  Object.assign(s, { meter: 1, stamina: FURY.breath - 5, staminaWait: 1000, buffer: null });
+  go(s, { ultimate: true });
+  assert.equal(s.fury, false, 'à bout de souffle, elle ne part pas');
+  Object.assign(s, { stamina: 100, buffer: null });
+  go(s, { ultimate: true });
+  assert.deepEqual([s.move, s.fury], [FURY.enter, true]);
+  go(s, { ultimate: true });
+  settle(s);
+  assert.equal(s.fury, true, 'appuyer deux fois ne la gâche pas');
+  assert.equal(swing(s, { left: true }).move, FURY.drawn.left);
+  recover(s);
+  assert.equal(swing(s, { left: true }).move, 'fang2');
+  settle(s);
+  const [before, was] = [s.stamina, s.meter];
+  go(s, {}, 1000);
+  assert.ok(Math.abs(before - s.stamina - FURY.drain) < 0.2 && s.meter < was);
+  go(s, { sprint: true, mx: 1 }, 200);
+  assert.ok(s.drawn && s.fury, 'courir ne range pas les lames');
+  go(s, {}, FURY.ms);
+  assert.deepEqual([s.fury, s.meter], [false, 0]);
+  assert.equal(swing(s, { left: true }).move, 'cut1');
+  Object.assign(s, { fury: true, meter: 1, stamina: 4 });
+  go(s, {}, 1000);
+  assert.deepEqual([s.fury, s.meter], [false, 0], 'plus de souffle, plus de furie');
+});
+
+test('lames : un allié voit la furie, et qu’elle est finie', () => {
+  const ally = blades();
+  for (const fury of [true, false]) {
+    const pose = JSON.parse(JSON.stringify(pack(blades({ fury, meter: 1 }), 0, 0, false, 0)));
+    assert.ok(validPose(pose));
+    unpack(ally, pose);
+    assert.equal(ally.fury, fury);
+  }
+});
+
+test('lames : la même touche finit la furie par la Tempête ; traverser une attaque la prolonge et rend la roulade gratuite', () => {
+  const s = blades({ fury: true, meter: 0.5 });
+  go(s, { roll: true, mx: 1 }, 100);
+  const [stamina, meter] = [s.stamina, s.meter];
+  grazeSlayer(s);
+  assert.ok(Math.abs(s.stamina - stamina - FURY.dodge.stamina) < 1e-9 && Math.abs(s.meter - meter - FURY.extend) < 1e-9);
+  while (s.action === 'roll') go(s);
+  go(s, { ultimate: true });
+  assert.deepEqual([s.move, s.fury, s.meter], [FURY.finale, false, 0]);
+  const storm = land(s).reduce((a, b) => a + b, 0);
+  assert.equal(s.meter, 0, 'la Tempête ne remplit pas la fureur suivante');
+  assert.ok(storm > 3 * TWINBLADES.moves.dance.damage * SLAYER.power, `${storm}`);
+  const lost = blades({ fury: true, meter: 1, hp: 1 });
+  hurtSlayer(lost, 50, 0);
+  assert.equal(lost.fury, false);
 });
 
 const held = (ms: number) => { const s = createSlayer(LANCE, 0, 0); go(s, { rightHeld: true }, ms); return s; };
@@ -246,7 +332,7 @@ test('aide aux combos : ce qu’elle annonce est exactement ce que le clic décl
     let held = false;
     for (let i = 0; i < 20_000; i++) {
       if (random() < 0.03) held = !held;
-      const turning = (s.stamina === 0 && s.staminaWait === 0) || s.riposte === 1; // change pendant ce tick, juste avant que l'appui soit lu
+      const turning = (s.stamina === 0 && s.staminaWait === 0) || s.riposte === 1 || (weapon.fury && s.meter >= 1 && s.stamina < weapon.fury.breath && s.stamina > weapon.fury.breath - 1); // change pendant ce tick, juste avant que l'appui soit lu
       if (!turning) for (const press of ['left', 'right', 'burst', 'ultimate'] as const) {
         const told = options(s)[press];
         const copy = structuredClone({ ...s, weapon: null, buffer: null }) as unknown as Slayer;
@@ -260,7 +346,7 @@ test('aide aux combos : ce qu’elle annonce est exactement ce que le clic décl
       }
       const roll = random() < 0.01;
       stepSlayer(s, { ...noInput(), cast: random() < 0.01 ? SLOTS[Math.floor(random() * 3)] : null, roll, left: random() < 0.04, right: random() < 0.04, burst: random() < 0.02, ultimate: random() < 0.02, leftHeld: held, rightHeld: weapon.guard ? held && random() < 0.98 : false, mx: roll ? 1 : 0, sprint: random() < 0.3 });
-      if (random() < 0.01 && weapon.ultimate) s.meter = 1;
+      if (random() < 0.01 && !s.fury && (weapon.ultimate || weapon.fury)) s.meter = 1;
       if (random() < 0.002) s.riposte = weapon.guard ? 60 : 0;
     }
     for (const id of Object.keys(weapon.moves)) assert.ok(seen.has(id), `${weapon.id} : ${id} jamais annoncé`);
@@ -299,12 +385,12 @@ test('Rupture : chaque arme en a une, qui part après n’importe quel coup, jam
 });
 
 /** Il charge pendant `hold` ms, lâche, puis `wait` ms passent avant que le monstre (en face) le touche. */
-function meet(hold: number, wait: number, { away = Math.PI, solid = true } = {}) {
+function meet(hold: number, wait: number, { away = Math.PI, solid = true, won = 0 } = {}) {
   const s = createSlayer(GREATSWORD, 0, 0);
   go(s, { left: true, leftHeld: true });
   go(s, { leftHeld: true }, MOVES.draw.windup + hold);
   go(s, {}, wait);
-  return { s, ...hurtSlayer(s, 40, away, 0, solid) };
+  return { s, ...hurtSlayer(s, 40, away, 0, solid, won) };
 }
 
 test('épée : un coup sec ne vaut presque rien, l’essentiel est dans la charge', () => {
@@ -313,15 +399,48 @@ test('épée : un coup sec ne vaut presque rien, l’essentiel est dans la charg
   for (const id of ['draw', 'chop', 'strong', 'true']) assert.ok(rate(id, 3) > 3.5 * rate(id, 0), id);
 });
 
-test('duel de force : une charge lâchée dans l’attaque la brise, sans dégât, et la suite part aussitôt, déjà chargée', () => {
+/** Il appuie `rate` fois par seconde jusqu'à la fin du duel. Rend le duel fini et sa durée (ms). */
+function wrestle(s: Slayer, rate: number) {
+  let t = 0;
+  for (; s.action === 'duel'; t++) go(s, { left: Math.floor((t * rate) / 60) !== Math.floor(((t - 1) * rate) / 60) });
+  return { ...s.settled!, ms: (t * 1000) / 60 };
+}
+
+test('duel de force : une charge lâchée dans l’attaque le commence, sans dégât ; rien ne le touche tant qu’il dure', () => {
   const { s, outcome, lost } = meet(500, 100);
-  assert.deepEqual([outcome, lost, s.hp], ['clash', 0, SLAYER.hp]);
-  assert.equal(s.action, 'attack');
+  assert.deepEqual([outcome, lost, s.hp, s.action, slayerInvincible(s)], ['clash', 0, SLAYER.hp, 'duel', true]);
+});
+
+test('duel de force : il faut appuyer vite ; plus la charge était forte, plus il part avec de l’avance', () => {
+  for (const [rate, won] of [[0, false], [3, false], [6, true], [9, true]] as const) assert.equal(wrestle(meet(500, 100).s, rate).won, won, `${rate} appuis par seconde`);
+  assert.ok(wrestle(meet(1300, 100).s, 6).ms < wrestle(meet(500, 100).s, 6).ms);
+  assert.ok(wrestle(meet(500, 100).s, 6).ms > 1500, 'on a le temps de le voir');
+  assert.ok(wrestle(meet(500, 100).s, 60).ms > 350, 'un clic automatique ne gagne pas d’un coup');
+});
+
+test('duel de force : le monstre pousse plus fort à chaque duel perdu, sans devenir imbattable', () => {
+  const after = (won: number, rate: number) => { const { s } = meet(500, 100, { won }); return wrestle(s, rate).won; };
+  assert.deepEqual([after(0, 5.2), after(3, 5.2), after(20, 7)], [true, false, true]);
+});
+
+test('duel de force gagné : sa lame achève son coup, la suite est déjà chargée et la jauge monte', () => {
+  const { s } = meet(500, 100);
+  assert.deepEqual([wrestle(s, 8).won, s.action, slayerPhase(s), chargeLevel(s)], [true, 'attack', 'strike', 1]);
   assert.equal(s.meter, GREATSWORD.ultimate!.clash);
   while (slayerPhase(s) === 'strike') go(s);
   go(s, { left: true }); // bien avant la fin du coup
   assert.equal(s.move, 'strong');
   assert.equal(chargeLevel(s), 2);
+});
+
+test('duel de force perdu : il prend tout le coup et se retrouve par terre', () => {
+  const { s } = meet(500, 100);
+  const { won, lost } = wrestle(s, 0);
+  assert.deepEqual([won, lost, s.hp, s.action], [false, 40, SLAYER.hp - 40, 'felled']);
+  const weak = meet(500, 100).s;
+  weak.hp = 10;
+  wrestle(weak, 0);
+  assert.equal(weak.action, 'dead');
 });
 
 test('duel de force : ni sans charge, ni trop tôt, ni trop tard, ni dans le dos, ni contre un souffle', () => {

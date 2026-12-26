@@ -82,11 +82,12 @@ const play = (page, kind, whole) => page.evaluate(async ({ kind, whole }) => {
         if (deep) { input.leftHeld = s.level < 3; if (there && !busy) input.left = true; else if (busy && s.level >= 3) input.leftHeld = false; }
         else if (now.id === 'epee-suite') { input.leftHeld = h.move === 'true' && s.level < 2; if (there && (!busy || phase === 'recovery')) input.left = true; }
         else if (now.id === 'epee-epaule') { input.leftHeld = true; if (there && !busy) input.left = true; else if (phase === 'charge') input.right = true; }
-        else if (now.id === 'rupture' || now.id === 'epee-ultime') { if (there && !busy) input.burst = true; }
+        else if (now.id === 'rupture' || now.id === 'epee-ultime' || now.id === 'lames-tempete' || (now.id === 'lames-furie' && !h.fury)) { if (there && !busy) input.burst = true; }
         else if (now.id === 'lames-danse' || now.id === 'arc-perce') { if (!there) { /* il approche */ } else if (!busy) input.left = true; else if (h.move !== 'dance' && h.move !== 'pierce') input.right = true; }
         else if (there && (!busy || phase === 'recovery')) input.left = true;
       } else input.aim = Math.atan2(-fromBoss[1], -fromBoss[0]);
     }
+    if (h.action === 'duel') Object.assign(input, { left: Math.floor(times[now.id] * 7) !== Math.floor((times[now.id] - T / 1000) * 7), leftHeld: false }); // bras de fer : 7 appuis par seconde
     m.play(input);
     m.step(T);
   }
@@ -129,6 +130,8 @@ try {
     await page.reload();
     await page.waitForFunction(() => window.maquette3d && !document.getElementById('train').disabled, null, { timeout: 110_000 });
     check('il n’est plus proposé ensuite', !await shown('teach'));
+    check('les visites suivantes s’ouvrent au bourg', landed(await inTown(page)));
+    await page.keyboard.press('Escape');
     await page.click('#tutorial');
     await page.click('#teach-arms button[value=lance]');
     await page.waitForFunction(() => document.getElementById('menu').hidden && !document.getElementById('lesson').hidden, null, { timeout: 30_000 });
@@ -150,8 +153,8 @@ try {
     await page.waitForTimeout(400);
     await page.keyboard.press('Escape');
     await page.click('#teach-close');
-    const back = await page.evaluate(() => { const m = window.maquette3d; return { course: m.course, menu: !document.getElementById('menu').hidden, resume: document.getElementById('resume').hidden, foe: document.querySelector('#foe [aria-pressed=true]').value, taught: m.vault.save.taught }; });
-    check('quitter : retour au menu, une leçon passée ne compte pas comme apprise', !back.course && back.menu && back.resume && back.taught.join() === 'vu', JSON.stringify(back));
+    const back = await page.evaluate(() => { const m = window.maquette3d; return { course: m.course, town: Boolean(m.bourg), menu: !document.getElementById('menu').hidden, foe: document.querySelector('#foe [aria-pressed=true]').value, taught: m.vault.save.taught }; });
+    check('quitter : retour au bourg, une leçon passée ne compte pas comme apprise', !back.course && back.town && !back.menu && back.taught.join() === 'vu', JSON.stringify(back));
     await page.context().close();
 
     const fresh = await open();
@@ -167,7 +170,7 @@ try {
     const known = await open();
     await known.click('#teach-login');
     at = await inTown(known);
-    check('« J’ai déjà un compte » : le menu, là où l’on se connecte', !at.town && at.menu && !at.teach && await known.locator('#account button').first().isVisible(), JSON.stringify(at));
+    check('« J’ai déjà un compte » : le menu, là où l’on se connecte', at.town && at.menu && !at.teach && await known.locator('#account button').first().isVisible(), JSON.stringify(at));
     await known.context().close();
 
     const old = await open({}, { v: 1, xp: 300, bag: {} });

@@ -126,7 +126,7 @@ test('monture : les autres la voient', () => {
   const seen = hunter();
   unpack(seen, p);
   assert.ok(riding(seen) && Math.abs(seen.steed!.speed - STEED.trot) < 0.01);
-  assert.ok(!validPose(p.with(21, 9)) && !validPose(p.with(22, NaN)));
+  assert.ok(!validPose(p.with(22, 9)) && !validPose(p.with(23, NaN)));
   const walk = packWalk({ x: 1, z: 2, y: 3 }, 0, 1, 0, true, false, 0, s.steed);
   assert.ok(validWalk(walk) && !validWalk(walk.slice(0, 9)));
   assert.equal(unpackSteed([0, 0, 0, 0, 0]), null);

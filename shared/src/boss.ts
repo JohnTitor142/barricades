@@ -1,5 +1,6 @@
 // Le cerveau d'un monstre : à qui il s'en prend, comment il s'approche, quelle attaque il lance. PUR.
 // Seul, il tourne dans la page ; à plusieurs, sur le serveur. Il ne sait pas qui est touché : voir coop.ts.
+import { DUEL } from './content/duel.ts';
 import { type BossAttack, type BossSheet, type Gait, LENGTH, type Link, type Volley } from './content/bosses.ts';
 import { SLAYER } from './content/weapon.ts';
 import { ROAR } from './content/spells.ts';
@@ -25,7 +26,7 @@ export interface Prey { id: number; x: number; y: number; alive: boolean }
 /** Il chancelle depuis `t`, sur `ms`, et recule de (dx, dy) mètres en tout. */
 export interface Reel { t: number; ms: number; dx: number; dy: number }
 const PARRY_FILL = 0.15; // part de la jauge d'étourdissement que remplit une garde parfaite
-const CLASH_MS = [0, 1000, 1500, 3000]; // un duel de force ouvre d'autant plus longtemps que l'arme était chargée
+const DUEL_TURN = 7; // rad/s
 const PARRY_EXTRA = 1100; // une garde parfaite ouvre au moins d'autant (ms) plus longtemps que le repos de l'attaque
 const REEL_SLIDE = 380; // ms pendant lesquelles il glisse en arrière
 
@@ -60,6 +61,8 @@ export interface Boss {
   held: number; // orientation autour de laquelle il corrige sa visée
   wounds: Wounds;
   ailing: Ailing;
+  duel: { by: number; left: number } | null; // il pousse contre la lame de ce chasseur ; left : ms avant de renoncer, si on ne lui dit rien
+  duels: number; // duels de force déjà perdus
   reel: Reel | null; // il chancelle : garde parfaite ou plaie éclatée
   rage: boolean;
   tired: boolean; // après une rage : épuisé
@@ -75,7 +78,7 @@ export function createBoss(sheet: BossSheet, seed: number, players = 1, hpScale 
   const hp = Math.round(sheet.hp * LENGTH * hpScale);
   return { sheet, x: 0, y: -4, facing: 0, hp, attack: null, serial: 0, time: 0, near: 0, cooldown: FIRST_MS + (players - 1) * 500,
     lastTwo: [], walking: 0, target: 0, threat: {}, size: sheet.size, seed, stagger: createStagger(), rules: staggerRules(hp),
-    full: hp, wear: Object.fromEntries(sheet.parts.map((p) => [p.id, 0])), shots: [], shotId: 0, dash: 0, repeats: 0, eager: null, pivot: null, still: sheet.gait?.lookMs ?? 0, held: 0, rage: false, tired: false, mood: 0, bouts: 0, step: 0, keep: 1, wounds: createWounds(), ailing: createAiling(), reel: null };
+    full: hp, wear: Object.fromEntries(sheet.parts.map((p) => [p.id, 0])), shots: [], shotId: 0, dash: 0, repeats: 0, eager: null, pivot: null, still: sheet.gait?.lookMs ?? 0, held: 0, rage: false, tired: false, mood: 0, bouts: 0, step: 0, keep: 1, duel: null, duels: 0, wounds: createWounds(), ailing: createAiling(), reel: null };
 }
 
 /** Avancée (0 à 1) d'un geste de `ms`, doux au départ et à l'arrivée. */
@@ -140,7 +143,7 @@ export function beginAttack(b: Boss, id: string, chained = false): void {
     : b.rage && !chained ? rage!.chains[id] : undefined; // sans suites à lui, deux coups au plus, et en rage
   if (id === rage?.cry) enrage(b);
   b.keep = chain && nextRandom(b) < chain.chance ? 0 : b.rage ? rage!.calm : 1;
-  Object.assign(b, { attack: paced(attack, b.keep), time: 0, walking: 0, serial: b.serial + 1, pivot: null, held: b.facing, reel: null });
+  Object.assign(b, { attack: paced(attack, b.keep), time: 0, walking: 0, serial: b.serial + 1, pivot: null, held: b.facing, reel: null, duel: null });
 }
 const odds = (b: Boss, x: Link): number => (b.rage ? x.angry ?? x.chance : x.chance);
 /** Le coup qui suit celui-ci, s'il y en a un à portée de sa cible. */
@@ -153,7 +156,7 @@ function follow(b: Boss, id: string, distance: number, angle: number): BossAttac
   const link = able.find((x) => (pick -= odds(b, x)) < 0);
   return link && named(link.to);
 }
-export function endAttack(b: Boss): void { Object.assign(b, { attack: null, time: 0, cooldown: pauseOf(b), pivot: null, still: b.sheet.gait?.lookMs ?? 0 }); }
+export function endAttack(b: Boss): void { Object.assign(b, { attack: null, duel: null, time: 0, cooldown: pauseOf(b), pivot: null, still: b.sheet.gait?.lookMs ?? 0 }); }
 
 export const isBroken = (b: Boss, part: string): boolean => b.wear[part] >= 1;
 
@@ -178,21 +181,31 @@ function fill(b: Boss, share: number): void {
 }
 /** Son attaque du moment se repousse-t-elle ? Ni un tir, ni un jet de flammes, ni un piqué. */
 export const repels = (b: Boss): boolean => Boolean(b.attack?.active.length && !b.attack.steady && b.hp && !flying(b) && !helpless(b));
-/** Un chasseur en (x, y) vient de réussir une garde parfaite contre son corps : il est repoussé, toutes les fois. Vrai s'il chancelle.
- *  `clash` : c'est un duel de force, gagné avec ce niveau de charge ; au troisième il est renversé. */
-export function parry(b: Boss, x: number, y: number, clash = 0): boolean {
-  if (!repels(b)) return false;
+/** Un chasseur en (x, y) vient de réussir une garde parfaite contre son corps : il est repoussé, toutes les fois. Vrai s'il chancelle. */
+export function parry(b: Boss, x: number, y: number): boolean {
+  if (!repels(b) || b.duel) return false;
   const { ms, push } = b.sheet.parry;
   const l = Math.hypot(b.x - x, b.y - y) || 1;
   fill(b, PARRY_FILL);
   const lost = b.attack!.total - b.attack!.active.at(-1)![1]; // le repos qu'il aurait pris : le couper sans le rendre desservirait le chasseur
-  if (clash >= 3) {
-    endAttack(b);
-    Object.assign(b, { walking: 0, eager: null, repeats: 0, reel: null });
-    topple(b.stagger, CLASH_MS[3]);
-    return true;
-  }
-  return recoil(b, clash ? Math.max(ms, lost + CLASH_MS[clash]) : Math.max(ms, lost + PARRY_EXTRA), ((b.x - x) / l) * push, ((b.y - y) / l) * push);
+  return recoil(b, Math.max(ms, lost + PARRY_EXTRA), ((b.x - x) / l) * push, ((b.y - y) / l) * push);
+}
+
+/** Le chasseur `by` a jeté sa charge dans son attaque : elle s'arrête là, ils poussent l'un contre l'autre. Un seul duel à la fois. */
+export function beginDuel(b: Boss, by: number): boolean {
+  if (!repels(b) || b.duel) return false;
+  Object.assign(b, { duel: { by, left: DUEL.maxMs + 1500 }, walking: 0, pivot: null, eager: null, repeats: 0 });
+  return true;
+}
+/** Fin du duel : vaincu, il est renversé ; vainqueur, il reprend son souffle. Faux si ce duel n'est plus le sien. */
+export function settleDuel(b: Boss, by: number, won: boolean): boolean {
+  if (b.duel?.by !== by) return false;
+  endAttack(b);
+  if (!won) return true;
+  b.duels++;
+  fill(b, PARRY_FILL);
+  topple(b.stagger, DUEL.downMs);
+  return true;
 }
 
 const CRAMPED_MS = 1800;
@@ -304,6 +317,13 @@ export function moveBoss(b: Boss, prey: Prey[], ms: number, auto = true): void {
     b.y *= wall;
     b.walking = 0;
     if ((b.reel.t += ms) >= b.reel.ms) b.reel = null;
+    return;
+  }
+  if (b.duel) { // il fait face à qui le tient, et n'écoute que lui
+    b.walking = 0;
+    const foe = prey.find((p) => p.id === b.duel!.by);
+    if (foe) { const off = angleDiff(Math.atan2(foe.x - b.x, foe.y - b.y), b.facing); b.facing += Math.sign(off) * Math.min(Math.abs(off), DUEL_TURN * dt); }
+    if ((b.duel.left -= ms) <= 0) settleDuel(b, b.duel.by, false);
     return;
   }
   const alive = prey.filter((p) => p.alive);
@@ -423,7 +443,7 @@ function shift(b: Boss, gait: Gait, want: number, ms: number, haste = 1): void {
 
 /** Avance l'attaque en cours. Vrai quand elle vient de finir. */
 export function tickAttack(b: Boss, ms: number, prey: Prey[] = []): boolean {
-  if (!b.attack) return false;
+  if (!b.attack || b.duel) return false;
   const before = b.time;
   const turned = twist(b);
   b.time += ms;

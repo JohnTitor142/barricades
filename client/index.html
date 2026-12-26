@@ -120,8 +120,12 @@
     #quest .go { flex-direction: column; margin: 0; gap: 8px; } #quest .go button { flex: 1; padding: 8px 22px; }
     @media (max-width: 1080px) { #shelves { grid-template-columns: 1fr; height: auto; } #shelves > div { height: auto; max-height: 60vh; } }
     @media (max-width: 860px) { #foe { grid-template-columns: 1fr; } #beast { height: auto; } #outfit { grid-template: none / 1fr; } #quest, #top { flex-direction: column; } #account { justify-content: flex-start; } }
+    #duel { position: absolute; left: 50%; bottom: 96px; transform: translateX(-50%); width: min(460px, 62vw); text-align: center; pointer-events: none; z-index: 3; } #duel[hidden] { display: none; }
+    #duel b { font: 700 24px Georgia, serif; color: #ffe9b8; letter-spacing: 2px; text-shadow: 0 2px 4px #000, 0 0 14px #ffb638; } #duel span { display: inline-block; margin-top: 6px; font-weight: 700; font-size: 18px; color: #fff; text-shadow: 0 1px 3px #000, 0 0 6px #000; animation: duel-go .28s infinite alternate; }
+    #duel-bar { position: relative; height: 22px; margin-top: 4px; background: linear-gradient(#b8301f, #7d1a12); border: 2px solid #f1cf7a; box-shadow: 0 0 16px #000a; } #duel-push { position: absolute; inset: 0 auto 0 0; background: linear-gradient(#ffe9a0, #f0a92c); border-right: 4px solid #fff; box-shadow: 0 0 14px #ffd060; } #duel.losing #duel-bar { border-color: #ff5a40; }
+    @keyframes duel-go { to { transform: scale(1.09); color: #ffe08a; } } body.touch #duel { bottom: 10px; } body.duel :is(#stick, #pad [data-press]:not([data-press="left"])) { visibility: hidden; } body.duel :is(#combo, #keys, #flasks, #steed, #spells) { visibility: hidden; }
     #hint { display: block; font-size: 17px; color: #ffe08a; }
-    #hero-hp { background: #c2453a; } #stamina { background: #6fa052; } #meter { background: #c9863a; } #meter.full { background: #ffe08a; box-shadow: 0 0 8px #ffb638; } .bar[hidden] { display: none; } #hero-lost { background: #f0d9a8; transition: width .6s .3s ease-out; }
+    #hero-hp { background: #c2453a; } #stamina { background: #6fa052; } #meter { background: #c9863a; } #meter.full { background: #ffe08a; box-shadow: 0 0 8px #ffb638; } #meter.fury { background: #ff4a26; box-shadow: 0 0 10px #ff4a26; } body.fury #stamina { animation: fury-breath .5s infinite alternate; } @keyframes fury-breath { to { filter: brightness(1.7); } } .bar[hidden] { display: none; } #hero-lost { background: #f0d9a8; transition: width .6s .3s ease-out; }
     #combo { position: absolute; right: 14px; top: 14px; width: min(260px, 26vw); box-sizing: border-box; padding: 8px 10px; background: #15120fb8; border-radius: 6px; font-size: 14px; }
     #move { font-size: 17px; }
     .way { display: grid; grid-template-columns: 24px 1fr; gap: 0 8px; align-items: center; margin-top: 6px; opacity: .5; }
@@ -258,7 +262,7 @@
     #report table { width: 100%; border-collapse: collapse; font-size: 15px; } #report :is(td, th) { padding: 3px 6px; border-bottom: 1px solid #2c251c; text-align: right; font-weight: 400; } #report tbody th { text-align: left; color: #cbbda4; } #report thead th { font-weight: 700; max-width: 90px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } #report .best { color: #f1cf7a; font-weight: 700; }
     #report h4 { margin: 8px 0 4px; font-size: 14px; color: #cbbda4; } .spoils { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 5px; } .spoils li { --s: 28px; display: flex; gap: 7px; align-items: center; background: #2a241e; border: 1px solid #4b3f2d; border-radius: 4px; padding: 3px 9px 3px 5px; font-size: 14px; } .spoils .face { --s: 32px; }
     .spoils .gem { background: #5a4312; border-color: #f1cf7a; color: #fff0b8; font-weight: 700; }
-    #report footer { display: flex; justify-content: flex-end; gap: 10px; padding: 10px 18px; border-top: 1px solid #4b3f2d; } #report footer button { min-width: 130px; min-height: 42px; } #again { background: #7c2a20; border-color: #d0694f; font-weight: 700; }
+    #report footer { display: flex; justify-content: flex-end; gap: 10px; padding: 10px 18px; border-top: 1px solid #4b3f2d; } #report footer button { min-width: 130px; min-height: 42px; } #report-close { background: #7c2a20; border-color: #d0694f; font-weight: 700; }
 
     /* ---- Petit écran (téléphone couché, ou petite fenêtre) : le menu tient en une page à la fois, rien ne défile sauf les listes ---- */
     #pages { display: none; }
@@ -301,12 +305,15 @@
     .order .who { --s: 64px; display: flex; gap: 10px; align-items: center; } .order .who > .face { flex: none; } .order .who b { display: block; font: 700 18px Georgia, serif; } .order small { color: #cbbda4; line-height: 1.2; display: block; }
     .order .want { --s: 48px; display: flex; gap: 8px; align-items: center; padding: 4px 8px 4px 4px; background: #14100c; border-radius: 4px; } .order .want > .ico { flex: none; } .order .want span:not(.ico) { flex: 1; min-width: 0; line-height: 1.15; } .order .want b { color: #ff8f7a; } .order.done .want b { color: #9dffc0; } .order .acts small { display: inline-block; margin-left: 5px; color: #f1cf7a; font-weight: 700; white-space: nowrap; } .order .acts button { padding: 7px 4px; } .order [data-do=deliver] { background: #7c2a20; border-color: #d0694f; font-weight: 700; } #beast .wanted { color: #f1cf7a; font-weight: 600; }
 
-    /* ---- Ouvert depuis un lieu du bourg (data-lieu) : le même menu, réduit à ce qu'on y fait ---- */
-    #menu:not([data-lieu]) :is(#back, #accept), #menu[data-lieu] :is(#account, #options, #resume, #fight, #stroll, #tutorial), #menu[data-lieu=quetes] #outfit, #menu:is([data-lieu=forge], [data-lieu=coffre], [data-lieu=taverne], [data-lieu=echoppe], [data-lieu=primes]) :is(#quest, #lobby), #menu:is([data-lieu=taverne], [data-lieu=echoppe], [data-lieu=primes]) #outfit { display: none !important; }
+    /* ---- Ouvert depuis un lieu du bourg (data-lieu) : le même menu, réduit à ce qu'on y fait. « pause » : Échap ; sans data-lieu : outils d'essai (?bourg=non) ---- */
+    #menu[data-lieu=pause] :is(#foe, #outfit, #fight, #back, #accept, #pages [data-go=chasse], #pages [data-go=equipement]) { display: none !important; } #menu[data-lieu=pause] #sheet { max-width: 860px; } #train-foe { display: block; font-size: 13px; color: #cbbda4; } #menu:not([data-lieu=pause]) #train-foe { display: none; }
+    @media (min-height: 561px) { #menu[data-lieu=pause] #quest { display: block; } #menu[data-lieu=pause] .go { flex-flow: row wrap; } #menu[data-lieu=pause] .go button { flex: 1 1 180px; min-height: 62px; } }
+    body:has(#report:not([hidden])) #sheet { visibility: hidden; } #report { background: #0d0b0ab8; }
+    #menu:not([data-lieu]) :is(#back, #accept), #menu[data-lieu]:not([data-lieu=pause]) :is(#account, #options, #resume, #fight, #stroll, #tutorial), #menu[data-lieu=quetes] #outfit, #menu:is([data-lieu=forge], [data-lieu=coffre], [data-lieu=taverne], [data-lieu=echoppe], [data-lieu=primes]) :is(#quest, #lobby), #menu:is([data-lieu=taverne], [data-lieu=echoppe], [data-lieu=primes]) #outfit { display: none !important; }
     #back { min-height: 44px; padding: 8px 18px; white-space: nowrap; } #accept { background: #7c2a20; border-color: #d0694f; font-weight: 700; } #stash .none { color: #cbbda4; margin: 14px 4px; }
     @media (min-height: 561px) { #menu[data-lieu=quetes] :is(#lair, #beast) { height: max(268px, calc(100vh - 290px)); } #menu[data-lieu=quetes] .go button { flex: 0 0 auto; min-height: 60px; } #menu[data-lieu=quetes] .go { justify-content: flex-end; } }
     @media (max-height: 560px) {
-      #menu[data-lieu] #sheet { grid-template-columns: 1fr auto auto; } #menu[data-lieu] :is(#outfit, #foe, #lobby) { grid-column: 1 / -1; } #back { grid-area: 1 / 3; padding: 0 12px; } #menu:is(:not([data-lieu]), [data-lieu=quetes]) #purse { display: none; } #purse { grid-area: 1 / 2; margin: 0; align-self: center; }
+      #menu[data-lieu] #sheet { grid-template-columns: 1fr auto auto; } #menu[data-lieu] :is(#outfit, #foe, #lobby) { grid-column: 1 / -1; } #back { grid-area: 1 / 3; padding: 0 12px; } #menu:is(:not([data-lieu]), [data-lieu=quetes], [data-lieu=pause]) #purse { display: none; } #purse { grid-area: 1 / 2; margin: 0; align-self: center; }
       #tavern, #shop, #board { grid-area: 2 / 1 / 3 / -1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; } #tavern-tabs { margin-bottom: 7px; } #tavern-tabs button { padding: 0 10px; min-height: 40px; font-size: 14px; } #tavern-tabs p { font-size: 11.5px; line-height: 1.2; }
       #hearth { grid-template-columns: 1fr clamp(180px, 30vw, 260px); gap: 8px; } #pantry h3 { margin: 3px 0 2px; font-size: 12px; } #pantry > div { gap: 5px; } #pantry button { --s: 28px; min-height: 44px; padding: 2px 5px; font-size: 12px; gap: 4px; line-height: 1.05; } #plate { --s: 32px; padding: 7px; font-size: 12.5px; gap: 3px; min-height: 0; } #plate h3 { font-size: 14px; } #cook { min-height: 42px; }
       #orders { gap: 7px; } .order { padding: 8px; gap: 5px; font-size: 13px; } .order .who > .face { --s: 40px; } .order .want { --s: 34px; } .order .acts button { min-height: 42px; padding: 0 6px; }
@@ -322,7 +329,8 @@
     <canvas id="view"></canvas>
     <div id="hud">
       <div id="boss-bar"><span id="boss-name"></span><div class="bar"><i id="boss-lost"></i><i id="boss-hp"></i></div><div class="bar" id="stagger-bar"><i id="stagger"></i></div><div id="parts"></div><div id="ailments"></div><div id="wound" hidden><span></span><b><i></i></b></div><span id="weak"></span></div>
-      <div id="hero-bar"><div id="flasks">
+      <div id="duel" hidden><b>DUEL DE FORCE</b><div id="duel-bar"><i id="duel-push"></i></div><span id="duel-say"></span></div>
+        <div id="hero-bar"><div id="flasks">
           <div class="spell" title="Petite potion"><span data-ico="petite"></span><b></b><kbd>1</kbd></div>
           <div class="spell" title="Grande potion"><span data-ico="grande"></span><b></b><kbd>2</kbd></div>
         </div><div id="steed" class="spell" title="Ton cheval"><svg viewBox="0 0 34 34"><path d="M9 28V15a8 8 0 0 1 16 0v13h-4.500V15.500a3.500 3.500 0 0 0-7 0V28zM11 22v.1M11 16v.1M23 22v.1M23 16v.1"/></svg><i></i><kbd>C</kbd></div><b id="hint"></b><div id="vitals"><span id="lives"></span><div class="bar"><i id="hero-lost"></i><i id="hero-hp"></i></div><div class="bar thin"><i id="stamina"></i></div><div class="bar thin" hidden><i id="meter"></i></div></div>
@@ -386,9 +394,9 @@
       <label>Recul <input type="range" id="view-width" min="14" max="84" value="42"></label>
       <label>Taille du monstre <input type="range" id="size" min="22" max="44" value="32"></label>
       <label>Pixels <select id="res"><option value="360">Gros</option><option value="480">Moyens</option><option value="720" selected>Fins</option></select></label>
-      <label>Ambiance à l’essai (V) <input type="checkbox" id="mood"></label>
-      <label>Impact à l’essai (B) <input type="checkbox" id="punch"></label>
-      <label>Décors d’arène à l’essai (H) <input type="checkbox" id="decor"></label>
+      <label>Ambiance du combat (V) <input type="checkbox" id="mood" checked></label>
+      <label>Impact des coups (B) <input type="checkbox" id="punch" checked></label>
+      <label>Décors d’arène (H) <input type="checkbox" id="decor" checked></label>
       <label>Contours <input type="checkbox" id="outline" checked></label>
       <label>Silhouette cachée <input type="checkbox" id="ghost" checked></label>
       <label>Zones de touche <input type="checkbox" id="zones"></label>
@@ -396,10 +404,10 @@
   </div>
 
   <div id="turn"><div><svg viewBox="0 0 60 60" aria-hidden="true"><rect x="20" y="8" width="20" height="36" rx="3"/><path d="M8 40q4 14 20 14M22 49l6 5-6 5"/></svg><b>Tourne ton téléphone</b><p>Le jeu se joue à l’horizontale.</p></div></div>
-  <div id="menu" data-page="chasse">
+  <div id="menu" data-page="chasse" data-lieu="pause">
     <div id="sheet">
       <nav id="pages" aria-label="Pages du menu"><button data-go="chasse" aria-current="page">Monstres</button><button data-go="equipement">Équipement<i></i></button><button data-go="salon">Salon</button><button data-go="reglages">Réglages</button></nav>
-      <div id="top"><h1 id="title">Boss coop</h1><span id="purse"></span><button id="back">Retour au bourg</button><div id="account"></div></div>
+      <div id="top"><h1 id="title">Chargement…</h1><span id="purse"></span><button id="back">Retour au bourg</button><div id="account"></div></div>
       <div id="outfit">
         <div id="tip" role="tooltip" hidden></div>
         <section id="doll" aria-label="Ton chasseur">
@@ -433,8 +441,8 @@
           <button id="resume" hidden>Reprendre</button>
           <button id="fight" disabled>Chargement…</button>
           <button id="accept">Accepter la chasse</button>
-          <button id="stroll"><span>Aller au bourg</span><i>Bourg</i></button>
-          <button id="train" disabled>S’entraîner<span> sans dégâts</span></button>
+          <button id="stroll" disabled><span>Retour au bourg</span><i>Bourg</i></button>
+          <button id="train" disabled>S’entraîner<span> sans dégâts</span><small id="train-foe"></small></button>
           <button id="tutorial" disabled>Tutoriel</button>
         </div>
       </div>
@@ -461,7 +469,7 @@
       </section>
     </div>
   </div>
-  <div id="report" role="dialog" aria-modal="true" aria-label="Bilan de la chasse" hidden><div><div id="report-body"></div><footer><button id="report-close">Menu</button><button id="again">Rejouer</button></footer></div></div>
+  <div id="report" role="dialog" aria-modal="true" aria-label="Bilan de la chasse" hidden><div><div id="report-body"></div><footer><button id="report-close">Menu</button></footer></div></div>
   <div id="notes" role="dialog" aria-modal="true" aria-label="Carnet de chasse" hidden><div><header id="notes-head"></header><div id="notes-body"></div></div></div>
   <div id="teach" role="dialog" aria-modal="true" aria-labelledby="teach-title" hidden><div>
     <h2 id="teach-title"></h2><p id="teach-text"></p>

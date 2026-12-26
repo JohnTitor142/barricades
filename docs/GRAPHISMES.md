@@ -107,6 +107,11 @@ ombres peintes ne font pas un relief. Trois voies : (1) combat à plat, relief a
 à l'image : chasseur et monstre montés par le client, mais portée des coups, ombres, marques et effets supposent un sol plat ;
 (3) vrai relief dans les règles : pentes, portée, déplacements, attaques et esquive à refaire et à retester pour chaque monstre.
 
+## En ligne (26/12/2026)
+Ambiance, impact et décors (golem, vouivre) sont allumés d'office, à la demande de l'utilisateur ; V, B et H les coupent, F2 aussi.
+Le réglage n'est pas mémorisé. Les sections « à l'essai » ci-dessus sont leur histoire. La scène témoin du bourg (`ville.html`) reste
+à part, non activée. Pendant la furie des lames jumelles, l'arrêt à l'impact garde sa valeur réduite.
+
 ## Risques à mesurer
 - Lisibilité des attaques : halo et flou ne doivent rien masquer (règle des 250 ms de réaction).
 - Fluidité sur téléphone et petite carte graphique : prévoir de couper les effets avec la baisse automatique de qualité.

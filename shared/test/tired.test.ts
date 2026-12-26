@@ -56,7 +56,7 @@ test('traverser vraiment une attaque ne fatigue pas : on esquive tout un enchaî
       step(s, { roll: true, mx: 1 });
       assert.equal(s.action, 'roll', `${w.id}, roulade ${i + 1}`);
       go(s, 100);
-      assert.equal(grazeSlayer(s), Boolean(w.flow)); // l'Élan reste propre aux lames
+      assert.equal(grazeSlayer(s), Boolean(w.slice)); // la roulade tranchante reste propre aux lames
       grazeSlayer(s); // un seul passage compte
       while (s.action === 'roll') step(s);
       assert.equal(weariness(s), 0);

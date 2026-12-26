@@ -140,7 +140,7 @@ async function together() {
   const cutUp = async (p, cut) => { await go(p, cut); await p.waitForTimeout(80); await p.evaluate(() => window.maquette3d.play({ burst: true })); return p.waitForFunction(() => Object.values(window.maquette3d.bag).reduce((s, n) => s + n, 0) === window.had + 1, null, { timeout: 6000 }).then(() => true, () => false); };
   check('B dépèce la queue en plein combat', await cutUp(b, 'queue'));
   check('la queue de A est toujours là', await a.evaluate(() => window.maquette3d.debris.some((d) => d.skin)));
-  for (let i = 0; i < 20; i++) await hit('corps', 700);
+  for (let i = 0; i < 40; i++) await hit('corps', 700);
   for (const p of [a, b]) await wait(p, () => window.maquette3d.gather?.ready, 'la récolte commence chez les deux');
   const bags = await both(() => ({ ...window.maquette3d.bag }));
   check('A dépèce le corps', await cutUp(a, 'corps'));
@@ -163,8 +163,9 @@ async function together() {
     check(`${name} : un coup de couteau, une part de viande, dite au bilan`, food.reptile === 1 && told, JSON.stringify(food));
   }
   await b.waitForTimeout(600);
-  await b.click('#again');
-  for (const p of [a, b]) await wait(p, () => document.getElementById('menu').hidden && document.getElementById('report').hidden && !window.maquette3d.state().over, '« Rejouer ensemble » relance chez les deux');
+  for (const p of [a, b]) await p.click('#report-close');
+  await b.click('#fight');
+  for (const p of [a, b]) await wait(p, () => document.getElementById('menu').hidden && document.getElementById('report').hidden && !window.maquette3d.state().over, 'un nouveau combat repart chez les deux');
   check('A : la gemme remet son attente à zéro', !(await a.evaluate(() => window.maquette3d.vault.save.dry.vouivre)));
 }
 

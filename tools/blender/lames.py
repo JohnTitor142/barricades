@@ -90,4 +90,40 @@ keyed('dance', 5250, spins, flow=40, wind=16)
 FANGS = dict(gripR=(-0.34,0.1,0.18), azR=6, elR=26, edgeR=0, gripL=(0.34,0.1,0.18), azL=-6, elL=26, edgeL=0, twist=0, yaw=0, chest=-6, hips=(0,0.16,-0.36), foot_L=(0.1,-0.26,0), foot_R=(-0.1,0.36,0), heel_L=0, heel_R=0, head=0)
 BITE = dict(gripR=(-0.1,-0.58,-0.14), azR=4, elR=-6, gripL=(0.1,-0.58,-0.14), azL=-4, elL=-6, chest=38, hips=(0,-0.3,-0.3), foot_L=(0.08,-0.66,0), foot_R=(-0.1,0.46,0), heel_R=46, head=-14)
 keyed('rupture', 1500, [(0, READY | LOW), (340, FANGS), (500, dict(hips=(0,0.2,-0.42))), (600, BITE), (750, {}), (930, dict(gripR=(-0.52,-0.2,-0.1), azR=-80, gripL=(0.52,-0.2,-0.1), azL=80, chest=6, hips=(0,-0.1,-0.24), head=0)), (1050, {}), (1500, READY | LOW)], flow=34, wind=16)
+# furie : mêmes gestes, mais les deux lames frappent l'une après l'autre sans jamais revenir en garde
+FAST = dict(yaw=0, foot_L=(0.08,-0.36,0), foot_R=(-0.08,0.34,0), heel_R=30, hips=(0,-0.1,-0.26))
+def flurry(sides, last, tail=0.0):
+    """Une frappe par entrée de `sides` ('R' ou 'L'), chacune part de là où la précédente s'est arrêtée."""
+    A = {'R': (WIND, MID, SLASH), 'L': (WIND2, mirror(MID), SLASH2)}; keys = [(0, READY | LOW | dict(yaw=0)), (340, A[sides[0]][0] | FAST), (500, {})]
+    for i, side in enumerate(sides):
+        a = 500 + 750*i; keys += [(a+110, A[side][1]), (a+200, A[side][2] | FAST), (a+250, {})]
+        if i + 1 < len(sides): keys += [(a+640, A[sides[i+1]][0] | FAST), (a+740, {})]
+    end = 500 + 750*len(sides) - 500
+    return keys + [(end+200, {}), (end+750, last)]
+REST = READY | LOW | dict(yaw=0, heel_L=0)
+keyed('fang1', 2250, flurry('RL', REST), flow=40, wind=16)
+keyed('fang2', 2250, flurry('LR', REST), flow=40, wind=16)
+# tourbillon : un tour et demi, bras ouverts, puis les deux lames ensemble
+twirl = [(0, REST | dict(spin=0)), (340, WIDE | dict(spin=-40, hips=(0,0,-0.3))), (500, {})]
+for i, turn_to in enumerate((180, 360)):
+    a = 500 + 750*i; twirl += [(a+230, OUT | dict(edgeR=80, edgeL=-80, elR=8, elL=8, chest=14, spin=turn_to - 20, hips=(0,-0.04,-0.28), foot_L=(0.12,-0.24,0), foot_R=(-0.12,0.24,0), heel_L=20, heel_R=20)), (a+250, {}), (a+740, dict(spin=turn_to))]
+twirl += [(2000, HIGH | dict(spin=360, hips=(0,0.04,-0.1))), (2180, CROSS | dict(spin=360)), (2250, {}), (2500, {}), (3000, REST | dict(head=0, spin=360))]
+keyed('whirl', 3000, twirl, flow=46, wind=16)
+# ruée : il file au ras du sol, les lames tournent autour de lui
+rush = [(0, REST | dict(spin=0)), (380, WIND | dict(hips=(0,0.16,-0.44), chest=40, yaw=0)), (500, {})]
+for i in range(4):
+    a = 500 + 750*i; rush += [(a+220, (SLASH if i % 2 == 0 else SLASH2) | dict(yaw=0, chest=44, hips=(0,-0.2,-0.42), foot_L=(0.06,-0.6 if i % 2 == 0 else 0.3,0), foot_R=(-0.06,0.44 if i % 2 == 0 else -0.5,0), heel_L=10, heel_R=30, head=-22)), (a+250, {})]
+    if i < 3: rush += [(a+700, {})]
+rush += [(3250, {}), (3750, REST | dict(head=0))]
+keyed('dash', 3750, rush, flow=60, wind=16)
+# il se redresse, bras jetés en arrière, puis ouvre les deux lames d'un coup
+keyed('unleash', 1500, [(0, REST), (360, CROSS | dict(chest=40, hips=(0,0.06,-0.42), head=-6, heel_R=10, foot_L=(0.1,-0.3,0))), (500, {}), (640, OUT | dict(edgeR=80, edgeL=-80, gripR=(-0.5,-0.02,0.08), gripL=(0.5,-0.02,0.08), elR=24, elL=24, chest=-20, head=-16, hips=(0,-0.02,-0.12))), (750, {}), (1050, {}), (1500, REST | dict(head=0))], flow=50, wind=20)
+# tempête : trois tours, de haut en bas, un bond, et les deux lames s'abattent
+storm = [(0, REST | dict(spin=0)), (340, WIDE | dict(spin=-60, hips=(0,0.06,-0.32))), (500, {})]
+for i in range(7):
+    a = 500 + 750*i; turn_to = 1080*(i+1)/7; low = -0.12 - 0.16*(i % 2)
+    storm += [(a+230, OUT | dict(edgeR=80, edgeL=-80, elR=14 if i % 2 else -4, elL=-4 if i % 2 else 14, chest=16, spin=turn_to - 30, hips=(0,-0.04,low), foot_L=(0.1,-0.26,0), foot_R=(-0.1,0.26,0), heel_L=24, heel_R=24)), (a+250, {})]
+    if i < 6: storm += [(a+740, dict(spin=turn_to))]
+storm += [(5550, HIGH | dict(spin=1080, root=(0,0,0.7), foot_L=(0.06,-0.1,0.34), foot_R=(-0.06,0.24,0.28))), (5750, {}), (5920, FALL | dict(root=(0,0,0), foot_L=(0.12,-0.56,0), foot_R=(-0.12,0.44,0), heel_L=0, hips=(0,-0.24,-0.44))), (6000, {}), (6350, {}), (6750, REST | dict(head=0, spin=1080))]
+keyed('storm', 6750, storm, flow=50, wind=18)
 hero.export(sys.argv[1])

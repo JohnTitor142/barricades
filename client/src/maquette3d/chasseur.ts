@@ -9,7 +9,7 @@ import * as THREE from 'three';
 import { FELLED, SLAYER, TIRED, type Move, type Weapon } from '../../../shared/src/content/weapon.ts';
 import { TICK_RATE, msOf, ticks } from '../../../shared/src/math.ts';
 import { type Kit, LEATHER, kitOf } from '../../../shared/src/content/armor.ts';
-import { type Slayer, type SlayerInput, chargeLevel, createSlayer, heightOf, riding, slayerPhase, stepSlayer } from '../../../shared/src/slayer.ts';
+import { type Slayer, type SlayerInput, chargeLevel, createSlayer, dodgeOf, heightOf, riding, slayerPhase, stepSlayer } from '../../../shared/src/slayer.ts';
 
 /** Teinte de l'arme et des effets selon le niveau de charge. */
 export const LEVEL_COLORS = [0x5adcff, 0xf4f0d0, 0xffb638, 0xff4a26];
@@ -177,11 +177,11 @@ export class Chasseur {
     });
   }
 
-  /** Force du prochain coup, de 0 à 3 : charge, Élan ou riposte prête. */
+  /** Force du prochain coup, de 0 à 3 : charge, furie ou riposte prête. */
   get heat(): number {
-    if (this.h.action === 'attack' && this.h.move === this.weapon.ultimate?.move) return 3;
+    if (this.h.action === 'attack' && (this.h.move === this.weapon.ultimate?.move || this.h.move === this.weapon.fury?.finale)) return 3;
     if (this.h.riposte > 0 || this.h.move === this.weapon.guard?.counter) return 3;
-    return this.h.flow > 0 ? 2 : this.h.action === 'attack' ? chargeLevel(this.h) : 0;
+    return this.h.fury ? 3 : this.h.action === 'attack' ? chargeLevel(this.h) : 0;
   }
 
   /** Un tick de 1/60 s. */
@@ -248,8 +248,9 @@ export class Chasseur {
       if (slayerPhase(h) === 'charge') at = 500 - (4 + 5 * chargeLevel(h)) * (1 + Math.sin(this.tick * 1.9)); // il tremble de plus en plus
     } else if (h.action === 'roll') { // fatigué, il fait la même roulade mais peine à se redresser
       const slow = h.tired ? TIRED.slowMs : 0;
-      const roll = 0.7 * this.weapon.dodge.ms;
-      at = (ms < roll ? ms : roll + ((ms - roll) * 0.3 * this.weapon.dodge.ms) / (0.3 * this.weapon.dodge.ms + slow)) * (length / this.weapon.dodge.ms);
+      const whole = dodgeOf(h).ms;
+      const roll = 0.7 * whole;
+      at = (ms < roll ? ms : roll + ((ms - roll) * 0.3 * whole) / (0.3 * whole + slow)) * (length / whole);
     } else if (h.action === 'stumble') at = (ms / TIRED.stumbleMs) * length;
     else if (h.action === 'felled') at = (ms / FELLED.ms) * length;
     else if (h.action === 'carve') at = (ms / CARVE.ms) * length;

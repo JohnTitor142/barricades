@@ -5,7 +5,7 @@ Demandé : « le gameplay est assez banal et mou ». Source principale : Monster
 | Arme | Coups (hors Rupture) | Ce qui répond à l'attaque du monstre | Ressource à remplir |
 |---|---|---|---|
 | Grande épée | 7 | charge d'épaule : elle encaisse, sans rien gagner de plus | aucune |
-| Lames jumelles | 5 | Élan (+35 % pendant 5 s) après une roulade à travers un coup | aucune |
+| Lames jumelles (REFAITES depuis : voir `BOSS.md`) | 5 | Élan (+35 % pendant 5 s) après une roulade à travers un coup | aucune |
 | Lance | 6 | garde parfaite, puis riposte à 130 dégâts : la seule vraie récompense | aucune |
 | Arc | 4 | aucune | aucune (endurance seulement) |
 

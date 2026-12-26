@@ -1,4 +1,4 @@
-// Essai d'ambiance en combat (touche V, docs/GRAPHISMES.md). La priorité est la LECTURE : le décor s'assombrit, les acteurs gardent
+// Ambiance du combat (touche V, docs/GRAPHISMES.md). La priorité est la LECTURE : le décor s'assombrit, les acteurs gardent
 // leur clarté, un contre-jour découpe les silhouettes, et seul le décor lointain devient flou. Coupé, l'image est celle d'avant.
 import * as THREE from 'three';
 import './lumieres.ts';
