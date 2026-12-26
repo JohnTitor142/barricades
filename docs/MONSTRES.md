@@ -20,6 +20,7 @@ Trois fichiers au nom du monstre, deux lignes d'index, un modèle fabriqué par 
 - `rest: { at, ms, sway }` : repos où on le punit, posé après le dernier coup, là où l'animation est immobile et basse. `total` ≥ dernier coup + 1200.
 - `rush` (ruée : le jeu l'avance), `flight` (bond, vol, ou passage sous terre : le jeu le place au-dessus de sa cible), `shoots` (`muzzle` : distance de la gueule au centre, dans l'unité du modèle ; doit coller à l'animation),
   `push` (mètres), `low: true` si le coup rase le sol (on peut sauter par-dessus), `spin` (il tourne vraiment : voir la Vouivre).
+- **Carnet** : après tout changement d'attaque, `node tools/carnet.mjs <id>` refait ses films (un test le rappelle).
 - **Suites de coups** (`combos`, `flow` de chaque attaque), `leap` (bond sans cible, en avant ou en arrière), `after: 1` (attaque réservée à l'après première rage), `pauseMs`, `run` : la Vouivre est le modèle, voir « Revue des monstres » dans BOSS.md.
 - `rank` : de 1 à 4, le niveau de ses armes moins un (testé) ; c'est lui qui dit à quel niveau de compte il s'ouvre (`rank.ts`).
 - Faiblesses : exactement un élément à 3, au moins un à 0 (le sien), une altération à 3. `hp` : le robot doit gagner en 2 min 15 environ avec l'équipement du rang d'avant (`duel.mjs <id> epee 300 rang`), soit 6500 à 12 000, `size` = 1 à 2,2 × `BOSS_SIZE`. `stopAt` : la distance où sa première attaque de face touche. `girth` : rayon du corps (unité du modèle).

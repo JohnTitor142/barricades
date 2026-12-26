@@ -239,6 +239,17 @@
     body.town-open :is(#hud, #trainer, #timeline, #pad-track, #pad [data-press]) { display: none !important; } body:has(#menu:not([hidden])) #town { visibility: hidden; }
 
     /* ---- Le bilan de la chasse : client/src/maquette3d/bilan.ts ---- */
+    /* ---- Carnet de chasse : carnet.ts ---- */
+    #notes { position: fixed; inset: 0; z-index: 10; display: flex; justify-content: center; background: #0d0b0af2; padding: max(10px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(10px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left)); } #notes[hidden] { display: none; }
+    #notes > div { width: min(1240px, 100%); display: flex; flex-direction: column; background: #15120f; border: 1px solid #8a7452; border-radius: 6px; box-sizing: border-box; min-height: 0; }
+    #notes-head { display: flex; align-items: center; gap: 14px; padding: 8px 16px; border-bottom: 1px solid #4b3f2d; } #notes-head > div { flex: 1; min-width: 0; } #notes-head h2 { margin: 0; font: 700 26px Georgia, serif; color: #f1cf7a; } #notes-head p { margin: 1px 0 0; color: #cbbda4; } #notes-head nav { display: flex; gap: 7px; } #notes-head nav button { min-height: 42px; min-width: 42px; white-space: nowrap; } #notes-head [aria-pressed=true] { border-color: #f1cf7a; background: #3b3022; }
+    #notes-body { overflow-y: auto; overscroll-behavior: contain; padding: 14px 16px; min-height: 0; } #notes .face { --s: 48px; flex: none; }
+    .reels { display: grid; grid-template-columns: repeat(auto-fill, minmax(350px, 1fr)); gap: 18px 16px; } .reels article { display: flex; flex-direction: column; gap: 8px; }
+    .film { position: relative; aspect-ratio: 16 / 9; background-color: #2a211c; image-rendering: pixelated; border-radius: 4px; overflow: hidden; } .film i { position: absolute; left: 0; right: 0; bottom: 0; height: 7px; } .film i b { position: absolute; top: 0; bottom: 0; min-width: 3px; background: #e8452f; } .film i u { position: absolute; top: -4px; bottom: 0; width: 2px; background: #fff; }
+    .reels h3 { margin: 0; font: 700 19px Georgia, serif; } .reels p { margin: 2px 0 6px; font-size: 14.5px; line-height: 1.35; } .reels ul { list-style: none; margin: 0 0 5px; padding: 0; display: flex; flex-wrap: wrap; gap: 4px; } .reels li { background: #2a241e; border-radius: 3px; padding: 2px 8px; font-size: 13.5px; } .reels li b { color: #f1cf7a; } .reels small { display: block; color: #cbbda4; font-size: 13px; line-height: 1.35; }
+    #notes .lead { margin: 0 0 10px; color: #cbbda4; } #notes table { width: 100%; border-collapse: collapse; font-size: 14.5px; } #notes :is(td, th) { padding: 3px 8px; border-bottom: 1px solid #2c251c; text-align: center; font-weight: 400; } #notes thead th { position: sticky; top: -14px; background: #15120f; color: #cbbda4; font-size: 13px; line-height: 1.2; vertical-align: bottom; } #notes tbody th { text-align: left; } #notes tbody .face { --s: 36px; } #notes tbody button { display: flex; text-align: left; align-items: center; gap: 8px; width: 100%; background: none; border-color: #0000; padding: 0 6px; font-weight: 600; } #notes tbody button:hover { border-color: #f1cf7a; } #notes .poor { color: #ff9c86; } #notes .fine { color: #9dffc0; }
+    @media (max-height: 560px) { #notes-head { padding: 4px 10px; gap: 8px; } #notes-head h2 { font-size: 18px; } #notes-head p { display: none; } #notes-head .face { --s: 36px; } #notes-body { padding: 9px 10px; } .reels { grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)); gap: 12px; } .reels p { font-size: 13.5px; } }
+    #beast [data-notes] { width: 100%; margin: 2px 0 8px; min-height: 40px; font-weight: 600; border-color: #f1cf7a; }
     #report { position: fixed; inset: 0; z-index: 10; display: flex; align-items: center; justify-content: center; background: #0d0b0af2; padding: max(10px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(10px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left)); }
     #report[hidden] { display: none; } #report > div { width: min(940px, 100%); max-height: 100%; display: flex; flex-direction: column; background: #15120f; border: 1px solid #8a7452; border-radius: 6px; box-sizing: border-box; }
     #report-body { min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 14px 18px; display: grid; grid-template-columns: 1fr 1fr; gap: 6px 26px; align-items: start; align-content: start; }
@@ -448,6 +459,7 @@
     </div>
   </div>
   <div id="report" role="dialog" aria-modal="true" aria-label="Bilan de la chasse" hidden><div><div id="report-body"></div><footer><button id="report-close">Menu</button><button id="again">Rejouer</button></footer></div></div>
+  <div id="notes" role="dialog" aria-modal="true" aria-label="Carnet de chasse" hidden><div><header id="notes-head"></header><div id="notes-body"></div></div></div>
   <div id="teach" role="dialog" aria-modal="true" aria-labelledby="teach-title" hidden><div>
     <h2 id="teach-title"></h2><p id="teach-text"></p>
     <div id="teach-arms"></div>
