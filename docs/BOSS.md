@@ -584,14 +584,20 @@ distincts et animés, dont les parties cassées servent à fabriquer des armes p
 - Contrôle : `node tools/tactile.mjs`, vrais appuis à plusieurs doigts sur 568×320 et 863×360 (cibles de 40 px au moins, rien de caché ni de chevauché).
 - Pas mesuré : un VRAI téléphone (fluidité, chaleur, Safari, encoche, taille ressentie des boutons), et la coop au doigt.
 
-## BOURG, la ville où se retrouvent les joueurs (26/12/2026, PLAN EN ATTENTE d'avis, PAS en ligne)
-Demandé : un comptoir de quête pour lancer les chasses, de quoi se balader, une forge, un endroit pour stocker plus tard accessoires et
-consommables (potions, pièges, munitions, comme Monster Hunter). On n'y dépose pas armes, armures ni matériaux.
+## BOURG, la ville où se retrouvent les joueurs (26/12/2026, 2e VERSION EN ATTENTE d'avis, PAS en ligne)
+Demandé : un comptoir de quête pour lancer les chasses, une forge, un endroit pour stocker plus tard accessoires et consommables (potions,
+pièges, munitions, comme Monster Hunter ; on n'y dépose pas armes, armures ni matériaux). Puis, après une première visite : plus grand, pour
+s'y balader ; des maisons d'habitation « inutiles », pour la crédibilité ; quelques habitants qui regardent et saluent, rien de plus ; pas de
+lignes droites : un village le long d'une rivière, un pont, de quoi faire sur les deux rives.
 - Étape 1 (faite) : visite seule, `client/ville.html` (`npm run dev`, puis /ville.html), hors de la construction du site. `npm run ville` en fait une page unique.
-- Plan : `shared/src/content/bourg.ts` (mètres). Marche, escaliers, pont, obstacles : `shared/src/ville.ts`, pur, prêt pour le serveur. Décor : `client/src/ville/`.
-- Format du plan repris de hd2d-world-builder (MIT) : son `check-world.mjs` sait relire le fichier. Rien de son code n'est dans le dépôt.
-- Les tests explorent tout le bourg à pied : chaque station à moins de 10 s de course de l'arrivée, aucun quartier isolé.
-- `node tools/ville.mjs <dossier>` : marche au clavier et au doigt, photos de chaque station et du plan.
-- Piège : `Tactile` appelle `changed` pendant sa construction, seulement sur un écran tactile.
+- Plan : `shared/src/content/bourg.ts` (mètres ; chaque lieu dans son repère, posé et tourné d'un bloc). Marche, escaliers, ponts, obstacles :
+  `shared/src/ville.ts`, pur, prêt pour le serveur. Affichage : `client/src/ville/` (`decor.ts`, `pnj.ts`, `main.ts`).
+- Nord : guilde (comptoir, portail, primes) et taverne. Sud : arrivée, forge, armurerie et coffre, échoppe, moulin, belvédère. Trois ponts, un ponton.
+- L'idée de départ vient de hd2d-world-builder (MIT), mais ses sols sont des rectangles alignés : format abandonné, rien de son code n'est dans le dépôt.
+- Les tests explorent tout le bourg à pied : stations à moins de 14 s de course, aucun terrain isolé, aucun bâtiment sur un autre ni dans l'eau.
+- `node tools/ville.mjs <dossier>` : marche au clavier et au doigt, salut d'un habitant, dégagement de la caméra, photos.
+- Caméra : une maison derrière le chasseur la fait passer au-dessus du toit ; elle ne se rapproche qu'en dernier recours.
+- Pièges : `Tactile` appelle `changed` pendant sa construction, seulement sur un écran tactile ; un maillage par couleur couvre tout le bourg, donc rien n'est
+  jamais hors champ (3 images/s sans carte graphique, contre 10 avec un maillage par carré de 32 m).
 - Suite : 2. salons (se voir à plusieurs, départ par le portail) ; 3. brancher les menus existants sur les stations ; 4. vrais modèles Blender ; à part, décors d'arène.
 - À décider : utilité de la taverne et du panneau des primes.
