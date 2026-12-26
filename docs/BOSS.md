@@ -585,7 +585,7 @@ distincts et animés, dont les parties cassées servent à fabriquer des armes p
 - Contrôle : `node tools/tactile.mjs`, vrais appuis à plusieurs doigts sur 568×320 et 863×360 (cibles de 40 px au moins, rien de caché ni de chevauché).
 - Pas mesuré : un VRAI téléphone (fluidité, chaleur, Safari, encoche, taille ressentie des boutons), et la coop au doigt.
 
-## BOURG, la ville où se retrouvent les joueurs (26/12/2026, 2e VERSION EN ATTENTE d'avis, PAS en ligne)
+## BOURG, la ville où se retrouvent les joueurs (26/12/2026, EN LIGNE)
 Demandé : un comptoir de quête pour lancer les chasses, une forge, un endroit pour stocker plus tard accessoires et consommables (potions,
 pièges, munitions, comme Monster Hunter ; on n'y dépose pas armes, armures ni matériaux). Puis, après une première visite : plus grand, pour
 s'y balader ; des maisons d'habitation « inutiles », pour la crédibilité ; quelques habitants qui regardent et saluent, rien de plus ; pas de
@@ -638,7 +638,7 @@ lignes droites : un village le long d'une rivière, un pont, de quoi faire sur l
 - 36 plats, 30 écus d'ingrédients : le prix d'un repas de la carte, donc la règle des primes tient. Testé : un plat bat toujours le repas de la carte du même effet, attaque +10 % au plus.
 - Sauvegarde : `grocery` (légumes et épices), à part de `food` (viandes) pour qu'une page d'avant ne les efface pas ; le plat est dans `meal`, « rouge+chou+piment ». Une page d'avant qui enregistre perd seulement le plat déjà cuisiné.
 
-### Panneau des primes : commandes personnelles (demandé et fait le 26/12/2026, EN ATTENTE d'avis, PAS en ligne)
+### Panneau des primes : commandes personnelles (demandé et fait le 26/12/2026, EN LIGNE)
 - Demandé : des quêtes personnelles, où l'on rapporte des parties d'un monstre pour les revendre au panneau.
 - Six commandes par joueur (`shared/src/primes.ts`), monstres ouverts seulement, aussi variés que possible. Quantité : une de plus que ce que le monstre donne d'un coup (2 à 4). Prix : 80 % de la prime d'une victoire pour une partie à casser (100, 140, 210, 290), 50 % pour son trophée (60, 90, 130, 180). Jamais une gemme.
 - Rien à accepter : ce qu'on a déjà compte. Règle voulue : une commande livrée ne revient qu'au renouvellement du jour, à minuit, heure du joueur. Ce jour-là les six sont neuves, même celles qui n'étaient pas livrées (MON choix).
