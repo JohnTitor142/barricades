@@ -140,7 +140,7 @@ async function together() {
   const cutUp = async (p, cut) => { await go(p, cut); await p.waitForTimeout(80); await p.evaluate(() => window.maquette3d.play({ burst: true })); return p.waitForFunction(() => Object.values(window.maquette3d.bag).reduce((s, n) => s + n, 0) === window.had + 1, null, { timeout: 6000 }).then(() => true, () => false); };
   check('B dépèce la queue en plein combat', await cutUp(b, 'queue'));
   check('la queue de A est toujours là', await a.evaluate(() => window.maquette3d.debris.some((d) => d.skin)));
-  for (let i = 0; i < 20; i++) await hit('corps', 700);
+  for (let i = 0; i < 40; i++) await hit('corps', 700);
   for (const p of [a, b]) await wait(p, () => window.maquette3d.gather?.ready, 'la récolte commence chez les deux');
   const bags = await both(() => ({ ...window.maquette3d.bag }));
   check('A dépèce le corps', await cutUp(a, 'corps'));
