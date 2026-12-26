@@ -17,7 +17,7 @@
   <div id="ui">
     <button id="swing">Attaque (ou clic)</button>
     <label>Durée de la traînée <input id="life" type="range" min="0.1" max="1.5" step="0.05" value="0.45"> <span id="lifeV">0.45 s</span></label>
-    <label>Longueur de lame traînée <input id="span" type="range" min="0" max="1" step="0.05" value="0.25"> <span id="spanV">25 %</span></label>
+    <label>Longueur de lame traînée <input id="span" type="range" min="0" max="1" step="0.05" value="0.1"> <span id="spanV">10 %</span></label>
     <label>Couleur <input id="color" type="color" value="#7fd8ff"></label>
     <label><input id="halo" type="checkbox" checked> halo à la pointe</label>
   </div>
@@ -183,7 +183,7 @@
         positions.set([s.base.x, s.base.y, s.base.z], vb * 3);
         positions.set([s.tip.x, s.tip.y, s.tip.z], vt * 3);
         uvs.set([k, 0, k, 1], vb * 2);
-        alphas[vb] = alpha * 0.6;               // la base est plus sombre
+        alphas[vb] = 0;                         // la base de la traînée est invisible : seule la pointe brille
         alphas[vt] = alpha;
       }
       geometry.attributes.position.needsUpdate = true;
