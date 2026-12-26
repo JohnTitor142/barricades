@@ -61,6 +61,7 @@ import { Effects } from './effets.ts';
 import { icon } from './icones.ts';
 import { sign } from './signatures.ts';
 import { Trails } from './traine.ts';
+import { Impacts } from './impact.ts';
 import { Volumes } from './volumes.ts';
 import { View } from './camera.ts';
 import { TOUCH_HELP, Tactile, goWide } from './tactile.ts';
@@ -401,6 +402,7 @@ async function start(): Promise<void> {
   let arrived = false; // en salon : a-t-on déjà vu l'état du monstre ? Ce qui était cassé avant ne rapporte rien
   const effects = new Effects(scene);
   const volumes = new Volumes(scene);
+  const impacts = new Impacts(volumes);
   const trails = new Trails(scene);
   let debris: { piece: THREE.Group; v: THREE.Vector3; spin: THREE.Vector3; floor: number; skin?: THREE.Vector3[] }[] = []; // morceaux tombés du monstre ; skin : il peut encore être dépecé
   let gather: Harvest | null = null; // la récolte est en cours
@@ -625,6 +627,8 @@ async function start(): Promise<void> {
     freeze = heavy ? 60 + Math.min(240, damage * 0.5) : 45 + Math.min(150, damage * 0.45); // plus le coup est chargé, plus il pèse
     if (heavy) boss.bump(boss.pos.x - hero.pos.x, boss.pos.z - hero.pos.z, Math.min(0.45, 0.06 + damage / 900));
     if (h.move === hero.weapon.ultimate?.move && cut.hit === moveOf(h)!.hits.length - 1) { shocks.play('duel', at, 1.2); sound.play('rupture', { at }); voice('mal'); pain = 0; }
+    freeze = impacts.stop(freeze);
+    impacts.hit(at, hero.pos, damage, part.factor > 1);
     if (online()) { hold = freeze * 0.6; freeze = 0; }
     if (damage >= 80) shake = Math.max(shake, 120 + Math.min(heavy ? 330 : 230, damage * 0.6));
     if (preshot) {
@@ -656,6 +660,7 @@ async function start(): Promise<void> {
       if (over) return; // la flèche précédente l'a achevé
       if (arrow.sheet.sweet > 1 && sweetSpot(arrow.sheet, gone)) feats++;
       const dealt = wound(owners[i], damage, at, Boolean(arrow.sheet.bursts), arrow.level);
+      impacts.hit(at, hero.pos, dealt, owners[i].factor > 1);
       if (dealt >= 80) shake = Math.max(shake, 90);
     });
   }
@@ -2073,6 +2078,7 @@ async function start(): Promise<void> {
         }
       }
       if (attack.shakes.some((t) => from < t && time >= t)) {
+        impacts.slam(boss.pos, size());
         shake = 350;
         if (attack.id === sim.sheet.rage?.cry) {
           shake = 600;
@@ -2303,6 +2309,10 @@ async function start(): Promise<void> {
     $('lives').textContent = '♥'.repeat(lives) + '♡'.repeat(LIVES - lives);
     if (!stopped) boss.settle(ms);
     for (const actor of Object.values(actors)) actor.place(size(actor));
+    impacts.frame(ms, freeze > 0);
+    if (!stopped && !paused && freeze <= 0 && over !== 'won') impacts.steps(boss.foe.model.scene, size(), ms);
+    boss.foe.model.scene.position.add(impacts.shiver);
+    if (impacts.on && freeze > 0) { volumes.step(ms * 0.6); effects.step(ms * 0.6); } // au ralenti : les éclats partent pendant que le reste est figé
     for (const g of ghosts) g.visible = $('ghost').checked;
     const burning = attack ? discs() : [];
     const gash = over === 'won' ? NO_WOUND : woundView(boss.sim.wounds);
@@ -2344,6 +2354,7 @@ async function start(): Promise<void> {
     hero.veil(camera.position.distanceTo(hero.seen.clone().setY(1.3)) < 3);
     moveSun(sun, focus);
     if (shake > 0 && !paused) camera.position.y += Math.sin(shake / 18) * shake / 1200; // secousse à l'impact
+    camera.position.add(impacts.kick);
     scene.background = new THREE.Color(flash > 0 ? 0x5a1a14 : 0x1b1714);
     effects.draw(camera);
     volumes.draw();
@@ -2367,6 +2378,13 @@ async function start(): Promise<void> {
     Object.assign(canvas.style, { width: `${(columns * zoom) / devicePixelRatio}px`, height: `${(rows * zoom) / devicePixelRatio}px` });
   };
   $('res').onchange = resize;
+  const punch = (on: boolean) => { impacts.on = on; $<HTMLInputElement>('punch').checked = on; };
+  $('punch').onchange = () => punch($('punch').checked);
+  addEventListener('keydown', (e) => {
+    if (e.code !== 'KeyB' || e.repeat || (e.target instanceof HTMLInputElement && e.target.type === 'text')) return;
+    punch(!impacts.on);
+    popup(impacts.on ? 'impact : essai' : 'impact : actuel', hero.pos.clone().setY(3.4), '');
+  });
   const mood = (on: boolean) => { ambiance.use(on); $<HTMLInputElement>('mood').checked = on; };
   $('mood').onchange = () => mood($('mood').checked);
   addEventListener('keydown', (e) => {
@@ -2467,7 +2485,7 @@ async function start(): Promise<void> {
       return { x: (p.x + 1) / 2, y: (1 - p.y) / 2, scale: canvas.height / (2 * -depth * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2))) };
     },
     parts() { boss.place(size()); boss.foe.model.scene.updateMatrixWorld(true); return boss.foe.parts(boss.foe.model.scene, size(), boss.broken).map((p) => ({ ...p, factor: p.factor * woundFactor(boss.sim.wounds, p.name, boss.sim.sheet.wound) })); },
-    effects, volumes, trails, targets, arrows, bowSight, get bag() { return vault.save.bag; }, vault,
+    effects, volumes, impacts, get freeze() { return freeze; }, trails, targets, arrows, bowSight, get bag() { return vault.save.bag; }, vault,
     /** Essaie une armure sans la fabriquer, jusqu'au prochain choix. */
     equip(worn: Partial<Worn>) { hero.kit = kitOf({ ...LEATHER, ...worn }); hero.h.kit = hero.kit; }, get debris() { return debris; },
     state: () => ({ halted, ailing: boss.sim.ailing, hp: boss.sim.hp, lives, over, active: attack && beats(attack), shoots: Boolean(attack?.shoots), shots: boss.sim.shots.map((s) => ({ ...s, now: shotAt(s) })), stun: boss.sim.stagger.left, stuns: boss.sim.stagger.stuns, gauge: gauge(boss.sim.stagger, boss.sim.rules), wear: { ...boss.sim.wear }, shown: [...boss.shown], burned: [...burned], total: attack?.total, pause: attack?.id === 'fury' || boss.sim.keep ? pauseOf(boss.sim) : 0, rage: boss.sim.rage, hero: hero.h.hp, action: hero.h.action, attack: attack?.id, time, touched: [...touched], hits, dodges, blocks, feats, cooldown: boss.sim.cooldown, phase: slayerPhase(hero.h), level }),

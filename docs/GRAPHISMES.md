@@ -82,6 +82,16 @@ Touche V en jeu, ou F2 « Ambiance à l'essai » (coupée par défaut). `client/
 - À juger en mouvement : éclair d'impact, usure du sol, et si les allées claires (repères de vitesse) restent assez visibles.
 - Pas fait : halo sur les armes à élément et les attaques au sol, réglage par monstre.
 
+## Impact (26/12/2026, en attente d'avis)
+Touche B, ou F2 « Impact à l'essai » (coupée par défaut). `client/src/maquette3d/impact.ts`. Aucune règle touchée.
+- Constat avant : l'arrêt à l'impact existait (épée 65 à 290 ms, lance 53 à 104, lames 51 à 60, sur les dégâts bruts), mais tout s'y
+  figeait, secousse et particules comprises ; éclats en particules seulement avec une arme élémentaire ; aucune poussière sous les pas.
+- Pendant l'arrêt : le monstre tremble, la caméra encaisse dans le sens du coup, les éclats continuent au ralenti. Arrêt d'au moins 70 ms.
+- Éclats orange (rouges sur point faible), débris sur les gros coups, couronne de poussière quand une attaque ébranle le sol.
+- Pas : poussière quand un membre levé retombe, lu sur les os du modèle. Rien pour méduse, spectre et ver (pas de pattes), peu pour le dragon long.
+- À juger en mouvement : la durée de l'arrêt avec les lames jumelles, la force du recul de caméra, la quantité de poussière.
+- Pas vérifié : la coop (l'arrêt n'y fige que son propre chasseur), la fluidité sur une vraie machine.
+
 ## Risques à mesurer
 - Lisibilité des attaques : halo et flou ne doivent rien masquer (règle des 250 ms de réaction).
 - Fluidité sur téléphone et petite carte graphique : prévoir de couper les effets avec la baisse automatique de qualité.

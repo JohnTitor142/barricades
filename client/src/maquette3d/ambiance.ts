@@ -49,7 +49,7 @@ export class Ambiance {
   flash(at: THREE.Vector3, damage: number, color: number): void {
     this.lamps[HIT].position.copy(at);
     this.lamps[HIT].color.set(color);
-    this.flashPower = 20 + Math.min(60, damage / 3);
+    this.flashPower = 10 + Math.min(40, damage / 5);
     this.flashAge = 0;
   }
 
@@ -58,7 +58,7 @@ export class Ambiance {
     camera: THREE.Camera; hero: THREE.Vector3; boss: THREE.Vector3; actors: THREE.Object3D[]; rage: boolean; heat: number; heatColor: number;
   }): Fx | undefined {
     // Les lueurs des monstres (yeux, runes, braises) passent au-dessus du blanc : le halo les ramasse.
-    for (const root of actors) root.traverse((o) => { if (o instanceof THREE.Mesh && o.material instanceof THREE.MeshToonMaterial) o.material.emissiveIntensity = this.on ? 2 : 1; });
+    for (const root of actors) root.traverse((o) => { if (o instanceof THREE.Mesh && o.material instanceof THREE.MeshToonMaterial) o.material.emissiveIntensity = this.on && ((o.material.userData.base as THREE.Color | undefined) ?? o.material.emissive).getHex() ? 2 : 1; }); // pas l’éclair blanc d’un coup reçu
     if (!this.on) return undefined;
     // Le contre-jour vient toujours de derrière ce qu'on regarde, quel que soit l'angle de la caméra.
     const away = hero.clone().sub(camera.position).setY(0).normalize();
