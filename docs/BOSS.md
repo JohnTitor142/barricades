@@ -742,7 +742,7 @@ Demandé : dans le jeu, tout ce que fait chaque monstre, illustré, ouvert une f
 - Ce que montre la revue : à part la Vouivre, aucun monstre n'a de vraies suites, d'attaque réservée à la rage, ni plus de 6 attaques ; 17 sur 27 ont au moins une partie hors d'épée au repos.
 
 ## ARMES : recherche et proposition dans [ARMES.md](ARMES.md) (26/12/2026) ; la grande épée d'abord
-### Grande épée, refonte (26/12/2026, sur la branche, EN ATTENTE d'essai et d'accord de mise en ligne)
+### Grande épée, refonte (26/12/2026, EN LIGNE, EN ATTENTE d'avis)
 Demandé : « la plupart des dégâts se font dans les attaques chargées », préparées avant l'ouverture ; coups secs bien plus faibles ; coups plus lourds, plus lents, dont on sent l'impact ; duel de force ; F à double usage.
 - **Dégâts** (`content/greatsword.ts`), par seconde, avant puis après :
   | Coup | sans charger | à pleine charge |
