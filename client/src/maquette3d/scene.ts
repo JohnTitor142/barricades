@@ -12,6 +12,7 @@ import behemothData from './assets/behemoth.glb?gz';
 import vouivreData from './assets/vouivre.glb?gz';
 import armesData from './assets/armes.glb?gz';
 import armuresData from './assets/armures.glb?gz';
+import chevalData from './assets/cheval.glb?gz';
 import { readWardrobe, wear } from './armes.ts';
 import { LEATHER } from '../../../shared/src/content/armor.ts';
 
@@ -87,13 +88,13 @@ export function breakOff(meshes: THREE.Mesh[]): THREE.Group {
 export async function loadActors() {
   // Une page publiée n'a pas le droit de « télécharger » les textures internes : on passe par des <img>.
   (window as { createImageBitmap?: unknown }).createImageBitmap = undefined;
-  const all = await Promise.all([epeeData, lamesData, lanceData, arcData, behemothData, vouivreData, armesData, armuresData].map(unpack));
+  const all = await Promise.all([epeeData, lamesData, lanceData, arcData, behemothData, vouivreData, armesData, armuresData, chevalData].map(unpack));
   for (const model of all) dress(model.scene);
-  const [epee, lames, lance, arc, behemoth, vouivre, armes, armures] = all;
+  const [epee, lames, lance, arc, behemoth, vouivre, armes, armures, cheval] = all;
   const hunters = { epee, lames, lance, arc };
   const wardrobe = readWardrobe(Object.fromEntries(Object.entries(hunters).map(([id, x]) => [id, x.scene])), [armes.scene, armures.scene]);
   for (const [id, x] of Object.entries(hunters)) wear(x.scene, wardrobe, { weapon: id, worn: LEATHER });
-  return { hunters, wardrobe, behemoth, vouivre };
+  return { hunters, wardrobe, behemoth, vouivre, cheval };
 }
 
 /** Copie indépendante d'un modèle animé : deux joueurs peuvent porter la même arme, et chacune chauffe à part. */

@@ -42,6 +42,7 @@ export class Allies {
       const { scene, hud, sound, copy, weapon } = this.stage;
       const { root, animations } = copy(m);
       const hero = new Chasseur(weapon(m.weapon), root, animations);
+      hero.remote = true;
       hero.show(false);
       scene.add(root);
       const color = TEAM_COLORS[i % 4];
@@ -59,6 +60,7 @@ export class Allies {
   }
   private remove(ally: Ally): void {
     this.stage.scene.remove(ally.root, ally.ring);
+    ally.hero.unhorse();
     ally.tag.remove();
     this.list.delete(ally.id);
   }

@@ -648,7 +648,7 @@ lignes droites : un village le long d'une rivière, un pont, de quoi faire sur l
 - `LATER` (`loot.ts`) : un nouveau champ de sauvegarde s'ajoute à cette liste, le serveur ET la page protègent alors les anciennes versions tout seuls.
 
 #### Idées de l'utilisateur pour plus tard, RIEN n'est fait
-- Un potager : une parcelle privée par joueur, où planter ses légumes.
+- Potager : ABANDONNÉ le 26/12/2026 (utilisateur) : ni parcelle privée, ni rendez-vous quotidien. À la place, plus tard : une zone semi-ouverte où cueillir les plantes sans descendre de cheval, d'un regard et d'un clic (Monster Hunter Wilds).
 
 ## BOUCLE DE CHASSE (demandée le 26/12/2026 ; par lots ; lots 1 à 3 EN LIGNE le 26, EN ATTENTE d’avis ; lots 4 et 5 mis en ligne le 26 aussi, EN ATTENTE d’avis)
 Décidé avec l'utilisateur : 8 à 10 min par monstre à équipement équivalent, par étapes (5 à 6 min d'abord) ; gemme à 17 % par dépeçage, sûre à la 5e chasse,
@@ -697,6 +697,16 @@ nécessaire une seule fois par set, arme comprise ; tutoriel contre la Vouivre ;
 - Première visite, décidé avec l'utilisateur : le tutoriel est proposé, puis, fait ou refusé, on ARRIVE AU BOURG avec l'arme apprise et un mot d'accueil (`arrive()` de `main.ts`). « J'ai déjà un compte » va au menu. Lancé depuis le bourg, le tutoriel y ramène. Les visites suivantes s'ouvrent sur le menu. `?bourg=non` : pas d'arrivée au bourg (outils d'essai).
 - Petit téléphone (720 px au plus) : « Tutoriel » est sur la page Réglages, la barre du haut est pleine.
 - `PROTOCOL` 17 (fatigue du monstre, lot 4) ; 16 était celui du bourg.
+
+## LA MONTURE (sur la branche le 26/12/2026, EN ATTENTE d'avis)
+Demandé le 26/12/2026 : un cheval pour aller plus vite au bourg et au combat, et se sortir d'un mauvais pas. Règles : `shared/src/steed.ts` et `slayer.ts` ; chiffres : `shared/src/content/steed.ts`.
+- **Décidé par l'utilisateur** : il arrive de derrière, en fondu, en 1 à 2 s ; la potion passe avant la montée ; on boit en selle ; le cavalier reste vulnérable, le cheval est invincible ; au bourg, on l'appelle sans condition.
+- **Choisi ici, à valider** : C (ou le fer à cheval, au doigt) appelle, monte, descend. Arrivée 1,5 s, montée 0,35 s et on monte tout seul. Trot 10 m/s, galop 15 avec Maj (à pied : 6,5 et 9). Aucune attente entre deux appels.
+  Attaquer, garder, rouler ou lancer un sort (sauf Écailles) fait descendre aussitôt. Un coup reçu jette à bas et le cheval s'en va. Si l'on agit pendant qu'il arrive, il attend 8 s à côté : C pour monter. On ne relève pas un ami du haut de sa selle.
+- **Affichage** : `cheval.ts` (allures, fondu par pixels) ; `chasseur.ts` l'assoit en tournant ses os (`SEATED`), rien n'est dans le modèle du chasseur. Modèle : `tools/blender/cheval.py` ; robe et crinière sont des matériaux à part, pour de futures robes au choix.
+- **Bourg** : là où la place manque derrière le joueur, il surgit de plus près. Un mur l'arrête.
+- `PROTOCOL` 19 : la pose et la marche portent le cheval. Rien de nouveau dans la sauvegarde.
+- `node tools/cheval.mjs [captures] [combat|bourg|doigt|deux]` : tout cela dans le vrai jeu.
 
 ## REVUE DES MONSTRES, UN PAR UN
 Demandé le 26/12/2026 : des monstres couchés sur l'horizontale (on peut frapper partout), plus rapides, qui enchaînent ; une annonce d'environ 1 s convient, mais la frappe doit être foudroyante.
