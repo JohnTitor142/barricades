@@ -186,15 +186,7 @@ def monsters():
     wyvern = lambda k: [([(0, 700 * k), (0.3, 1250 * k), (0.8, 1000 * k), (1, 600 * k)], 5, 1), ([(0, 1700 * k), (0.3, 2700 * k), (1, 1900 * k)], 7, 0.8),
                         ([(0, 3200), (1, 3900)], 5, 0.35)]
     beast = lambda k: [([(0, 260 * k), (0.35, 520 * k), (1, 300 * k)], 3.5, 1), ([(0, 750 * k), (0.35, 1150 * k), (1, 800 * k)], 5, 0.55), ([(0, 2200), (1, 1900)], 4, 0.15)]
-    # Vouivre : perçante, un cri d'oiseau de proie par-dessus un grognement.
-    save('vouivre_cri', mix(2.4, (0, 1, roar(2.1, [(0, 190), (0.15, 330), (0.55, 300), (1, 130)], [(0, 0), (0.08, 0.9), (0.6, 1), (1, 0)], wyvern(1), trill=0.05)),
-                            (0.05, 0.5, roar(1.9, [(0, 420), (0.2, 780), (0.6, 690), (1, 300)], [(0, 0), (0.12, 0.8), (0.6, 0.9), (1, 0)], wyvern(1.35), 0.4, 0.5, 0.2))), -11, 0.4, 1.4)
-    # Cri de rage : plus grave, plus long, qui déraille vers l'aigu.
-    save('vouivre_rage', mix(2.6, (0, 1, roar(2.3, [(0, 120), (0.12, 260), (0.5, 330), (0.8, 250), (1, 90)], [(0, 0), (0.06, 1), (0.75, 1), (1, 0)], wyvern(0.85), trill=0.08)),
-                             (0.05, 0.6, roar(2.1, [(0, 300), (0.2, 700), (0.55, 880), (1, 260)], [(0, 0), (0.1, 0.9), (0.7, 0.9), (1, 0)], wyvern(1.25), 0.5, 0.6, 0.2)),
-                             (0, 0.7, roar(2.2, [(0, 55), (0.3, 80), (1, 45)], [(0, 0), (0.1, 1), (0.8, 0.8), (1, 0)], beast(1), 1, 0.4))), -9, 0.4, 1.6)
     for i, k in enumerate([1, 1.12], 1):
-        save(f'vouivre_grogne_{i}', roar(0.95, [(0, 85 * k), (0.4, 120 * k), (1, 70 * k)], [(0, 0), (0.25, 1), (0.7, 0.8), (1, 0)], beast(1.3 * k), 1, 0.4), -18, 0.25)
         save(f'vouivre_mal_{i}', roar(0.55, [(0, 340 * k), (0.2, 460 * k), (1, 180 * k)], [(0, 0), (0.08, 1), (0.5, 0.7), (1, 0)], wyvern(1.1 * k), 0.7, 0.45), -16, 0.25)
     save('gueule', roar(0.42, [(0, 120), (0.5, 230), (1, 280)], [(0, 0), (0.6, 0.8), (0.9, 1), (1, 0)], wyvern(0.8), 0.9, 0.7), -18)  # signal de la morsure
     for i in (1, 2):  # mâchoires
@@ -202,8 +194,6 @@ def monsters():
                               (0.09, 0.45, ring(0.2, [860, 1390, 2240], 0.03)), (0.1, 0.4, low(noise(0.25), 1100) * decay(0.25, 0.06))), -13)
     save('queue', mix(1.3, (0, 1, whoosh(1.15, 60, 420, 80, 1.2, 0.5)), (0, 0.7, whoosh(1.15, 160, 950, 200, 1.6, 0.5)), (0.1, 0.3, crackle(0.9, 40, 300, 2500, 0.01, 1))), -13, 0.25)
     save('queue_arme', mix(1.0, (0, 0.6, crackle(0.85, 46, 250, 2400, 0.012, 0.8)), (0, 0.6, whoosh(0.9, 60, 240, 90, 1.5, 0.7))), -23)
-    for i in (1, 2):
-        save(f'aile_{i}', mix(0.6, (0, 1, whoosh(0.5, 60, 260 + 30 * i, 70, 1.1, 0.35)), (0.12, 0.7, thump(0.3, 95, 42, 0.09)), (0.05, 0.4, band(noise(0.3), 300, 1400) * decay(0.3, 0.07, 0.03))), -18, 0.25)
     save('souffle', mix(1.7, (0, 1, thump(0.6, 95, 36, 0.2, 2.5)), (0, 1, whoosh(1.4, 90, 700, 130, 0.9, 0.12)), (0.02, 0.5, high(noise(1.2), 1500) * decay(1.2, 0.25, 0.04))), -11, 0.3)
     save('pique', mix(0.9, (0, 0.8, whoosh(0.85, 200, 1700, 2400, 2.5, 0.9)), (0, 0.6, unit(sweep(noise(0.85), curve(0.85, (0, 2600), (1, 900)), 16)) * curve(0.85, (0, 0), (0.85, 1), (1, 0)))), -15, 0.3)
     save('envol', mix(1.2, (0, 1, thump(0.4, 100, 40, 0.13, 2)), (0, 1, whoosh(0.8, 60, 380, 70, 1, 0.3)), (0.02, 0.4, crackle(0.6, 30, 500, 3500))), -14, 0.3)
@@ -213,14 +203,9 @@ def monsters():
         save(f'feu_tir_{i}', mix(0.9, (0, 0.8, thump(0.3, 150 + 20 * i, 55, 0.08, 2)), (0, 1, whoosh(0.7, 180, 900 + 150 * i, 220, 1.1, 0.16)), (0.03, 0.4, crackle(0.6, 34, 900, 5500, 0.005, 1.2))), -16, 0.25)
         save(f'feu_choc_{i}', mix(1.1, (0, 1.1, thump(0.5, 130 + 15 * i, 42, 0.13, 2.5)), (0, 0.9, band(noise(0.5), 250, 2200) * decay(0.5, 0.11)), (0.02, 0.6, crackle(0.8, 50, 700, 6000, 0.006, 1.5))), -15, 0.25)
     save('inspire', unit(sweep(noise(1.05), curve(1.05, (0, 300), (1, 1500)), 2.2)) * curve(1.05, (0, 0), (0.75, 0.8), (0.95, 1), (1, 0)), -21, 0.2)
-    burn = curve(1.75, (0, 0), (0.05, 1), (0.8, 0.95), (1, 0))
-    save('flammes', mix(1.9, (0, 1, unit(band(noise(1.75), 180, 1300) * (1 + 0.4 * low(noise(1.75), 18) / 0.03).clip(0.3, 1.8)) * burn), (0, 0.45, unit(high(noise(1.75), 2200)) * burn ** 2),
-                        (0, 0.5, crackle(1.7, 120, 700, 6000, 0.006, 1)), (0, 0.8, thump(0.4, 120, 50, 0.12, 2))), -12, 0.25)
     save('etourdi', mix(2.2, (0.45, 1.2, quake(1.5, 34, 60)), (0, 0.5, ring(1.6, [523, 784, 1175, 1760], 0.45, 0.6))), -10, 0.35, 1.2)
     # Béhémoth : tout dans la poitrine.
-    save('behemoth_cri', roar(2.5, [(0, 62), (0.2, 98), (0.65, 88), (1, 48)], [(0, 0), (0.12, 0.8), (0.35, 1), (0.7, 0.9), (1, 0)], beast(1), 1, 0.45, 0.9), -10, 0.4, 1.4, 1800)
     for i, k in enumerate([1, 0.9], 1):
-        save(f'behemoth_grogne_{i}', roar(1.05, [(0, 52 * k), (0.4, 74 * k), (1, 45 * k)], [(0, 0), (0.3, 1), (0.7, 0.8), (1, 0)], beast(0.85 * k), 1, 0.4, 0.9), -17, 0.25)
         save(f'behemoth_mal_{i}', roar(0.6, [(0, 120 * k), (0.2, 150 * k), (1, 70 * k)], [(0, 0), (0.08, 1), (0.5, 0.7), (1, 0)], beast(1.2 * k), 1, 0.5, 0.7), -15, 0.25)
     save('behemoth_arme', roar(1.1, [(0, 55), (0.6, 100), (1, 135)], [(0, 0), (0.5, 0.6), (0.92, 1), (1, 0)], beast(1.1), 1, 0.6, 0.8), -15, 0.25)
     save('poings', quake(1.6, 34, 90), -9, 0.3, 1.1)
@@ -298,11 +283,8 @@ def spells():
 def bow():
     """L'arc : le bois qui se tend, la corde qui claque, le trait lourd. Et le galop de la Vouivre."""
     save('bande', mix(0.45, (0, 0.6, crackle(0.38, 26, 500, 2600, 0.006, 0.9)), (0, 0.5, unit(sweep(noise(0.4), curve(0.4, (0, 380), (1, 900)), 9)) * curve(0.4, (0, 0), (0.6, 0.8), (1, 0)))), -29)
-    for i, f in enumerate([172, 188, 160], 1):
-        save(f'corde_{i}', mix(0.55, (0, 0.9, thump(0.2, f * 1.9, f, 0.05, 2)), (0, 0.55, ring(0.35, [f * 2, f * 4.02, f * 6.1, f * 9], 0.06, 0.7)), (0, 0.6, high(noise(0.03), 1800) * decay(0.03, 0.006)), (0.01, 0.7, whoosh(0.3, 1900, 2600, 800, 2.4, 0.2, 0.2))), -20)
     save('corde_lourde', mix(1.0, (0, 1.1, thump(0.4, 240, 74, 0.11, 2.5)), (0, 0.6, ring(0.6, [148, 297, 450, 742, 1190], 0.12, 0.8)), (0, 0.8, high(noise(0.05), 1500) * decay(0.05, 0.009)), (0.01, 1, whoosh(0.7, 1200, 2300, 300, 1.8, 0.15, 0.3))), -14, 0.3)
     save('galop', mix(0.8, (0, 1, thump(0.45, 105, 36, 0.13, 2.5)), (0.07, 0.8, thump(0.4, 95, 34, 0.11, 2)), (0, 0.6, crackle(0.5, 30, 400, 3200, 0.009, 1.4)), (0, 0.4, low(noise(0.4), 700) * decay(0.4, 0.09))), -14, 0.25)
-
 
 
 def rec(name, rate=1.0, start=0.0, sec=None):
@@ -317,28 +299,60 @@ def rec(name, rate=1.0, start=0.0, sec=None):
     return unit(x)
 
 
+def burning():
+    """Le souffle de feu calculé : un grondement qui dure."""
+    burn = curve(1.75, (0, 0), (0.05, 1), (0.8, 0.95), (1, 0))
+    return mix(1.9, (0, 1, unit(band(noise(1.75), 180, 1300) * (1 + 0.4 * low(noise(1.75), 18) / 0.03).clip(0.3, 1.8)) * burn), (0, 0.45, unit(high(noise(1.75), 2200)) * burn ** 2),
+                        (0, 0.5, crackle(1.7, 120, 700, 6000, 0.006, 1)), (0, 0.8, thump(0.4, 120, 50, 0.12, 2)))
+
+
+def shriek():
+    """Le cri perçant de la Vouivre, calculé : il reste derrière le vrai rugissement."""
+    wyvern = lambda k: [([(0, 700 * k), (0.3, 1250 * k), (0.8, 1000 * k), (1, 600 * k)], 5, 1), ([(0, 1700 * k), (0.3, 2700 * k), (1, 1900 * k)], 7, 0.8),
+                        ([(0, 3200), (1, 3900)], 5, 0.35)]
+    return mix(2.4, (0, 1, roar(2.1, [(0, 190), (0.15, 330), (0.55, 300), (1, 130)], [(0, 0), (0.08, 0.9), (0.6, 1), (1, 0)], wyvern(1), trill=0.05)),
+                            (0.05, 0.5, roar(1.9, [(0, 420), (0.2, 780), (0.6, 690), (1, 300)], [(0, 0), (0.12, 0.8), (0.6, 0.9), (1, 0)], wyvern(1.35), 0.4, 0.5, 0.2)))
+
+
 def recorded():
     """Lames et cheval : de vrais enregistrements. Une lame coupe par ses AIGUS (2 à 6 kHz) : un choc fait de graves sonne comme une masse."""
     def soft(x): return low(x, 6500)  # les aigus extrêmes fatiguent l'oreille, coup après coup
-    # Lames dans le vide : un vrai couteau qui fend l'air. Le pic tombe à 0,25 s (épée), 0,10 (lames), 0,17 (lance) : voir SWING dans sons.ts.
-    for i, (name, peak, rate) in enumerate([('knifeSlice', 0.18, 0.62), ('knifeSlice2', 0.25, 0.66), ('knifeSlice', 0.18, 0.56)], 1):
-        cut = rec(name, rate, peak - 0.15 * rate)
-        save(f'air_epee_{i}', mix(0.75, (0.1, 1, cut), (0.1, 0.55, rec('whoosh-fast-hard', 0.6, 0.1 - 0.15 * 0.6 + 0.01))), -23, 0.1)
-    for i, (name, peak, rate) in enumerate([('knifeSlice', 0.18, 1.0), ('knifeSlice2', 0.25, 1.08), ('drawKnife1', 0.1, 0.95)], 1):
-        save(f'air_lames_{i}', soft(mix(0.4, (0.02, 1, rec(name, rate, max(0, peak - 0.08 * rate))))), -28, 0.08)
+    # Épée et lames : le même vrai coup d'épée (choix de l'utilisateur), plus rapide pour les lames. Son pic est à 0,19 s dans l'original.
+    # Dans le vide, sans son corps : seulement l'air et le fil. Le pic tombe à 0,25 s (épée), 0,10 (lames), 0,17 (lance) : voir SWING dans sons.ts.
+    blow = lambda rate: rec('sword-sound-2', rate, 0.12, 0.6)
+    for i, k in enumerate((1, 1.07, 0.94), 1):
+        save(f'air_epee_{i}', mix(0.8, (0.25 - 0.07 / k, 1, high(blow(k), 900))), -26, 0.1)
+        save(f'air_lames_{i}', mix(0.5, (0.1 - 0.07 / (1.45 * k), 1, high(blow(1.45 * k), 900))), -29, 0.08)
     for i, (name, peak, rate) in enumerate([('knifeSlice2', 0.25, 0.95), ('drawKnife1', 0.1, 0.85)], 1):
         save(f'air_lance_{i}', mix(0.5, (0.07, 1, rec(name, rate, peak - 0.1 * rate)), (0.07, 0.4, rec('whoosh-fast-medium', 1, 0))), -25, 0.08)
     # Lame dans la chair : l'attaque franche du fil, la coupe, puis l'humide. Le choc sourd reste loin derrière.
     clean = lambda x: high(x, 260)
-    for i, (cut, at, wet) in enumerate([('knifeSlice', 0.165, 'squish-3'), ('knifeSlice2', 0.235, 'squish-1'), ('knifeSlice', 0.15, 'squish-5')], 1):
-        save(f'touche_{i}', mix(0.45, (0, 1, soft(rec(cut, 0.8 + 0.06 * i, at))), (0, 0.55, clean(rec('chop_food-3', 1.1, 0.08))), (0.015, 0.4, clean(rec(wet, 1.05))),
-                                (0, 0.1, rec('impactMetal_light_001', 1.3)), (0, 0.14, thump(0.12, 210, 90, 0.03))), -19, 0.08)
-    for i, (cut, at, wet) in enumerate([('knifeSlice', 0.15, 'squish-1'), ('knifeSlice2', 0.22, 'squish-3')], 1):
-        save(f'touche_lourd_{i}', mix(0.8, (0, 1, rec(cut, 0.6, at)), (0, 0.7, clean(rec('chop_food-1', 0.8, 0.015))), (0.03, 0.55, clean(rec(wet, 0.75))),
-                                      (0, 0.14, rec('impactMetal_light_001', 0.9)), (0, 0.3, thump(0.25, 170, 70, 0.06))), -14, 0.12)
+    hit = lambda rate: rec('sword-sound-2', rate, 0.15, 0.55)
+    for i, (k, wet) in enumerate([(1, 'squish-3'), (1.07, 'squish-1'), (0.94, 'squish-5')], 1):
+        save(f'touche_{i}', mix(0.6, (0, 1, hit(k)), (0.02, 0.25, clean(rec(wet, 1.05)))), -18, 0.08)
+        save(f'touche_lames_{i}', mix(0.4, (0, 1, hit(1.45 * k)), (0.015, 0.2, clean(rec(wet, 1.3)))), -20, 0.06)
+    for i, (k, wet) in enumerate([(0.78, 'squish-1'), (0.72, 'squish-3')], 1):  # le gros coup : plus lent, plus grave, avec du poids
+        save(f'touche_lourd_{i}', mix(0.9, (0, 1, hit(k)), (0.03, 0.4, clean(rec(wet, 0.75))), (0, 0.3, thump(0.25, 170, 70, 0.06))), -13, 0.12)
     for i, wet in enumerate(['squish-4', 'squish-5'], 1):  # pointe : très court, puis la chair
         save(f'touche_pique_{i}', mix(0.35, (0, 1, clean(rec('chop', 1.25 + 0.1 * i, 0.02))), (0, 0.8, soft(rec('knifeSlice', 1.2, 0.17, 0.1))), (0.02, 0.35, clean(rec(wet, 1.2, 0.08))),
                                       (0, 0.12, thump(0.1, 240, 110, 0.025))), -19, 0.08)
+    # Arc : la corde calculée claque, le vrai trait siffle derrière.
+    for i, (f, at) in enumerate([(172, 0.62), (188, 2.22), (160, 2.73)], 1):
+        twang = mix(0.55, (0, 0.9, thump(0.2, f * 1.9, f, 0.05, 2)), (0, 0.55, ring(0.35, [f * 2, f * 4.02, f * 6.1, f * 9], 0.06, 0.7)), (0, 0.6, high(noise(0.03), 1800) * decay(0.03, 0.006)), (0.01, 0.7, whoosh(0.3, 1900, 2600, 800, 2.4, 0.2, 0.2)))
+        save(f'corde_{i}', mix(0.8, (0, 0.55, unit(twang)), (0, 0.9, rec('arrow-2', 0.92, at, 0.42))), -20, 0.15)
+    # Dragons : vrai battement d'ailes agrandi, vrai feu qui crépite sur notre souffle, vrai rugissement.
+    for i, k in enumerate((1, 1.07), 1):
+        save(f'aile_{i}', mix(1, (0, 1, rec('wing_flap-2', 0.55 * k)), (0.05, 0.35, rec('whoosh-slow-soft', 0.8 * k)), (0.15, 0.4, thump(0.3, 95, 45, 0.08))), -18, 0.1)
+    save('flammes', mix(2.2, (0, 0.8, unit(burning())), (0, 0.8, unit(high(rec('campfire-3', 0.8, 0, 1.75), 900)))), -13, 0.1)
+    def throat(rate): # l'enregistrement a un sifflement vers 9 kHz : on ne garde que la gorge
+        return low(low(high(rec('roar-1', rate, 0, 2.2), 70), 5200), 7000)
+    growl = lambda rate: low(high(rec('roar-5', rate), 90), 5200)
+    save('vouivre_cri', mix(3, (0, 1, throat(0.95)), (0.05, 0.35, hall(unit(shriek()), 1.4, 0.4))), -13, 0.25, 1.2)
+    save('vouivre_rage', mix(3.2, (0, 1, throat(0.88)), (0.05, 0.35, hall(unit(shriek()), 1.4, 0.4))), -10, 0.3, 1.4)
+    save('behemoth_cri', throat(0.72), -12, 0.3, 1.4)
+    for i, k in enumerate((1, 1.1), 1):
+        save(f'vouivre_grogne_{i}', growl(0.95 * k), -19, 0.15)
+        save(f'behemoth_grogne_{i}', growl(0.72 * k), -18, 0.15)
     # Le cheval : un vrai hennissement, et des sabots de bruiteur (bois et pierre). « Ta-ca-da », puis un silence : un cycle de galop dure 0,46 s.
     save('hennit', rec('horse-1'), -25, 0.15)
     woods, stones = ['impactWood_light_000', 'impactWood_light_002', 'impactWood_light_004'], ['footstep_concrete_001', 'footstep_concrete_002', 'footstep_concrete_004']

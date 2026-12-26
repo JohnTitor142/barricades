@@ -489,7 +489,7 @@ async function start(): Promise<void> {
     effects.play(heavy ? 'critique' : weak ? 'eclat_tete' : 'eclat', at, { above: true, size: heavy ? Math.min(1, 0.5 + damage / 600) : mine ? 1 : 0.7, flip: at.x < hero.pos.x, rate: 1.4 });
     const k = mine ? 1 : 0.5;
     const spot = { x: at.x, z: at.z };
-    sound.play(heavy ? 'touche_lourd' : weapon === 'lance' || weapon === 'arc' ? 'touche_pique' : 'touche', { at: spot, gain: k * (heavy ? 1 : 0.6 + Math.min(0.4, damage / 100)) });
+    sound.play(heavy ? 'touche_lourd' : weapon === 'lance' || weapon === 'arc' ? 'touche_pique' : weapon === 'lames' ? 'touche_lames' : 'touche', { at: spot, gain: k * (heavy ? 1 : 0.6 + Math.min(0.4, damage / 100)) });
     if (weak) sound.play('tete', { at: spot, gain: k * (heavy ? 1 : 0.6) });
     const { charge } = ARMS[arm];
     if (charge) volumes.sparks(at, mine ? 9 : 4, 9, 0.11, Number(`0x${auraOf(charge.kind).color.slice(1)}`), 420);
