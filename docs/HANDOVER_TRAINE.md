@@ -3,6 +3,10 @@
 Pour l'agent qui reprend le code. Écrit le 26/12/2026. Lire d'abord `CLAUDE.md`, puis `docs/ARMES.md` (refonte des armes, en attente
 d'un choix de l'utilisateur), puis ce fichier.
 
+> **FAIT le 26/12/2026** (étapes 1 à 5) : `client/src/maquette3d/traine.ts`, contrôlé par `tools/traine.mjs`. Réponses de l'utilisateur : couleur de
+> l'élément, blanc sans élément ; tous les coups pour l'instant, à trier après la refonte ; visible en coop et sur mobile. Restent le tri des coups et
+> le bloom (étape 6). La suite de ce fichier est l'état d'avant, gardé pour mémoire.
+
 ## 1. Ce qui est demandé
 
 Un tracé lumineux sur la pointe de la lame pendant un coup, à la manière de Clair Obscur: Expedition 33. Règles :
