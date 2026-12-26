@@ -6,8 +6,9 @@ import { BOSSES } from '../src/content/bosses.ts';
 import { CARVE } from '../src/content/harvest.ts';
 import { MATERIALS, gemOf } from '../src/content/materials.ts';
 import { CHARMS } from '../src/content/trinkets.ts';
+import { FLESH, FOODS } from '../src/content/vivres.ts';
 import { WEAPONS } from '../src/content/weapons.ts';
-import { carve, lucky, meat, owed, readSave } from '../src/loot.ts';
+import { addLoot, carve, fleshOf, lucky, meat, merge, owed, readSave, same, writeSave } from '../src/loot.ts';
 import { nextRandom, ticks } from '../src/math.ts';
 import { record } from '../src/rank.ts';
 import { type SlayerInput, carves, createSlayer, hurtSlayer, noInput, stepSlayer } from '../src/slayer.ts';
@@ -91,4 +92,19 @@ test('dépecer : l’arme se range d’abord, un seul morceau par geste, sans bo
     go(s, { left: true }, 1);
     assert.equal(go(s, {}, 400), 0, 'il a préféré frapper');
   }
+});
+
+test('viandes : chaque monstre a la sienne, ou rien par choix ; chacune vient de plusieurs monstres', () => {
+  assert.deepEqual(Object.keys(FLESH).sort(), Object.keys(BOSSES).sort());
+  for (const id of Object.keys(FOODS)) assert.ok(Object.keys(BOSSES).filter((foe) => FLESH[foe] === id).length >= 3, id);
+  assert.ok(Object.values(FLESH).every((id) => id === null || Object.hasOwn(FOODS, id)));
+  assert.ok(new Set(Object.values(BOSSES).filter((b) => b.rank === 1).map((b) => FLESH[b.id])).size >= 3, 'un débutant en trouve déjà trois');
+  assert.deepEqual([fleshOf('crapaud'), fleshOf('golem')], [{ reptile: 1 }, {}]);
+});
+
+test('vivres : gardés à part du sac ; abîmés, ignorés ; deux appareils, tout s’ajoute', () => {
+  const base = { ...readSave(null), food: { rouge: 2 } };
+  assert.ok(same(readSave(writeSave(base)), base) && !same(base, { ...base, food: {} }));
+  assert.deepEqual(readSave('{"food":{"rouge":2000,"corne":3,"volaille":-1,"toString":2},"bag":{"rouge":4}}'), { ...readSave(null), food: { rouge: 999 } });
+  assert.deepEqual(merge(base, { ...base, food: addLoot(base.food, { volaille: 1 }) }, { ...base, food: { rouge: 1 } }).food, { rouge: 1, volaille: 1 });
 });

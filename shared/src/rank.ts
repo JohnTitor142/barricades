@@ -1,6 +1,7 @@
 // Le niveau du compte et les monstres qu'il ouvre. PUR. Règle voulue : on n'est jamais obligé de refaire un monstre pour avancer
 // (vérifié dans rank.test.ts), et un rang s'ouvre dès qu'on peut fabriquer l'équipement du précédent.
 import { BOSSES } from './content/bosses.ts';
+import { LOST_PAY, MOST_GOLD, PAY } from './content/monnaie.ts';
 import type { Save } from './loot.ts';
 
 /** Niveau de compte qui ouvre chaque rang de monstre. */
@@ -27,9 +28,11 @@ export interface Hunt { foe: string; won: boolean; share: number; ms: number; ge
 export function gainOf(xp: number, { foe, won, share }: Hunt): number {
   return won ? (BOSSES[foe].rank >= rankAt(xp) ? XP.peer : XP.win) : Math.floor(XP.loss * Math.max(0, Math.min(1, share)));
 }
-/** L'expérience, le nombre de victoires, le meilleur temps, et les victoires sans gemme. */
+/** Les écus d'une chasse. */
+export const payOf = ({ foe, won, share }: Pick<Hunt, 'foe' | 'won' | 'share'>): number => Math.floor(PAY[BOSSES[foe].rank - 1] * (won ? 1 : LOST_PAY * Math.max(0, Math.min(1, share))));
+/** L'expérience, les écus, le repas digéré, le nombre de victoires, le meilleur temps, et les victoires sans gemme. */
 export function record(s: Save, hunt: Hunt): Save {
-  const next = { ...s, xp: Math.min(MOST_XP, s.xp + gainOf(s.xp, hunt)) };
+  const next = { ...s, gold: Math.min(MOST_GOLD, s.gold + payOf(hunt)), meal: null, xp: Math.min(MOST_XP, s.xp + gainOf(s.xp, hunt)) };
   if (!hunt.won) return next;
   const ms = Math.max(1, Math.round(hunt.ms));
   return { ...next, kills: { ...s.kills, [hunt.foe]: (s.kills[hunt.foe] ?? 0) + 1 }, best: { ...s.best, [hunt.foe]: Math.min(s.best[hunt.foe] ?? ms, ms) }, dry: hunt.gem ? s.dry : { ...s.dry, [hunt.foe]: (s.dry[hunt.foe] ?? 0) + 1 } };

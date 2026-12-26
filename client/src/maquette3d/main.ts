@@ -21,9 +21,10 @@ import { type Member, type ToClient, type World, pack, unpackShot } from '../../
 import { DROP, shotAt, shotOver } from '../../../shared/src/shots.ts';
 import { gauge, needed, stunned } from '../../../shared/src/stagger.ts';
 import { LEATHER, type Worn, kitOf } from '../../../shared/src/content/armor.ts';
-import { type Cut, carve, claim, lucky, owed, wear as equip } from '../../../shared/src/loot.ts';
+import { type Cut, carve, fleshOf, claim, lucky, owed, wear as equip } from '../../../shared/src/loot.ts';
 import { CARVE } from '../../../shared/src/content/harvest.ts';
 import { gemOf } from '../../../shared/src/content/materials.ts';
+import { MEALS } from '../../../shared/src/content/repas.ts';
 import { BOURG } from '../../../shared/src/content/bourg.ts';
 import { Bourg } from '../ville/bourg.ts';
 import { type Spoils, closeReport, noSpoils, showReport } from './bilan.ts';
@@ -38,6 +39,7 @@ import { foeName, mountBestiary } from './bestiaire.ts';
 import { Preview } from './apercu.ts';
 import { Vault } from './coffre.ts';
 import { mountAccount } from './compte.ts';
+import { mountTavern } from './taverne.ts';
 import { type Lieu, Satchel } from './sac.ts';
 import { Arrows, type Struck } from './fleches.ts';
 import { Allies, TEAM_COLORS } from './allies.ts';
@@ -358,6 +360,7 @@ async function start(): Promise<void> {
     if (what !== 'essai') link?.send({ t: 'choose', ...satchel.look() });
     showControls();
   });
+  mountTavern(vault, () => { sound.play('butin'); satchel.show(); });
   const preview = new Preview($<HTMLCanvasElement>('preview'), dressed, (root, look) => wear(root, wardrobe, look).length > 0);
   let lasted = 0; // durée du combat (ms)
   let paid = new Set<string>(); // butin de ce combat déjà reçu
@@ -629,7 +632,7 @@ async function start(): Promise<void> {
     }
     return best ?? (hero.pos.distanceTo(boss.pos) < bodyRadius(boss.sim) + CARVE.reach ? { cut: 'corps', at: boss.pos.clone() } : null);
   }
-  /** Le couteau a fini son travail : un matériau au hasard. */
+  /** Le couteau a fini son travail : un matériau au hasard, et une part de viande si la bête se mange. */
   function takeMeat(): void {
     const meat = meatNear();
     if (!meat) return;
@@ -648,7 +651,9 @@ async function start(): Promise<void> {
       popup('GEMME !', hero.pos.clone().setY(3.4), 'perfect');
       volumes.sparks(hero.pos.clone().setY(1.6), 30, 9, 0.13, 0xfff0b0, 800);
     } else sound.play('butin');
-    satchel.earn({ [id]: 1 });
+    const food = fleshOf(sheet.id);
+    satchel.earn({ [id]: 1 }, food);
+    spoils.vivres = addLoot(spoils.vivres, food);
     spoils[meat.cut] = addLoot(spoils[meat.cut], { [id]: 1 });
   }
   function startHarvest(): void {
@@ -1163,8 +1168,8 @@ async function start(): Promise<void> {
   let bourg: Bourg | null = null; // construit à la première visite
   let strolling = false;
   let home = false; // cette chasse est partie du bourg : on y revient après
-  type Place = 'quetes' | Lieu;
-  const PLACES: Record<string, Place> = { quetes: 'quetes', forge: 'forge', coffre: 'coffre' };
+  type Place = 'quetes' | 'taverne' | Lieu;
+  const PLACES: Record<string, Place> = { quetes: 'quetes', forge: 'forge', coffre: 'coffre', taverne: 'taverne' };
   let lieu: Place | null = null; // le menu est ouvert depuis ce lieu
   /** Ouvre ce lieu : le menu, réduit à ce qu'on y fait. */
   function enterPlace(id: Place): void {
@@ -1173,7 +1178,7 @@ async function start(): Promise<void> {
     lieu = id;
     $('menu').dataset.lieu = id;
     $('title').textContent = BOURG.stations.find((s) => s.id === id)!.name;
-    satchel.at(id === 'quetes' ? null : id);
+    satchel.at(id === 'forge' || id === 'coffre' ? id : null);
     turnTo(id === 'quetes' ? 'chasse' : 'equipement');
     satchel.reveal();
     $('foe').querySelector('[aria-pressed=true]')?.scrollIntoView({ block: 'nearest' });
@@ -1195,6 +1200,7 @@ async function start(): Promise<void> {
         if (id === 'quetes') return { text: `Cible choisie : ${quarry()}`, act: `${key}choisir une chasse` };
         if (id === 'forge') return { text: 'Fabriquer armes, armures et accessoires.', act: `${key}ouvrir la forge` };
         if (id === 'coffre') return { text: 'Changer d’équipement.', act: `${key}ouvrir ton coffre` };
+        if (id === 'taverne') { const { meal } = vault.save; return { text: meal ? `Repas pris : ${MEALS[meal].help}, pour la prochaine chasse.` : 'Un repas donne des forces pour la prochaine chasse.', act: `${key}voir la carte` }; }
         if (id === 'echoppe') return { text: `Ta sacoche est remplie à chaque chasse : ${POTIONS.petite.count} petites et ${POTIONS.grande.count} grandes potions. Pièges et munitions : plus tard.` };
         if (id !== 'portail') return { text };
         if (!bestiary.has(chosen('foe'))) return { text: 'Choisis d’abord un monstre au comptoir de quête.' };
@@ -1250,9 +1256,15 @@ async function start(): Promise<void> {
     }
     between.k = rest / TICK;
     const room = link ? `Salon ${$('room-code').textContent} · ${members.length} joueur${members.length > 1 ? 's' : ''} · ` : '';
-    town.note = `${room}Cible : ${quarry()}${touch.on ? '' : ' — Maj : courir · P : plan · Échap : menu'}`;
+    town.note = `${room}Cible : ${quarry()} · ${purse()}${touch.on ? '' : ' — Maj : courir · P : plan · Échap : menu'}`;
     sound.listen({ x: town.hero.pos.x, z: town.hero.pos.z }, town.view.now.yaw);
     town.draw(ms, pixels, $('outline').checked);
+  }
+  /** Relu deux fois par seconde : la sauvegarde est un texte, l'ouvrir à chaque image coûterait. */
+  let counted = { at: -Infinity, text: '' };
+  function purse(): string {
+    if (performance.now() - counted.at > 500) { const { gold, meal } = vault.save; counted = { at: performance.now(), text: `${gold} écus${meal ? ` · ${MEALS[meal].name}` : ''}` }; }
+    return counted.text;
   }
   /** Qui est prêt au portail, et le décompte du départ. */
   function gateNews({ ready, waiting, left }: Extract<ToClient, { t: 'town' }>): string {

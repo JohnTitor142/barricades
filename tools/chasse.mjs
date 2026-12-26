@@ -158,6 +158,10 @@ async function together() {
     const of = (what) => rows.find((r) => r[0] === what)?.slice(1).map(Number);
     check(`${name} : le bilan montre les deux joueurs`, rows[0].join() === ',Ana,Bob' && of('Dégâts')[0] >= dealt && of('Dégâts')[1] === 0 && of('Parties cassées')[0] === 1, `${of('Dégâts')} dégâts`);
   }
+  for (const [p, name] of [[a, 'A'], [b, 'B']]) {
+    const [food, told] = await p.evaluate(() => [window.maquette3d.vault.save.food, document.getElementById('report').textContent.includes('Chair de reptile×1')]);
+    check(`${name} : un coup de couteau, une part de viande, dite au bilan`, food.reptile === 1 && told, JSON.stringify(food));
+  }
   await b.waitForTimeout(600);
   await b.click('#again');
   for (const p of [a, b]) await wait(p, () => document.getElementById('menu').hidden && document.getElementById('report').hidden && !window.maquette3d.state().over, '« Rejouer ensemble » relance chez les deux');

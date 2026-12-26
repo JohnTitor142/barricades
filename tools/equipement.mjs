@@ -21,7 +21,7 @@ const device = async (name, bag) => {
   page.setDefaultTimeout(8000);
   page.on('pageerror', (e) => same(`${name} sans erreur`, e.message, ''));
   await page.route('**/ici-rien', (r) => r.fulfill({ contentType: 'text/html', body: '' }));
-  if (bag) { await page.goto(`${web.resolvedUrls.local[0]}ici-rien`); await page.evaluate((bag) => localStorage.setItem('sac', JSON.stringify({ v: 1, bag })), bag); }
+  if (bag) { await page.goto(`${web.resolvedUrls.local[0]}ici-rien`); await page.evaluate((bag) => localStorage.setItem('sac', JSON.stringify({ v: 1, bag, gold: 2000 })), bag); }
   await load(page);
   return page;
 };
@@ -103,7 +103,7 @@ try {
   await smith.context().close();
   await one.click('[data-tab=armes]');
   await one.click('#hunter [value=arc_astre]');
-  same('matériaux absents : on peut essayer', await one.locator('#card [data-act]').allTextContents(), ['Fabriquer', 'Essayer']);
+  same('matériaux absents : on peut essayer', await one.locator('#card [data-act]').evaluateAll((all) => all.map((b) => b.firstChild.textContent)), ['Fabriquer', 'Essayer']);
   await one.dblclick('#hunter [value=arc_astre]');
   same('double clic : à l’essai', (await slots(one)).arme, 'Croissant noir à l’essai');
   same('entraînement : l’arme à l’essai', (await go('#train', hand)).with(1, 0), ['arc', 0, 'lance']);
