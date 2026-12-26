@@ -10,7 +10,7 @@ import { type Look, wear } from './armes.ts';
 import { BOW } from '../../../shared/src/content/bow.ts';
 import { DEG, SLAYER } from '../../../shared/src/content/weapon.ts';
 import { ROAR, SLOTS, SPELLS, type Slot } from '../../../shared/src/content/spells.ts';
-import { type SlayerInput, airborne, blade, canCast, carves, chargeLevel, currentHit, feed, grazeSlayer, hurtSlayer, moveOf, noInput, options, riding, roars, canDrink, slayerInvincible, slayerPhase, sweep, swinging, weariness, winDuel } from '../../../shared/src/slayer.ts';
+import { type SlayerInput, airborne, blade, canCast, carves, chargeLevel, currentHit, feed, grazeSlayer, hurtSlayer, moveOf, noInput, options, riding, roars, canDrink, slayerInvincible, slayerPhase, sweep, weariness, winDuel } from '../../../shared/src/slayer.ts';
 import { angleDiff, clamp, msOf, ticks } from '../../../shared/src/math.ts';
 import { DUEL } from '../../../shared/src/content/duel.ts';
 import { ARENA, type Boss, beginAttack, beginDuel, bodyRadius, clipTime, createBoss, enrage, flying as isFlying, hearRoar, helpless, hurtBoss, isBroken, moveBoss, paced, parry, pauseOf, repels, rushing, safeDistance, settleDuel, tickAttack, tickShots, toughness, twist } from '../../../shared/src/boss.ts';
@@ -60,7 +60,8 @@ import { type WoundView, seenWounds, woundFactor, woundView } from '../../../sha
 import { createSound, heroSounds } from './sons.ts';
 import { Effects } from './effets.ts';
 import { icon } from './icones.ts';
-import { sign, swing } from './signatures.ts';
+import { sign } from './signatures.ts';
+import { Trails } from './traine.ts';
 import { Volumes } from './volumes.ts';
 import { View } from './camera.ts';
 import { TOUCH_HELP, Tactile, goWide } from './tactile.ts';
@@ -503,6 +504,7 @@ async function start(): Promise<void> {
   let arrived = false; // en salon : a-t-on déjà vu l'état du monstre ? Ce qui était cassé avant ne rapporte rien
   const effects = new Effects(scene);
   const volumes = new Volumes(scene);
+  const trails = new Trails(scene);
   let debris: { piece: THREE.Group; v: THREE.Vector3; spin: THREE.Vector3; floor: number; skin?: THREE.Vector3[] }[] = []; // morceaux tombés du monstre ; skin : il peut encore être dépecé
   let gather: Harvest | null = null; // la récolte est en cours
   let tally = newTally(); // ce que j'ai fait dans ce combat
@@ -570,8 +572,6 @@ async function start(): Promise<void> {
   // Frise du chasseur, à la même échelle de temps que celle du monstre juste au-dessus.
   const track = $<HTMLCanvasElement>('track').getContext('2d')!;
   const COLORS: Record<string, string> = { windup: '#c98a2b', strike: '#c264ff', recovery: '#4d5a66', roll: '#6fa052', stumble: '#a8743a', winded: '#6b5a48', felled: '#8f2a20', guard: '#3f86d8', cast: '#d8b13a', vault: '#4fb3a6', hurt: '#d4402f', dead: '#6a1a14' };
-  /** La trace de la lame prend la couleur de son élément, sauf pendant une grosse charge. */
-  const trailColor = () => { const { charge } = ARMS[armed]; return charge && hero.heat < 2 ? Number(`0x${auraOf(charge.kind).color.slice(1)}`) : LEVEL_COLORS[Math.max(1, hero.heat)]; };
   function trace(): void {
     if (!attack || paused) return;
     const phase = slayerPhase(hero.h);
@@ -607,7 +607,7 @@ async function start(): Promise<void> {
     effects.play(heavy ? 'critique' : weak ? 'eclat_tete' : 'eclat', at, { above: true, size: heavy ? Math.min(1, 0.5 + damage / 600) : mine ? 1 : 0.7, flip: at.x < hero.pos.x, rate: 1.4 });
     const k = mine ? 1 : 0.5;
     const spot = { x: at.x, z: at.z };
-    sound.play(heavy ? 'touche_lourd' : weapon === 'lance' || weapon === 'arc' ? 'touche_pique' : 'touche', { at: spot, gain: k * (heavy ? 1 : 0.6 + Math.min(0.4, damage / 100)) });
+    sound.play(heavy ? 'touche_lourd' : weapon === 'arc' ? 'touche_pique' : weapon === 'epee' ? 'touche' : `touche_${weapon}`, { at: spot, gain: k * (heavy ? 1 : 0.6 + Math.min(0.4, damage / 100)) });
     if (weak) sound.play('tete', { at: spot, gain: k * (heavy ? 1 : 0.6) });
     const { charge } = ARMS[arm];
     if (charge) volumes.sparks(at, mine ? 9 : 4, 9, 0.11, Number(`0x${auraOf(charge.kind).color.slice(1)}`), 420);
@@ -1240,6 +1240,7 @@ async function start(): Promise<void> {
     landed.clear();
     effects.clear();
     volumes.clear();
+    trails.clear();
     arrows.clear();
     for (const { piece } of debris) scene.remove(piece);
     debris = [];
@@ -2214,7 +2215,8 @@ async function start(): Promise<void> {
     strike();
     shoot(ms);
     shoveAllies();
-    if (swinging(hero.h) >= 0 && !moveOf(hero.h)!.arrows) { hero.place(); swing(volumes, hero.root, trailColor()); }
+    trails.follow(hero, armed);
+    for (const ally of allies.list.values()) if (ally.seen) trails.follow(ally.hero, ally.weaponId);
     trace();
     thud();
     heard();
@@ -2273,6 +2275,7 @@ async function start(): Promise<void> {
     if (over !== 'won') wisps(volumes, sim.ailing, boss.pos, sim.size, ms);
     effects.step(ms);
     volumes.step(ms);
+    trails.step(ms);
     for (const { piece, v, spin, floor } of debris) {
       if (piece.position.y <= floor && v.y <= 0) continue; // posé
       v.y -= 30 * dt;
@@ -2549,6 +2552,7 @@ async function start(): Promise<void> {
     scene.background = new THREE.Color(flash > 0 ? 0x5a1a14 : 0x1b1714);
     effects.draw(camera);
     volumes.draw();
+    trails.draw(camera);
     shocks.draw(stopped ? 0 : ms);
     pixels.render(scene, camera, $('outline').checked);
     const last = opening();
@@ -2660,7 +2664,7 @@ async function start(): Promise<void> {
       return { x: (p.x + 1) / 2, y: (1 - p.y) / 2, scale: canvas.height / (2 * -depth * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2))) };
     },
     parts() { boss.place(size()); boss.foe.model.scene.updateMatrixWorld(true); return boss.foe.parts(boss.foe.model.scene, size(), boss.broken).map((p) => ({ ...p, factor: p.factor * woundFactor(boss.sim.wounds, p.name, boss.sim.sheet.wound) })); },
-    effects, volumes, targets, arrows, bowSight, get bag() { return vault.save.bag; }, vault,
+    effects, volumes, trails, targets, arrows, bowSight, get bag() { return vault.save.bag; }, vault,
     /** Essaie une armure sans la fabriquer, jusqu'au prochain choix. */
     equip(worn: Partial<Worn>) { hero.kit = kitOf({ ...LEATHER, ...worn }); hero.h.kit = hero.kit; }, get debris() { return debris; },
     state: () => ({ halted, ailing: boss.sim.ailing, hp: boss.sim.hp, lives, over, active: attack && beats(attack), shoots: Boolean(attack?.shoots), shots: boss.sim.shots.map((s) => ({ ...s, now: shotAt(s) })), stun: boss.sim.stagger.left, stuns: boss.sim.stagger.stuns, gauge: gauge(boss.sim.stagger, boss.sim.rules), wear: { ...boss.sim.wear }, shown: [...boss.shown], burned: [...burned], total: attack?.total, pause: attack?.id === 'fury' || boss.sim.keep ? pauseOf(boss.sim) : 0, rage: boss.sim.rage, hero: hero.h.hp, action: hero.h.action, attack: attack?.id, time, touched: [...touched], hits, dodges, blocks, feats, cooldown: boss.sim.cooldown, phase: slayerPhase(hero.h), level }),

@@ -229,18 +229,3 @@ export function sign(fx: Volumes, foe: string, attack: Attack, from: number, tim
   const on = stage();
   for (const cue of due) cue.draw(fx, on, time);
 }
-
-/** Longueur des armes, de la poignée à la pointe (m) : les mêmes que dans tools/allonge.mjs, qui vérifie qu'elles vont aussi loin que les règles. */
-const BLADES: Record<string, number> = { sword: 2.5, blade_R: 1.55, blade_L: 1.55, lance: 3.35 };
-/** Trace d'une arme pendant sa frappe : elle suit la vraie lame, donc aussi un coup de haut en bas. */
-export function swing(fx: Volumes, root: THREE.Object3D, color: number): void {
-  root.updateMatrixWorld(true);
-  const side = new THREE.Vector3(Math.cos(root.rotation.y), 0, -Math.sin(root.rotation.y)).multiplyScalar(0.14);
-  for (const [name, long] of Object.entries(BLADES)) {
-    const held = root.getObjectByName(name);
-    if (!held) continue;
-    const tip = held.localToWorld(new THREE.Vector3(0, long, 0));
-    fx.trail(name, held.localToWorld(new THREE.Vector3(0, 0.35 * long, 0)), tip, color, 170);
-    fx.trail(`${name}_pointe`, tip.clone().sub(side), tip.clone().add(side), color, 170); // vu de dos, un coup vertical ne serait qu'un trait
-  }
-}

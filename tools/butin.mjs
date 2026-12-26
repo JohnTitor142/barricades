@@ -18,10 +18,11 @@ const snap = (page, part) => page.evaluate((part) => { const m = window.maquette
 const kill = (page) => page.evaluate(() => {
   const m = window.maquette3d;
   m.place(0, 5, 0, 0, 0);
-  m.sim.hp = 1;
-  for (let i = 0; i < 300 && !m.state().over; i++) { m.play({ aim: -Math.PI / 2, left: i % 20 === 0 }); m.step(1000 / 60); }
+  Object.assign(m.sim, { hp: 1, attack: null, cooldown: 1e5 }); // sans attaque en cours : une charge l'emmènerait hors de portée
+  const seen = [];
+  for (let i = 0; i < 300 && !m.state().over; i++) { m.play({ aim: -Math.PI / 2, left: i % 20 === 0 }); m.step(1000 / 60); if (i % 30 === 0) seen.push([m.hero.h.action, m.hero.h.move, m.hero.h.hp, m.state().attack, m.sim.hp, m.sim.stagger.left | 0, m.hero.pos.x.toFixed(1), m.hero.pos.z.toFixed(1), m.sim.x.toFixed(1), m.sim.y.toFixed(1)].join(' ')); }
   m.play(null);
-  return m.state().over;
+  return m.state().over ?? seen.join(' | ');
 });
 try {
   const context = await browser.newContext({ viewport: { width: 1280, height: 720 }, deviceScaleFactor: shots ? 2 : 1 });

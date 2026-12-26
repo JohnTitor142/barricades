@@ -140,7 +140,7 @@ export class Chasseur {
       if (material.name === 'rune') this.runes.push(material);
       if (material.name === 'acier' || material.name === 'fil') this.steel.push({ material, base: material.color.clone() });
     });
-    if (!this.runes.length || this.steel.length < 2) throw new Error('matières de l’arme absentes');
+    if (!this.runes.length || !this.steel.length) throw new Error('matières de l’arme absentes');
   }
 
   private get(name: string): THREE.AnimationAction {
