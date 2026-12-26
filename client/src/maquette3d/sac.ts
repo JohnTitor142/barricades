@@ -13,6 +13,7 @@ import { type Bag, type Place, addLoot, canMake, comingSoon, costOf, larder, mak
 import type { Look } from './armes.ts';
 import type { Vault } from './coffre.ts';
 import { icon } from './icones.ts';
+import { showOrders } from './primes.ts';
 import { dish, effectOf, showTavern } from './taverne.ts';
 
 const find = (id: string) => document.getElementById(id)!;
@@ -170,7 +171,7 @@ export class Satchel {
   }
 
   /** Il manque un matériau : on montre le monstre qui le laisse. */
-  private hunt(foe: string): void {
+  hunt(foe: string): void {
     this.changed('chasse');
     const page = find('pages').querySelector<HTMLElement>('[data-go=chasse]')!;
     if (page.checkVisibility()) page.click();
@@ -331,6 +332,7 @@ export class Satchel {
     find('pages').querySelector('[data-go=equipement] i')!.textContent = all ? String(all) : '';
     find('unsaved').hidden = !this.vault.refused;
     showTavern(save);
+    showOrders(save);
   }
 
   /**

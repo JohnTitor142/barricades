@@ -101,7 +101,7 @@ export const BOURG: Town = {
   stations: [
     guild.station('quetes', 'Comptoir de quête', 0, 4.8, 'Choisir un monstre, réunir l’équipe et préparer la chasse.'),
     gate.station('portail', 'Portail', 0, 2.8, 'Partir : toute l’équipe prête passe ici vers l’arène.'),
-    board.station('primes', 'Panneau des primes', 0, 1.8, 'Plus tard : objectifs et chasses spéciales.'),
+    board.station('primes', 'Panneau des primes', 0, 1.8, 'Des commandes rien que pour toi : rapporte des parties de monstres, le panneau les achète.'),
     forge.station('forge', 'Forge', 1.2, 4.6, 'Fabriquer armes, armures et accessoires.'),
     store.station('coffre', 'Armurerie et coffre', 0, 2.8, 'Changer d’équipement. Plus tard : ranger accessoires et objets.'),
     shop.station('echoppe', 'Échoppe', 0, 3.4, 'Légumes et épices, pour cuisiner à la taverne.'),

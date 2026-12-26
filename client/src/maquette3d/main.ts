@@ -39,6 +39,9 @@ import { foeName, mountBestiary } from './bestiaire.ts';
 import { Preview } from './apercu.ts';
 import { Vault } from './coffre.ts';
 import { mountAccount } from './compte.ts';
+import { MATERIALS } from '../../../shared/src/content/materials.ts';
+import { mountOrders } from './primes.ts';
+import { ORDERS, ready } from '../../../shared/src/primes.ts';
 import { mountTavern } from './taverne.ts';
 import { type Lieu, Satchel } from './sac.ts';
 import { Arrows, type Struck } from './fleches.ts';
@@ -345,6 +348,7 @@ async function start(): Promise<void> {
     showControls();
   });
   mountTavern(vault, (paid) => { sound.play(paid ? 'butin' : 'clic'); satchel.show(); });
+  mountOrders(vault, (paid) => { sound.play(paid ? 'butin' : 'clic'); satchel.show(); showProgress(); }, (foe) => satchel.hunt(foe));
   const preview = new Preview($<HTMLCanvasElement>('preview'), dressed, (root, look) => wear(root, wardrobe, look).length > 0);
   let lasted = 0; // durée du combat (ms)
   let paid = new Set<string>(); // butin de ce combat déjà reçu
@@ -1151,8 +1155,8 @@ async function start(): Promise<void> {
   let bourg: Bourg | null = null; // construit à la première visite
   let strolling = false;
   let home = false; // cette chasse est partie du bourg : on y revient après
-  type Place = 'quetes' | 'taverne' | 'echoppe' | Lieu;
-  const PLACES: Record<string, Place> = { quetes: 'quetes', forge: 'forge', coffre: 'coffre', taverne: 'taverne', echoppe: 'echoppe' };
+  type Place = 'quetes' | 'taverne' | 'echoppe' | 'primes' | Lieu;
+  const PLACES: Record<string, Place> = { quetes: 'quetes', forge: 'forge', coffre: 'coffre', taverne: 'taverne', echoppe: 'echoppe', primes: 'primes' };
   let lieu: Place | null = null; // le menu est ouvert depuis ce lieu
   /** Ouvre ce lieu : le menu, réduit à ce qu'on y fait. */
   function enterPlace(id: Place): void {
@@ -1185,6 +1189,12 @@ async function start(): Promise<void> {
         if (id === 'coffre') return { text: 'Changer d’équipement.', act: `${key}ouvrir ton coffre` };
         if (id === 'taverne') { const { meal } = vault.save; return { text: meal ? `Repas pris : ${mealOf(meal)!.help}, pour la prochaine chasse.` : 'Un repas donne des forces pour la prochaine chasse.', act: `${key}voir la carte` }; }
         if (id === 'echoppe') return { text: `Ta sacoche est remplie à chaque chasse : ${POTIONS.petite.count} petites et ${POTIONS.grande.count} grandes potions. Ici, légumes et épices pour cuisiner.`, act: `${key}voir l’étal` };
+        if (id === 'primes') {
+          const { save } = vault;
+          const held = save.orders.flatMap((m) => (m ? [m] : []));
+          const due = held.filter((m) => ready(save, m));
+          return { text: due.length ? `À livrer : ${due.map((m) => `${ORDERS[m].n} × ${MATERIALS[m].name}`).join(', ')}.` : held.length ? `Commandes pour toi : ${held.length}.` : 'Rien pour l’instant : reviens après une victoire.', act: `${key}voir le panneau` };
+        }
         if (id !== 'portail') return { text };
         if (!bestiary.has(chosen('foe'))) return { text: 'Choisis d’abord un monstre au comptoir de quête.' };
         if (loading) return { text: 'Le monstre arrive…' };

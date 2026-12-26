@@ -3,6 +3,7 @@
 import { BOSSES } from './content/bosses.ts';
 import { LOST_PAY, MOST_GOLD, PAY } from './content/monnaie.ts';
 import type { Save } from './loot.ts';
+import { pin } from './primes.ts';
 
 /** Niveau de compte qui ouvre chaque rang de monstre. */
 export const OPENS = [1, 4, 8, 12];
@@ -30,10 +31,11 @@ export function gainOf(xp: number, { foe, won, share }: Hunt): number {
 }
 /** Les écus d'une chasse. */
 export const payOf = ({ foe, won, share }: Pick<Hunt, 'foe' | 'won' | 'share'>): number => Math.floor(PAY[BOSSES[foe].rank - 1] * (won ? 1 : LOST_PAY * Math.max(0, Math.min(1, share))));
-/** L'expérience, les écus, le repas digéré, le nombre de victoires, le meilleur temps, et les victoires sans gemme. */
+/** L'expérience, les écus, le repas digéré, le nombre de victoires, le meilleur temps, et les victoires sans gemme ; de nouvelles commandes au panneau. */
 export function record(s: Save, hunt: Hunt): Save {
   const next = { ...s, gold: Math.min(MOST_GOLD, s.gold + payOf(hunt)), meal: null, xp: Math.min(MOST_XP, s.xp + gainOf(s.xp, hunt)) };
   if (!hunt.won) return next;
   const ms = Math.max(1, Math.round(hunt.ms));
-  return { ...next, kills: { ...s.kills, [hunt.foe]: (s.kills[hunt.foe] ?? 0) + 1 }, best: { ...s.best, [hunt.foe]: Math.min(s.best[hunt.foe] ?? ms, ms) }, dry: hunt.gem ? s.dry : { ...s.dry, [hunt.foe]: (s.dry[hunt.foe] ?? 0) + 1 } };
+  const orders = pin(s.orders, openFoes(next), ms + s.xp);
+  return { ...next, orders, kills: { ...s.kills, [hunt.foe]: (s.kills[hunt.foe] ?? 0) + 1 }, best: { ...s.best, [hunt.foe]: Math.min(s.best[hunt.foe] ?? ms, ms) }, dry: hunt.gem ? s.dry : { ...s.dry, [hunt.foe]: (s.dry[hunt.foe] ?? 0) + 1 } };
 }

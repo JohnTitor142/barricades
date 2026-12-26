@@ -8,7 +8,8 @@ import { ARMS } from './content/arsenal.ts';
 import { ARM_PRICE, CHARM_SHARE, MOST_GOLD, PAY, PIECE_SHARE, START_GOLD } from './content/monnaie.ts';
 import { MEALS, dishId, mealOf } from './content/repas.ts';
 import { FLESH, FOODS, ofKind } from './content/vivres.ts';
-import { MOST_XP, xpFor } from './rank.ts';
+import { type Orders, BOARD, ORDERS, pin } from './primes.ts';
+import { MOST_XP, openFoes, xpFor } from './rank.ts';
 import { CHARMS, type Charms, TRINKETS, type Trinket } from './content/trinkets.ts';
 
 /** Combien de chaque matériau. */
@@ -66,9 +67,10 @@ export interface Save {
   meal: string | null; // repas pris à la taverne, pour la prochaine chasse (repas.ts)
   food: Bag; // viandes (vivres.ts)
   grocery: Bag; // légumes et épices
+  orders: Orders; // ses commandes au panneau (primes.ts)
 }
 /** Ce qu'une page d'une version d'avant n'envoie pas : le serveur garde alors ce qu'il avait. */
-export const LATER = ['xp', 'kills', 'best', 'dry', 'taught', 'gold', 'meal', 'food', 'grocery'] as const;
+export const LATER = ['xp', 'kills', 'best', 'dry', 'taught', 'gold', 'meal', 'food', 'grocery', 'orders'] as const;
 /** Un emplacement du chasseur. */
 export type Place = 'arme' | Slot | Trinket;
 export const placeOf = (id: string): Place => (Object.hasOwn(ARMS, id) ? 'arme' : Object.hasOwn(CHARMS, id) ? CHARMS[id].place : PIECES[id].slot);
@@ -136,10 +138,14 @@ export function readSave(text: string | null): Save {
     kills: byFoe(saved.kills, MOST), best: byFoe(saved.best, 86_400_000), dry: byFoe(saved.dry, MOST),
     taught: [...new Set(Array.isArray(saved.taught) ? saved.taught : [])].filter((x): x is string => typeof x === 'string' && x.length < 12).slice(0, 12),
     gold: START_GOLD, meal: typeof saved.meal === 'string' && mealOf(saved.meal) ? saved.meal : null,
-    food: stock(saved.food, pick('viande')), grocery: stock(saved.grocery, pick('legume', 'epice')),
+    food: stock(saved.food, pick('viande')), grocery: stock(saved.grocery, pick('legume', 'epice')), orders: [],
   };
   // Une sauvegarde d'avant les écus : la prime de chaque victoire déjà comptée.
   s.gold = Math.min(MOST_GOLD, whole(saved.gold) || saved.gold === 0 ? saved.gold as number : START_GOLD + Object.entries(s.kills).reduce((sum, [id, n]) => sum + n * PAY[BOSSES[id].rank - 1], 0));
+  // Pas encore de panneau : trois commandes tirées de sa progression, les mêmes à chaque lecture.
+  s.orders = Array.isArray(saved.orders)
+    ? Array.from({ length: BOARD }, (_, i): string | null => { const m = (saved.orders as unknown[])[i]; return typeof m === 'string' && Object.hasOwn(ORDERS, m) && (saved.orders as unknown[]).indexOf(m) === i ? m : null; })
+    : pin([], openFoes(s), s.xp + Object.values(s.kills).reduce((a, b) => a + b, 0));
   if (typeof saved.weapon === 'string' && Object.hasOwn(ARMS, saved.weapon) && owns(s, saved.weapon)) s.weapon = saved.weapon;
   for (const place of [...SLOTS, ...TRINKETS]) {
     const id = Object(saved.worn)[place];
@@ -169,12 +175,13 @@ export function merge(base: Save, mine: Save, theirs: Save): Save {
     bag: both('bag'), made: [...new Set([...theirs.made, ...mine.made])], worn, weapon: mine.weapon !== base.weapon ? mine.weapon : theirs.weapon,
     xp: Math.max(0, Math.min(MOST_XP, theirs.xp + mine.xp - base.xp)), kills: both('kills'), best, dry, taught: [...new Set([...theirs.taught, ...mine.taught])],
     gold: Math.max(0, Math.min(MOST_GOLD, theirs.gold + mine.gold - base.gold)), meal: mine.meal !== base.meal ? mine.meal : theirs.meal, food: both('food'), grocery: both('grocery'),
+    orders: mine.orders.join() !== base.orders.join() ? mine.orders : theirs.orders,
   };
 }
 
 /** Mêmes contenus, quel que soit l'ordre dans lequel on les a gagnés. */
 export function same(a: Save, b: Save): boolean {
   const sorted = (table: Bag) => Object.entries(table).sort(([x], [y]) => (x < y ? -1 : 1));
-  const flat = (s: Save) => JSON.stringify([sorted(s.bag), [...s.made].sort(), [...SLOTS, ...TRINKETS].map((place) => s.worn[place]), s.weapon, s.xp, sorted(s.kills), sorted(s.best), sorted(s.dry), [...s.taught].sort(), s.gold, s.meal, sorted(s.food), sorted(s.grocery)]);
+  const flat = (s: Save) => JSON.stringify([sorted(s.bag), [...s.made].sort(), [...SLOTS, ...TRINKETS].map((place) => s.worn[place]), s.weapon, s.xp, sorted(s.kills), sorted(s.best), sorted(s.dry), [...s.taught].sort(), s.gold, s.meal, sorted(s.food), sorted(s.grocery), s.orders]);
   return flat(a) === flat(b);
 }

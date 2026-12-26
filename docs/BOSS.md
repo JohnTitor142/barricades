@@ -601,7 +601,6 @@ lignes droites : un village le long d'une rivière, un pont, de quoi faire sur l
 - Pièges : `Tactile` appelle `changed` pendant sa construction, seulement sur un écran tactile ; un maillage par couleur couvre tout le bourg, donc rien n'est
   jamais hors champ (3 images/s sans carte graphique, contre 10 avec un maillage par carré de 32 m).
 - Suite : 4. vrais modèles Blender ; à part, décors d'arène.
-- À décider : utilité du panneau des primes.
 
 ### Étape 2 : le bourg à plusieurs (EN LIGNE le 26/12/2026, EN ATTENTE d'avis)
 - Créer ou rejoindre un salon ouvre le bourg ; seul, bouton « Aller au bourg » du menu. On s'y sert des lieux avec F, ou le bouton de leur fiche au doigt.
@@ -616,7 +615,7 @@ lignes droites : un village le long d'une rivière, un pont, de quoi faire sur l
 - C'est le MÊME menu, réduit à ce qu'on fait dans le lieu : attribut `data-lieu` sur `#menu` (CSS à la fin de `index.html`), `enterPlace()` de `main.ts`, `Satchel.at()` pour l'inventaire. Rien n'est écrit en double.
 - Comptoir : monstres, salon, entraînement ; « Accepter la chasse » ramène au bourg, le départ se fait au portail. Forge : ce qui n'est pas encore à soi, ouverte sur ce qu'on peut fabriquer. Coffre : ce qu'on possède, ouvert sur ce qu'on porte.
 - À la forge, toucher un matériau manquant ouvre le comptoir sur le monstre qui le laisse. F, Échap ou « Retour au bourg » referment. Échap au bourg ouvre toujours le menu complet.
-- Échoppe : voir « Cuisine et échoppe ». Panneau des primes : sans usage, à décider.
+- Échoppe : voir « Cuisine et échoppe ».
 - `node tools/lieux.mjs` : les trois lieux sur ordinateur et deux téléphones, chevauchements compris.
 
 ### Écus et taverne (EN LIGNE le 26/12/2026, EN ATTENTE d'avis)
@@ -638,6 +637,14 @@ lignes droites : un village le long d'une rivière, un pont, de quoi faire sur l
   l'épice renforce : piment viande x1,5 ; thym légume x2 ; sel gris viande x1,25 et légume x1,5. Valeurs dans `content/vivres.ts` (MON choix, à régler à l'usage).
 - 36 plats, 30 écus d'ingrédients : le prix d'un repas de la carte, donc la règle des primes tient. Testé : un plat bat toujours le repas de la carte du même effet, attaque +10 % au plus.
 - Sauvegarde : `grocery` (légumes et épices), à part de `food` (viandes) pour qu'une page d'avant ne les efface pas ; le plat est dans `meal`, « rouge+chou+piment ». Une page d'avant qui enregistre perd seulement le plat déjà cuisiné.
+
+### Panneau des primes : commandes personnelles (demandé et fait le 26/12/2026, EN ATTENTE d'avis, PAS en ligne)
+- Demandé : des quêtes personnelles, où l'on rapporte des parties d'un monstre pour les revendre au panneau.
+- Trois commandes par joueur, sur trois monstres ouverts différents (`shared/src/primes.ts`). Quantité : une de plus que ce qu'une casse donne (2 à 4). Prix : 80 % de la prime d'une victoire sur ce monstre (100, 140, 210, 290). Jamais une gemme.
+- Rien à accepter : ce qu'on a déjà compte. Livrée ou refusée, la place reste vide jusqu'à la prochaine VICTOIRE : une réserve pleine ne se vide donc pas d'un coup.
+- « Chasser » ouvre le comptoir sur ce monstre. La commande est rappelée sur sa fiche, et le bilan dit ce qui est prêt à livrer.
+- Sauvegarde : `orders` (le matériau voulu, ou null). Tirage fourni par la durée de la chasse et l'expérience ; une sauvegarde d'avant en reçoit trois, tirées de sa progression.
+- `LATER` (`loot.ts`) : un nouveau champ de sauvegarde s'ajoute à cette liste, le serveur ET la page protègent alors les anciennes versions tout seuls.
 
 #### Idées de l'utilisateur pour plus tard, RIEN n'est fait
 - Un potager : une parcelle privée par joueur, où planter ses légumes.

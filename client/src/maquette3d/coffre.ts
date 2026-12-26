@@ -1,6 +1,6 @@
 // Où la progression est gardée : dans le navigateur pour un invité ; avec un compte, aussi sur le serveur (server/src/accounts.ts).
 // On écrit toujours d'abord ici, puis on envoie : une coupure ne fait rien perdre, ce qui manque part à la reconnexion.
-import { type Save, merge, readSave, same, writeSave } from '../../../shared/src/loot.ts';
+import { type Save, LATER, merge, readSave, same, writeSave } from '../../../shared/src/loot.ts';
 
 const GUEST = 'sac';
 const ACCOUNT = 'compte';
@@ -45,11 +45,11 @@ export class Vault {
     if (text === null) this.memory.delete(key); else this.memory.set(key, text);
     if (!this.refused) try { if (text === null) localStorage.removeItem(key); else localStorage.setItem(key, text); } catch { this.refused = true; }
   }
-  /** Écrit par une page d'avant l'échoppe (ou plus vieille) : on ne sait plus ce que le serveur a, la version -1 oblige à le relire. */
+  /** Écrit par une page d'une version d'avant : on ne sait plus ce que le serveur a, la version -1 oblige à le relire. */
   private get account(): Kept | null {
     try {
       const k = JSON.parse(this.get(ACCOUNT) ?? 'null');
-      return typeof k?.name === 'string' && Number.isInteger(k.rev) ? { ...k, rev: Object(k.save).grocery === undefined ? -1 : k.rev, base: readSave(JSON.stringify(k.base)), save: readSave(JSON.stringify(k.save)) } : null;
+      return typeof k?.name === 'string' && Number.isInteger(k.rev) ? { ...k, rev: LATER.some((key) => Object(k.save)[key] === undefined) ? -1 : k.rev, base: readSave(JSON.stringify(k.base)), save: readSave(JSON.stringify(k.save)) } : null;
     } catch { return null; }
   }
   private set account(k: Kept | null) { this.put(ACCOUNT, k && JSON.stringify(k)); }

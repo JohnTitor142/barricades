@@ -11,3 +11,5 @@ export const CHARM_SHARE = 0.4;
 /** La bourse d'un nouveau chasseur : deux repas. */
 export const START_GOLD = 60;
 export const MOST_GOLD = 99_999;
+/** Une commande du panneau des primes : cette part de la prime d'une victoire sur ce monstre (primes.ts). */
+export const ORDER_SHARE = 0.8;
