@@ -718,7 +718,7 @@ La Vouivre est le MODÈLE des autres : posture, temps et suites sont à reprendr
 - **Défaut ancien, non corrigé** : une flèche visée sur le bord d'une aile rate souvent, avant comme après cette revue (membrane fine et mobile).
 - **Reste** pour 8 à 10 min : phases plus marquées, sa zone, son décor. À décider après essai.
 
-## CARNET DE CHASSE (26/12/2026, EN ATTENTE d'avis, PAS en ligne)
+## CARNET DE CHASSE (EN LIGNE le 26/12/2026, EN ATTENTE d'avis)
 Demandé : dans le jeu, tout ce que fait chaque monstre, illustré, ouvert une fois qu'on l'a vaincu ; et de quoi voir lesquels demandent le plus de travail.
 - Dans la fiche d'un monstre, bouton « Carnet : ses attaques » dès la première victoire du compte (`kills`). Chaque attaque : un film en boucle à la vraie vitesse (ou au ralenti), une frise (annonce, coups, ouverture), le conseil, les chiffres, les suites.
 - **Vue de revue** : ajouter `?carnet=tout` à l'adresse. Tous les carnets sont ouverts, et un tableau compare les 27 monstres au modèle (la Vouivre revue). Elle ne donne rien d'autre : ni victoire, ni objet.
