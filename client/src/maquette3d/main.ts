@@ -67,6 +67,7 @@ import { Volumes } from './volumes.ts';
 import { View } from './camera.ts';
 import { TOUCH_HELP, Tactile, goWide } from './tactile.ts';
 import { Ambiance } from './ambiance.ts';
+import { MODES as TOWN_MODES } from '../ville/ambiance.ts';
 import { Decors } from './decors.ts';
 import { addDropShadow, addGhost, between, blend, breakOff, buildArena, cloneActor, createPixelRenderer, layerOf, loadActors, loadModel, moveSun } from './scene.ts';
 
@@ -2642,6 +2643,14 @@ async function start(): Promise<void> {
   $('mood').onchange = () => mood($('mood').checked);
   addEventListener('keydown', (e) => {
     if (e.code !== 'KeyV' || e.repeat || (e.target instanceof HTMLInputElement && e.target.type === 'text')) return;
+    if (strolling) { // au bourg : le soir, le jour, ou l'image d'origine
+      const next = (bourg!.ambiance.mode + 2) % 3;
+      bourg!.ambiance.use(next);
+      const said = `Ambiance du bourg : ${TOWN_MODES[next].toLowerCase()}`;
+      bourg!.news = said;
+      setTimeout(() => { if (bourg!.news === said) bourg!.news = ''; }, 2500);
+      return;
+    }
     mood(!ambiance.on);
     popup(ambiance.on ? 'ambiance : oui' : 'ambiance : non', hero.pos.clone().setY(3.4), '');
   });

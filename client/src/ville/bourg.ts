@@ -1,6 +1,7 @@
 // Le bourg, pour la page de visite (ville.html) comme pour le jeu : sa scène, ses habitants, le chasseur qui s'y promène, la caméra et les étiquettes.
 // Le chasseur est une COPIE de celui du combat : rien de ce qui se passe ici ne touche au combat.
 import * as THREE from 'three';
+import { Ambiance } from './ambiance.ts';
 import { BOURG } from '../../../shared/src/content/bourg.ts';
 import { STEED } from '../../../shared/src/content/steed.ts';
 import { SLAYER } from '../../../shared/src/content/weapon.ts';
@@ -11,7 +12,7 @@ import { type Place, type Station, atGate, arrival, buried, floorAt, spawn, stan
 import { type Look, keyOf } from '../maquette3d/armes.ts';
 import { View } from '../maquette3d/camera.ts';
 import type { Chasseur } from '../maquette3d/chasseur.ts';
-import { type Fx, addLights, between, buildHorizon, type createPixelRenderer, moveSun } from '../maquette3d/scene.ts';
+import { addLights, between, buildHorizon, type createPixelRenderer, moveSun } from '../maquette3d/scene.ts';
 import { type Dress, type Dressed, Mates } from './compagnons.ts';
 import { buildTown } from './decor.ts';
 import { Folk } from './pnj.ts';
@@ -54,6 +55,7 @@ export class Bourg {
   place: Place = arrival(BOURG);
   near: Station | null = null;
   plan = false;
+  readonly ambiance: Ambiance;
   /** Lignes sous le nom du lieu, et annonce au milieu de l'écran. */
   note = '';
   news = '';
@@ -93,6 +95,8 @@ export class Bourg {
     for (const o of this.scene.children) if (o instanceof THREE.Mesh && o.geometry instanceof THREE.RingGeometry) o.position.y = -3; // la plaine de l'arène couvrirait la rivière au loin
     this.sun = addLights(this.scene);
     buildTown(this.scene, BOURG);
+    this.ambiance = new Ambiance(this.scene); // avant les habitants : il relève les lueurs du décor
+    this.ambiance.use(2);
     const texts = box.firstElementChild as HTMLElement;
     this.folk = BOURG.people.map((p) => new Folk(p, this.scene, texts));
     this.mates = new Mates(this.scene, texts, wires.dress);
@@ -247,7 +251,7 @@ export class Bourg {
     this.reach = far * this.pull;
   }
 
-  draw(ms: number, pixels: Pixels, outline = true, fx?: Fx): void {
+  draw(ms: number, pixels: Pixels, outline = true): void {
     this.aim(ms);
     const { hero, plan, view, canvas, scene, sun, above, folk, point, place } = this;
     const { camera } = view;
@@ -271,7 +275,10 @@ export class Bourg {
     for (const f of [...folk].sort((a, b) => a.root.position.distanceToSquared(hero.seen) - b.root.position.distanceToSquared(hero.seen))) f.draw(ms, hero.seen, eyeing, plan, taken);
     const fog = scene.fog;
     if (plan) scene.fog = null;
+    const fx = this.ambiance.frame(performance.now(), hero.seen, camera.position);
+    const dusk = plan ? this.ambiance.daylight() : null;
     pixels.render(scene, eyeing, outline, plan ? undefined : fx);
+    dusk?.();
     scene.fog = fog;
 
     this.showTexts(plan ? null : this.near);

@@ -1,11 +1,11 @@
-// Essai d'ambiance au bourg (ville.html seulement, docs/GRAPHISMES.md) : lumières locales, halo, flou au lointain, soir.
-// Rien ici ne touche au jeu en ligne.
+// Ambiance du bourg (docs/GRAPHISMES.md) : lumières locales aux lanternes et au foyer, halo, flou au lointain, soir.
+// Rendu seulement, aucune règle. Dans le jeu : V passe du soir au jour puis à l'image d'origine.
 import * as THREE from 'three';
 import { BOURG } from '../../../shared/src/content/bourg.ts';
 import '../maquette3d/lumieres.ts';
 import type { Fx } from '../maquette3d/scene.ts';
 
-export const MODES = ['Avant', 'Effets', 'Effets, le soir'];
+export const MODES = ['Sans effets', 'De jour', 'Le soir'];
 /** Chaque lumière coûte à chaque pixel éclairé : on n'en garde que quelques-unes, données aux flammes les plus proches du chasseur. */
 const LAMPS = 8;
 
@@ -19,7 +19,7 @@ const flames: Flame[] = BOURG.solids.flatMap((s) => {
 });
 
 export class Ambiance {
-  private mode = 0;
+  mode = 0;
   private lamps: THREE.PointLight[] = [];
   private readonly scene: THREE.Scene;
   private readonly sun: THREE.DirectionalLight;
@@ -56,6 +56,15 @@ export class Ambiance {
     (this.scene.fog as THREE.Fog).color.copy(dusk ? new THREE.Color(0x343453) : this.day.fog);
     this.heaven.forEach((c, i) => c.copy(dusk ? new THREE.Color([0x6a4a6e, 0x2c2c52, 0x0e1230][i]) : this.day.heaven[i]));
     for (const m of this.shines) m.emissiveIntensity = mode ? 2.6 : 1; // au-dessus du blanc : c'est ce que le halo ramasse
+  }
+
+  /** Le plan se lit de jour : le soleil et le ciel d'origine le temps d'une image. Renvoie de quoi remettre l'heure. */
+  daylight(): () => void {
+    const [sun, color, sky] = [this.sun.intensity, this.sun.color.clone(), this.sky.intensity];
+    this.sun.intensity = this.day.sun;
+    this.sun.color.copy(this.day.sunColor);
+    this.sky.intensity = this.day.sky;
+    return () => { this.sun.intensity = sun; this.sun.color.copy(color); this.sky.intensity = sky; };
   }
 
   /** Avant chaque image. Renvoie les effets à appliquer, ou rien (le rendu d'origine). */

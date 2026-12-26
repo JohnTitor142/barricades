@@ -109,8 +109,8 @@ ombres peintes ne font pas un relief. Trois voies : (1) combat à plat, relief a
 
 ## En ligne (26/12/2026)
 Ambiance, impact et décors (golem, vouivre) sont allumés d'office, à la demande de l'utilisateur ; V, B et H les coupent, F2 aussi.
-Le réglage n'est pas mémorisé. Les sections « à l'essai » ci-dessus sont leur histoire. La scène témoin du bourg (`ville.html`) reste
-à part, non activée. Pendant la furie des lames jumelles, l'arrêt à l'impact garde sa valeur réduite.
+Le réglage n'est pas mémorisé. Les sections « à l'essai » ci-dessus sont leur histoire. Le bourg aussi, sur toute la ville (19 lanternes,
+le foyer, les fenêtres) : « le soir » par défaut, V passe au jour puis à l'image d'origine ; le plan reste éclairé de jour. Pendant la furie des lames jumelles, l'arrêt à l'impact garde sa valeur réduite.
 
 ## Risques à mesurer
 - Lisibilité des attaques : halo et flou ne doivent rien masquer (règle des 250 ms de réaction).
