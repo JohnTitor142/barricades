@@ -31,7 +31,7 @@ let bad = 0;
 try {
   const page = await browser.newPage({ viewport: { width: 960, height: 540 } });
   page.on('pageerror', (e) => { bad++; console.error('ERREUR DE PAGE', e.message); });
-  await page.goto(server.resolvedUrls.local[0]);
+  await page.goto(server.resolvedUrls.local[0], { timeout: 120_000 });
   await page.waitForFunction(() => { const why = document.getElementById('error')?.textContent; if (why && !window.maquette3d) throw new Error(why); return window.maquette3d; }, null, { timeout: 90_000 });
   for (const [foe, attacks] of Object.entries(PLAN)) {
     if (only && only !== foe) continue;
@@ -71,6 +71,22 @@ try {
       await sheet.screenshot({ path: `${out}/${foe}-${id}.png` });
       await sheet.close();
     }
+    if (some) continue;
+    // Chaque partie casse, puis il meurt : une image, un son ou un os absent arrêterait le jeu.
+    const broken = await page.evaluate(() => {
+      const m = window.maquette3d;
+      const [parts, run] = [m.sim.sheet.parts.map((p) => p.id), (n) => { for (let i = 0; i < n; i++) { m.hero.h.hp = 100; m.step(1000 / 60); } }];
+      try {
+        for (const part of parts) { m.sim.wear[part] = 1; run(30); }
+        const missing = parts.filter((p) => !m.state().shown.includes(p));
+        m.sim.hp = 0;
+        run(120);
+        m.advance(1);
+        return missing.length ? `pas cassé : ${missing}` : '';
+      } catch (e) { return e.message; }
+    });
+    if (broken) bad++;
+    console.log(`${broken ? 'NON' : 'ok '} ${foe} : parties cassées puis mort ${broken}`);
   }
 } finally {
   await browser.close();

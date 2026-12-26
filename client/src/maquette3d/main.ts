@@ -398,8 +398,8 @@ async function start(): Promise<void> {
     track.fillStyle = key;
     track.fillRect((time / attack.total) * track.canvas.width, 0, Math.ceil((TICK / attack.total) * track.canvas.width) + 1, track.canvas.height);
   }
-  /** Ses passages qui touchent ; pour une attaque à distance, ses départs. */
-  const beats = (a: Attack): [number, number][] => (a.shoots ? a.shoots.volleys.map(({ at }) => [at, at + 60]) : a.active);
+  /** Ses passages qui touchent et ses départs de projectiles, dans l'ordre. */
+  const beats = (a: Attack): [number, number][] => [...a.active, ...(a.shoots?.volleys ?? []).map(({ at }): [number, number] => [at, at + 60])].sort((x, y) => x[0] - y[0]);
   /** Moment où l'attaque du monstre ne peut plus toucher : son ouverture commence. */
   const opening = () => (attack ? beats(attack).at(-1)?.[1] ?? 0 : 0);
   /** Place à l'image, de -1 à 1 ; derrière la caméra : hors de l'image, en bas, du bon côté. */
@@ -767,8 +767,8 @@ async function start(): Promise<void> {
     const parts: string[] = [];
     let from = 0;
     for (const [a, b] of beats(next)) {
-      parts.push(`<i style="background:#c98a2b;flex:${a - from}"></i><i style="background:#d4402f;flex:${b - a}"></i>`);
-      from = b;
+      parts.push(`<i style="background:#c98a2b;flex:${Math.max(0, a - from)}"></i><i style="background:#d4402f;flex:${Math.max(0, b - Math.max(a, from))}"></i>`);
+      from = Math.max(from, b);
     }
     $('phases').innerHTML = `${parts.join('')}<i style="background:#4d7896;flex:${next.total - from}"></i>`;
     $('name').textContent = next.name;

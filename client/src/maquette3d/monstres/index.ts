@@ -7,6 +7,7 @@ import { astre } from './astre.ts';
 import { basilic } from './basilic.ts';
 import { cocatrix } from './cocatrix.ts';
 import { crapaud } from './crapaud.ts';
+import { cyclope } from './cyclope.ts';
 import { golem } from './golem.ts';
 import { griffon } from './griffon.ts';
 import { karkinos } from './karkinos.ts';
@@ -23,12 +24,14 @@ import { tigre } from './tigre.ts';
 import { tisseuse } from './tisseuse.ts';
 import { tortue } from './tortue.ts';
 import { treant } from './treant.ts';
+import { ver } from './ver.ts';
 
 export const BETES: Record<string, Bete> = {
   astre,
   basilic,
   cocatrix,
   crapaud,
+  cyclope,
   golem,
   griffon,
   karkinos,
@@ -45,6 +48,7 @@ export const BETES: Record<string, Bete> = {
   tisseuse,
   tortue,
   treant,
+  ver,
 };
 
 const files = import.meta.glob<string>('../assets/monstres/*.glb', { query: '?gz', import: 'default' });
@@ -60,5 +64,7 @@ export function foeOf(id: string, model: GLTF): Foe {
   const { looks, ...bete } = BETES[id];
   const lacks = [...sheet.parts.map((p) => p.id).filter((p) => !bete.breaks[p]).map((p) => `cassure ${p}`), ...[...sheet.parts.map((p) => p.id), 'corps'].filter((p) => !bete.sores[p]).map((p) => `plaie ${p}`)];
   if (lacks.length) throw new Error(`${id} : il manque ${lacks.join(', ')}`);
-  return { ...bete, sheet, model, attacks: dress(sheet, looks) };
+  // Son de la cassure : celui de sa couche s'il existe, sinon celui des cornes (dur et sec). Un nom inconnu arrêterait le jeu.
+  const breaks = Object.fromEntries(Object.entries(bete.breaks).map(([part, b]) => [part, { ...b, sound: b.sound ?? (['cornes', 'ailes', 'queue'].includes(b.layer) ? `casse_${b.layer}` : 'casse_cornes') }]));
+  return { ...bete, breaks, sheet, model, attacks: dress(sheet, looks) };
 }

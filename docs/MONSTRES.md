@@ -29,6 +29,7 @@ Face vers -Y, Z en haut, sol à z = 0 ; le chasseur mesure 1,7. `follow([os…])
 - `Beast(...)` : lire sa documentation. Tout monstre a `head` et `jaw` (même sans gueule visible : l'os d'où il crache). Au plus 14 000 triangles et 60 os.
 - Un geste par attaque : `bite, slam, swipe, sweep_tail, charge, leap, dig, spit, breath, stomp, spin, gust, roar`, enrichi par `extra=lambda ms, a: {...}`, ou une fonction à soi avec `b.play`. `basics()` donne attente, marche, à-coups, étourdi, chancelle, mort.
   **Personnaliser** : `idle`, `walk`, `slump` (effondré), `dead`. Deux monstres ne doivent pas bouger pareil. Dans `pose`, angles en degrés, déplacements en unités du modèle.
+  Un geste rejoué sous le même nom remplace le premier (utile pour refaire `idle` ou `rage`). Regarder surtout `stun` et `death` : une queue ou une aile y passe vite sous le sol.
 - `finish((os…))` imprime où sont ces os quand ça touche, en mètres : les zones de la fiche et du client doivent s'y accorder.
 
 ## L'apparence (`gestes.ts`)

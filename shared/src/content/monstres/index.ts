@@ -4,6 +4,7 @@ import { ASTRE } from './astre.ts';
 import { BASILIC } from './basilic.ts';
 import { COCATRIX } from './cocatrix.ts';
 import { CRAPAUD } from './crapaud.ts';
+import { CYCLOPE } from './cyclope.ts';
 import { GOLEM } from './golem.ts';
 import { GRIFFON } from './griffon.ts';
 import { KARKINOS } from './karkinos.ts';
@@ -20,12 +21,14 @@ import { TIGRE } from './tigre.ts';
 import { TISSEUSE } from './tisseuse.ts';
 import { TORTUE } from './tortue.ts';
 import { TREANT } from './treant.ts';
+import { VER } from './ver.ts';
 
 export const MONSTRES: Monstre[] = [
   ASTRE,
   BASILIC,
   COCATRIX,
   CRAPAUD,
+  CYCLOPE,
   GOLEM,
   GRIFFON,
   KARKINOS,
@@ -42,4 +45,5 @@ export const MONSTRES: Monstre[] = [
   TISSEUSE,
   TORTUE,
   TREANT,
+  VER,
 ];

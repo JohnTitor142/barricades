@@ -78,7 +78,7 @@ export const slash = (spans: [number, number][], from: Point, to: Point, color: 
 export const gouges = (at: number[], names: string[]): Cue => ({ at, draw: (fx, on) => { const way = heading(on); for (const n of names) fx.print('gouge', flat(bone(on, n)), 0.7 * on.size, 1.1 * on.size, Math.atan2(way.x, way.z), 2400, 0x2b2522); } });
 /** La course : poussière et sillons sous les pattes, puis il freine. */
 export const gallop = ({ rush }: BossAttack, feet: string[], color = DUST): Cue[] => [
-  { from: rush!.from * 0.35, to: rush!.from, every: 90, draw: (fx, on) => { const back = heading(on).multiplyScalar(-5); fx.bit('dust', flat(bone(on, feet[0])), [back.x + Math.random() - 0.5, 1.8, back.z + Math.random() - 0.5], 0.3 * on.size, 520, color); } },
+  { from: rush!.from * 0.35, to: rush!.from, every: 90, draw: (fx, on) => { const back = heading(on).multiplyScalar(-5); fx.bit('dust', flat(bone(on, feet[0] ?? 'hips')), [back.x + Math.random() - 0.5, 1.8, back.z + Math.random() - 0.5], 0.3 * on.size, 520, color); } },
   { from: rush!.from, to: rush!.to + rush!.skid, every: 45, draw: (fx, on, ms) => {
     const [way, push] = [heading(on), ms > rush!.to ? 6 : -2];
     for (const n of feet) {

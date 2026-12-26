@@ -51,18 +51,18 @@ const only = process.argv[4]; // ne garde que les cas dont le nom contient ce te
 // Les autres monstres : des places essayées pour chaque coup de leur fiche ; seules restent celles où un chasseur immobile est touché.
 CASES[foe] ??= BOSSES[foe].attacks.flatMap((a) => {
   const spots = (far) => far.flatMap((d) => [0, 45, 90, 135, 180, -90].map((deg) => [Math.round(10 * d * Math.sin((deg * Math.PI) / 180)) / 10, Math.round(10 * d * Math.cos((deg * Math.PI) / 180)) / 10]));
-  if (a.shoots) return a.shoots.volleys.flatMap((v, i) => {
+  const shots = (a.shoots?.volleys ?? []).flatMap((v, i) => {
     const before = a.shoots.volleys.slice(0, i).reduce((n, w) => n + (w.fan ?? 1), 0);
     const reach = a.shoots.muzzle * BOSSES[foe].size;
     return (v.kind === 'drop' ? [8, 20] : [reach + 4, reach + 12, reach + 24].map(Math.round)).map((d) => ({ id: a.id, label: `tir ${i + 1}, ${d} m`, x: 0, z: d, shot: before + Math.ceil((v.fan ?? 1) / 2), fan: Math.floor((v.fan ?? 1) / 2), signal: v.kind === 'drop' ? v.at : v.at - 350, until: v.at + (v.kind === 'drop' ? 1450 : ((d - reach) / BALL.speed) * 1000 + 160), auto: a.id }));
   });
-  return a.active.flatMap(([from, to], pass) => {
+  return shots.concat(a.active.flatMap(([from, to], pass) => { // une attaque peut frapper ET tirer
     // Le signal : il a fini de viser pour ce coup, et le geste se reconnaît (450 ms avant, au plus tard).
     let aim = 0;
     for (let ms = pass ? a.active[pass - 1][1] : 0; ms < from; ms += 10) if (a.aims(ms)) aim = ms + 10;
     const signal = Math.max(aim, a.flight?.lock ?? 0, a.rush ? a.rush.from - 350 : from - 450);
     return (a.rush ? [12, 20, 30].map((d) => [0, d]) : a.flight ? [[0, 3], [0, 15], [0, 25]] : spots([3, 6, 9, 12, 16])).map(([x, z]) => ({ id: a.id, label: `coup ${pass + 1}, place (${x}, ${z})`, x, z, pass, signal, until: a.rush ? Math.min(to + 40, signal + 3500) : Math.min(to, from + 1500) + 40, auto: `${a.id} ${pass + 1}` }));
-  });
+  }));
 });
 const cases = CASES[foe].filter((c) => !only || `${c.id} ${c.label}`.includes(only));
 if (!cases.length) { console.error(`NON aucun cas ne contient « ${only} »`); process.exit(1); } // sinon, un silence passerait pour un succès
