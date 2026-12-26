@@ -700,7 +700,10 @@ nécessaire une seule fois par set, arme comprise ; tutoriel contre la Vouivre ;
 - Plaies : la zone entamée se remet après 8 s d'oubli au lieu de 5, en 20 s au lieu de 10 ; une cicatrice durcit de 35 % au lieu de 50. Étourdissement inchangé : son seuil suit les points de vie.
 - Robot (`duel.mjs`, équipement du rang d'avant), grande épée : 104 à 192 s selon le monstre, 3 à 6 temps forts par minute (rage, fatigue, étourdissement, plaie, partie cassée). Lames 113 à 229 s, lance 79 à 191, arc 67 à 186.
 - Robot `joueur` (il ne profite que d'une ouverture sur trois), grande épée, 8 monstres : 3 min 20 à 7 min 30, 1,3 à 3,7 temps forts par minute.
-- **À revoir** : le Béhémoth n'a ni rage ni plaie, son combat est plat (moins d'un temps fort par minute). À traiter dans la revue des monstres.
+- **Béhémoth retiré des chasses (26/12)** : trop gros, corps en cylindre de 7 m qui empêche de passer sous lui, tête rarement à portée, pas de mouvements naturels, ni rage ni plaie. Il sera le premier
+  refait dans la revue des monstres : un peu plus petit, de vraies pattes à frapper, le droit de passer sous son ventre. `retired: true` dans sa fiche ; `HUNTED` (`content/bosses.ts`) = ceux qu'on chasse,
+  le serveur le refuse aussi. Le Minotaure donne son cuir (3 par victoire) et, au couteau, sa gemme (`keeps`, 15 %) ; ce que les joueurs ont déjà ne change pas. Son modèle n'est plus chargé au
+  démarrage (2,5 Mo de moins, avant compression) ; `dodge`, `duel` et `effets` savent encore l'ouvrir. Le monstre proposé d'abord est le Minotaure, le plus fragile du rang 1 (`FIRST_FOE`).
 - `duel.mjs tous|rang2|a,b,c [arme] [secondes] [joueur]` : une ligne par monstre, en moins d'une minute.
 
 ### Lot 5 : tutoriel par arme

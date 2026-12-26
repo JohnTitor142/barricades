@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { type Arrow, type Ball, firstBall, loose as looseArrows, outOfRange, sweetSpot } from '../../../shared/src/arrows.ts';
 import { DRINK, FLASKS, type Flask, POTIONS } from '../../../shared/src/content/potions.ts';
 import { ARMS } from '../../../shared/src/content/arsenal.ts';
-import { BOSSES } from '../../../shared/src/content/bosses.ts';
+import { BOSSES, FIRST_FOE } from '../../../shared/src/content/bosses.ts';
 import { WEAPONS } from '../../../shared/src/content/weapons.ts';
 import { type Look, wear } from './armes.ts';
 import { BOW } from '../../../shared/src/content/bow.ts';
@@ -22,7 +22,7 @@ import { type Member, type ToClient, type World, pack, unpackShot } from '../../
 import { DROP, shotAt, shotOver } from '../../../shared/src/shots.ts';
 import { gauge, needed, stunned } from '../../../shared/src/stagger.ts';
 import { LEATHER, type Worn, kitOf } from '../../../shared/src/content/armor.ts';
-import { type Cut, carve, fleshOf, claim, lucky, owed, wear as equip } from '../../../shared/src/loot.ts';
+import { type Cut, carve, fleshOf, claim, gemsOf, lucky, owed, wear as equip } from '../../../shared/src/loot.ts';
 import { CARVE } from '../../../shared/src/content/harvest.ts';
 import { gemOf } from '../../../shared/src/content/materials.ts';
 import { mealOf } from '../../../shared/src/content/repas.ts';
@@ -420,7 +420,7 @@ async function start(): Promise<void> {
   stable(models.cheval);
   const { hunters, wardrobe } = models;
   const bestiary = mountBestiary($('foe'));
-  const actors: Record<string, Actor> = { vouivre: new Actor(vouivre(models.vouivre)), behemoth: new Actor(behemoth(models.behemoth)) };
+  const actors: Record<string, Actor> = { vouivre: new Actor(vouivre(models.vouivre)) };
   const pristine = Object.fromEntries(Object.entries(hunters).map(([id, x]) => [id, cloneActor(x.scene)])); // modèles des alliés
   scene.add(...Object.values(hunters).map((x) => x.scene), ...Object.values(actors).map((a) => a.foe.model.scene));
   const ghosts = Object.values(hunters).flatMap((x) => addGhost(x.scene));
@@ -437,7 +437,7 @@ async function start(): Promise<void> {
   function summon(id: string): Promise<void> {
     if (actors[id]) return Promise.resolve();
     if (!coming.has(id)) coming.set(id, (async () => {
-      const actor = new Actor(foeOf(id, await loadModel(await modelOf(id))));
+      const actor = new Actor(id === 'behemoth' ? behemoth(await loadModel((await import('./assets/behemoth.glb?gz')).default)) : foeOf(id, await loadModel(await modelOf(id))));
       if (actor.foe.voice) void sound.learn(actor.foe.voice.of); // sans l'attendre : il se bat aussi bien muet
       actor.foe.model.scene.visible = false;
       scene.add(actor.foe.model.scene);
@@ -838,9 +838,11 @@ async function start(): Promise<void> {
     } else gather!.cuts--;
     volumes.sparks(meat.at.clone().setY(0.7), 8, 5, 0.1, 0xb5402f, 420);
     if (course) { carved++; sound.play('butin'); return; } // le tutoriel ne rapporte rien
-    if (id === gemOf(sheet.id)) {
-      gemmed = true;
-      vault.save = lucky(vault.save, sheet.id);
+    if (gemsOf(sheet).includes(id)) {
+      if (id === gemOf(sheet.id)) {
+        gemmed = true;
+        vault.save = lucky(vault.save, sheet.id);
+      }
       sound.play('gemme');
       popup('GEMME !', hero.pos.clone().setY(3.4), 'perfect');
       volumes.sparks(hero.pos.clone().setY(1.6), 30, 9, 0.13, 0xfff0b0, 800);
@@ -1204,7 +1206,7 @@ async function start(): Promise<void> {
     $('name').textContent = `Face à ${boss.foe.name}`.replace('à le ', 'au ');
   }
   /** Choix fait dans le menu : la carte enfoncée. */
-  const chosen = (group: string) => document.querySelector<HTMLButtonElement>(`#${group} [aria-pressed=true]`)?.value ?? 'behemoth';
+  const chosen = (group: string) => document.querySelector<HTMLButtonElement>(`#${group} [aria-pressed=true]`)?.value ?? FIRST_FOE;
   function press(group: string, value: string): void {
     for (const card of document.querySelectorAll<HTMLButtonElement>(`#${group} button`)) card.setAttribute('aria-pressed', String(card.value === value));
     if (group === 'foe') { bestiary.show(value); showFight(); }
@@ -1241,7 +1243,7 @@ async function start(): Promise<void> {
   function choose(id: string): void {
     if (attack) { attack = null; boss.end(); }
     press('foe', id);
-    boss = actors[id];
+    boss = actors[id] ?? actors.vouivre; // au menu et au bourg, son modèle peut manquer ; un combat l'attend (fetched)
     over = null;
     paid = new Set();
     lasted = 0;
@@ -2610,6 +2612,7 @@ async function start(): Promise<void> {
   addEventListener('resize', resize);
   resize();
   pick(satchel.weapon);
+  ahead(chosen('foe'));
   const account = mountAccount($('account'), vault, () => {
     if (vault.name) $('pseudo').value = vault.name;
     link?.send({ t: 'choose', ...satchel.look() });

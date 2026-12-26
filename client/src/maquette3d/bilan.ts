@@ -1,10 +1,11 @@
 // Le bilan d'une chasse, posé par-dessus le menu : durée, expérience, ce que chacun a fait, ce qu'on rapporte et ce qu'on peut en faire.
 import { ARMS } from '../../../shared/src/content/arsenal.ts';
+import { BOSSES } from '../../../shared/src/content/bosses.ts';
 import { CHARMS } from '../../../shared/src/content/trinkets.ts';
 import { PIECES } from '../../../shared/src/content/armor.ts';
 import { FOODS } from '../../../shared/src/content/vivres.ts';
-import { MATERIALS, gemOf } from '../../../shared/src/content/materials.ts';
-import { type Bag, type Save, canMake } from '../../../shared/src/loot.ts';
+import { MATERIALS } from '../../../shared/src/content/materials.ts';
+import { type Bag, type Save, canMake, gemsOf } from '../../../shared/src/loot.ts';
 import { mealOf } from '../../../shared/src/content/repas.ts';
 import { ORDERS, pending, ready } from '../../../shared/src/primes.ts';
 import { LEVEL_XP, levelOf, openFoes, payOf } from '../../../shared/src/rank.ts';
@@ -42,7 +43,7 @@ export function showReport(h: Hunted): void {
   const orders = pending(after).filter((id) => ready(after, id));
   const best = (k: keyof Tally) => Math.max(...h.team.map((p) => p.tally[k]));
   const team = h.team.length > 1;
-  const bag = (title: string, loot: Bag) => (Object.keys(loot).length ? `<h4>${title}</h4><ul class="spoils">${Object.entries(loot).map(([id, n]) => `<li${id === gemOf(foe) ? ' class="gem"' : ''}>${FOODS[id] ? dish(id) : icon(id)}<span>${(MATERIALS[id] ?? FOODS[id]).name}</span><b>×${n}</b></li>`).join('')}</ul>` : '');
+  const bag = (title: string, loot: Bag) => (Object.keys(loot).length ? `<h4>${title}</h4><ul class="spoils">${Object.entries(loot).map(([id, n]) => `<li${gemsOf(BOSSES[foe]).includes(id) ? ' class="gem"' : ''}>${FOODS[id] ? dish(id) : icon(id)}<span>${(MATERIALS[id] ?? FOODS[id]).name}</span><b>×${n}</b></li>`).join('')}</ul>` : '');
   const loot = bag(won ? 'Sûr' : 'Parties cassées', h.spoils.sure) + bag('Au couteau, sur le corps', h.spoils.corps) + bag('Sur la queue', h.spoils.queue) + bag('Vivres', h.spoils.vivres);
   find('report-body').innerHTML = `
     <header>${portrait(foe)}<div><h2 class="${won ? 'won' : 'lost'}">${won ? 'Chasse réussie' : 'Chasse perdue'}</h2>

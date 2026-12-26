@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { BOSSES } from '../src/content/bosses.ts';
+import { BOSSES, HUNTED } from '../src/content/bosses.ts';
 import { MATERIALS, gemOf } from '../src/content/materials.ts';
 import { PAY } from '../src/content/monnaie.ts';
 import { type Save, merge, readSave, same, writeSave } from '../src/loot.ts';
@@ -8,7 +8,7 @@ import { BOARD, NO_ORDERS, ORDERS, daily, deliver, pending, ready, swap, swapPri
 import { openFoes, record } from '../src/rank.ts';
 
 const NEW = readSave(null);
-const ALL = Object.keys(BOSSES);
+const ALL = HUNTED;
 const LIST = ['crapaud_nenuphar', 'minotaure_corne', 'cuir', 'cocatrix_crete', 'cocatrix_queue', 'minotaure_hache'];
 const S: Save = { ...NEW, gold: 100, orders: { day: 7, list: LIST, done: [], swaps: 0 }, bag: { crapaud_nenuphar: 4, minotaure_corne: 2 } };
 

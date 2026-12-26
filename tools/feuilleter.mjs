@@ -2,7 +2,7 @@
 // node tools/feuilleter.mjs [prefixe_captures]     (environ 30 s ; Playwright requis). Pour refaire les films : tools/carnet.mjs.
 import { createRequire } from 'node:module';
 import { createServer } from 'vite';
-import { BOSSES } from '../shared/src/content/bosses.ts';
+import { BOSSES, HUNTED } from '../shared/src/content/bosses.ts';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
 const shots = process.argv[2];
@@ -30,7 +30,7 @@ async function visit(name, options, all) {
   const snap = async (what) => { if (shots) await page.screenshot({ path: `${shots}-${name}-${what}.png` }); };
   if (all) {
     const lines = await page.evaluate(() => [...document.querySelectorAll('#notes tbody [data-foe]')].map((b) => b.dataset.foe));
-    say('la vue d’ensemble s’ouvre avec tous les monstres', lines.length === Object.keys(BOSSES).length && !(await spill()), lines.length);
+    say('la vue d’ensemble s’ouvre avec tous les monstres', lines.length === HUNTED.length && !(await spill()), lines.length);
     await snap('ensemble');
     const bad = [];
     for (const id of lines) {

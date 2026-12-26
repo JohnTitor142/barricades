@@ -2,15 +2,15 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createBoss, hurtBoss, isBroken } from '../src/boss.ts';
 import { BARE, LEATHER, PIECES, SETS, fullSet, kitOf } from '../src/content/armor.ts';
-import { BOSSES, VOUIVRE } from '../src/content/bosses.ts';
+import { BOSSES, HUNTED, VOUIVRE } from '../src/content/bosses.ts';
 import { GREATSWORD } from '../src/content/greatsword.ts';
 import { CHARMS, FAMILIES } from '../src/content/trinkets.ts';
 import { type SlayerInput, createSlayer, noInput, stepSlayer } from '../src/slayer.ts';
-import { MATERIALS, gemOf } from '../src/content/materials.ts';
-import { type Save, addLoot, canMake, claim, comingSoon, make, merge, owns, readSave, same, takeOff, wear, writeSave } from '../src/loot.ts';
+import { MATERIALS } from '../src/content/materials.ts';
+import { type Save, addLoot, canMake, claim, comingSoon, gemsOf, make, merge, owns, readSave, same, takeOff, wear, writeSave } from '../src/loot.ts';
 
 test('butin : chaque matériau existe, et peut s’obtenir si son monstre est là', () => {
-  const given = Object.values(BOSSES).flatMap((s) => [s.trophy, ...s.parts.map((p) => p.gives), { [gemOf(s.id)]: 1 }]);
+  const given = HUNTED.map((id) => BOSSES[id]).flatMap((s) => [s.trophy, ...s.parts.map((p) => p.gives), ...gemsOf(s).map((gem) => ({ [gem]: 1 }))]);
   for (const loot of given) assert.ok(Object.values(loot).every((n) => n > 0) && Object.keys(loot).length > 0);
   assert.deepEqual([...new Set(given.flatMap((g) => Object.keys(g)))].sort(), Object.keys(MATERIALS).filter((id) => !MATERIALS[id].soon).sort());
 });

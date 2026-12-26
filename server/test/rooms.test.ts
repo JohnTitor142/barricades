@@ -3,7 +3,7 @@ import type { AddressInfo } from 'node:net';
 import { test } from 'node:test';
 import { WebSocket } from 'ws';
 import { beginAttack, createBoss } from '../../shared/src/boss.ts';
-import { LENGTH, BOSSES } from '../../shared/src/content/bosses.ts';
+import { LENGTH, BOSSES, FIRST_FOE } from '../../shared/src/content/bosses.ts';
 import { BOURG } from '../../shared/src/content/bourg.ts';
 import { spawn } from '../../shared/src/ville.ts';
 import { COOP } from '../../shared/src/coop.ts';
@@ -81,12 +81,12 @@ test('salon : créer, rejoindre avec le code, plein à 4, refus clairs', () => {
 
 test('salon : à plusieurs le monstre a plus de points de vie ; les coups de chacun comptent jusqu’à la victoire', () => {
   const { bots: [a, b], room, run } = fight();
-  assert.equal(a.last('go')!.hp, Math.round(3700 * LENGTH * 1.7));
+  assert.equal(a.last('go')!.hp, Math.round(BOSSES[FIRST_FOE].hp * LENGTH * 1.7));
   a.say({ t: 'hit', damage: 300, part: 'tête', x: 0, y: 0, h: 1 });
   assert.equal(room.boss!.hp, a.last('go')!.hp - 300);
   assert.equal(b.last('hit')!.damage, 300);
   assert.equal(a.last('hit'), undefined); // il l'a déjà affiché lui-même
-  for (let i = 0; i < 60 && room.boss; i++) b.say({ t: 'hit', damage: 300, part: 'corps', x: 0, y: 0, h: 1 });
+  for (let i = 0; i < 120 && room.boss; i++) b.say({ t: 'hit', damage: 300, part: 'corps', x: 0, y: 0, h: 1 });
   assert.deepEqual([a.last('end')!.won, room.boss, a.last('room')!.fighting], [true, null, true]);
   a.say({ t: 'start' });
   assert.equal(room.boss, null, 'pas pendant la récolte');
@@ -140,6 +140,7 @@ test('récolte : une minute au plus, plus tôt si tous ceux qui sont là ont vot
 
 test('étourdissement et projectiles : le serveur les tient, tout le monde les reçoit', () => {
   const { bots: [a, b], room, run } = fight();
+  room.boss = createBoss(BOSSES.behemoth, 2); // rien à casser, pas de plaie : seulement l'étourdissement
   const full = room.boss!.rules.threshold;
   a.say({ t: 'hit', damage: Math.ceil(full / 3), part: 'corps', back: true, x: 0, y: 0, h: 1 }); // dans le dos : compte 1,5 fois
   run(50);
@@ -294,19 +295,19 @@ test('vrai serveur : deux connexions, même salon, états 30 fois par seconde', 
 test('salon : le niveau du premier décide des monstres ; les invités suivent, et s’il part le choix est revu', () => {
   const rooms = new Rooms(4);
   const [mine, theirs]: ToClient[][] = [[], []];
-  const host = rooms.join({ ...hello(), open: ['tigre', 'zut', 3] }, (m) => mine.push(m))!;
+  const host = rooms.join({ ...hello(), open: ['tigre', 'zut', 'behemoth', 3] }, (m) => mine.push(m))!;
   const guest = rooms.join({ ...hello(host.room.code), open: 'phenix' }, (m) => theirs.push(m))!;
   const last = () => theirs.findLast((m) => m.t === 'room') as Extract<ToClient, { t: 'room' }>;
-  assert.deepEqual([last().host, last().open.sort()], [1, ['behemoth', 'cocatrix', 'crapaud', 'minotaure', 'tigre']]);
+  assert.deepEqual([last().host, last().open.sort()], [1, ['cocatrix', 'crapaud', 'minotaure', 'tigre']]);
   rooms.receive(guest, { t: 'choose', foe: 'phenix' });
-  assert.equal(last().foe, 'behemoth', 'fermé');
+  assert.equal(last().foe, FIRST_FOE, 'fermé');
   rooms.receive(guest, { t: 'choose', foe: 'tigre' });
   assert.equal(last().foe, 'tigre', 'l’invité peut choisir parmi les monstres du premier');
   rooms.receive(host, { t: 'choose', open: ['tigre', 'phenix'] }); // il vient de passer un niveau
   rooms.receive(guest, { t: 'choose', foe: 'phenix' });
   assert.equal(last().foe, 'phenix');
   rooms.leave(host);
-  assert.deepEqual([last().host, last().foe, last().open.length], [2, 'behemoth', 4]);
+  assert.deepEqual([last().host, last().foe, last().open.length], [2, FIRST_FOE, 3]);
 });
 
 /** Des joueurs au bourg : `where` dit où est chacun (vrai : au portail) et `ready` s'il est prêt. */

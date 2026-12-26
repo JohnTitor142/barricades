@@ -1,6 +1,6 @@
 // Le niveau du compte et les monstres qu'il ouvre. PUR. Règle voulue : on n'est jamais obligé de refaire un monstre pour avancer
 // (vérifié dans rank.test.ts), et un rang s'ouvre dès qu'on peut fabriquer l'équipement du précédent.
-import { BOSSES } from './content/bosses.ts';
+import { BOSSES, HUNTED } from './content/bosses.ts';
 import { LOST_PAY, MOST_GOLD, PAY } from './content/monnaie.ts';
 import type { Save } from './loot.ts';
 
@@ -13,8 +13,8 @@ export const MOST_XP = 99_999;
 export const levelOf = (xp: number): number => 1 + Math.floor(xp / LEVEL_XP);
 export const rankAt = (xp: number): number => OPENS.filter((level) => levelOf(xp) >= level).length;
 /** Ouvert par le niveau, ou parce qu'on l'a déjà vaincu (chez un ami). */
-export const isOpen = (s: Save, id: string): boolean => BOSSES[id].rank <= rankAt(s.xp) || (s.kills[id] ?? 0) > 0;
-export const openFoes = (s: Save): string[] => Object.keys(BOSSES).filter((id) => isOpen(s, id));
+export const isOpen = (s: Save, id: string): boolean => !BOSSES[id].retired && (BOSSES[id].rank <= rankAt(s.xp) || (s.kills[id] ?? 0) > 0);
+export const openFoes = (s: Save): string[] => HUNTED.filter((id) => isOpen(s, id));
 
 /** Une sauvegarde d'avant les niveaux : le rang des monstres dont on a des matériaux, dans le sac ou dans ce qu'on a fabriqué. */
 export function xpFor(materials: Iterable<string>): number {

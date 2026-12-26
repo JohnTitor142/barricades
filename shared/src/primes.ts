@@ -1,7 +1,7 @@
 // Le panneau des primes : six commandes PERSONNELLES par jour. Chacune demande des parties d'un monstre ; on les rapporte, le panneau les achète.
 // Une commande livrée ne revient pas avant le lendemain. Une commande en attente peut être changée, de plus en plus cher dans la journée.
 // PUR : le jour et le hasard sont fournis par l'appelant.
-import { BOSSES } from './content/bosses.ts';
+import { BOSSES, HUNTED } from './content/bosses.ts';
 import { MOST_GOLD, ORDER_SHARE, PAY, SWAP_PRICE, TROPHY_SHARE } from './content/monnaie.ts';
 import type { Save } from './loot.ts';
 import { nextRandom } from './math.ts';
@@ -12,7 +12,7 @@ export const BOARD = 6;
 export const NO_ORDERS: Orders = { day: 0, list: [], done: [], swaps: 0 };
 export interface Order { foe: string; n: number; pay: number }
 /** Tout ce qu'on peut commander : ce que donnent ses parties cassées, et son trophée, moins payé car sûr à chaque victoire. Jamais une gemme. Un de plus qu'il n'en donne d'un coup. */
-export const ORDERS: Record<string, Order> = Object.fromEntries(Object.values(BOSSES).flatMap(({ id, rank, parts, trophy }) => {
+export const ORDERS: Record<string, Order> = Object.fromEntries(HUNTED.map((id) => BOSSES[id]).flatMap(({ id, rank, parts, trophy }) => {
   const order = (share: number) => ([material, n]: [string, number]) => [material, { foe: id, n: n + 1, pay: Math.round((PAY[rank - 1] * share) / 10) * 10 }] as const;
   return [...parts.flatMap((p) => Object.entries(p.gives)).map(order(ORDER_SHARE)), ...Object.entries(trophy).map(order(TROPHY_SHARE))];
 }));

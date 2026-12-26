@@ -17,7 +17,7 @@ export const MINOTAURE: Monstre = {
       { id: 'tête', name: 'Cornes', share: 0.17, gives: { minotaure_corne: 2 } },
       { id: 'hache', name: 'Hache', share: 0.14, gives: { minotaure_hache: 2 } },
     ],
-    trophy: { minotaure_cuir: 3 },
+    trophy: { minotaure_cuir: 3, cuir: 3 }, keeps: 'behemoth',
     attacks: [
       attack('hache', 4400, 40, [[1400, 1500]], 900, { d: [3, 10], a: [0, 0.6] }, { fells: 7, low: true, rest: { at: 2100, ms: 1000, sway: 400 } }),
       attack('fauche', 4200, 26, [[900, 1080], [1750, 1930]], [480, 1150, 1360], { d: [3, 10], a: [0, 1.2] }, { fells: 5, rest: { at: 2700, ms: 700, sway: 350 } }),

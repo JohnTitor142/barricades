@@ -1,6 +1,6 @@
 // Deux vraies pages et un vrai serveur, avec de la latence simulée : se voir, se pousser, frapper, se relever, esquiver.
 // node tools/coop.mjs [aller-retour ajouté en ms, 100 par défaut] [prefixe_captures, ou -] [corps|feu]     (Playwright requis)
-// corps : bousculade, coups, relève (Béhémoth) ; feu : projectiles et étourdissement (Vouivre). Sans précision : corps.
+// corps : bousculade, coups, relève (Minotaure) ; feu : projectiles et étourdissement (Vouivre). Sans précision : corps.
 import { createRequire } from 'node:module';
 import { createServer } from 'vite';
 import { createApp } from '../server/src/app.ts';
@@ -449,14 +449,14 @@ async function bodies(a, b) {
       else m.play({ aim, ...(s.attack && s.time > s.active.at(-1)[1] + 130 && s.time < s.active.at(-1)[1] + 930 ? { left: true } : {}) });
     };
   });
-  // Le serveur lui impose les poings, un seul coup : ce robot roule à chaque impact, même de travers, et l'esquive s'use.
+  // Le serveur lui impose le tournoiement, un seul coup : ce robot roule à chaque impact, même de travers, et l'esquive s'use.
   const boss = [...game.rooms.all.values()][0].boss;
   boss.target = await a.evaluate(() => window.maquette3d.allies[0].id);
   Object.assign(boss, { attack: null, cooldown: 1e9, eager: null });
   for (let i = 0; i < 4; i++) {
     await sleep(500); // il se tourne vers B
-    beginAttack(boss, 'slam');
-    await sleep(3050);
+    beginAttack(boss, 'tournoiement');
+    await sleep(3950);
     boss.cooldown = 1e9;
   }
   const [la, lb] = [await a.evaluate(() => window.log), await b.evaluate(() => window.log)];
@@ -492,7 +492,7 @@ async function bodies(a, b) {
   const lives = await a.evaluate(() => window.maquette3d.state().lives);
   check('B est debout, sans perdre de vie', up.action !== 'dead' && up.hp === 40 && lives === 3, `${up.hp} PV, ${lives} vies`);
 
-  await a.evaluate(() => { const m = window.maquette3d; m.keys.clear(); for (let i = 0; i < 24; i++) m.link.send({ t: 'hit', damage: 800, part: 'corps', x: 0, y: 0, h: 1 }); });
+  await a.evaluate(() => { const m = window.maquette3d; m.keys.clear(); for (let i = 0; i < 40; i++) m.link.send({ t: 'hit', damage: 800, part: 'corps', x: 0, y: 0, h: 1 }); });
   await b.waitForFunction(() => window.maquette3d.state().over === 'won', null, { timeout: 5000 }).catch(() => {});
   check('victoire chez les deux', await a.evaluate(() => window.maquette3d.state().over) === 'won' && await b.evaluate(() => window.maquette3d.state().over) === 'won');
 }

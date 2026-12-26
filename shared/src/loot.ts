@@ -1,6 +1,6 @@
 // Le butin, la fabrication et ce qu'on porte. PUR : pas de hasard, pas d'accès au navigateur (la page lit et écrit le texte).
 import { LEATHER, PIECES, SETS, type Worn } from './content/armor.ts';
-import { BOSSES, type BossSheet } from './content/bosses.ts';
+import { BOSSES, type BossSheet, HUNTED } from './content/bosses.ts';
 import { CARVE } from './content/harvest.ts';
 import { MATERIALS, gemOf } from './content/materials.ts';
 import { SLOTS, type Slot } from './content/spells.ts';
@@ -31,8 +31,10 @@ export function claim(sheet: BossSheet, broken: (part: string) => boolean, dead:
   return loot;
 }
 
+/** Ses gemmes : la sienne, puis celle d'un monstre mis de côté. */
+export const gemsOf = (sheet: BossSheet): string[] => [sheet.id, ...(sheet.keeps ? [sheet.keeps] : [])].map(gemOf);
 /** Le monstre qui laisse ce matériau. */
-export const sourceOf = (material: string): string => Object.values(BOSSES).find((b) => gemOf(b.id) === material || [b.trophy, ...b.parts.map((p) => p.gives)].some((bag) => material in bag))!.id;
+export const sourceOf = (material: string): string => HUNTED.map((id) => BOSSES[id]).find((b) => gemsOf(b).includes(material) || [b.trophy, ...b.parts.map((p) => p.gives)].some((bag) => material in bag))!.id;
 
 export type Cut = 'corps' | 'queue';
 /** Ce que ce monstre laisse au couteau : le matériau principal, puis les autres. */
@@ -45,7 +47,8 @@ export function meat(sheet: BossSheet, cut: Cut): { main: string; others: string
 export function carve(sheet: BossSheet, cut: Cut, roll: number, sure = false): string {
   if (sure || roll < CARVE.gem) return gemOf(sheet.id);
   const { main, others } = meat(sheet, cut);
-  const rest = (roll - CARVE.gem - CARVE.main) / (1 - CARVE.gem - CARVE.main);
+  if (sheet.keeps && roll >= 1 - CARVE.kept) return gemOf(sheet.keeps);
+  const rest = (roll - CARVE.gem - CARVE.main) / (1 - CARVE.gem - CARVE.main - (sheet.keeps ? CARVE.kept : 0));
   return rest < 0 ? main : others[Math.min(others.length - 1, Math.floor(rest * others.length))];
 }
 /** La viande que donne chaque coup de couteau, sur le corps comme sur la queue. */

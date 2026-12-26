@@ -3,7 +3,7 @@
 // Aucune horloge ni réseau ici : on lui donne le temps et une fonction d'envoi, donc tout se teste.
 import { WEAPONS } from '../../shared/src/content/weapons.ts';
 import { ARENA, type Boss, beginDuel, createBoss, hearRoar, hurtBoss, moveBoss, parry, type Prey, safeDistance, settleDuel, tickAttack, tickShots, toughness } from '../../shared/src/boss.ts';
-import { BOSSES, HP_SCALE } from '../../shared/src/content/bosses.ts';
+import { BOSSES, FIRST_FOE, HP_SCALE, HUNTED } from '../../shared/src/content/bosses.ts';
 import { SLAYER } from '../../shared/src/content/weapon.ts';
 import type { Worn } from '../../shared/src/content/armor.ts';
 import { armorOf } from '../../shared/src/loot.ts';
@@ -39,7 +39,7 @@ interface Room {
 export interface Seat { room: Room; player: Player }
 
 /** Les monstres du premier rang, et ceux qu'il annonce. (On le croit : on joue entre amis.) */
-const openOf = (said: unknown): string[] => Object.keys(BOSSES).filter((id) => BOSSES[id].rank === 1 || (Array.isArray(said) && said.includes(id)));
+const openOf = (said: unknown): string[] => HUNTED.filter((id) => BOSSES[id].rank === 1 || (Array.isArray(said) && said.includes(id)));
 const finite = (...values: unknown[]): boolean => values.every((v) => typeof v === 'number' && Number.isFinite(v));
 
 export class Rooms {
@@ -61,7 +61,7 @@ export class Rooms {
       if (this.all.size >= MAX_ROOMS) return refuse('Trop de salons ouverts, réessaie plus tard.');
       let code = roomCode(this.random);
       while (this.all.has(code)) code = roomCode(this.random);
-      room = { code, players: [], foe: 'behemoth', boss: null, harvest: null, leaving: null, lives: COOP.lives, nextId: 1, empty: 0, wiped: 0, tick: 0 };
+      room = { code, players: [], foe: FIRST_FOE, boss: null, harvest: null, leaving: null, lives: COOP.lives, nextId: 1, empty: 0, wiped: 0, tick: 0 };
       this.all.set(code, room);
     }
     const id = room.nextId++;
@@ -84,7 +84,7 @@ export class Rooms {
     const [host] = room.players;
     if (!host) return;
     const busy = Boolean(room.boss || room.harvest);
-    if (!busy && !host.open.includes(room.foe)) room.foe = 'behemoth'; // le premier est parti, le suivant n'a pas ce rang
+    if (!busy && !host.open.includes(room.foe)) room.foe = FIRST_FOE; // le premier est parti, le suivant n'a pas ce rang
     for (const p of room.players) p.send({ t: 'room', code: room.code, you: p.id, members, foe: room.foe, fighting: busy, host: host.id, open: host.open });
   }
   private toAll(room: Room, m: ToClient, except?: Player): void { for (const p of room.players) if (p !== except) p.send(m); }

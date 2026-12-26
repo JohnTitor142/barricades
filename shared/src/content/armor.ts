@@ -29,7 +29,7 @@ export interface Panoply { name: string; level: number; help: string; gives: (k:
 
 export const SETS: Record<string, Panoply> = {
   cuir: { name: 'Tenue de départ', level: 1, help: '', gives: () => {} },
-  behemoth: { name: 'Armure du Béhémoth', level: 2, help: 'l’endurance revient 15 % plus vite', gives: (k) => { k.recover *= 1.15; } },
+  behemoth: { name: 'Armure du colosse', level: 2, help: 'l’endurance revient 15 % plus vite', gives: (k) => { k.recover *= 1.15; } },
   vouivre: { name: 'Armure de la Vouivre', level: 3, help: 'les potions rendent 20 % de plus', gives: (k) => { k.heal *= 1.2; } },
   long: { name: 'Armure du Long', level: 4, help: '+6 % de vitesse', gives: (k) => { k.speed *= 1.06; } },
   astre: { name: 'Armure céleste', level: 5, help: '+6 % d’attaque', gives: (k) => { k.power *= 1.06; } },

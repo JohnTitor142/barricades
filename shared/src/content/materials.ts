@@ -13,9 +13,9 @@ export const MATERIALS: Record<string, Material> = {
   membrane: { name: 'Membrane d’aile', from: 'Casse ses ailes' },
   aiguillon: { name: 'Aiguillon de Vouivre', from: 'Tranche sa queue' },
   ecaille: { name: 'Écaille de Vouivre', from: 'Terrasse la Vouivre' },
-  cuir: { name: 'Cuir de Béhémoth', from: 'Terrasse le Béhémoth' },
+  cuir: { name: 'Cuir de colosse', from: 'Terrasse le Minotaure' },
   vouivre_gemme: { name: 'Rubis de Vouivre', from: 'Dépèce la Vouivre (rare)', look: { shape: 'gemme', tint: '#e8322c', rank: 4 } },
-  behemoth_gemme: { name: 'Topaze du colosse', from: 'Dépèce le Béhémoth (rare)', look: { shape: 'gemme', tint: '#dca23c', rank: 3 } },
+  behemoth_gemme: { name: 'Topaze du colosse', from: 'Dépèce le Minotaure (rare)', look: { shape: 'gemme', tint: '#dca23c', rank: 3 } },
 };
 /** Sa gemme : le matériau le plus rare de chaque monstre, qu'on ne trouve qu'en le dépeçant. */
 export const gemOf = (foe: string): string => `${foe}_gemme`;

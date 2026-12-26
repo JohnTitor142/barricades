@@ -87,6 +87,9 @@ export interface Link { to: string; chance: number; angry?: number; d: [number, 
 export interface BossSheet {
   id: string;
   rank: number; // de 1 à 4 : le niveau de compte qui l'ouvre est dans rank.ts ; ses armes sont du niveau rank + 1
+  /** Mis de côté : on ne peut plus le chasser. Sa fiche reste, pour les outils et pour les objets qu'on a déjà ; un autre monstre donne ses matériaux (`keeps`). */
+  retired?: boolean;
+  keeps?: string; // ce monstre donne aussi la gemme de celui-là, mis de côté
   rage?: Rage;
   wound?: WoundRules; // absent : on ne peut pas lui ouvrir de plaie
   /** Ses suites de coups, même calme : `max` coups d'affilée au plus, [calme, en rage]. Le dernier laisse toujours son ouverture. Remplace `rage.chains`. */
@@ -218,6 +221,7 @@ export const STOMPS = [900, 1450, 2450];
 
 export const BEHEMOTH: BossSheet = {
   id: 'behemoth',
+  retired: true, // à refaire : trop grand, corps en cylindre, peu d'attaques (docs/BOSS.md)
   rank: 1,
   hp: 3700,
   size: 3 * BOSS_SIZE, // 39 m de long, 18 m de haut
@@ -242,3 +246,7 @@ export const BEHEMOTH: BossSheet = {
 };
 
 export const BOSSES: Record<string, BossSheet> = { vouivre: VOUIVRE, behemoth: BEHEMOTH, ...Object.fromEntries(MONSTRES.map(({ sheet }) => [sheet.id, sheet])) };
+/** Ceux qu'on peut chasser. */
+export const HUNTED: string[] = Object.keys(BOSSES).filter((id) => !BOSSES[id].retired);
+/** Le premier monstre proposé : le plus fragile du premier rang. */
+export const FIRST_FOE = HUNTED.filter((id) => BOSSES[id].rank === 1).sort((a, b) => BOSSES[a].hp - BOSSES[b].hp)[0];

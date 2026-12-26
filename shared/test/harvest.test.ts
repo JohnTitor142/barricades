@@ -8,7 +8,7 @@ import { MATERIALS, gemOf } from '../src/content/materials.ts';
 import { CHARMS } from '../src/content/trinkets.ts';
 import { FLESH, FOODS, ofKind } from '../src/content/vivres.ts';
 import { WEAPONS } from '../src/content/weapons.ts';
-import { addLoot, carve, fleshOf, lucky, meat, merge, owed, readSave, same, writeSave } from '../src/loot.ts';
+import { addLoot, carve, fleshOf, gemsOf, lucky, meat, merge, owed, readSave, same, writeSave } from '../src/loot.ts';
 import { nextRandom, ticks } from '../src/math.ts';
 import { record } from '../src/rank.ts';
 import { type SlayerInput, carves, createSlayer, hurtSlayer, noInput, stepSlayer } from '../src/slayer.ts';
@@ -43,8 +43,10 @@ test('dépecer : 17 % de gemme, 60 % du matériau principal, le reste aux autres
     for (let i = 0; i < n; i++) { const m = carve(sheet, cut, nextRandom(random)); seen[m] = (seen[m] ?? 0) + 1 / n; }
     const near = (id: string, share: number) => assert.ok(Math.abs((seen[id] ?? 0) - share) < 0.012, `${sheet.id}/${cut} : ${id} ${seen[id]}`);
     near(gemOf(sheet.id), CARVE.gem);
-    near(main, CARVE.main + (0.23 * others.filter((m) => m === main).length) / others.length); // chez le Long, la queue donne le même matériau que le corps
-    assert.ok(Object.keys(seen).every((m) => m === main || m === gemOf(sheet.id) || others.includes(m)));
+    const rest = 1 - CARVE.gem - CARVE.main - (sheet.keeps ? CARVE.kept : 0);
+    if (sheet.keeps) near(gemOf(sheet.keeps), CARVE.kept);
+    near(main, CARVE.main + (rest * others.filter((m) => m === main).length) / others.length); // chez le Long, la queue donne le même matériau que le corps
+    assert.ok(Object.keys(seen).every((m) => m === main || gemsOf(sheet).includes(m) || others.includes(m)));
     assert.ok(others.every((m) => MATERIALS[m]) && Boolean(MATERIALS[main]), sheet.id);
   }
   assert.equal(carve(BOSSES.vouivre, 'corps', 0.999999, true), 'vouivre_gemme');

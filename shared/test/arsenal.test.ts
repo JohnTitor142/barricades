@@ -2,11 +2,11 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { ARMS, POWERS } from '../src/content/arsenal.ts';
 import { LEATHER, kitOf } from '../src/content/armor.ts';
-import { BOSSES } from '../src/content/bosses.ts';
-import { MATERIALS, gemOf } from '../src/content/materials.ts';
+import { BOSSES, HUNTED } from '../src/content/bosses.ts';
+import { MATERIALS } from '../src/content/materials.ts';
 import { MONSTRES } from '../src/content/monstres/index.ts';
 import { WEAPONS } from '../src/content/weapons.ts';
-import { type Save, canMake, comingSoon, make, owns, readSave, wear, writeSave } from '../src/loot.ts';
+import { type Save, canMake, comingSoon, gemsOf, make, owns, readSave, wear, writeSave } from '../src/loot.ts';
 import { blade, createSlayer, nock, noInput, stepSlayer } from '../src/slayer.ts';
 
 const NEW = readSave(null);
@@ -27,7 +27,7 @@ test('chaque type a une arme par niveau, de plus en plus forte, et la première 
 });
 
 test('recettes : tout matériau existe ; ceux « à venir » ne tombent de personne, les autres si', () => {
-  const dropped = new Set(Object.values(BOSSES).flatMap((b) => [b.trophy, ...b.parts.map((p) => p.gives), { [gemOf(b.id)]: 1 }]).flatMap(Object.keys));
+  const dropped = new Set(HUNTED.map((id) => BOSSES[id]).flatMap((b) => [b.trophy, ...b.parts.map((p) => p.gives), ...gemsOf(b).map((gem) => ({ [gem]: 1 }))]).flatMap(Object.keys));
   for (const [id, m] of Object.entries(MATERIALS)) assert.equal(dropped.has(id), !m.soon, id);
   for (const [id, a] of Object.entries(ARMS)) {
     for (const [m, n] of Object.entries(a.cost ?? {})) assert.ok(MATERIALS[m] && n > 0, id);

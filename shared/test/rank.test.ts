@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { ARMS } from '../src/content/arsenal.ts';
-import { BOSSES } from '../src/content/bosses.ts';
-import { type Save, costOf, merge, readSave, same, writeSave } from '../src/loot.ts';
+import { BOSSES, HUNTED } from '../src/content/bosses.ts';
+import { type Save, costOf, merge, readSave, same, sourceOf, writeSave } from '../src/loot.ts';
 import { LEVEL_XP, OPENS, isOpen, levelOf, openFoes, rankAt, record } from '../src/rank.ts';
 
 const NEW = readSave(null);
@@ -19,7 +19,7 @@ test('rang : celui d’un monstre est le niveau de ses armes moins un', () => {
 test('rang : on ouvre tout sans jamais refaire un monstre, trois chasses par rang', () => {
   let s = NEW;
   let hunts = 0;
-  assert.equal(openFoes(s).length, 4);
+  assert.equal(openFoes(s).length, 3);
   while (rankAt(s.xp) < OPENS.length) {
     const before = rankAt(s.xp);
     const fresh = openFoes(s).filter((id) => !s.kills[id] && BOSSES[id].rank === before);
@@ -27,7 +27,14 @@ test('rang : on ouvre tout sans jamais refaire un monstre, trois chasses par ran
     assert.ok(rankAt(s.xp) > before, `bloqué au rang ${before}`);
   }
   assert.equal(hunts, 9);
-  assert.equal(openFoes(s).length, Object.keys(BOSSES).length);
+  assert.equal(openFoes(s).length, HUNTED.length);
+});
+
+test('rang : un monstre mis de côté ne se chasse plus, même déjà vaincu ; ce qu’on en a fait reste, et un autre donne ses matériaux', () => {
+  const s = { ...NEW, xp: 5000, kills: { behemoth: 3 }, made: ['epee_behemoth'], weapon: 'epee_behemoth', bag: { cuir: 2, behemoth_gemme: 1 } };
+  assert.ok(!isOpen(s, 'behemoth') && !openFoes(s).includes('behemoth'));
+  assert.ok(same(readSave(writeSave(s)), s));
+  assert.deepEqual(['cuir', 'behemoth_gemme'].map(sourceOf), ['minotaure', 'minotaure']);
 });
 
 test('rang : un monstre de son niveau fait passer au moins un niveau, un plus facile un niveau tout juste, une défaite moins', () => {

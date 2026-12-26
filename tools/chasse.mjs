@@ -3,7 +3,7 @@
 import { createRequire } from 'node:module';
 import { createServer } from 'vite';
 import { createApp } from '../server/src/app.ts';
-import { BOSSES } from '../shared/src/content/bosses.ts';
+import { BOSSES, HUNTED } from '../shared/src/content/bosses.ts';
 import { CARVE } from '../shared/src/content/harvest.ts';
 import { gemOf } from '../shared/src/content/materials.ts';
 
@@ -170,7 +170,7 @@ async function together() {
 }
 
 try {
-  const all = Object.keys(BOSSES);
+  const all = [...HUNTED];
   const jobs = [];
   if (what !== 'deux') {
     const list = ['tout', 'seul'].includes(what) ? all : what.split(',');

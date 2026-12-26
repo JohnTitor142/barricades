@@ -1,7 +1,7 @@
 // Le carnet de chasse : toutes les attaques d'un monstre, filmées dans le vrai jeu (tools/carnet.mjs). Il s'ouvre après une première victoire.
 // Avec ?carnet=tout dans l'adresse, il est ouvert pour tous et montre une vue d'ensemble : ce qui distingue chaque monstre du modèle, la Vouivre.
 import type { BossAttack } from '../../../shared/src/content/bosses.ts';
-import { BOSSES } from '../../../shared/src/content/bosses.ts';
+import { BOSSES, HUNTED } from '../../../shared/src/content/bosses.ts';
 import { type Note, blows, noteOf } from '../../../shared/src/notes.ts';
 import { ALL, foeName } from './bestiaire.ts';
 import { BEHEMOTH_LOOKS, type Look, VOUIVRE_LOOKS } from './foes.ts';
@@ -86,7 +86,7 @@ export function reviewOf(id: string) {
 
 const overview = (): string => {
   const mark = (ok: boolean, text: string | number) => `<td class="${ok ? 'fine' : 'poor'}">${text}</td>`;
-  const lines = Object.keys(films).map((id) => ({ id, r: reviewOf(id) })).sort((a, b) => a.r.score - b.r.score || a.r.attacks - b.r.attacks || b.r.warn - a.r.warn);
+  const lines = HUNTED.map((id) => ({ id, r: reviewOf(id) })).sort((a, b) => a.r.score - b.r.score || a.r.attacks - b.r.attacks || b.r.warn - a.r.warn);
   return `<p class="lead">Chaque colonne compare au modèle, la Vouivre revue ; en rouge, ce qui reste à faire. Les moins avancés d’abord. Clique un monstre pour voir ses attaques.</p>
     <table><thead><tr><th>Monstre</th><th>Hors d’épée au repos</th><th>Attaques</th><th>Coups de suite (calme puis rage)</th><th>Pause entre deux coups</th><th>Attaques réservées à la rage</th><th>Annonce moyenne</th><th>Ouverture moyenne</th></tr></thead>
     <tbody>${lines.map(({ id, r }) => `<tr><th><button data-foe="${id}">${portrait(id)}${foeName(id)}</button></th>${mark(r.good[0], r.high.join(', ') || 'rien')}${mark(r.good[3], r.attacks)}${mark(r.good[2], r.chain)}${mark(r.good[1], sec(r.pause))}${mark(r.good[4], r.acts || 'aucune')}<td>${sec(r.warn)}</td><td>${sec(r.open)}</td></tr>`).join('')}</tbody></table>`;

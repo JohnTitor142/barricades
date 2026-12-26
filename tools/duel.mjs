@@ -10,7 +10,7 @@
 // Il connaît les temps des attaques : c'est un très bon joueur, donc une borne haute.
 import { createRequire } from 'node:module';
 import { createServer } from 'vite';
-import { BOSSES } from '../shared/src/content/bosses.ts';
+import { BOSSES, HUNTED } from '../shared/src/content/bosses.ts';
 import { BOW } from '../shared/src/content/bow.ts';
 import { GREATSWORD } from '../shared/src/content/greatsword.ts';
 import { LANCE } from '../shared/src/content/lance.ts';
@@ -18,7 +18,7 @@ import { TWINBLADES } from '../shared/src/content/twinblades.ts';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
 const asked = process.argv[2] ?? 'vouivre';
-const group = asked === 'tous' ? Object.keys(BOSSES) : /^rang\d$/.test(asked) ? Object.keys(BOSSES).filter((id) => BOSSES[id].rank === Number(asked[4])) : asked.split(',');
+const group = asked === 'tous' ? HUNTED : /^rang\d$/.test(asked) ? HUNTED.filter((id) => BOSSES[id].rank === Number(asked[4])) : asked.split(',');
 const many = group.length > 1;
 const geared = process.argv.includes('rang') || asked === 'tous' || asked.startsWith('rang');
 const GEAR = ['cuir', 'behemoth', 'vouivre', 'long'];
