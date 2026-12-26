@@ -181,6 +181,23 @@ test('altération : le serveur la tient d’après l’arme de chacun, tout le m
   assert.equal(b.last('end')?.won, true);
 });
 
+test('duel de force : il renverse le monstre à pleine charge, mais seulement avec une grande épée et un vrai niveau', () => {
+  const duel = (weapon: string, clash: unknown) => {
+    const { bots: [a, b], run, room } = fight();
+    a.seat.player.weapon = weapon;
+    beginAttack(room.boss!, room.boss!.sheet.attacks.find((x) => x.active.length && !x.flight && !x.steady)!.id);
+    a.h.x = room.boss!.x; a.h.y = room.boss!.y + 8;
+    a.pose();
+    a.say({ t: 'parry', serial: room.boss!.serial, clash });
+    const down = room.boss!.stagger.left > 0;
+    run(20);
+    return [room.boss!.attack, down, b.last('parry')?.clash];
+  };
+  assert.deepEqual(duel('epee', 3), [null, true, 3]);
+  assert.deepEqual(duel('epee', 2), [null, false, 2]);
+  for (const [weapon, clash] of [['lance', 3], ['epee', 9], ['epee', '3'], ['epee', undefined]]) assert.deepEqual(duel(String(weapon), clash), [null, false, 0], `${weapon} ${clash}`);
+});
+
 test('à terre : un allié le relève sur place, sans perdre de vie', () => {
   const { bots: [a, b], run, room } = fight();
   a.h.action = 'dead';

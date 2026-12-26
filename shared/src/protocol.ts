@@ -6,7 +6,7 @@ import type { Slayer } from './slayer.ts';
 import { type Steed, type SteedView, packSteed, unpackSteed, validSteed } from './steed.ts';
 import type { Hunter, Own } from './tally.ts';
 
-export const PROTOCOL = 19;
+export const PROTOCOL = 20;
 
 /** Ce que les autres voient de mon chasseur, en tableau pour rester court (30 fois par seconde). */
 export type Pose = [x: number, y: number, facing: number, hp: number, stamina: number, drawn: number, action: number, t: number, move: string,
@@ -48,7 +48,7 @@ export type ToServer =
   | { t: 'pose'; p: Pose }
   | { t: 'walk'; p: Walk } // au bourg
   | { t: 'hit'; damage: number; part: string; back: boolean; x: number; y: number; h: number; burst?: boolean } // back : dans le dos ; burst : Rupture sur une plaie
-  | { t: 'parry'; serial: number } // garde parfaite contre cette attaque
+  | { t: 'parry'; serial: number; clash?: number } // garde parfaite contre cette attaque ; clash : duel de force, avec ce niveau de charge
   | { t: 'roar' }
   | { t: 'own'; own: Own } // pour le bilan : ce que seule ma page sait
   | { t: 'done' } // j'ai fini de récolter
@@ -75,7 +75,7 @@ export type ToClient =
   | World
   | { t: 'town'; walks: [id: number, walk: Walk][]; ready: number[]; waiting: number[]; left: number | null } // waiting : ceux qu'on attend ; left : ms avant le départ, quand tous sont prêts
   | { t: 'hit'; by: number; damage: number; part: string; x: number; y: number; h: number; burst: boolean }
-  | { t: 'parry'; by: number }
+  | { t: 'parry'; by: number; clash: number }
   | { t: 'roar'; by: number; heard: boolean } // heard : à portée du monstre
   | { t: 'shove'; by: number; x: number; y: number }
   | { t: 'up'; hp: number; x: number; y: number; lifted: boolean } // debout : relevé sur place, ou revenu à distance

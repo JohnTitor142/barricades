@@ -121,7 +121,7 @@
     @media (max-width: 1080px) { #shelves { grid-template-columns: 1fr; height: auto; } #shelves > div { height: auto; max-height: 60vh; } }
     @media (max-width: 860px) { #foe { grid-template-columns: 1fr; } #beast { height: auto; } #outfit { grid-template: none / 1fr; } #quest, #top { flex-direction: column; } #account { justify-content: flex-start; } }
     #hint { display: block; font-size: 17px; color: #ffe08a; }
-    #hero-hp { background: #c2453a; } #stamina { background: #6fa052; } #hero-lost { background: #f0d9a8; transition: width .6s .3s ease-out; }
+    #hero-hp { background: #c2453a; } #stamina { background: #6fa052; } #meter { background: #c9863a; } #meter.full { background: #ffe08a; box-shadow: 0 0 8px #ffb638; } .bar[hidden] { display: none; } #hero-lost { background: #f0d9a8; transition: width .6s .3s ease-out; }
     #combo { position: absolute; right: 14px; top: 14px; width: min(260px, 26vw); box-sizing: border-box; padding: 8px 10px; background: #15120fb8; border-radius: 6px; font-size: 14px; }
     #move { font-size: 17px; }
     .way { display: grid; grid-template-columns: 24px 1fr; gap: 0 8px; align-items: center; margin-top: 6px; opacity: .5; }
@@ -209,7 +209,7 @@
     @media (orientation: portrait) and (max-width: 700px) { body.touch #turn { display: grid; } }
     /* L'affichage : la vie en haut à gauche, hors du pouce ; les sorts en arc autour des boutons ; plus de rappel des touches */
     body.touch :is(#combo, .spell kbd, #timeline, #trainer .legend, .mouse) { display: none; }
-    body.touch #hero-bar { position: static; transform: none; width: auto; } body.touch #vitals { position: absolute; left: calc(var(--l) + 50 * var(--u)); top: var(--t); width: 21vw; text-align: left; } body.touch #boss-bar { top: var(--t); left: calc(var(--l) + 62 * var(--u) + 21vw); right: calc(var(--r) + 60 * var(--u)); width: auto; transform: none; } body.touch #lives { font-size: 15px; line-height: 1; display: block; }
+    body.touch #hero-bar { position: static; transform: none; width: auto; } body.touch #vitals { position: absolute; left: calc(var(--l) + 50 * var(--u)); top: var(--t); width: 21vw; text-align: left; } body.touch #boss-bar { top: var(--t); left: calc(var(--l) + 62 * var(--u) + 21vw); right: calc(var(--r) + 60 * var(--u)); width: auto; transform: none; } body.touch #lives { font-size: 15px; line-height: 1; display: block; } body.touch #vitals .bar { height: calc(9 * var(--u)); margin-top: 1px; } body.touch #vitals .thin { height: calc(4 * var(--u)); }
     body.touch #hint { position: absolute; left: 50%; bottom: calc(var(--b) + 4px); transform: translateX(-50%); white-space: nowrap; font-size: 15px; }
     body.touch .spell { pointer-events: auto; touch-action: none; --w: calc(46 * var(--u)); width: var(--w); height: var(--w); } body.touch .spell b { line-height: var(--w); } body.touch .spell svg { inset: 12%; width: 76%; height: 76%; }
     body.touch #flasks { right: auto; bottom: auto; left: var(--l); top: calc(var(--t) + 52 * var(--u)); gap: 10px; } body.touch #steed { right: auto; bottom: auto; left: calc(var(--l) + 112 * var(--u) + 4px); top: calc(var(--t) + 52 * var(--u)); position: absolute; } body.touch #flasks .ico { --s: calc(42 * var(--u)); } body.touch #flasks b { line-height: 1.2; }
@@ -325,7 +325,7 @@
       <div id="hero-bar"><div id="flasks">
           <div class="spell" title="Petite potion"><span data-ico="petite"></span><b></b><kbd>1</kbd></div>
           <div class="spell" title="Grande potion"><span data-ico="grande"></span><b></b><kbd>2</kbd></div>
-        </div><div id="steed" class="spell" title="Ton cheval"><svg viewBox="0 0 34 34"><path d="M9 28V15a8 8 0 0 1 16 0v13h-4.500V15.500a3.500 3.500 0 0 0-7 0V28zM11 22v.1M11 16v.1M23 22v.1M23 16v.1"/></svg><i></i><kbd>C</kbd></div><b id="hint"></b><div id="vitals"><span id="lives"></span><div class="bar"><i id="hero-lost"></i><i id="hero-hp"></i></div><div class="bar thin"><i id="stamina"></i></div></div>
+        </div><div id="steed" class="spell" title="Ton cheval"><svg viewBox="0 0 34 34"><path d="M9 28V15a8 8 0 0 1 16 0v13h-4.500V15.500a3.500 3.500 0 0 0-7 0V28zM11 22v.1M11 16v.1M23 22v.1M23 16v.1"/></svg><i></i><kbd>C</kbd></div><b id="hint"></b><div id="vitals"><span id="lives"></span><div class="bar"><i id="hero-lost"></i><i id="hero-hp"></i></div><div class="bar thin"><i id="stamina"></i></div><div class="bar thin" hidden><i id="meter"></i></div></div>
         <div id="spells">
           <div class="spell" title="Rugissement"><svg viewBox="0 0 34 34"><path d="M6 13l8-4v16l-8-4zM19 12q3 5 0 10M23 9q5 8 0 16M27 6q7 11 0 22"/></svg><i></i><b></b><kbd>A</kbd></div>
           <div class="spell" title="Écailles"><svg viewBox="0 0 34 34"><path d="M17 4l11 4v9q0 9-11 13Q6 26 6 17V8zM6 14q5.500 5 11 0q5.500 5 11 0M9 21q4 4 8 0q4 4 8 0M17 6v8"/></svg><i></i><b></b><kbd>E</kbd></div>

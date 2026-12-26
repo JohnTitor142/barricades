@@ -2,7 +2,7 @@
 import type { Chasseur } from './chasseur.ts';
 import { FELLED, SLAYER } from '../../../shared/src/content/weapon.ts';
 import { ticks } from '../../../shared/src/math.ts';
-import { chargeLevel, currentHit, moveOf } from '../../../shared/src/slayer.ts';
+import { chargeLevel, moveOf, swinging } from '../../../shared/src/slayer.ts';
 
 const files = import.meta.glob<string>(['./sons/*.ogg', '!./sons/{insecte,oiseau,serpent,fauve,geant,pierre,spectre}_*.ogg'], { eager: true, query: '?inline', import: 'default' });
 /** Les voix des monstres : téléchargées quand l'un d'eux arrive. */
@@ -124,7 +124,7 @@ export function heroSounds(sound: Sound, hero: Chasseur, volume = 1): () => void
     const h = hero.h;
     const at = { x: hero.pos.x, z: hero.pos.z };
     const say = (name: string, more: Options = {}) => sound.play(name, { at, ...more, gain: (more.gain ?? 1) * volume });
-    const hit = currentHit(h);
+    const hit = swinging(h);
     const level = h.action === 'attack' && h.charge > 0 ? chargeLevel(h) : 0;
     const began = h.action !== before.action;
     if (h.drawn && !before.drawn) say('degaine');

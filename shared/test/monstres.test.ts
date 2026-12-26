@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { ARENA, createBoss, moveBoss, tickAttack, tickShots } from '../src/boss.ts';
+import { ARENA, bodyRadius, createBoss, moveBoss, tickAttack, tickShots } from '../src/boss.ts';
 import { ARMS } from '../src/content/arsenal.ts';
 import { BOSSES } from '../src/content/bosses.ts';
 import { MATERIALS, gemOf } from '../src/content/materials.ts';
@@ -71,4 +71,21 @@ test('menu : chaque arme, chaque matériau et chaque monstre a son image (node t
   const places = (file: string) => (JSON.parse(readFileSync(new URL(file, ASSETS), 'utf8')) as { places: Record<string, unknown> }).places;
   assert.deepEqual([...Object.keys(ARMS), ...Object.keys(MATERIALS)].filter((id) => !places('icones.json')[id]), []);
   assert.deepEqual(Object.keys(BOSSES).filter((id) => !places('portraits.json')[id]), []);
+});
+
+test('collé à lui, on n’est jamais tranquille : tous attaquent encore, où qu’on se tienne', () => {
+  const ms = 1000 / 60;
+  for (const [id, sheet] of Object.entries(BOSSES)) for (let k = 0; k < 4; k++) {
+    const b = createBoss(sheet, 5 + k);
+    b.facing = (k * Math.PI) / 2;
+    const p = { id: 1, x: b.x, y: b.y + bodyRadius(b), alive: true };
+    let quiet = 0;
+    for (let t = 0; t < 20_000; t += ms) {
+      moveBoss(b, [p], ms);
+      if (b.attack) { tickAttack(b, ms, [p]); quiet = 0; } else quiet += ms;
+      assert.ok(quiet < 7000, `${id} : 7 s sans rien faire, au contact`);
+      const d = Math.hypot(p.x - b.x, p.y - b.y) || 1; // son corps le repousse, il reste collé
+      Object.assign(p, { x: b.x + ((p.x - b.x) / d) * bodyRadius(b), y: b.y + ((p.y - b.y) / d) * bodyRadius(b) });
+    }
+  }
 });

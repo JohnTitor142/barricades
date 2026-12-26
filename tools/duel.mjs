@@ -6,6 +6,7 @@
 // Plusieurs monstres d'un coup, une ligne chacun : node tools/duel.mjs tous|rang2|monstre,monstre… [arme] [secondes] ; `rang` : avec l'arme et l'armure du
 // rang d'avant (la référence de `LENGTH`, dans content/bosses.ts). `tous` et `rang2` le font toujours.
 // `joueur` : il esquive toujours, mais ne profite que d'une ouverture sur trois : à peu près le débit supposé d'un joueur normal.
+// `duels` (grande épée) : quand il a le temps, il lâche une charge dans l'attaque au lieu de rouler (duel de force). `sans-ultime` : jamais de coup ultime.
 // Il connaît les temps des attaques : c'est un très bon joueur, donc une borne haute.
 import { createRequire } from 'node:module';
 import { createServer } from 'vite';
@@ -39,6 +40,8 @@ const calm = process.argv.includes('calme');
 const whole = process.argv.includes('sans-plaie');
 const human = process.argv.includes('joueur');
 const plain = process.argv.includes('sans-rupture'); // il ne fait jamais éclater les plaies
+const duels = process.argv.includes('duels');
+const modest = process.argv.includes('sans-ultime');
 const meek = process.argv.includes('sans-recul'); // une garde parfaite ne repousse pas (comme avant)
 const server = await createServer({ root: 'client', configFile: 'client/vite.config.ts', logLevel: 'warn', server: { port: 0, strictPort: false, hmr: false } });
 await server.listen();
@@ -56,7 +59,7 @@ try {
     await page.evaluate((foe) => window.maquette3d.summon(foe), foe);
     const set = geared ? GEAR[BOSSES[foe].rank - 1] : null;
     const gear = set && { weapon: set === 'cuir' ? weapon.id : `${weapon.id}_${set}`, worn: Object.fromEntries(['casque', 'plastron', 'bottes'].map((s) => [s, `${set}_${s}`])) };
-    done.push({ foe, ...await page.evaluate(({ human, gear, foe, lore, seconds, style, w, target, spells, potions, calm, whole, plain, meek }) => {
+    done.push({ foe, ...await page.evaluate(({ human, gear, foe, lore, seconds, style, w, target, spells, potions, calm, whole, plain, meek, duels, modest }) => {
       const m = window.maquette3d;
       const T = 1000 / 60;
       const FIRST = lore.first;
@@ -95,6 +98,9 @@ try {
       if (whole) delete m.sim.sheet.wound;
       if (meek) for (const a of m.sim.sheet.attacks) a.steady = true;
       const BURST = w.moves[w.burst].windup + lastTo(w.burst) + 60;
+      const TOP = w.ultimate && w.moves[w.ultimate.move].windup + lastTo(w.ultimate.move) + 60;
+      const shares = {}; // dégâts par niveau de charge, Rupture et coup ultime à part
+      let clashing = -1; // il charge pour un duel de force
       let reeling = 0;
       const moods = { rages: 0, calm: 0, rage: 0, tired: 0 };
       let was = false;
@@ -188,9 +194,17 @@ try {
         const near = Math.min(5000, rush ?? tail ?? danger);
         const open = (bow && s.time >= 250) || style === 'anticipe' || !s.attack || s.time >= (s.active.at(-1)?.[1] ?? 0) + 250;
         const shield = w.guard && ((!s.shoots && s.active?.some(([a, b]) => s.time > a - 160 && s.time < b + 20)) || flights.some((x) => x < 160));
-        if (w.guard && h.riposte > 0 && (h.action === 'guard' || h.action === 'idle')) Object.assign(input, { left: true, rightHeld: h.action === 'guard', aim: Math.atan2(boss.z - pos.z, boss.x - pos.x) }); // droit sur le monstre : la gueule qu'il vient de parer est peut-être déjà derrière lui
+        // Duel de force : au contact, il se met à charger quand le monstre va attaquer, et lâche 130 ms avant qu'il touche.
+        const until = s.shoots || !s.active?.length || spin || rush !== null || m.sim.attack?.steady ? null : s.active[0][0] - s.time;
+        const lift = w.moves[(h.drawn ? w.drawn : w.sheathed).left].windup + at[1] + 160;
+        const coming = !s.attack && !s.stun && !reel && s.cooldown < lift && s.cooldown > 0 && to.gap < NEAR + 1;
+        if (duels && w.clash && !busy && h.action !== 'roll' && h.action !== 'hurt' && (coming || (until !== null && until > lift))) clashing = 1;
+        else if (!busy || s.phase === 'recovery') clashing = -1;
+        if (clashing > 0 && !flights.some((x) => x < 160) && (!s.attack || (until !== null && until > -40))) Object.assign(input, { left: !busy, leftHeld: until === null ? h.charge * T < 1800 : until > 130, aim: Math.atan2(boss.z - pos.z, boss.x - pos.x) });
+        else if (w.guard && h.riposte > 0 && (h.action === 'guard' || h.action === 'idle')) Object.assign(input, { left: true, rightHeld: h.action === 'guard', aim: Math.atan2(boss.z - pos.z, boss.x - pos.x) }); // droit sur le monstre : la gueule qu'il vient de parer est peut-être déjà derrière lui
         else if (shield) Object.assign(input, { rightHeld: true, aim: Math.atan2(boss.z - pos.z, boss.x - pos.x) });
         else if (bow && near < (rush === null ? press : 175) && near > (rush === null ? -60 : -400) && h.action !== 'roll') Object.assign(input, { roll: true, mx: bow.side[0], my: bow.side[1] });
+        else if (!modest && h.meter >= 1 && to.gap < NEAR + 0.6 && open && near > TOP + 100 && h.action !== 'roll' && h.action !== 'hurt' && (!busy || (s.phase !== 'windup' && s.phase !== 'charge'))) input.burst = true;
         else if ((bow ? bow.sore : best?.sore && best.gap < NEAR + 0.6) && open && near > BURST + 200 && h.action !== 'roll' && h.action !== 'hurt' && (!busy || (s.phase !== 'windup' && s.phase !== 'charge'))) input.burst = true;
         else if (bow && !busy) {
           const { seq } = plan(Math.max(0, near - 200), h.drawn ? 'sorti' : 'rangé');
@@ -229,6 +243,7 @@ try {
         was = m.sim.rage;
         if (gash) for (const x of m.struck.slice(n)) if (x.part === gash.zone) { sores.at(-1).damage += x.damage; if (x.burst) sores.at(-1).burst = Math.round((30_000 - gash.left) / 100) / 10; }
         if (m.sim.wounds.open && m.sim.wounds.open !== gash) sores.push({ zone: m.sim.wounds.open.zone, at: Math.round(t / 1000), damage: 0 });
+        for (const x of m.struck.slice(n)) { const key = x.move === w.burst ? 'Rupture' : x.move === w.ultimate?.move ? 'ultime' : `charge ${x.level}`; shares[key] = (shares[key] ?? 0) + x.damage; }
         if (m.struck.length > n) { levels[s.level]++; moves[h.move] = (moves[h.move] ?? 0) + m.struck.at(-1).damage; }
       }
       const by = {};
@@ -240,8 +255,8 @@ try {
         if (x.part === 'tête') by[id].head++;
         zones[x.part] = (zones[x.part] ?? 0) + x.damage;
       }
-      return { moods, hurts, style, seconds: t / 1000, full, taken, seen, by, zones, broke, casts, sores, reeling, levels, moves, end: m.state(), top: Math.max(0, ...m.struck.map((x) => x.damage)), drunk: 10 - m.hero.h.flasks.petite };
-    }, { human, gear, foe, lore: loreOf(foe), seconds, style, w: weapon, target, spells, potions, calm, whole, plain, meek }) });
+      return { moods, hurts, style, seconds: t / 1000, full, taken, seen, by, zones, broke, casts, sores, reeling, levels, moves, shares, duels: m.tally.perfect, end: m.state(), top: Math.max(0, ...m.struck.map((x) => x.damage)), drunk: 10 - m.hero.h.flasks.petite };
+    }, { human, gear, foe, lore: loreOf(foe), seconds, style, w: weapon, target, spells, potions, calm, whole, plain, meek, duels, modest }) });
     }
   }));
   if (many) {
@@ -260,6 +275,7 @@ try {
   for (const r of runs) {
     const dealt = r.full - r.end.hp;
     console.log(`${r.style} · ${Math.round(r.seconds)} s : ${dealt}/${r.full} PV, ${(dealt / r.seconds).toFixed(1)} dégâts/s, reçu ${r.taken}, vies ${r.end.lives}, ${r.end.over ?? 'pas fini'} · touché ${r.end.hits}, étourdi ${r.end.stuns} fois, bloqué ${r.end.blocks}, parfaits ${r.end.feats}, plus gros coup ${r.top}${weapon.charge ? ` · touches par charge ${r.levels.join('/')}` : ''}`);
+    console.log(`   part des dégâts : ${Object.entries(r.shares).sort().map(([id, x]) => `${id} ${Math.round((100 * x) / dealt)} %`).join(', ')}${weapon.clash ? ` · duels de force gagnés : ${r.duels}` : ''}`);
     console.log(`   touché par : ${Object.entries(r.hurts).map(([id, at]) => `${id} ${r.seen[id] ? `(vue ${r.seen[id]} fois) ` : ''}à ${at.join(', ')} ms`).join(' ; ') || 'rien'}`);
     console.log(`   dégâts par coup : ${Object.entries(r.moves).map(([id, x]) => `${id} ${x}`).join(', ')}`);
     console.log(`   dégâts par zone : ${Object.entries(r.zones).map(([id, x]) => `${id} ${x}`).join(', ')} · cassé : ${Object.entries(r.broke).map(([id, s]) => `${id} à ${s} s`).join(', ') || 'rien'}${potions ? ` · potions bues : ${r.drunk}` : ''}${spells ? ` · sorts : ${JSON.stringify(r.casts)}` : ''}`);

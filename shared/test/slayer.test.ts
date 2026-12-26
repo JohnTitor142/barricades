@@ -8,7 +8,7 @@ import { BARE } from '../src/content/armor.ts';
 import { SLOTS } from '../src/content/spells.ts';
 import { SLAYER, type Weapon } from '../src/content/weapon.ts';
 import { msOf, ticks } from '../src/math.ts';
-import { type Slayer, type SlayerInput, blade, chargeLevel, grazeSlayer, createSlayer as create, guarding, hurtSlayer, noInput, options, slayerInvincible, slayerPhase, stepSlayer } from '../src/slayer.ts';
+import { type Slayer, type SlayerInput, blade, chargeLevel, feed, grazeSlayer, createSlayer as create, guarding, hurtSlayer, noInput, options, slayerInvincible, slayerPhase, stepSlayer } from '../src/slayer.ts';
 
 const { moves: MOVES, dodge: DODGE, charge } = GREATSWORD;
 const CHARGE = charge!;
@@ -247,7 +247,7 @@ test('aide aux combos : ce qu’elle annonce est exactement ce que le clic décl
     for (let i = 0; i < 20_000; i++) {
       if (random() < 0.03) held = !held;
       const turning = (s.stamina === 0 && s.staminaWait === 0) || s.riposte === 1; // change pendant ce tick, juste avant que l'appui soit lu
-      if (!turning) for (const press of ['left', 'right', 'burst'] as const) {
+      if (!turning) for (const press of ['left', 'right', 'burst', 'ultimate'] as const) {
         const told = options(s)[press];
         const copy = structuredClone({ ...s, weapon: null, buffer: null }) as unknown as Slayer;
         copy.weapon = weapon;
@@ -259,7 +259,8 @@ test('aide aux combos : ce qu’elle annonce est exactement ce que le clic décl
         if (told?.ready) { if (told.move) assert.equal(copy.move, told.move); seen.add(told.move ?? 'garde'); }
       }
       const roll = random() < 0.01;
-      stepSlayer(s, { ...noInput(), cast: random() < 0.01 ? SLOTS[Math.floor(random() * 3)] : null, roll, left: random() < 0.04, right: random() < 0.04, burst: random() < 0.02, leftHeld: held, rightHeld: weapon.guard ? held && random() < 0.98 : false, mx: roll ? 1 : 0, sprint: random() < 0.3 });
+      stepSlayer(s, { ...noInput(), cast: random() < 0.01 ? SLOTS[Math.floor(random() * 3)] : null, roll, left: random() < 0.04, right: random() < 0.04, burst: random() < 0.02, ultimate: random() < 0.02, leftHeld: held, rightHeld: weapon.guard ? held && random() < 0.98 : false, mx: roll ? 1 : 0, sprint: random() < 0.3 });
+      if (random() < 0.01 && weapon.ultimate) s.meter = 1;
       if (random() < 0.002) s.riposte = weapon.guard ? 60 : 0;
     }
     for (const id of Object.keys(weapon.moves)) assert.ok(seen.has(id), `${weapon.id} : ${id} jamais annoncé`);
@@ -295,4 +296,67 @@ test('Rupture : chaque arme en a une, qui part après n’importe quel coup, jam
     for (let i = 0; i < 200 && s.move === first; i++) go(s, { burst: i % 6 === 0 });
     assert.equal(s.move, weapon.burst, weapon.id);
   }
+});
+
+/** Il charge pendant `hold` ms, lâche, puis `wait` ms passent avant que le monstre (en face) le touche. */
+function meet(hold: number, wait: number, { away = Math.PI, solid = true } = {}) {
+  const s = createSlayer(GREATSWORD, 0, 0);
+  go(s, { left: true, leftHeld: true });
+  go(s, { leftHeld: true }, MOVES.draw.windup + hold);
+  go(s, {}, wait);
+  return { s, ...hurtSlayer(s, 40, away, 0, solid) };
+}
+
+test('épée : un coup sec ne vaut presque rien, l’essentiel est dans la charge', () => {
+  const rate = (id: string, level: number) => (SLAYER.power * MOVES[id].damage * MOVES[id].hits.reduce((a, x) => a + x.power, 0) * (MOVES[id].charges ? CHARGE.power[level] : 1)) / ((MOVES[id].windup + (MOVES[id].charges ? CHARGE.at[level] : 0) + MOVES[id].hits.at(-1)!.to + MOVES[id].chain) / 1000);
+  for (const id of ['draw', 'chop', 'strong', 'true', 'sweep', 'rise']) assert.ok(rate(id, 0) < 30, `${id} : ${rate(id, 0)} dégâts/s sans charger`);
+  for (const id of ['draw', 'chop', 'strong', 'true']) assert.ok(rate(id, 3) > 3.5 * rate(id, 0), id);
+});
+
+test('duel de force : une charge lâchée dans l’attaque la brise, sans dégât, et la suite part aussitôt, déjà chargée', () => {
+  const { s, outcome, lost } = meet(500, 100);
+  assert.deepEqual([outcome, lost, s.hp], ['clash', 0, SLAYER.hp]);
+  assert.equal(s.action, 'attack');
+  assert.equal(s.meter, GREATSWORD.ultimate!.clash);
+  while (slayerPhase(s) === 'strike') go(s);
+  go(s, { left: true }); // bien avant la fin du coup
+  assert.equal(s.move, 'strong');
+  assert.equal(chargeLevel(s), 2);
+});
+
+test('duel de force : ni sans charge, ni trop tôt, ni trop tard, ni dans le dos, ni contre un souffle', () => {
+  assert.equal(meet(500, 0).outcome, 'hurt'); // il tient encore sa charge
+  assert.equal(meet(500, GREATSWORD.clash!.ms + 60).outcome, 'hurt');
+  assert.equal(meet(100, 100).outcome, 'hurt');
+  assert.equal(meet(500, 100, { away: 0 }).outcome, 'hurt');
+  assert.equal(meet(500, 100, { solid: false }).outcome, 'hurt');
+});
+
+test('charge d’épaule : le coup suivant garde la moitié de la charge, et rien si on attend', () => {
+  const push = (pause: number) => {
+    const s = createSlayer(GREATSWORD, 0, 0);
+    go(s, { left: true, leftHeld: true });
+    go(s, { leftHeld: true }, MOVES.draw.windup + 900);
+    go(s, { right: true });
+    recover(s);
+    go(s, {}, pause);
+    go(s, { left: true });
+    return chargeLevel(s);
+  };
+  assert.deepEqual([push(0), push(700)], [1, 0]);
+});
+
+test('coup ultime : les charges remplissent la jauge, qu’il vide ; un coup sec ne donne rien', () => {
+  const s = createSlayer(GREATSWORD, 0, 0);
+  const hit = (hold: number, early = false) => { go(s, { left: true, leftHeld: hold > 0 }); while (slayerPhase(s) !== 'strike') go(s, { leftHeld: s.charge < ticks(hold) }); while (!blade(s)) go(s); feed(s, early); while (s.action === 'attack') go(s); };
+  hit(0, true);
+  assert.equal(s.meter, 0);
+  go(s, { ultimate: true });
+  assert.notEqual(s.move, 'cross'); // pas encore pleine
+  let n = 0;
+  while (s.meter < 1) { const before = s.meter; hit(1300); assert.ok(s.meter > before); n++; }
+  assert.ok(n >= 4 && n <= 6, `${n} charges pleines`);
+  go(s, { ultimate: true });
+  assert.equal(s.move, 'cross');
+  assert.equal(s.meter, 0);
 });

@@ -25,7 +25,7 @@ export interface Hunted {
 
 const LINES: [keyof Tally, string, boolean][] = [ // vrai : plus il y en a, mieux c'est
   ['dealt', 'Dégâts', true], ['top', 'Plus gros coup', true], ['heads', 'Coups à la tête', true], ['broken', 'Parties cassées', true], ['bursts', 'Plaies éclatées', true],
-  ['perfect', 'Gardes parfaites', true], ['dodges', 'Attaques traversées', true], ['hits', 'Coups reçus', false], ['taken', 'Dégâts reçus', false], ['falls', 'Fois à terre', false], ['potions', 'Potions bues', false],
+  ['perfect', 'Gardes parfaites et duels', true], ['dodges', 'Attaques traversées', true], ['hits', 'Coups reçus', false], ['taken', 'Dégâts reçus', false], ['falls', 'Fois à terre', false], ['potions', 'Potions bues', false],
 ];
 const ITEMS: Record<string, { name: string }> = { ...ARMS, ...PIECES, ...CHARMS };
 const find = (id: string) => document.getElementById(id)!;
