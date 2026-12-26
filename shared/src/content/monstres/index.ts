@@ -2,6 +2,7 @@
 import type { Monstre } from './base.ts';
 import { ASTRE } from './astre.ts';
 import { BASILIC } from './basilic.ts';
+import { CERBERE } from './cerbere.ts';
 import { COCATRIX } from './cocatrix.ts';
 import { CRAPAUD } from './crapaud.ts';
 import { CYCLOPE } from './cyclope.ts';
@@ -15,6 +16,7 @@ import { MANTE } from './mante.ts';
 import { MEDUSE } from './meduse.ts';
 import { MINOTAURE } from './minotaure.ts';
 import { PHENIX } from './phenix.ts';
+import { SALAMANDRE } from './salamandre.ts';
 import { SCORPION } from './scorpion.ts';
 import { SPECTRE } from './spectre.ts';
 import { STRIGE } from './strige.ts';
@@ -27,6 +29,7 @@ import { VER } from './ver.ts';
 export const MONSTRES: Monstre[] = [
   ASTRE,
   BASILIC,
+  CERBERE,
   COCATRIX,
   CRAPAUD,
   CYCLOPE,
@@ -40,6 +43,7 @@ export const MONSTRES: Monstre[] = [
   MEDUSE,
   MINOTAURE,
   PHENIX,
+  SALAMANDRE,
   SCORPION,
   SPECTRE,
   STRIGE,

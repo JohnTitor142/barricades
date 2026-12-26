@@ -128,7 +128,7 @@ def idle(ms):  # à l'affût : épaules basses, la queue bat, la crinière crép
     k = wave(ms, 1500); return dict(hips=(0,0,-0.18), chest=4, neck=-12, head=6, tail=4*wave(ms,1000), whip=14*wave(ms,1000,0.2), bristle=0.12*max(0, wave(ms,500))*(k>0.3))
 def walking(ms):  # le trot coulé : l'échine ondule, la tête reste basse
     w = wave(ms, b.walk_ms, 0.2); return dict(pitch=3.5*w, chest=-6*w, hips=(0,0,-0.2+0.12*wave(ms,b.walk_ms,0.45)), neck=-14+4*w, head=8, tail=-6-8*w, whip=9*wave(ms,b.walk_ms,0.55), bristle=0.1)
-b.basics(idle=idle, walk=walking, stride=1.0, slump=dict(tail=-10, whip=8, bristle=-0.35), dead=dict(bristle=-0.5, tail=-6))
+b.basics(idle=idle, walk=walking, stride=1.0, slump=dict(tail=-10, whip=8, bristle=-0.35, head=-18), dead=dict(bristle=-0.5, tail=-6, head=-4))
 bpy.data.actions.remove(bpy.data.actions['rage']); b.roar('rage', extra=lambda ms, a: dict(bristle=1.2*bump(ms, 500, 820, 1800, 2300)))
 
 def claws(ms, a):  # deux coups de griffes : la droite, puis la gauche, en se dressant à demi

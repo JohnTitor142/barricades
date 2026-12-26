@@ -120,6 +120,9 @@ try {
         if (reel) reeling += T;
         const melee = s.stun > 0 ? s.stun + 1200 + FIRST : reel ? reel.ms - reel.t + Math.max(0, s.cooldown) + FIRST : (s.shoots ? undefined : s.active?.map(([a]) => a - s.time).find((x) => x > -60)) ?? after;
         const danger = Math.min(melee, ...flights, ...next);
+        // Quand rouler : le coup doit tomber au milieu de l'invincibilité (un coup long demande de partir plus tard).
+        const blow = s.shoots ? undefined : s.active?.find(([a]) => a - s.time > -60);
+        const press = Math.max(70, Math.min(175, w.dodge.iframeTo - 25 - (blow ? blow[1] - blow[0] : 0)));
         // Un colosse ne baisse la tête qu'après avoir frappé : le reste du temps, les pattes. Un coup trop chargé retomberait dans le vide.
         const colossus = foe === 'behemoth';
         const bowed = !colossus || s.stun > 700 || (s.attack === 'slam' && s.time > 1350 && s.time < 2100) ? (colossus && !s.stun ? 2500 - s.time : Infinity) : colossus && reel ? reel.ms - reel.t - 300 : 0;
@@ -167,7 +170,7 @@ try {
           const { seq } = plan(Math.max(0, near - 200 - wait), h.move);
           const first = h.stamina > 32 ? seq[0] : seq[0] && { side: 'left', level: Math.min(1, seq[0].level) };
           if (first && open && wait < 100) { goal = first.level; Object.assign(input, first.side === 'right' ? { right: true } : { left: true, leftHeld: goal > 0 }); }
-        } else if (!w.guard && !bow && danger < 175 && danger > 60 && h.action !== 'roll') Object.assign(input, { roll: true, mx: to.x / len, my: to.z / len });
+        } else if (!w.guard && !bow && danger < press && danger > 40 && h.action !== 'roll') Object.assign(input, { roll: true, mx: to.x / len, my: to.z / len });
         else if (busy && (s.phase === 'windup' || s.phase === 'charge')) input.leftHeld = goal > 0 && h.charge * T < at[goal] + T && !(bow && near < 260);
         else if (w.id === 'lames' && open && !busy && h.action !== 'roll' && to.gap > 2.4 && to.gap < 5 && danger > 900) input.right = true; // bond
         else if (to.gap > NEAR) Object.assign(input, { mx: to.x / len, my: to.z / len, sprint: to.gap > 9 });

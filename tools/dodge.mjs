@@ -52,7 +52,7 @@ const only = process.argv[4]; // ne garde que les cas dont le nom contient ce te
 CASES[foe] ??= BOSSES[foe].attacks.flatMap((a) => {
   const spots = (far) => far.flatMap((d) => [0, 45, 90, 135, 180, -90].map((deg) => [Math.round(10 * d * Math.sin((deg * Math.PI) / 180)) / 10, Math.round(10 * d * Math.cos((deg * Math.PI) / 180)) / 10]));
   const shots = (a.shoots?.volleys ?? []).flatMap((v, i) => {
-    const before = a.shoots.volleys.slice(0, i).reduce((n, w) => n + (w.fan ?? 1), 0);
+    const before = a.shoots.volleys.slice(0, i).reduce((n, w) => n + (w.kind === 'drop' ? 1 + (w.extra ?? 0) : (w.fan ?? 1)), 0);
     const reach = a.shoots.muzzle * BOSSES[foe].size;
     return (v.kind === 'drop' ? [8, 20] : [reach + 4, reach + 12, reach + 24].map(Math.round)).map((d) => ({ id: a.id, label: `tir ${i + 1}, ${d} m`, x: 0, z: d, shot: before + Math.ceil((v.fan ?? 1) / 2), fan: Math.floor((v.fan ?? 1) / 2), signal: v.kind === 'drop' ? v.at : v.at - 350, until: v.at + (v.kind === 'drop' ? 1450 : ((d - reach) / BALL.speed) * 1000 + 160), auto: a.id }));
   });

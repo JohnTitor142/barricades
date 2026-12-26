@@ -28,7 +28,7 @@ def shag(c, r, n, long, mats, a0=60, a1=130, y=(-1,1)):
             spike(p-out*0.18, p + out*0.2 + V((0, L*0.15, -L)), 0.26, mats[i % len(mats)], 4, out*0.14, 4, 0.45, (0,1,0))
 
 follow(['hips','spine','chest'])
-flesh('tronc', [[((0,1.95,2.8),(1.35,1.0,1.15)), ((0,0.8,3.15),(1.5,1.2,1.35)), ((0,-0.35,3.7),(1.7,1.15,1.6)), ((0,-0.9,3.6),(1.35,0.85,1.35))]], WOOL, 0.14, 2300, SHADE, 0.05, -0.2)
+flesh('tronc', [[((0,1.95,2.8),(1.35,1.0,1.15)), ((0,0.8,3.15),(1.5,1.2,1.35)), ((0,-0.35,3.7),(1.7,1.15,1.6)), ((0,-0.9,3.6),(1.35,0.85,1.35))]], WOOL, 0.14, 1700, SHADE, 0.05, -0.2)
 follow(['spine','chest']); flesh('bosse', [[((0,-0.35,4.85),(0.95,0.85,0.65)), ((0,0.35,4.55),(0.85,0.75,0.5))]], SNOW, 0.11, 500, rough=0.07)
 follow(['chest']); shag((0,-0.4,3.5), (1.65,1.0,1.45), 7, 1.0, (WOOL, SHADE, WOOL), 85, 140)
 follow(['spine']); shag((0,0.75,3.1), (1.45,0.9,1.3), 5, 0.95, (SHADE, WOOL), 85, 140)
@@ -101,13 +101,13 @@ class Mammouth(Beast):
 
 gait = {'foot_L': 0.0, 'hand_L': 0.22, 'foot_R': 0.5, 'hand_R': 0.72}
 b = Mammouth('mammouth', BODY, NECK, ((0,-1.65,3.85), (0,-2.9,3.75)), ((0,-2.0,3.2), (0,-2.7,2.9)), TAIL, LEGS, chains=CHAINS, hang=HANG,
-    low=1.25, walk_ms=2000, lift=0.55, topple=7, gait=gait)
+    low=1.05, walk_ms=2000, lift=0.55, topple=5, gait=gait)
 
 def idle(ms):  # il respire lentement, la trompe fouille le sol
     w = wave(ms, 3000); return dict(chest=1.5*w, lift_t=[4*w, 2*wave(ms,3000,0.2), 3*wave(ms,3000,0.3), 16*max(0,wave(ms,1500)), 24*max(0,wave(ms,1500,0.15))], tail_yaw=12*wave(ms,1500))
 def walking(ms):  # quatre temps lourds : il tangue d'un flanc sur l'autre et s'enfonce à chaque pas
     W = b.walk_ms; return dict(roll=4.5*wave(ms,W,0.1), side=0.14*wave(ms,W,0.1), hips=(0,0,-0.14*max(0, wave(ms, W/4))), neck=3*wave(ms,W/2,0.2), head=4*wave(ms,W/2), swing=14*wave(ms,W,0.2), lift_t=[6*wave(ms,W/2), 0, 6*wave(ms,W/2,0.3), 8, 14])
-b.basics(idle=idle, walk=walking, stride=1.0, slump=dict(lift_t=[26,16,12,10,0], neck=26, head=-8, roll=3), dead=dict(lift_t=[30,18,12,8,0], neck=20, head=-10))
+b.basics(idle=idle, walk=walking, stride=1.0, slump=dict(lift_t=[26,16,12,10,0], neck=30, head=-36, roll=-3), dead=dict(lift_t=[30,18,12,8,0], neck=14, head=-8))
 bpy.data.actions.remove(bpy.data.actions['rage'])
 b.roar('rage', extra=lambda ms, a: dict(lift_t=[k*bump(ms, 540, 820, 1800, 2400) for k in (62,28,20,20,24)]))
 

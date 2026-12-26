@@ -5,6 +5,7 @@ import { type Foe, dress } from '../foes.ts';
 import type { Bete } from './gestes.ts';
 import { astre } from './astre.ts';
 import { basilic } from './basilic.ts';
+import { cerbere } from './cerbere.ts';
 import { cocatrix } from './cocatrix.ts';
 import { crapaud } from './crapaud.ts';
 import { cyclope } from './cyclope.ts';
@@ -18,6 +19,7 @@ import { mante } from './mante.ts';
 import { meduse } from './meduse.ts';
 import { minotaure } from './minotaure.ts';
 import { phenix } from './phenix.ts';
+import { salamandre } from './salamandre.ts';
 import { scorpion } from './scorpion.ts';
 import { spectre } from './spectre.ts';
 import { strige } from './strige.ts';
@@ -30,6 +32,7 @@ import { ver } from './ver.ts';
 export const BETES: Record<string, Bete> = {
   astre,
   basilic,
+  cerbere,
   cocatrix,
   crapaud,
   cyclope,
@@ -43,6 +46,7 @@ export const BETES: Record<string, Bete> = {
   meduse,
   minotaure,
   phenix,
+  salamandre,
   scorpion,
   spectre,
   strige,
