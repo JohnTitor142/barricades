@@ -163,6 +163,7 @@ export function addDropShadow(root: THREE.Object3D): THREE.Mesh[] {
 /** Sol dallé, muret et piliers au bord. Rien au milieu : on doit pouvoir sprinter tout droit. Renvoie le soleil. */
 export function buildArena(scene: THREE.Scene): THREE.DirectionalLight {
   const floor = new THREE.Mesh(new THREE.CylinderGeometry(ARENA + 0.7, ARENA + 0.7, 1, 96), toon(0x55504a));
+  floor.name = 'socle';
   floor.position.y = -0.5;
   floor.receiveShadow = true;
   scene.add(floor);
@@ -205,6 +206,7 @@ export function buildArena(scene: THREE.Scene): THREE.DirectionalLight {
   const span = side * SLAB;
   ground.setAttribute('uv', new THREE.Float32BufferAttribute(Array.from({ length: place.count }, (_, k) => [(place.getX(k) + ARENA) / span, 1 - (place.getZ(k) + ARENA) / span]).flat(), 2));
   const slabs = new THREE.Mesh(ground, toon(0xffffff, paving));
+  slabs.name = 'sol';
   slabs.position.y = 0.01;
   slabs.receiveShadow = true;
   scene.add(slabs);
@@ -212,6 +214,7 @@ export function buildArena(scene: THREE.Scene): THREE.DirectionalLight {
 
   const wall = new THREE.Mesh(new THREE.CylinderGeometry(ARENA + 0.6, ARENA + 0.6, 1.4, 96, 1, true), toon(0x6d655b));
   (wall.material as THREE.MeshToonMaterial).side = THREE.DoubleSide;
+  wall.name = 'muret';
   wall.position.y = 0.7;
   scene.add(wall);
   const count = Math.round((ARENA * 2 * Math.PI) / 12);
@@ -220,6 +223,7 @@ export function buildArena(scene: THREE.Scene): THREE.DirectionalLight {
     const h = i % 3 === 0 ? 3 : 5.5;
     const pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.8, 1, h, 8), toon(0x7a7166));
     pillar.position.set(Math.cos(a) * (ARENA + 0.6), h / 2, Math.sin(a) * (ARENA + 0.6));
+    pillar.name = 'pilier';
     pillar.castShadow = pillar.receiveShadow = true;
     scene.add(pillar);
   }
@@ -254,11 +258,13 @@ export function buildHorizon(scene: THREE.Scene): void {
         gl_FragColor = vec4(h < 0.23 ? mix(low, mid, h / 0.23) : mix(mid, top, min(1.0, (h - 0.23) / 0.5)), 1.0);
       }`,
   }));
+  sky.name = 'ciel';
   sky.renderOrder = -10;
   sky.frustumCulled = false;
   scene.add(sky);
 
   const plain = new THREE.Mesh(new THREE.RingGeometry(ARENA + 0.5, 900, 96, 1).rotateX(-Math.PI / 2), toon(0x4b4038));
+  plain.name = 'plaine';
   plain.position.y = -0.3;
   scene.add(plain);
 
@@ -268,6 +274,7 @@ export function buildHorizon(scene: THREE.Scene): void {
     const spot = new THREE.Object3D();
     for (let i = 0; i < count; i++) { at(spot, i); spot.updateMatrix(); mesh.setMatrixAt(i, spot.matrix); }
     mesh.frustumCulled = false;
+    mesh.name = 'lointain'; // montagnes et tours
     scene.add(mesh);
   };
   const around = (o: THREE.Object3D, a: number, r: number, y = 0) => { o.position.set(Math.cos(a) * r, y, Math.sin(a) * r); o.rotation.set(0, random() * 6.3, 0); };
@@ -298,6 +305,14 @@ export function moveSun(sun: THREE.DirectionalLight, at: THREE.Vector3): void {
 export const between = { k: 1 };
 export function blend(out: THREE.Vector3, before: THREE.Vector3, now: THREE.Vector3): THREE.Vector3 {
   return between.k < 1 && before.distanceToSquared(now) < 4 ? out.lerpVectors(before, now, between.k) : out.copy(now); // plus loin : il a été déplacé d'un coup
+}
+
+/** Effets d'ambiance, à l'essai (ville.html). Sans eux, l'image est exactement celle d'avant. */
+export interface Fx {
+  glow: number; // force du halo autour de ce qui dépasse le blanc (lueurs)
+  focus: number; // m : au-delà de cette distance, le lointain devient flou
+  blur: number; // pixels du jeu, au plus
+  edges: number; // 0 à 1 : bords assombris
 }
 
 export function createPixelRenderer(canvas: HTMLCanvasElement) {
@@ -341,17 +356,96 @@ export function createPixelRenderer(canvas: HTMLCanvasElement) {
   const screen = new THREE.Scene();
   screen.add(quad);
   const flat = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+  // Effets : la scène est alors gardée en « grande plage » (une lueur peut dépasser le blanc), puis composée. Le halo est calculé
+  // quatre fois plus petit, flouté en deux passes (en large puis en haut) : peu coûteux.
+  const wide = (w: number, h: number, filter: THREE.MagnificationTextureFilter) => new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, minFilter: filter, magFilter: filter });
+  let extra: ReturnType<typeof makeEffects> | null = null;
+  function makeEffects() {
+    const [w, h] = [target.width, target.height];
+    const raw = wide(w, h, THREE.NearestFilter);
+    raw.depthTexture = new THREE.DepthTexture(w, h);
+    const inked = wide(w, h, THREE.NearestFilter);
+    const small = [0, 1].map(() => wide(Math.ceil(w / 4), Math.ceil(h / 4), THREE.LinearFilter));
+    const pass = (uniforms: Record<string, THREE.IUniform>, fragmentShader: string) =>
+      new THREE.ShaderMaterial({ uniforms, fragmentShader, depthTest: false, depthWrite: false, vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }' });
+    const bright = pass({ map: { value: inked.texture }, texel: uniforms.texel }, `
+      uniform sampler2D map; uniform vec2 texel; varying vec2 vUv;
+      void main() {
+        vec3 sum = vec3(0.0);
+        for (int x = 0; x < 4; x++) for (int y = 0; y < 4; y++) {
+          vec3 c = texture2D(map, vUv + (vec2(float(x), float(y)) - 1.5) * texel).rgb;
+          float top = max(c.r, max(c.g, c.b));
+          sum += c * max(0.0, top - 1.05) / max(top, 0.001);
+        }
+        gl_FragColor = vec4(sum / 16.0, 1.0);
+      }`);
+    const soften = pass({ map: { value: null }, step: { value: new THREE.Vector2() } }, `
+      uniform sampler2D map; uniform vec2 step; varying vec2 vUv;
+      void main() {
+        vec3 sum = vec3(0.0); float total = 0.0;
+        for (int i = -6; i <= 6; i++) { float k = exp(-float(i * i) / 14.0); sum += k * texture2D(map, vUv + step * float(i)).rgb; total += k; }
+        gl_FragColor = vec4(sum / total, 1.0);
+      }`);
+    const mix = pass({ map: { value: inked.texture }, halo: { value: small[0].texture }, depthMap: { value: raw.depthTexture }, texel: uniforms.texel,
+      near: uniforms.near, far: uniforms.far, glow: { value: 0 }, focus: { value: 0 }, blur: { value: 0 }, edges: { value: 0 } }, `
+      uniform sampler2D map, halo, depthMap; uniform vec2 texel; uniform float near, far, glow, focus, blur, edges; varying vec2 vUv;
+      void main() {
+        float d = texture2D(depthMap, vUv).r;
+        float metres = near * far / (far - d * (far - near));
+        float radius = blur * smoothstep(focus, focus * 1.9, metres);
+        vec3 color = texture2D(map, vUv).rgb;
+        if (radius > 0.35) {
+          for (int i = 1; i <= 12; i++) { float a = float(i) * 2.399; color += texture2D(map, vUv + vec2(cos(a), sin(a)) * sqrt(float(i) / 12.0) * radius * texel).rgb; }
+          color /= 13.0;
+        }
+        color += glow * texture2D(halo, vUv).rgb;
+        color *= 1.0 - edges * smoothstep(0.35, 0.8, length(vUv - 0.5));
+        gl_FragColor = vec4(color, 1.0);
+        #include <colorspace_fragment>
+      }`);
+    const stage = (material: THREE.ShaderMaterial, to: THREE.WebGLRenderTarget | null) => {
+      quad.material = material;
+      renderer.setRenderTarget(to);
+      renderer.render(screen, flat);
+    };
+    return {
+      render(scene: THREE.Scene, camera: THREE.Camera, fx: Fx) {
+        const outlined = quad.material;
+        renderer.setRenderTarget(raw);
+        renderer.render(scene, camera);
+        uniforms.colorMap.value = raw.texture;
+        uniforms.depthMap.value = raw.depthTexture!;
+        stage(outlined, inked);
+        stage(bright, small[0]);
+        soften.uniforms.map.value = small[0].texture;
+        soften.uniforms.step.value.set(1 / small[0].width, 0);
+        stage(soften, small[1]);
+        soften.uniforms.map.value = small[1].texture;
+        soften.uniforms.step.value.set(0, 1 / small[0].height);
+        stage(soften, small[0]);
+        for (const key of ['glow', 'focus', 'blur', 'edges'] as const) mix.uniforms[key].value = fx[key];
+        stage(mix, null);
+        quad.material = outlined;
+        uniforms.colorMap.value = target.texture;
+        uniforms.depthMap.value = target.depthTexture!;
+      },
+      dispose() { for (const t of [raw, inked, ...small]) t.dispose(); },
+    };
+  }
   return {
     resize(width: number, height = Math.round((width * 2) / 3)) {
+      extra?.dispose();
+      extra = null;
       renderer.setSize(width, height, false);
       target.setSize(width, height);
       uniforms.texel.value.set(1 / width, 1 / height);
     },
-    render(scene: THREE.Scene, camera: THREE.PerspectiveCamera | THREE.OrthographicCamera, outline: boolean) {
+    render(scene: THREE.Scene, camera: THREE.PerspectiveCamera | THREE.OrthographicCamera, outline: boolean, fx?: Fx) {
       uniforms.straight.value = camera instanceof THREE.OrthographicCamera;
       uniforms.near.value = camera.near;
       uniforms.far.value = camera.far;
       uniforms.strength.value = outline ? 1 : 0;
+      if (fx) return (extra ??= makeEffects()).render(scene, camera, fx);
       renderer.setRenderTarget(target);
       renderer.render(scene, camera);
       renderer.setRenderTarget(null);

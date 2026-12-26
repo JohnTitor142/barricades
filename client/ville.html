@@ -14,11 +14,16 @@
     #stick { display: none; position: absolute; left: 0; top: 0; width: 0; height: 0; } body.touch #stick.held { display: block; }
     #stick::before, #stick i { content: ''; position: absolute; border-radius: 50%; border: 2px solid #f1e3c4; background: #15120f66; width: 112px; height: 112px; margin: -58px; } #stick i { width: 50px; height: 50px; margin: -27px; background: #e8ddc866; }
     #stick.sprint::before { border-color: #f1cf7a; }
+    #ambiance { position: absolute; left: 16px; bottom: 14px; display: flex; gap: 6px; align-items: center; text-shadow: 0 1px 2px #000; }
+    #ambiance button { min-height: 40px; padding: 6px 12px; background: #2a241e; color: inherit; border: 1px solid #6b5a45; border-radius: 4px; font: inherit; cursor: pointer; }
+    #ambiance button[aria-pressed=true] { background: #6b4a1e; border-color: #f1cf7a; }
+    @media (max-width: 700px) { #ambiance { bottom: auto; top: 110px; flex-direction: column; align-items: flex-start; } }
   </style>
 </head>
 <body>
   <canvas id="view"></canvas>
   <div id="town"></div>
+  <div id="ambiance"><span id="rate"></span></div>
   <div id="stick"><i></i></div>
   <div id="pad" hidden><button id="pad-track"></button></div>
   <div id="loading">Ouverture du bourg…</div>

@@ -5,6 +5,7 @@ import { stable } from '../maquette3d/cheval.ts';
 import { Chasseur } from '../maquette3d/chasseur.ts';
 import { addGhost, between, createPixelRenderer, loadActors } from '../maquette3d/scene.ts';
 import { Tactile } from '../maquette3d/tactile.ts';
+import { Ambiance, MODES } from './ambiance.ts';
 import { Bourg } from './bourg.ts';
 
 const $ = (id: string) => document.getElementById(id)!;
@@ -26,6 +27,13 @@ async function visit(): Promise<void> {
     planned: (on) => { if (on && document.pointerLockElement) document.exitPointerLock(); },
   });
   const { view } = bourg;
+  const ambiance = new Ambiance(bourg.scene);
+  const choose = (mode: number) => {
+    ambiance.use(mode);
+    for (const [i, button] of [...$('ambiance').querySelectorAll('button')].entries()) button.ariaPressed = String(i === mode);
+  };
+  $('ambiance').prepend(...MODES.map((name, i) => Object.assign(document.createElement('button'), { type: 'button', tabIndex: -1, textContent: `${i + 1} · ${name}`, onclick: () => choose(i) })));
+  choose(0);
 
   const keys = new Set<string>();
   const touch = new Tactile(canvas, { press: () => {}, look: (dx, dy) => { if (!bourg.plan) view.look(dx, dy, 1); }, zoom: (k) => view.scale(k), changed: () => {} });
@@ -40,6 +48,8 @@ async function visit(): Promise<void> {
   canvas.addEventListener('wheel', (e) => { e.preventDefault(); view.zoom(Math.sign(e.deltaY)); }, { passive: false });
   addEventListener('keydown', (e) => {
     if (e.code.startsWith('Arrow') || e.code === 'Space') e.preventDefault();
+    const mode = ['Digit1', 'Digit2', 'Digit3'].indexOf(e.code);
+    if (mode >= 0) choose(mode);
     if (e.code === 'KeyP' && !e.repeat) bourg.showPlan(!bourg.plan);
     keys.add(e.code);
   });
@@ -64,6 +74,7 @@ async function visit(): Promise<void> {
   resize();
   let last = performance.now();
   let rest = 0;
+  let [drawn, since] = [0, last]; // images par seconde, pour juger le coût des effets
   const frame = (now: number) => {
     const ms = Math.min(100, now - last);
     last = now;
@@ -71,12 +82,14 @@ async function visit(): Promise<void> {
     between.k = rest / TICK;
     bourg.note = bourg.plan ? 'Le point rouge, c’est toi' : touch.on ? 'Pouce gauche : bouger · droit : regarder'
       : document.pointerLockElement ? 'ZQSD ou flèches : bouger · Maj : sprinter · molette : zoom · P : plan · Échap : souris' : 'Clique dans l’image pour tourner la vue à la souris, ou fais glisser';
-    bourg.draw(ms, pixels);
+    bourg.draw(ms, pixels, true, ambiance.frame(now, bourg.hero.seen, view.camera.position));
+    drawn++;
+    if (now - since >= 1000) { $('rate').textContent = `${Math.round((drawn * 1000) / (now - since))} images/s`; [drawn, since] = [0, now]; }
     requestAnimationFrame(frame);
   };
   requestAnimationFrame(frame);
   $('loading').hidden = true;
-  Object.assign(window, { ville: { view, folk: bourg.folk, look: (ms: number) => { for (let i = 0; i < 4; i++) bourg.aim(ms / 4); return { far: view.camera.position.distanceTo(bourg.hero.seen), lost: bourg.hiddenNow }; }, get place() { return bourg.place; }, go: (x: number, z: number, y: number) => bourg.go(x, z, y), showPlan: (on: boolean) => bourg.showPlan(on) } });
+  Object.assign(window, { ville: { view, choose, folk: bourg.folk, look: (ms: number) => { for (let i = 0; i < 4; i++) bourg.aim(ms / 4); return { far: view.camera.position.distanceTo(bourg.hero.seen), lost: bourg.hiddenNow }; }, get place() { return bourg.place; }, go: (x: number, z: number, y: number) => bourg.go(x, z, y), showPlan: (on: boolean) => bourg.showPlan(on) } });
 }
 
 visit().catch((e: unknown) => { $('loading').textContent = `Impossible d’ouvrir le bourg : ${e instanceof Error ? e.message : String(e)}`; });
