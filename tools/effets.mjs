@@ -77,7 +77,7 @@ try {
       const m = window.maquette3d;
       const [parts, run] = [m.sim.sheet.parts.map((p) => p.id), (n) => { for (let i = 0; i < n; i++) { m.hero.h.hp = 100; m.step(1000 / 60); } }];
       try {
-        for (const zone of [...new Set(m.parts().map((p) => p.name))]) { m.sim.wounds.open = { zone, left: 300, worn: 0 }; run(25); m.sim.wounds.open = null; run(3); }
+        for (const zone of m.sim.sheet.wound ? new Set(m.parts().map((p) => p.name)) : []) { m.sim.wounds.open = { zone, left: 300, worn: 0 }; run(25); m.sim.wounds.open = null; run(3); }
         for (const kind of ['poison', 'paralysie', 'sommeil', 'explosion']) { m.sim.ailing.flare = { n: m.sim.ailing.flare.n + 1, kind, part: m.parts()[0].name }; run(20); }
         for (const part of parts) { m.sim.wear[part] = 1; run(30); }
         const missing = parts.filter((p) => !m.state().shown.includes(p));
