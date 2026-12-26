@@ -13,3 +13,6 @@ export const START_GOLD = 60;
 export const MOST_GOLD = 99_999;
 /** Une commande du panneau des primes : cette part de la prime d'une victoire sur ce monstre (primes.ts). */
 export const ORDER_SHARE = 0.8;
+export const TROPHY_SHARE = 0.5; // son trophée, sûr à chaque victoire
+/** Changer une commande : ce prix la première fois de la journée, puis autant de plus à chaque fois. */
+export const SWAP_PRICE = 10;

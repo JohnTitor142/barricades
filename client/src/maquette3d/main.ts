@@ -40,8 +40,8 @@ import { Preview } from './apercu.ts';
 import { Vault } from './coffre.ts';
 import { mountAccount } from './compte.ts';
 import { MATERIALS } from '../../../shared/src/content/materials.ts';
-import { mountOrders } from './primes.ts';
-import { ORDERS, ready } from '../../../shared/src/primes.ts';
+import { mountOrders, renew } from './primes.ts';
+import { ORDERS, pending, ready } from '../../../shared/src/primes.ts';
 import { mountTavern } from './taverne.ts';
 import { type Lieu, Satchel } from './sac.ts';
 import { Arrows, type Struck } from './fleches.ts';
@@ -364,7 +364,7 @@ async function start(): Promise<void> {
     showControls();
   });
   mountTavern(vault, (paid) => { sound.play(paid ? 'butin' : 'clic'); satchel.show(); });
-  mountOrders(vault, (paid) => { sound.play(paid ? 'butin' : 'clic'); satchel.show(); showProgress(); }, (foe) => satchel.hunt(foe));
+  mountOrders(vault, () => { sound.play('butin'); satchel.show(); showProgress(); }, (foe) => satchel.hunt(foe));
   const preview = new Preview($<HTMLCanvasElement>('preview'), dressed, (root, look) => wear(root, wardrobe, look).length > 0);
   let lasted = 0; // durée du combat (ms)
   let paid = new Set<string>(); // butin de ce combat déjà reçu
@@ -1208,9 +1208,9 @@ async function start(): Promise<void> {
         if (id === 'echoppe') return { text: `Ta sacoche est remplie à chaque chasse : ${POTIONS.petite.count} petites et ${POTIONS.grande.count} grandes potions. Ici, légumes et épices pour cuisiner.`, act: `${key}voir l’étal` };
         if (id === 'primes') {
           const { save } = vault;
-          const held = save.orders.flatMap((m) => (m ? [m] : []));
+          const held = pending(save);
           const due = held.filter((m) => ready(save, m));
-          return { text: due.length ? `À livrer : ${due.map((m) => `${ORDERS[m].n} × ${MATERIALS[m].name}`).join(', ')}.` : held.length ? `Commandes pour toi : ${held.length}.` : 'Rien pour l’instant : reviens après une victoire.', act: `${key}voir le panneau` };
+          return { text: due.length ? `À livrer : ${due.map((m) => `${ORDERS[m].n} × ${MATERIALS[m].name}`).join(', ')}.` : held.length ? `Commandes pour toi : ${held.length}.` : 'Tout est livré ! De nouvelles commandes arrivent demain.', act: `${key}voir le panneau` };
         }
         if (id !== 'portail') return { text };
         if (!bestiary.has(chosen('foe'))) return { text: 'Choisis d’abord un monstre au comptoir de quête.' };
@@ -1290,6 +1290,7 @@ async function start(): Promise<void> {
   /** Le combat est joué, et la récolte finie. */
   const settled = () => Boolean(over) && !gather;
   function openMenu(): void {
+    renew(vault); // la page est peut-être ouverte depuis hier
     halted = true;
     openedAt = performance.now();
     if (held()) document.exitPointerLock();
@@ -2250,7 +2251,7 @@ async function start(): Promise<void> {
   });
   vault.onchange = () => { satchel.show(); account(); showProgress(); };
   if (vault.name) $('pseudo').value = vault.name;
-  void vault.refresh();
+  void vault.refresh().then(() => { if (renew(vault)) vault.onchange(); }); // d'abord le serveur : le panneau du jour y est peut-être déjà
 
   let last = performance.now();
   let rest = 0;

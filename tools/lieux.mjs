@@ -21,7 +21,7 @@ async function visit(name, options) {
   page.setDefaultTimeout(8000);
   page.on('pageerror', (e) => say('sans erreur', false, e.message));
   await page.addInitScript((bag) => {
-    localStorage.setItem('sac', JSON.stringify({ v: 1, bag: { ...bag, minotaure_corne: 3 }, orders: ['minotaure_corne', 'crapaud_nenuphar', 'vouivre_gemme'], made: ['vouivre_casque'], worn: {}, xp: 0, gold: 230, taught: ['vu'], food: { rouge: 3, carapace: 1 } }));
+    localStorage.setItem('sac', JSON.stringify({ v: 1, bag: { ...bag, minotaure_corne: 3 }, orders: { day: Math.floor((Date.now() - new Date().getTimezoneOffset() * 60_000) / 86_400_000), list: ['minotaure_corne', 'crapaud_nenuphar', 'cuir', 'cocatrix_crete', 'crapaud_pustule', 'minotaure_hache'], done: [], swaps: 0 }, made: ['vouivre_casque'], worn: {}, xp: 0, gold: 230, taught: ['vu'], food: { rouge: 3, carapace: 1 } }));
     const draw = window.requestAnimationFrame.bind(window);
     window.requestAnimationFrame = (f) => setTimeout(() => draw(f), 150); // sans carte graphique, la page ne répondrait plus
   }, cost);
@@ -123,11 +123,16 @@ async function visit(name, options) {
   await page.waitForTimeout(300);
   shown = await seen('board', 'shop', 'tavern', 'outfit', 'foe', 'lobby', 'purse', 'back');
   say('panneau : les commandes seules', shown.join() === 'board,purse,back', shown.join());
-  say('panneau : rien ne se chevauche ni ne dépasse', !(await clashes()).length && await page.evaluate(() => [...document.querySelectorAll('.order button')].every((b) => { const r = b.getBoundingClientRect(); return r.bottom <= innerHeight && r.right <= innerWidth && b.scrollWidth <= b.clientWidth + 1; })), (await clashes()).join(' ; '));
+  say('panneau : rien ne se chevauche ni ne dépasse', !(await clashes()).length && await page.evaluate(() => document.querySelectorAll('.order').length === 6 && [...document.querySelectorAll('.order button')].every((b) => { const r = b.getBoundingClientRect(); return r.right <= innerWidth && b.scrollWidth <= b.clientWidth + 1; })), (await clashes()).join(' ; '));
   await snap('primes');
   await press('.order [data-do=deliver]');
-  say('panneau : livré, payé, place libre', await page.evaluate(() => { const { gold, bag, orders } = window.maquette3d.vault.save; return gold === 120 && !bag.minotaure_corne && orders[0] === null && document.querySelectorAll('.order.empty').length === 2; }));
-  await press('.order [data-do=hunt]');
+  say('panneau : livrée et payée, elle ne revient pas', await page.evaluate(() => { const { gold, bag, orders } = window.maquette3d.vault.save; return gold === 120 && !bag.minotaure_corne && orders.done.join() === 'minotaure_corne' && document.querySelectorAll('.order.paid').length === 1; }));
+  const costs = () => page.evaluate(() => [window.maquette3d.vault.save.gold, document.querySelector('.order [data-do=swap]').textContent.trim()].join(' '));
+  await press('.order [value=cuir][data-do=swap]');
+  const first = await costs();
+  await press('.order [value=cocatrix_crete][data-do=swap]');
+  say('panneau : changer coûte 10, puis 20, puis 30', first === '110 Changer−20' && await costs() === '90 Changer−30' && await page.evaluate(() => { const { list } = window.maquette3d.vault.save.orders; return new Set(list).size === 6 && !list.includes('cocatrix_crete'); }), `${first} ; ${await costs()}`);
+  await press('.order [value=crapaud_nenuphar][data-do=hunt]');
   say('panneau : « Chasser » mène au monstre, qui rappelle la commande', await page.evaluate(() => document.getElementById('menu').dataset.lieu === 'quetes' && /Crapaud/.test(document.querySelector('#beast h3').textContent) && /Commande/.test(document.querySelector('#beast .wanted').textContent)));
   await press('#back');
 

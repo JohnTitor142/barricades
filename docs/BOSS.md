@@ -640,10 +640,11 @@ lignes droites : un village le long d'une rivière, un pont, de quoi faire sur l
 
 ### Panneau des primes : commandes personnelles (demandé et fait le 26/12/2026, EN ATTENTE d'avis, PAS en ligne)
 - Demandé : des quêtes personnelles, où l'on rapporte des parties d'un monstre pour les revendre au panneau.
-- Trois commandes par joueur, sur trois monstres ouverts différents (`shared/src/primes.ts`). Quantité : une de plus que ce qu'une casse donne (2 à 4). Prix : 80 % de la prime d'une victoire sur ce monstre (100, 140, 210, 290). Jamais une gemme.
-- Rien à accepter : ce qu'on a déjà compte. Livrée ou refusée, la place reste vide jusqu'à la prochaine VICTOIRE : une réserve pleine ne se vide donc pas d'un coup.
+- Six commandes par joueur (`shared/src/primes.ts`), monstres ouverts seulement, aussi variés que possible. Quantité : une de plus que ce que le monstre donne d'un coup (2 à 4). Prix : 80 % de la prime d'une victoire pour une partie à casser (100, 140, 210, 290), 50 % pour son trophée (60, 90, 130, 180). Jamais une gemme.
+- Rien à accepter : ce qu'on a déjà compte. Règle voulue : une commande livrée ne revient qu'au renouvellement du jour, à minuit, heure du joueur. Ce jour-là les six sont neuves, même celles qui n'étaient pas livrées (MON choix).
+- Règle voulue : changer une commande en attente coûte 10 écus, puis 20, 30… Le prix repart à 10 chaque jour (MON choix). Une commande livrée ne se change pas, et ne peut pas revenir par un changement.
 - « Chasser » ouvre le comptoir sur ce monstre. La commande est rappelée sur sa fiche, et le bilan dit ce qui est prêt à livrer.
-- Sauvegarde : `orders` (le matériau voulu, ou null). Tirage fourni par la durée de la chasse et l'expérience ; une sauvegarde d'avant en reçoit trois, tirées de sa progression.
+- Sauvegarde : `orders` (jour, liste, livrées, nombre de changements). La page fournit le jour et le hasard, `shared/` reste pur. Deux appareils : le jour le plus récent l'emporte, et ce qui est livré quelque part l'est partout.
 - `LATER` (`loot.ts`) : un nouveau champ de sauvegarde s'ajoute à cette liste, le serveur ET la page protègent alors les anciennes versions tout seuls.
 
 #### Idées de l'utilisateur pour plus tard, RIEN n'est fait

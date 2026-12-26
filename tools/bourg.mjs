@@ -73,6 +73,8 @@ try {
   await until(a, () => /prêt/.test(document.querySelector('.town-card button').textContent));
   await a.keyboard.press('KeyF');
   await a.evaluate(() => { const { vault } = window.maquette3d; vault.save = { ...vault.save, gold: 30, meal: 'rouge+chou+sel' }; });
+  const [mine, his] = await Promise.all([a, b].map((p) => p.evaluate(() => window.maquette3d.vault.save.orders.list)));
+  check('six commandes chacun, pas les mêmes', mine.length === 6 && his.length === 6 && mine.join() !== his.join());
   check('le premier prêt attend l’autre, qui le sait', await until(b, () => /1\/2 au portail · on attend toi/.test(document.querySelector('.town-news').textContent)), await text(b, '.town-news'));
   await snap(b, 'portail');
   await b.waitForTimeout(3500);

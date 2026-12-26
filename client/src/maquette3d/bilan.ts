@@ -6,7 +6,7 @@ import { FOODS } from '../../../shared/src/content/vivres.ts';
 import { MATERIALS, gemOf } from '../../../shared/src/content/materials.ts';
 import { type Bag, type Save, canMake } from '../../../shared/src/loot.ts';
 import { mealOf } from '../../../shared/src/content/repas.ts';
-import { ORDERS, ready } from '../../../shared/src/primes.ts';
+import { ORDERS, pending, ready } from '../../../shared/src/primes.ts';
 import { LEVEL_XP, levelOf, openFoes, payOf } from '../../../shared/src/rank.ts';
 import type { Hunter, Tally } from '../../../shared/src/tally.ts';
 import { clock, foeName } from './bestiaire.ts';
@@ -39,7 +39,7 @@ export function showReport(h: Hunted): void {
   const known = openFoes(before);
   const opened = openFoes(after).filter((id) => !known.includes(id));
   const makes = Object.keys(ITEMS).filter((id) => canMake(after, id) && !canMake(before, id));
-  const orders = after.orders.filter((id): id is string => Boolean(id) && ready(after, id!));
+  const orders = pending(after).filter((id) => ready(after, id));
   const best = (k: keyof Tally) => Math.max(...h.team.map((p) => p.tally[k]));
   const team = h.team.length > 1;
   const bag = (title: string, loot: Bag) => (Object.keys(loot).length ? `<h4>${title}</h4><ul class="spoils">${Object.entries(loot).map(([id, n]) => `<li${id === gemOf(foe) ? ' class="gem"' : ''}>${FOODS[id] ? dish(id) : icon(id)}<span>${(MATERIALS[id] ?? FOODS[id]).name}</span><b>×${n}</b></li>`).join('')}</ul>` : '');
