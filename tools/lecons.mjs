@@ -87,6 +87,7 @@ const play = (page, kind, whole) => page.evaluate(async ({ kind, whole }) => {
         else if (there && (!busy || phase === 'recovery')) input.left = true;
       } else input.aim = Math.atan2(-fromBoss[1], -fromBoss[0]);
     }
+    if (h.action === 'duel') Object.assign(input, { left: Math.floor(times[now.id] * 7) !== Math.floor((times[now.id] - T / 1000) * 7), leftHeld: false }); // bras de fer : 7 appuis par seconde
     m.play(input);
     m.step(T);
   }

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { beginAttack, createBoss, hurtBoss, moveBoss, parry } from '../src/boss.ts';
+import { beginAttack, beginDuel, createBoss, hurtBoss, moveBoss, parry, settleDuel, tickAttack } from '../src/boss.ts';
 import { BEHEMOTH, VOUIVRE } from '../src/content/bosses.ts';
 import { bruise, createWounds, seenWounds, tickWounds, woundFactor, woundNeed, woundView } from '../src/wound.ts';
 
@@ -122,17 +122,33 @@ test('garde parfaite : ni un jet de flammes, ni un piqué, ni un cri ne se repou
   }
 });
 
-test('duel de force : il coupe l’attaque, d’autant plus longtemps que l’arme était chargée ; à pleine charge, il renverse', () => {
-  const opening = (level: number) => {
+test('duel de force : l’attaque se fige et il fait face ; vaincu, il est renversé, vainqueur, il reprend sa chasse', () => {
+  const prey = [{ id: 1, x: 9, y: 0, alive: true }];
+  for (const won of [true, false]) {
     const b = createBoss(VOUIVRE, 1);
+    assert.equal(beginDuel(b, 1), false, 'il n’attaque pas');
     beginAttack(b, 'bite');
-    assert.equal(parry(b, 0, 9, level), true);
-    assert.equal(b.attack, null);
-    assert.equal(b.stagger.left > 0, level === 3);
-    assert.ok(b.stagger.buildup > 0 && b.stagger.stuns === 0); // la jauge monte, sans compter pour un étourdissement
-    let ms = 0;
-    for (; b.reel || b.stagger.left > 0; ms += T) moveBoss(b, [{ id: 1, x: 0, y: 9, alive: true }], T);
-    return ms;
-  };
-  assert.ok(opening(1) < opening(2) && opening(2) >= 1500 && opening(3) >= 3000);
+    b.time = 700;
+    assert.equal(beginDuel(b, 1), true);
+    assert.equal(beginDuel(b, 2), false, 'un seul à la fois');
+    for (let t = 0; t < 1000; t += T) { moveBoss(b, prey, T); tickAttack(b, T, prey); }
+    assert.equal(b.time, 700);
+    assert.ok(Math.abs(b.facing - Math.atan2(9 - b.x, -b.y)) < 0.01);
+    assert.equal(settleDuel(b, 2, true), false, 'ce n’est pas le sien');
+    assert.equal(settleDuel(b, 1, won), true);
+    assert.deepEqual([b.attack, b.duel, b.duels, b.stagger.left > 2500, b.stagger.stuns], [null, null, Number(won), won, 0]);
+  }
+});
+
+test('duel de force : si son chasseur disparaît, ou si un autre renverse le monstre, il ne reste pas figé', () => {
+  const b = createBoss(VOUIVRE, 1);
+  beginAttack(b, 'bite');
+  beginDuel(b, 1);
+  for (let t = 0; t < 7000 && b.duel; t += T) moveBoss(b, [], T);
+  assert.deepEqual([b.duel, b.attack, b.duels], [null, null, 0]);
+  beginAttack(b, 'bite');
+  beginDuel(b, 1);
+  b.stagger.buildup = 1e6;
+  assert.equal(hurtBoss(b, 10, 2, { part: 'tête', back: false }), true);
+  assert.equal(b.duel, null);
 });

@@ -120,6 +120,10 @@
     #quest .go { flex-direction: column; margin: 0; gap: 8px; } #quest .go button { flex: 1; padding: 8px 22px; }
     @media (max-width: 1080px) { #shelves { grid-template-columns: 1fr; height: auto; } #shelves > div { height: auto; max-height: 60vh; } }
     @media (max-width: 860px) { #foe { grid-template-columns: 1fr; } #beast { height: auto; } #outfit { grid-template: none / 1fr; } #quest, #top { flex-direction: column; } #account { justify-content: flex-start; } }
+    #duel { position: absolute; left: 50%; bottom: 96px; transform: translateX(-50%); width: min(460px, 62vw); text-align: center; pointer-events: none; z-index: 3; } #duel[hidden] { display: none; }
+    #duel b { font: 700 24px Georgia, serif; color: #ffe9b8; letter-spacing: 2px; text-shadow: 0 2px 4px #000, 0 0 14px #ffb638; } #duel span { display: inline-block; margin-top: 6px; font-weight: 700; font-size: 18px; color: #fff; text-shadow: 0 1px 3px #000, 0 0 6px #000; animation: duel-go .28s infinite alternate; }
+    #duel-bar { position: relative; height: 22px; margin-top: 4px; background: linear-gradient(#b8301f, #7d1a12); border: 2px solid #f1cf7a; box-shadow: 0 0 16px #000a; } #duel-push { position: absolute; inset: 0 auto 0 0; background: linear-gradient(#ffe9a0, #f0a92c); border-right: 4px solid #fff; box-shadow: 0 0 14px #ffd060; } #duel.losing #duel-bar { border-color: #ff5a40; }
+    @keyframes duel-go { to { transform: scale(1.09); color: #ffe08a; } } body.touch #duel { bottom: 10px; } body.duel :is(#stick, #pad [data-press]:not([data-press="left"])) { visibility: hidden; } body.duel :is(#combo, #keys, #flasks, #steed, #spells) { visibility: hidden; }
     #hint { display: block; font-size: 17px; color: #ffe08a; }
     #hero-hp { background: #c2453a; } #stamina { background: #6fa052; } #meter { background: #c9863a; } #meter.full { background: #ffe08a; box-shadow: 0 0 8px #ffb638; } .bar[hidden] { display: none; } #hero-lost { background: #f0d9a8; transition: width .6s .3s ease-out; }
     #combo { position: absolute; right: 14px; top: 14px; width: min(260px, 26vw); box-sizing: border-box; padding: 8px 10px; background: #15120fb8; border-radius: 6px; font-size: 14px; }
@@ -322,7 +326,8 @@
     <canvas id="view"></canvas>
     <div id="hud">
       <div id="boss-bar"><span id="boss-name"></span><div class="bar"><i id="boss-lost"></i><i id="boss-hp"></i></div><div class="bar" id="stagger-bar"><i id="stagger"></i></div><div id="parts"></div><div id="ailments"></div><div id="wound" hidden><span></span><b><i></i></b></div><span id="weak"></span></div>
-      <div id="hero-bar"><div id="flasks">
+      <div id="duel" hidden><b>DUEL DE FORCE</b><div id="duel-bar"><i id="duel-push"></i></div><span id="duel-say"></span></div>
+        <div id="hero-bar"><div id="flasks">
           <div class="spell" title="Petite potion"><span data-ico="petite"></span><b></b><kbd>1</kbd></div>
           <div class="spell" title="Grande potion"><span data-ico="grande"></span><b></b><kbd>2</kbd></div>
         </div><div id="steed" class="spell" title="Ton cheval"><svg viewBox="0 0 34 34"><path d="M9 28V15a8 8 0 0 1 16 0v13h-4.500V15.500a3.500 3.500 0 0 0-7 0V28zM11 22v.1M11 16v.1M23 22v.1M23 16v.1"/></svg><i></i><kbd>C</kbd></div><b id="hint"></b><div id="vitals"><span id="lives"></span><div class="bar"><i id="hero-lost"></i><i id="hero-hp"></i></div><div class="bar thin"><i id="stamina"></i></div><div class="bar thin" hidden><i id="meter"></i></div></div>

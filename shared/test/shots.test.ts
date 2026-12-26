@@ -92,7 +92,7 @@ test('étourdi : jamais en plein vol, et la jauge attend le prochain coup à la 
   const b = createBoss(VOUIVRE, 3);
   beginAttack(b, 'dive');
   b.time = 2000;
-  assert.equal(hurtBoss(b, 2000, 1, HEAD), false);
+  assert.equal(hurtBoss(b, 0.27 * b.full, 1, HEAD), false);
   b.time = 4000; // cornes plantées
   assert.equal(hurtBoss(b, 10, 1, HEAD), true);
 });

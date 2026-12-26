@@ -236,6 +236,7 @@ try {
         if (human && !bold && !s.stun && !reel && !m.sim.tired) Object.assign(input, { left: false, right: false, leftHeld: false, burst: false });
         const n = m.struck.length;
         const gash = m.sim.wounds.open;
+        if (h.action === 'duel') Object.assign(input, { roll: false, burst: false, rightHeld: false, left: Math.floor(t / 150) !== Math.floor((t - T) / 150) }); // bras de fer : 6,7 appuis par seconde
         m.play(input);
         m.step(T);
         moods[m.sim.rage ? 'rage' : m.sim.tired ? 'tired' : 'calm'] += T / 1000;

@@ -3,7 +3,7 @@ import type { AddressInfo } from 'node:net';
 import { test } from 'node:test';
 import { WebSocket } from 'ws';
 import { beginAttack, createBoss } from '../../shared/src/boss.ts';
-import { BOSSES } from '../../shared/src/content/bosses.ts';
+import { LENGTH, BOSSES } from '../../shared/src/content/bosses.ts';
 import { BOURG } from '../../shared/src/content/bourg.ts';
 import { spawn } from '../../shared/src/ville.ts';
 import { COOP } from '../../shared/src/coop.ts';
@@ -81,12 +81,12 @@ test('salon : créer, rejoindre avec le code, plein à 4, refus clairs', () => {
 
 test('salon : à plusieurs le monstre a plus de points de vie ; les coups de chacun comptent jusqu’à la victoire', () => {
   const { bots: [a, b], room, run } = fight();
-  assert.equal(a.last('go')!.hp, Math.round(3700 * 1.7));
+  assert.equal(a.last('go')!.hp, Math.round(3700 * LENGTH * 1.7));
   a.say({ t: 'hit', damage: 300, part: 'tête', x: 0, y: 0, h: 1 });
-  assert.equal(room.boss!.hp, 6290 - 300);
+  assert.equal(room.boss!.hp, a.last('go')!.hp - 300);
   assert.equal(b.last('hit')!.damage, 300);
   assert.equal(a.last('hit'), undefined); // il l'a déjà affiché lui-même
-  for (let i = 0; i < 30 && room.boss; i++) b.say({ t: 'hit', damage: 300, part: 'corps', x: 0, y: 0, h: 1 });
+  for (let i = 0; i < 60 && room.boss; i++) b.say({ t: 'hit', damage: 300, part: 'corps', x: 0, y: 0, h: 1 });
   assert.deepEqual([a.last('end')!.won, room.boss, a.last('room')!.fighting], [true, null, true]);
   a.say({ t: 'start' });
   assert.equal(room.boss, null, 'pas pendant la récolte');
@@ -181,21 +181,28 @@ test('altération : le serveur la tient d’après l’arme de chacun, tout le m
   assert.equal(b.last('end')?.won, true);
 });
 
-test('duel de force : il renverse le monstre à pleine charge, mais seulement avec une grande épée et un vrai niveau', () => {
-  const duel = (weapon: string, clash: unknown) => {
-    const { bots: [a, b], run, room } = fight();
+test('duel de force : une grande épée fige le monstre pour tous, et l’issue annoncée vaut pour tous', () => {
+  const duel = (weapon: string) => {
+    const all = fight();
+    const { bots: [a], room } = all;
     a.seat.player.weapon = weapon;
     beginAttack(room.boss!, room.boss!.sheet.attacks.find((x) => x.active.length && !x.flight && !x.steady)!.id);
     a.h.x = room.boss!.x; a.h.y = room.boss!.y + 8;
     a.pose();
-    a.say({ t: 'parry', serial: room.boss!.serial, clash });
-    const down = room.boss!.stagger.left > 0;
-    run(20);
-    return [room.boss!.attack, down, b.last('parry')?.clash];
+    a.say({ t: 'duel', serial: room.boss!.serial });
+    all.run(100);
+    return all;
   };
-  assert.deepEqual(duel('epee', 3), [null, true, 3]);
-  assert.deepEqual(duel('epee', 2), [null, false, 2]);
-  for (const [weapon, clash] of [['lance', 3], ['epee', 9], ['epee', '3'], ['epee', undefined]]) assert.deepEqual(duel(String(weapon), clash), [null, false, 0], `${weapon} ${clash}`);
+  assert.equal(duel('lance').room.boss!.duel, null);
+  for (const won of [true, false]) {
+    const { bots: [a, b], run, room } = duel('epee_vouivre');
+    assert.deepEqual([b.last('duel')?.by, b.last('world')!.duel], [a.seat.player.id, [a.seat.player.id, 0]]);
+    b.say({ t: 'settle', won: true }); // pas le sien
+    assert.ok(room.boss!.duel);
+    a.say({ t: 'settle', won });
+    run(50);
+    assert.deepEqual([b.last('settle')?.won, b.last('world')!.duel, room.boss!.stagger.left > 0], [won, [0, Number(won)], won]);
+  }
 });
 
 test('à terre : un allié le relève sur place, sans perdre de vie', () => {

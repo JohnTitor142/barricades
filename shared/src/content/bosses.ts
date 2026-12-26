@@ -111,9 +111,9 @@ export interface BossSheet {
 
 /** Points de vie selon le nombre de joueurs : un peu moins que proportionnel, à plusieurs on se gêne et on se relève. */
 export const HP_SCALE = [1, 1.7, 2.4, 3];
-/** Durée des combats : multiplie les points de vie de TOUS les monstres. À 1, le robot de tools/duel.mjs gagne en 2 min 15 avec l'équipement du
-    rang d'avant ; on suppose qu'un joueur met 2,5 fois plus, soit 5 à 6 min. À corriger avec les durées réelles du bilan. */
-export const LENGTH = 1;
+/** Durée des combats : multiplie les points de vie de TOUS les monstres. À 1, le robot de tools/duel.mjs gagnait en 2 min 10 et un joueur battait
+    la Vouivre seul en moins de 3 min avec l'arme de départ : trop court. À 2, le robot met 4 min 25 en moyenne. */
+export const LENGTH = 2;
 
 /** Triple morsure : deux coups secs, puis un troisième qui se fait attendre. */
 export const BITES = [750, 1250, 2200];

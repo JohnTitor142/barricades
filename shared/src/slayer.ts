@@ -1,6 +1,7 @@
 // Le chasseur de la version 3D : coups engagés, enchaînements, charge, garde, esquive parfaite, arme rangée ou sortie.
 // L'arme n'est qu'une fiche de valeurs (content/). PUR : il ne connaît pas le monstre. L'appelant demande la zone de
 // la lame (blade) et signale les touches (struck, hurtSlayer) et les attaques traversées en roulant (grazeSlayer).
+import { DUEL, type Duel, strain } from './content/duel.ts';
 import { type ArrowSheet, FELLED, SLAYER, TIRED, type Hit, type Move, type Weapon } from './content/weapon.ts';
 import { type Kit, LEATHER, kitOf } from './content/armor.ts';
 import { CARVE } from './content/harvest.ts';
@@ -46,7 +47,7 @@ export interface Slayer {
   stamina: number;
   staminaWait: number;
   drawn: boolean;
-  action: 'idle' | 'roll' | 'attack' | 'guard' | 'sheathe' | 'hurt' | 'dead' | 'cast' | 'vault' | 'drink' | 'stumble' | 'winded' | 'felled' | 'carve' | 'mount';
+  action: 'idle' | 'duel' | 'roll' | 'attack' | 'guard' | 'sheathe' | 'hurt' | 'dead' | 'cast' | 'vault' | 'drink' | 'stumble' | 'winded' | 'felled' | 'carve' | 'mount';
   t: number; // ticks dans l'action (la charge n'y compte pas)
   move: string | null;
   charge: number; // ticks de charge
@@ -63,6 +64,8 @@ export interface Slayer {
   meter: number; // jauge du coup ultime, de 0 à 1
   primed: number; // ticks de charge déjà acquises par le coup suivant (charge d'épaule, duel de force)
   clashed: boolean; // ce coup a gagné un duel de force : la suite peut partir aussitôt
+  duel: Duel | null; // il tient le monstre au bout de sa lame
+  settled: { won: boolean; lost: number } | null; // le duel vient de finir, à ce pas ; lost : points de vie perdus
   shell: number; // ticks restants d'Écailles
   rest: Record<Slot, number>; // ticks avant de pouvoir relancer chaque sort
   flasks: Record<Flask, number>; // potions restantes
@@ -79,7 +82,7 @@ export interface Slayer {
 
 export function createSlayer(weapon: Weapon, x: number, y: number, facing = 0, kit: Kit = kitOf(LEATHER)): Slayer {
   return { weapon, kit, x, y, facing, pitch: 0, hp: SLAYER.hp, stamina: kit.stamina, staminaWait: 0, drawn: false, action: 'idle', t: 0, move: null, charge: 0,
-    after: '', struck: [], dirX: 1, dirY: 0, grace: 0, guardRest: 0, parried: false, slide: 0, riposte: 0, flow: 0, meter: 0, primed: 0, clashed: false, shell: 0,
+    after: '', struck: [], dirX: 1, dirY: 0, grace: 0, guardRest: 0, parried: false, slide: 0, riposte: 0, flow: 0, meter: 0, primed: 0, clashed: false, duel: null, settled: null, shell: 0,
     rest: { casque: 0, plastron: 0, bottes: 0 }, flasks: { petite: POTIONS.petite.count, grande: POTIONS.grande.count }, thirst: null, knife: false, grazed: false, rolls: 0, calm: 0, tired: false, fling: 0, steed: null, buffer: null };
 }
 
@@ -155,7 +158,7 @@ const holding = (s: Slayer, what: 'armor' | 'guards'): boolean => {
 export const guarding = (s: Slayer): boolean => (s.action === 'guard' && msOf(s.t) >= s.weapon.guard!.raiseMs) || holding(s, 'guards');
 
 export const slayerInvincible = (s: Slayer): boolean =>
-  s.grace > 0 || s.action === 'hurt' || s.action === 'felled' || s.action === 'dead' || rolledThrough(s);
+  s.grace > 0 || s.action === 'duel' || s.action === 'hurt' || s.action === 'felled' || s.action === 'dead' || rolledThrough(s);
 const rolledThrough = (s: Slayer): boolean => s.action === 'roll' && msOf(s.t) >= s.weapon.dodge.iframeFrom && msOf(s.t) < s.weapon.dodge.iframeTo - (s.tired ? TIRED.iframeCut : 0);
 
 function spend(s: Slayer, stamina: number): void {
@@ -371,6 +374,8 @@ function sip(s: Slayer): void {
 /** Un tick de 1/60 s. */
 export function stepSlayer(s: Slayer, input: SlayerInput): void {
   for (const slot of SLOTS) if (s.rest[slot] > 0) s.rest[slot]--; // même à terre
+  s.settled = null;
+  if (s.action === 'duel') { struggle(s, input); return; }
   if (s.action === 'dead') { s.t++; if (s.steed && !stepLoose(s.steed, s.x, s.y)) s.steed = null; return; }
   const w = s.weapon;
   if (s.buffer && --s.buffer.left < 0) s.buffer = null;
@@ -527,14 +532,38 @@ function clashes(s: Slayer, away: number): boolean {
   return since > 0 && since <= ticks(c.ms) && Math.cos(s.facing - away - Math.PI) >= Math.cos(c.half);
 }
 
-/** armor : encaissé ; guard : bloqué ; perfect : garde parfaite ; broken : la garde a cédé ; clash : duel de force gagné. */
+/** Un pas de duel : le monstre pousse, chaque appui sur l'attaque repousse. */
+function struggle(s: Slayer, input: SlayerInput): void {
+  const d = s.duel!;
+  s.t++;
+  d.since++;
+  if (input.left && d.since >= ticks(DUEL.gapMs)) { d.push += DUEL.press; d.since = 0; }
+  if (msOf(s.t) > DUEL.graceMs) d.push -= d.drain * DT;
+  const late = msOf(s.t) >= DUEL.maxMs;
+  if (d.push >= 1 || (late && d.push >= 0.5)) winDuel(s);
+  else if (d.push <= 0 || late) loseDuel(s);
+}
+/** Il l'emporte (ou le monstre lâche prise tout seul) : sa lame achève le coup qu'elle avait commencé, et la suite est déjà chargée. */
+export function winDuel(s: Slayer): void {
+  const { move, charge, at, struck } = s.duel!;
+  const m = s.weapon.moves[move];
+  Object.assign(s, { action: 'attack', move, charge, struck, t: Math.max(at, ticks(m.windup) + ticks(lastHit(m).from)), clashed: true, primed: ticks(s.weapon.clash!.prime), grace: ticks(SLAYER.graceMs), buffer: null, duel: null, settled: { won: true, lost: 0 } });
+  fillMeter(s, s.weapon.ultimate?.clash ?? 0);
+}
+function loseDuel(s: Slayer): void {
+  const { blow, away, fells } = s.duel!;
+  Object.assign(s, { action: 'idle', duel: null });
+  s.settled = { won: false, lost: hurtSlayer(s, blow, away, Math.max(fells, DUEL.fells)).lost };
+}
+
+/** armor : encaissé ; guard : bloqué ; perfect : garde parfaite ; broken : la garde a cédé ; clash : un duel de force commence. */
 export type Outcome = 'clash' | 'armor' | 'guard' | 'perfect' | 'broken' | 'hurt' | 'dead';
 
-/** Une attaque l'atteint et le pousse vers `away`. `solid` : on peut la briser (repels dans boss.ts). `fells` : elle le projette d'autant de mètres et le met à terre. `lost` = points de vie perdus. */
-export function hurtSlayer(s: Slayer, blow: number, away: number, fells = 0, solid = false): { outcome: Outcome; lost: number } {
+/** Une attaque l'atteint et le pousse vers `away`. `solid` : on peut la briser (repels dans boss.ts). `fells` : elle le projette d'autant de mètres et le met à terre. `won` : duels qu'il a déjà perdus. `lost` = points de vie perdus. */
+export function hurtSlayer(s: Slayer, blow: number, away: number, fells = 0, solid = false, won = 0): { outcome: Outcome; lost: number } {
   if (solid && clashes(s, away)) {
-    Object.assign(s, { clashed: true, primed: ticks(s.weapon.clash!.prime) });
-    fillMeter(s, s.weapon.ultimate?.clash ?? 0);
+    s.duel = { push: DUEL.start[chargeLevel(s)], drain: strain(won), since: 0, blow, away, fells, move: s.move!, charge: s.charge, at: s.t, struck: s.struck };
+    Object.assign(s, { action: 'duel', t: 0, move: null, charge: 0, buffer: null, facing: away + Math.PI });
     return { outcome: 'clash', lost: 0 };
   }
   const damage = blow * s.kit.taken * (s.shell > 0 ? SCALES.taken : 1);

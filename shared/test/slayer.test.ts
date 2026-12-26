@@ -299,12 +299,12 @@ test('Rupture : chaque arme en a une, qui part après n’importe quel coup, jam
 });
 
 /** Il charge pendant `hold` ms, lâche, puis `wait` ms passent avant que le monstre (en face) le touche. */
-function meet(hold: number, wait: number, { away = Math.PI, solid = true } = {}) {
+function meet(hold: number, wait: number, { away = Math.PI, solid = true, won = 0 } = {}) {
   const s = createSlayer(GREATSWORD, 0, 0);
   go(s, { left: true, leftHeld: true });
   go(s, { leftHeld: true }, MOVES.draw.windup + hold);
   go(s, {}, wait);
-  return { s, ...hurtSlayer(s, 40, away, 0, solid) };
+  return { s, ...hurtSlayer(s, 40, away, 0, solid, won) };
 }
 
 test('épée : un coup sec ne vaut presque rien, l’essentiel est dans la charge', () => {
@@ -313,15 +313,48 @@ test('épée : un coup sec ne vaut presque rien, l’essentiel est dans la charg
   for (const id of ['draw', 'chop', 'strong', 'true']) assert.ok(rate(id, 3) > 3.5 * rate(id, 0), id);
 });
 
-test('duel de force : une charge lâchée dans l’attaque la brise, sans dégât, et la suite part aussitôt, déjà chargée', () => {
+/** Il appuie `rate` fois par seconde jusqu'à la fin du duel. Rend le duel fini et sa durée (ms). */
+function wrestle(s: Slayer, rate: number) {
+  let t = 0;
+  for (; s.action === 'duel'; t++) go(s, { left: Math.floor((t * rate) / 60) !== Math.floor(((t - 1) * rate) / 60) });
+  return { ...s.settled!, ms: (t * 1000) / 60 };
+}
+
+test('duel de force : une charge lâchée dans l’attaque le commence, sans dégât ; rien ne le touche tant qu’il dure', () => {
   const { s, outcome, lost } = meet(500, 100);
-  assert.deepEqual([outcome, lost, s.hp], ['clash', 0, SLAYER.hp]);
-  assert.equal(s.action, 'attack');
+  assert.deepEqual([outcome, lost, s.hp, s.action, slayerInvincible(s)], ['clash', 0, SLAYER.hp, 'duel', true]);
+});
+
+test('duel de force : il faut appuyer vite ; plus la charge était forte, plus il part avec de l’avance', () => {
+  for (const [rate, won] of [[0, false], [3, false], [6, true], [9, true]] as const) assert.equal(wrestle(meet(500, 100).s, rate).won, won, `${rate} appuis par seconde`);
+  assert.ok(wrestle(meet(1300, 100).s, 6).ms < wrestle(meet(500, 100).s, 6).ms);
+  assert.ok(wrestle(meet(500, 100).s, 6).ms > 1500, 'on a le temps de le voir');
+  assert.ok(wrestle(meet(500, 100).s, 60).ms > 350, 'un clic automatique ne gagne pas d’un coup');
+});
+
+test('duel de force : le monstre pousse plus fort à chaque duel perdu, sans devenir imbattable', () => {
+  const after = (won: number, rate: number) => { const { s } = meet(500, 100, { won }); return wrestle(s, rate).won; };
+  assert.deepEqual([after(0, 5.2), after(3, 5.2), after(20, 7)], [true, false, true]);
+});
+
+test('duel de force gagné : sa lame achève son coup, la suite est déjà chargée et la jauge monte', () => {
+  const { s } = meet(500, 100);
+  assert.deepEqual([wrestle(s, 8).won, s.action, slayerPhase(s), chargeLevel(s)], [true, 'attack', 'strike', 1]);
   assert.equal(s.meter, GREATSWORD.ultimate!.clash);
   while (slayerPhase(s) === 'strike') go(s);
   go(s, { left: true }); // bien avant la fin du coup
   assert.equal(s.move, 'strong');
   assert.equal(chargeLevel(s), 2);
+});
+
+test('duel de force perdu : il prend tout le coup et se retrouve par terre', () => {
+  const { s } = meet(500, 100);
+  const { won, lost } = wrestle(s, 0);
+  assert.deepEqual([won, lost, s.hp, s.action], [false, 40, SLAYER.hp - 40, 'felled']);
+  const weak = meet(500, 100).s;
+  weak.hp = 10;
+  wrestle(weak, 0);
+  assert.equal(weak.action, 'dead');
 });
 
 test('duel de force : ni sans charge, ni trop tôt, ni trop tard, ni dans le dos, ni contre un souffle', () => {

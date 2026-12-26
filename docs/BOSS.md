@@ -682,7 +682,7 @@ nécessaire une seule fois par set, arme comprise ; tutoriel contre la Vouivre ;
 
 ### Lot 4 : durée et rythme
 - **Visé** : 5 à 6 min par monstre avec l'équipement du rang d'avant ; 8 à 10 min quand chaque monstre aura ses phases (revue à part). Hypothèse NON vérifiée : un joueur met 2,5 fois le temps du robot. À corriger avec les durées lues dans le bilan.
-- `LENGTH` (`content/bosses.ts`) multiplie les points de vie de TOUS les monstres : une seule valeur à changer si les combats sont trop longs ou trop courts. Le reste est le `hp` de chaque fiche : 3700 (Béhémoth) à 11 900 (Tisseuse).
+- `LENGTH` (`content/bosses.ts`) multiplie les points de vie de TOUS les monstres : une seule valeur à changer si les combats sont trop longs ou trop courts. À 2 depuis l'essai de la grande épée. Le reste est le `hp` de chaque fiche : 3700 (Béhémoth) à 11 900 (Tisseuse).
 - **Rage par moments** (`MOOD`, `monstres/base.ts`) : en passant sous 75, 45 et 20 % de ses points de vie il crie, enrage 45 s, puis est à bout de souffle 12 s (pauses de 2,6 s au lieu de 1,2, gestes lents). Un seuil passé en rage attend la fin de la fatigue ; deux seuils passés d'un coup ne font qu'une rage. Les annonces des attaques ne changent pas. Trois traits sur sa barre de vie ; à bout de souffle, il fume et halète.
 - Plaies : la zone entamée se remet après 8 s d'oubli au lieu de 5, en 20 s au lieu de 10 ; une cicatrice durcit de 35 % au lieu de 50. Étourdissement inchangé : son seuil suit les points de vie.
 - Robot (`duel.mjs`, équipement du rang d'avant), grande épée : 104 à 192 s selon le monstre, 3 à 6 temps forts par minute (rage, fatigue, étourdissement, plaie, partie cassée). Lames 113 à 229 s, lance 79 à 191, arc 67 à 186.
@@ -755,15 +755,24 @@ Demandé : « la plupart des dégâts se font dans les attaques chargées », pr
   Charge : x 2,6 / 5,6 / 10 (avant 1,7 / 2,7 / 4), mêmes 350 / 750 / 1200 ms. Part des coups secs dans un combat du robot contre la Vouivre : 8 à 15 % avant, 2 à 6 % maintenant.
 - **Poids** : préparation 420 -> 540 ms, la lame prend son élan 80 ms avant de toucher (`hits.from`), il ne peut enchaîner que 360 ms après au lieu de 200, et l'épée reste plantée au sol avant qu'il l'arrache.
   `heavy` dans la fiche : frappe qui accélère, arrêt sur image jusqu'à 300 ms (avant 195), monstre bousculé d'un rien (`bump`), poussière et choc sourd au sol (`thud`).
-- **Duel de force** (`clash`) : une charge de niveau 1 au moins, lâchée dans l'attaque (elle doit arriver dans les 260 ms), de face. Aucun dégât, l'attaque est coupée, la suite part aussitôt, déjà chargée au niveau 2.
+- **Duel de force** (`clash`) : une charge de niveau 1 au moins, lâchée dans l'attaque (elle doit arriver dans les 260 ms), de face, bloque les deux : c'est un bras de fer, voir « Duel de force : bras de fer » plus bas.
   Le monstre chancelle ; à pleine charge il est RENVERSÉ 3 s. Aucune limite de fréquence, comme pour la garde parfaite. Ni tir, ni souffle, ni piqué (`repels`).
 - **Charge d'épaule** : le coup suivant garde la moitié de la charge. **Balayage** puis clic gauche : directement l'entaille puissante.
 - **Jauge et Brise-montagne** (`ultimate`) : barre orange sous l'endurance ; une charge donne 5 / 11 / 20 %, un preshot 8 % de plus, un duel 25 %. Pleine : F, deux frappes, 528 dégâts, il encaisse sans broncher.
   Avec une plaie ouverte à portée, F reste la Rupture. Sans plaie, la Rupture ne vaut plus que 45 % (elle dépassait tous les coups secs).
 - **Durée des combats** (robot, 24 monstres comparables) : 138 s avant, 128 s après, donc les points de vie n'ont pas bougé. Les 27 sont battus.
   Vouivre : 91 à 153 s ; en cherchant les duels, 124 à 174 s, et un combat perdu sur quatre : un duel raté se paie. Chiffres très variables, 4 combats chacun.
-- Coop : le duel passe par le message `parry` (`clash` = niveau de charge), `PROTOCOL` 20 (19 : la monture). Plafond de dégâts d'un coup au serveur : 3000. Bilan : « Gardes parfaites et duels ».
+- `PROTOCOL` 20 (19 : la monture). Plafond de dégâts d'un coup au serveur : 3000. Bilan : « Gardes parfaites et duels ».
 - Tutoriel : deux leçons de plus (`epee-duel`, `epee-ultime`). Robot : `node tools/duel.mjs vouivre epee 400 - - rang duels`.
+
+### Duel de force : bras de fer
+Demandé après essai : le premier duel n'était « qu'un énorme coup ». Maintenant : la caméra se met de côté, tout près, lame contre gueule, et on clique vite.
+- Règles (`content/duel.ts`, `slayer.ts`) : le duel part à 40 % (50 à 60 % avec une grosse charge). Chaque clic gauche pousse, le monstre repousse. Il faut environ 4,5 clics par seconde pour tenir : 3 perdent, 6 gagnent. Sans cliquer, perdu en 1,5 s. 4,5 s au plus.
+- Gagné : monstre renversé 3 s, coup porté, suite déjà chargée, jauge +25 %. Perdu : projeté à 6 m et dégâts de l'attaque. Chaque duel perdu par le monstre le rend 12 % plus fort au suivant (36 % au plus) : on ne le renverse pas en boucle.
+- Le monstre ne fait rien d'autre pendant ce temps ; rien ne peut toucher celui qui tient, les alliés frappent librement.
+- Pose : chaque monstre la trouve seul dans ses attaques (`Actor.findStance`) : l'instant où sa gueule (à défaut un membre) arrive à hauteur de lame ; trop grand, il se penche. La caméra reste de côté tant que rien ne cache le chasseur. Calculée au début du combat. Vu en image sur les 27.
+- Coop : le serveur tient le duel (messages `duel` et `settle`, `World.duel`), `PROTOCOL` 21. Si le coup lancé étourdit le monstre avant, il n'y a pas de duel : le chasseur enchaîne aussitôt.
+- Points de vie doublés pour tous (`LENGTH` = 2) : robot, 27 monstres gagnés, 4 min 25 en moyenne (2 min 10 avant), 2 à 4 temps forts par minute. Matériaux par combat inchangés, donc deux fois moins par minute.
 - **Trouvé en chemin, corrigé** : collé de face à la Mante, à la Tisseuse ou au Ver des sables, on n'était JAMAIS attaqué (aucune attaque à cette distance). Au bout de 1,8 s ils se dégagent (`CRAMPED_MS` dans `boss.ts`), et un test
   le vérifie pour les 27. Coup de queue du Ver : zone active de 220 à 160 ms, pour rester évitable de près (marge minimale 33 -> 100 ms).
 

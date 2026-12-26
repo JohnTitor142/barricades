@@ -106,4 +106,8 @@ keyed('cross', 2250, [(0, LIFT), (130, dict(hips=(0,0.04,-0.28), chest=26, el=16
 AIMED = dict(grip=(-0.3,0.2,0.12), az=4, el=2, edge=90, twist=-52, yaw=-20, chest=6, pitch=0, hips=(-0.04,0.2,-0.26), foot_L=(0.04,-0.42,0), foot_R=(-0.12,0.42,0), heel_R=0, head=0)
 STAB = dict(grip=(-0.06,-0.62,-0.06), az=0, el=-4, twist=30, yaw=12, chest=26, pitch=10, hips=(0,-0.3,-0.32), foot_L=(0.06,-0.76,0), foot_R=(-0.1,0.5,0), heel_R=46, head=-10)
 keyed('rupture', 1500, [(0, LIFT), (260, dict(grip=(-0.22,-0.1,-0.1), el=16, edge=60, twist=-34)), (420, AIMED), (500, dict(grip=(-0.32,0.26,0.13))), (590, STAB), (750, dict(edge=20)), (900, dict(edge=-10, hips=(0,-0.3,-0.36))), (1120, dict(grip=(-0.08,-0.36,-0.14), chest=12, hips=(0,-0.12,-0.24), el=6)), (1500, LIFT | dict(edge=0, yaw=0))], flow=26, wind=10)
+# duel de force : la lame en travers, tranchant vers la gueule. Ce n'est pas un geste mais une échelle : 0 = il plie, 1000 = il l'emporte ; le jeu choisit l'instant.
+BRACED = dict(grip=(-0.42,-0.44,-0.02), az=84, el=12, edge=-90, twist=-6, yaw=0, chest=8, pitch=4, hips=(0,-0.02,-0.26), foot_L=(0.08,-0.42,0), foot_R=(-0.1,0.46,0), heel_L=0, heel_R=20, head=-4)
+keyed('duel', 1000, [(0, dict(BRACED, grip=(-0.42,-0.3,0.1), el=20, chest=-20, pitch=-10, hips=(0,0.2,-0.42), foot_L=(0.08,-0.5,0), heel_L=-8, heel_R=36, head=10)), (500, BRACED),
+    (1000, dict(BRACED, grip=(-0.38,-0.62,0.0), el=8, chest=30, pitch=14, hips=(0,-0.3,-0.3), foot_L=(0.08,-0.66,0), foot_R=(-0.1,0.56,0), heel_R=48, head=-18))], flow=14, wind=10)
 hero.export(sys.argv[1])
