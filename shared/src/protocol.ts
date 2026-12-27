@@ -1,34 +1,37 @@
 // Messages entre la page et le serveur, en JSON. Changer PROTOCOL à chaque changement incompatible : la page périmée est invitée à se recharger.
 import type { AilingView } from './ailments.ts';
+import { COAT_IDS } from './content/coats.ts';
 import type { Worn } from './content/armor.ts';
 import type { Shot } from './shots.ts';
 import type { Slayer } from './slayer.ts';
+import type { Ailment } from './content/elements.ts';
 import { type Steed, type SteedView, packSteed, unpackSteed, validSteed } from './steed.ts';
 import type { Hunter, Own } from './tally.ts';
 
-export const PROTOCOL = 24;
+export const PROTOCOL = 25;
 
 /** Ce que les autres voient de mon chasseur, en tableau pour rester court (30 fois par seconde). */
 export type Pose = [x: number, y: number, facing: number, hp: number, stamina: number, drawn: number, action: number, t: number, move: string,
-  charge: number, fury: number, riposte: number, slide: number, dirX: number, dirY: number, mx: number, my: number, sprint: number, lifting: number, shell: number, pitch: number, push: number, ...steed: SteedView]; // push : duel de force
-const POSE = 22; // avant la monture
-const ACTIONS: Slayer['action'][] = ['idle', 'roll', 'attack', 'guard', 'sheathe', 'hurt', 'dead', 'cast', 'vault', 'drink', 'stumble', 'winded', 'felled', 'carve', 'mount', 'duel'];
+  charge: number, fury: number, riposte: number, slide: number, dirX: number, dirY: number, mx: number, my: number, sprint: number, lifting: number, shell: number, pitch: number, push: number, coat: number, ...steed: SteedView]; // push : duel de force ; coat : enduit de ses flèches
+const POSE = 23; // avant la monture
+const ACTIONS: Slayer['action'][] = ['idle', 'roll', 'attack', 'guard', 'sheathe', 'hurt', 'dead', 'cast', 'vault', 'drink', 'stumble', 'winded', 'felled', 'carve', 'mount', 'duel', 'reload'];
 const round = (v: number) => Math.round(v * 100) / 100;
 
 /** lifting : identifiant de l'allié que je relève, 0 sinon. */
 export function pack(s: Slayer, mx: number, my: number, sprint: boolean, lifting: number): Pose {
   return [round(s.x), round(s.y), round(s.facing), s.hp, Math.round(s.stamina), Number(s.drawn), ACTIONS.indexOf(s.action), s.t, s.move ?? '',
-    s.charge, Number(s.fury), s.riposte, s.slide, round(s.dirX), round(s.dirY), round(mx), round(my), Number(sprint), lifting, s.shell, round(s.pitch), round(s.duel?.push ?? 0), ...packSteed(s.steed)];
+    s.charge, Number(s.fury), s.riposte, s.slide, round(s.dirX), round(s.dirY), round(mx), round(my), Number(sprint), lifting, s.shell, round(s.pitch), round(s.duel?.push ?? 0), COAT_IDS.indexOf(s.quiver?.coat ?? 'simple'), ...packSteed(s.steed)];
 }
 export function unpack(s: Slayer, p: Pose): { mx: number; my: number; sprint: boolean } {
-  const [x, y, facing, hp, stamina, drawn, action, t, move, charge, fury, riposte, slide, dirX, dirY, mx, my, sprint, , shell, pitch, push, ...steed] = p;
+  const [x, y, facing, hp, stamina, drawn, action, t, move, charge, fury, riposte, slide, dirX, dirY, mx, my, sprint, , shell, pitch, push, coat, ...steed] = p;
   const known = move in s.weapon.moves; // un coup d'une autre arme (changement en cours de route) est ignoré
   Object.assign(s, { x, y, facing, hp, stamina, drawn: Boolean(drawn), action: ACTIONS[action] === 'attack' && !known ? 'idle' : ACTIONS[action], t, move: known ? move : null, charge, fury: Boolean(fury), riposte, slide, dirX, dirY, shell, pitch, duel: ACTIONS[action] === 'duel' ? { push } : null, steed: unpackSteed(steed) });
+  if (s.quiver) s.quiver.coat = COAT_IDS[coat];
   return { mx, my, sprint: Boolean(sprint) };
 }
 export const isDown = (p: Pose): boolean => ACTIONS[p[6]] === 'dead';
 export function validPose(p: unknown): p is Pose {
-  return Array.isArray(p) && p.length === POSE + 5 && validSteed(p.slice(POSE)) && p.every((v, i) => (i === 8 ? typeof v === 'string' && v.length < 16 : Number.isFinite(v))) && p[6] in ACTIONS
+  return Array.isArray(p) && p.length === POSE + 5 && validSteed(p.slice(POSE)) && p.every((v, i) => (i === 8 ? typeof v === 'string' && v.length < 16 : Number.isFinite(v))) && p[6] in ACTIONS && p[22] in COAT_IDS
     && Math.abs(p[0] as number) < 500 && Math.abs(p[1] as number) < 500;
 }
 
@@ -47,7 +50,7 @@ export type ToServer =
   | { t: 'start' }
   | { t: 'pose'; p: Pose }
   | { t: 'walk'; p: Walk } // au bourg
-  | { t: 'hit'; damage: number; part: string; back: boolean; x: number; y: number; h: number; burst?: boolean } // back : dans le dos ; burst : Rupture sur une plaie
+  | { t: 'hit'; damage: number; part: string; back: boolean; x: number; y: number; h: number; burst?: boolean; dose?: [Ailment, number] } // dose : ce que dépose l'enduit d'une flèche ; back : dans le dos ; burst : Rupture sur une plaie
   | { t: 'parry'; serial: number } // garde parfaite contre cette attaque
   | { t: 'duel'; serial: number } // duel de force contre cette attaque
   | { t: 'settle'; won: boolean } // il est fini

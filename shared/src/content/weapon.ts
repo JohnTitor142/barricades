@@ -51,6 +51,8 @@ export interface ArrowSheet {
   /** Flèche-balise : plantée dans une partie, elle attire les flèches suivantes pendant `ms`, puis éclate. Chaque flèche qui touche entre-temps lui ajoute
    *  `share` de ses dégâts ; à `cap` fois ses propres dégâts, elle éclate aussitôt. */
   marks?: { ms: number; share: number; cap: number };
+  /** Trait de baliste : dans la chair, il ne va plus qu'à `slow` m/s et blesse tous les `every` mètres, tant qu'il y en a. */
+  bore?: { slow: number; every: number };
 }
 
 export interface Move {
@@ -110,8 +112,13 @@ export interface Weapon {
     poke: string; counter: string; counterMs: number;
     reply: string; replyMs: number; // riposte plus courte, après un coup simplement bloqué
   };
-  /** Esquive parfaite à l'arc : rouler À TRAVERS une attaque garde la charge en cours (au moins `prime` ms), rend de l'endurance et remplit la jauge. */
-  steady?: { prime: number; stamina: number; meter: number };
+  /** Esquive parfaite à l'arc : rouler À TRAVERS une attaque garde la charge en cours (au moins `prime` ms), rend de l'endurance et remplit les jauges. */
+  steady?: { prime: number; stamina: number; meter: number; trace: number };
+  /** Carquois : `size` tirs, puis il faut recharger (`ms`, en marchant à `speed`), en choisissant l'enduit (coats.ts). Réserve de `stock` doses ; une revient
+   *  en `restMs`, plus vite en blessant (`worth` : dégâts qui en valent une, hors force de l'équipement). */
+  quiver?: { size: number; ms: number; speed: number; stock: number; restMs: number; worth: number };
+  /** Flèche traçante : sa propre jauge, pleine au départ, revient en `restMs`, plus vite par tir à la bonne distance (`sweet`). */
+  trace?: { move: string; restMs: number; sweet: number };
   /** Rouler À TRAVERS une attaque : les lames tranchent ce qui passe à moins de `reach` m, une fois par roulade. */
   slice?: { damage: number; reach: number };
   /** Furie : frapper remplit la jauge, qui retombe si on s'arrête. Pleine, la touche du coup ultime la déclenche : d'autres coups, une autre roulade, et

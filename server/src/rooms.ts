@@ -11,7 +11,7 @@ import { ARMS } from '../../shared/src/content/arsenal.ts';
 import { HARVEST } from '../../shared/src/content/harvest.ts';
 import { gauge } from '../../shared/src/stagger.ts';
 import { COOP, roomCode } from '../../shared/src/coop.ts';
-import { ailingView } from '../../shared/src/ailments.ts';
+import { type Charge, ailingView } from '../../shared/src/ailments.ts';
 import { woundView } from '../../shared/src/wound.ts';
 import { type Tally, newTally, strike, takeOwn } from '../../shared/src/tally.ts';
 import { BOURG } from '../../shared/src/content/bourg.ts';
@@ -41,6 +41,9 @@ export interface Seat { room: Room; player: Player }
 /** Les monstres du premier rang, et ceux qu'il annonce. (On le croit : on joue entre amis.) */
 const openOf = (said: unknown): string[] => HUNTED.filter((id) => BOSSES[id].rank === 1 || (Array.isArray(said) && said.includes(id)));
 const finite = (...values: unknown[]): boolean => values.every((v) => typeof v === 'number' && Number.isFinite(v));
+/** L'enduit que la page annonce, borné : seul un archer en a, et jamais plus que n'en dépose un tir entier. */
+const coatOf = (dose: unknown, weapon: string): Charge | null =>
+  ARMS[weapon].kind === 'arc' && Array.isArray(dose) && (dose[0] === 'poison' || dose[0] === 'paralysie') && finite(dose[1]) ? { kind: dose[0], value: 10 * Math.max(0, Math.min(30, dose[1])) } : null;
 
 export class Rooms {
   readonly all = new Map<string, Room>();
@@ -143,7 +146,7 @@ export class Rooms {
       const late = m.burst === true && !burst ? sheet.wound?.burst ?? 1 : 1; // un allié l'a fait éclater juste avant : ce n'est plus qu'un coup ordinaire
       const damage = Math.max(0, Math.min(MOST_DAMAGE, Math.round((m.damage as number) / late)));
       const { boss } = room;
-      strike(player.tally, boss, part, burst, () => { hurtBoss(boss, damage, player.id, { part, back: m.back === true, burst, charge: ARMS[player.weapon].charge, sure: ARMS[player.weapon].kind === 'arc' }); });
+      strike(player.tally, boss, part, burst, () => { hurtBoss(boss, damage, player.id, { part, back: m.back === true, burst, charge: ARMS[player.weapon].charge, sure: ARMS[player.weapon].kind === 'arc', coat: coatOf(m.dose, player.weapon) }); });
       this.toAll(room, { t: 'hit', by: player.id, damage, part, x: m.x as number, y: m.y as number, h: m.h as number, burst }, player);
       if (room.boss.hp <= 0) this.end(room, true);
     } else if (m.t === 'parry' && room.boss && player.pose && !player.down) {

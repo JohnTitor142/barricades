@@ -1,6 +1,7 @@
 // Les flèches à l'écran : les miennes touchent, celles des alliés sont du spectacle (leurs dégâts arrivent par le serveur).
 import * as THREE from 'three';
 import { type Arrow, type Ball, type Beacon, beaconAt, brimming, burn, charge, flyArrow, plant, seek } from '../../../shared/src/arrows.ts';
+import { COATS, type Coat } from '../../../shared/src/content/coats.ts';
 import { between } from './scene.ts';
 
 const MAX = 80;
@@ -24,7 +25,28 @@ function lantern(): THREE.Group {
   return group;
 }
 
+const BOLT_WAKE = 7; // m : la traînée du trait de baliste
+/** Le trait de baliste : une hampe grosse comme un bras, un fer brûlant, et son sillage. Il est dessiné le long de Y, pointe en haut. */
+function bolt(): THREE.Group {
+  const flat = (color: number, opacity = 1) => new THREE.MeshBasicMaterial({ color, transparent: opacity < 1, opacity, depthWrite: opacity === 1 });
+  const group = new THREE.Group();
+  const head = new THREE.Mesh(new THREE.ConeGeometry(0.42, 1.5, 6), flat(0xffe9b0));
+  head.position.y = -0.1;
+  const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.13, 3.4, 6), flat(0x8a5a34));
+  shaft.position.y = -2.4;
+  const fins = [0, 1, 2].map((i) => { const fin = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.9, 0.9), flat(0xc9402a)); fin.position.y = -3.8; fin.rotation.y = (i * Math.PI) / 3; return fin; });
+  const wake = new THREE.Mesh(new THREE.ConeGeometry(0.75, 1, 8, 1, true).rotateX(Math.PI).translate(0, -0.5, 0), flat(0xffb638, 0.4));
+  const glow = new THREE.Mesh(new THREE.IcosahedronGeometry(0.75, 1), flat(0xffd890, 0.45));
+  glow.renderOrder = 4;
+  (glow.material as THREE.MeshBasicMaterial).depthTest = false; // on suit sa pointe à travers le corps
+  group.add(wake, glow, head, shaft, ...fins);
+  group.visible = false;
+  return group;
+}
+
 export class Arrows {
+  private readonly bolts: THREE.Group[] = [];
+  private readonly dyes = Object.fromEntries(Object.entries(COATS).map(([id, c]) => [id, new THREE.Color(c.color)])) as Record<Coat, THREE.Color>;
   private readonly marks = new Map<number, Beacon>();
   private readonly spots = new Map<number, { x: number; y: number; h: number }>(); // où vont leurs flèches ; reste après l'éclat, pour celles en vol
   private readonly lanterns: THREE.Group[] = [];
@@ -37,7 +59,8 @@ export class Arrows {
     this.tints = tints.map((c) => new THREE.Color(c));
     for (const mesh of [this.shafts, this.trails]) { mesh.frustumCulled = false; mesh.count = 0; scene.add(mesh); }
     for (let i = 0; i < 4; i++) this.lanterns.push(lantern());
-    scene.add(...this.lanterns);
+    for (let i = 0; i < 4; i++) this.bolts.push(bolt());
+    scene.add(...this.lanterns, ...this.bolts);
     this.trails.setColorAt(0, this.tints[0]);
     this.trails.renderOrder = 3;
   }
@@ -83,13 +106,32 @@ export class Arrows {
 
   draw(eye: THREE.Quaternion): void {
     const [at, way, turn, m] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Quaternion(), new THREE.Matrix4()];
+    let big = 0;
+    for (const o of this.bolts) o.visible = false;
     this.live.forEach(({ a, was }, i) => {
       at.set(a.x, a.h, a.y).lerpVectors(was, at.clone(), between.k);
       turn.setFromUnitVectors(UP, way.set(a.dx, a.dh, a.dy));
-      const big = (a.sheet.pierce > 1 ? 2.2 : 1 + a.level * 0.25) * Math.max(0.05, Math.min(1, (a.sheet.range - a.gone) / VANISH));
-      this.shafts.setMatrixAt(i, m.compose(at, turn, new THREE.Vector3(big, 1 + 0.2 * (big - 1), big)));
-      this.trails.setMatrixAt(i, m.compose(at, turn, new THREE.Vector3(big, Math.min(a.gone, 1.6 + 1.6 * big), big)));
-      this.trails.setColorAt(i, a.seeks || a.sheet.marks ? CYAN : this.tints[a.sheet.pierce > 1 ? 3 : a.level]);
+      if (a.sheet.bore) {
+        const o = this.bolts[big++];
+        this.shafts.setMatrixAt(i, m.makeScale(0, 0, 0));
+        this.trails.setMatrixAt(i, m);
+        this.trails.setColorAt(i, CYAN);
+        if (!o) return;
+        const slow = a.gone < a.deep;
+        o.visible = true;
+        o.position.copy(at);
+        o.scale.setScalar(1.25);
+        if (slow) o.position.y += 0.05 * Math.sin(performance.now() / 14); // il vibre en forçant le passage
+        o.quaternion.copy(turn);
+        o.children[0].scale.set(1, Math.min(a.gone, slow ? 0.6 * BOLT_WAKE : 2 * BOLT_WAKE), 1);
+        o.children[1].scale.setScalar(slow ? 1.5 + 0.3 * Math.sin(performance.now() / 30) : 1);
+        return;
+      }
+      const heavy = a.sheet.pierce > 3; // le trait perforant, enduit ou non
+      const wide = (heavy ? 2.2 : 1 + a.level * 0.25) * Math.max(0.05, Math.min(1, (a.sheet.range - a.gone) / VANISH));
+      this.shafts.setMatrixAt(i, m.compose(at, turn, new THREE.Vector3(wide, 1 + 0.2 * (wide - 1), wide)));
+      this.trails.setMatrixAt(i, m.compose(at, turn, new THREE.Vector3(wide, Math.min(a.gone, 1.6 + 1.6 * wide), wide)));
+      this.trails.setColorAt(i, a.sheet.marks ? CYAN : a.coat !== 'simple' ? this.dyes[a.coat] : a.seeks ? CYAN : this.tints[heavy ? 3 : a.level]);
     });
     const now = performance.now();
     const marks = [...this.marks].slice(0, this.lanterns.length);

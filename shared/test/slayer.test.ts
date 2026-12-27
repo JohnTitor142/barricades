@@ -9,7 +9,7 @@ import { BARE } from '../src/content/armor.ts';
 import { SLOTS } from '../src/content/spells.ts';
 import { SLAYER, type Weapon } from '../src/content/weapon.ts';
 import { msOf, ticks } from '../src/math.ts';
-import { type Slayer, type SlayerInput, blade, chargeLevel, feed, grazeSlayer, createSlayer as create, guarding, hurtSlayer, noInput, options, slayerInvincible, slayerPhase, stepSlayer } from '../src/slayer.ts';
+import { dry, type Slayer, type SlayerInput, blade, chargeLevel, feed, grazeSlayer, createSlayer as create, guarding, hurtSlayer, noInput, options, slayerInvincible, slayerPhase, stepSlayer } from '../src/slayer.ts';
 
 const { moves: MOVES, dodge: DODGE, charge } = GREATSWORD;
 const CHARGE = charge!;
@@ -389,16 +389,17 @@ test('aide aux combos : ce qu’elle annonce est exactement ce que le clic décl
     let held = false;
     for (let i = 0; i < 20_000; i++) {
       if (random() < 0.03) held = !held;
-      const turning = (s.stamina === 0 && s.staminaWait === 0) || s.riposte === 1 || s.reply === 1 || (weapon.fury && s.meter >= 1 && s.stamina < weapon.fury.breath && s.stamina > weapon.fury.breath - 1); // change pendant ce tick, juste avant que l'appui soit lu
-      if (!turning) for (const press of ['left', 'right', 'burst', 'ultimate'] as const) {
+      const turning = (s.stamina === 0 && s.staminaWait === 0) || s.riposte === 1 || s.reply === 1 || (weapon.fury && s.meter >= 1 && s.stamina < weapon.fury.breath && s.stamina > weapon.fury.breath - 1) || (weapon.trace && s.trace > 0.995 && s.trace < 1); // change pendant ce tick, juste avant que l'appui soit lu
+      if (!turning) for (const press of ['left', 'right', 'burst', 'ultimate', 'mark'] as const) {
         const told = options(s)[press];
         const copy = structuredClone({ ...s, weapon: null, buffer: null }) as unknown as Slayer;
         copy.weapon = weapon;
         const { action, move, struck } = copy;
         const guard = press === 'right' && weapon.guard;
         stepSlayer(copy, { ...noInput(), [press]: true, leftHeld: copy.charge > 0, rightHeld: guard ? true : copy.action === 'guard' });
-        const started = guard ? action !== 'guard' && copy.action === 'guard' : copy.struck !== struck; // chaque coup repart d'une liste neuve
+        const started = told?.ready && copy.action === 'reload' ? true : guard ? action !== 'guard' && copy.action === 'guard' : copy.struck !== struck; // chaque coup repart d'une liste neuve
         assert.equal(started, told?.ready ?? false, `${weapon.id} ${action} ${move} ${press}`);
+        if (told?.ready && told.move && dry(s, told.move)) { assert.equal(copy.action, 'reload'); continue; } // carquois vide : ce clic recharge
         if (told?.ready) { if (told.move) assert.equal(copy.move, told.move); seen.add(told.move ?? 'garde'); }
       }
       const roll = random() < 0.01;

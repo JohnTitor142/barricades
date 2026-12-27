@@ -43,6 +43,7 @@ const human = process.argv.includes('joueur');
 const plain = process.argv.includes('sans-rupture'); // il ne fait jamais éclater les plaies
 const duels = process.argv.includes('duels');
 const modest = process.argv.includes('sans-ultime');
+const coat = process.argv.find((x) => x.startsWith('enduit='))?.slice(7) ?? 'puissance'; // à l'arc
 const meek = process.argv.includes('sans-recul'); // une garde parfaite ne repousse pas (comme avant)
 const server = await createServer({ root: 'client', configFile: 'client/vite.config.ts', logLevel: 'warn', server: { port: 0, strictPort: false, hmr: false } });
 await server.listen();
@@ -60,7 +61,7 @@ try {
     await page.evaluate((foe) => window.maquette3d.summon(foe), foe);
     const set = geared ? GEAR[BOSSES[foe].rank - 1] : null;
     const gear = set && { weapon: set === 'cuir' ? weapon.id : `${weapon.id}_${set}`, worn: Object.fromEntries(['casque', 'plastron', 'bottes'].map((s) => [s, `${set}_${s}`])) };
-    done.push({ foe, ...await page.evaluate(({ human, gear, foe, lore, seconds, style, w, target, spells, potions, calm, whole, plain, meek, duels, modest }) => {
+    done.push({ foe, ...await page.evaluate(({ human, gear, foe, lore, seconds, style, w, target, spells, potions, calm, whole, plain, meek, duels, modest, coat }) => {
       const m = window.maquette3d;
       const T = 1000 / 60;
       const FIRST = lore.first;
@@ -99,7 +100,7 @@ try {
       if (whole) delete m.sim.sheet.wound;
       if (meek) for (const a of m.sim.sheet.attacks) a.steady = true;
       const BURST = w.moves[w.burst].windup + lastTo(w.burst) + 60;
-      const TOP = w.ultimate && w.moves[w.ultimate.move].windup + lastTo(w.ultimate.move) + 60;
+      const TOP = w.id === 'arc' ? 1400 : w.ultimate && w.moves[w.ultimate.move].windup + lastTo(w.ultimate.move) + 60; // à l'arc, une roulade interrompt la baliste sans perdre la jauge
       const STORM = w.fury && w.moves[w.fury.finale].windup + lastTo(w.fury.finale) + 60;
       const shares = {}; // dégâts par niveau de charge, Rupture et coup ultime à part
       let clashing = -1; // il charge pour un duel de force
@@ -207,6 +208,8 @@ try {
         else if (w.guard && (((h.riposte > 0 || h.reply > 0) && (h.action === 'guard' || h.action === 'idle')) || h.move === 'counter' || h.move === 'counter2')) Object.assign(input, { left: true, rightHeld: h.action === 'guard', aim: Math.atan2(boss.z - pos.z, boss.x - pos.x) }); // droit sur le monstre : la gueule qu'il vient de parer est peut-être déjà derrière lui
         else if (shield) Object.assign(input, { rightHeld: true, aim: Math.atan2(boss.z - pos.z, boss.x - pos.x) });
         else if (bow && near < (rush === null ? press : 175) && near > (rush === null ? -60 : -400) && h.action !== 'roll') { const ball = Math.min(...flights) < 175; Object.assign(input, { roll: true, mx: ball ? Math.cos(bow.aim) : bow.side[0], my: ball ? Math.sin(bow.aim) : bow.side[1], leftHeld: true }); } // une gerbe se traverse de face : de côté, on roule dans la boule voisine
+        else if (bow && h.trace >= 1 && !m.arrows.beacon() && s.phase === 'charge' && near > 450) Object.assign(input, { right: true, leftHeld: true });
+        else if (bow && h.quiver.wish !== coat) input.load = coat;
         else if (bow && h.action === 'roll') { input.leftHeld = true; goal = Math.max(goal, 2); } // bouton tenu : il rebande en se relevant
         else if (w.fury && !modest && h.fury && to.gap < NEAR + 0.6 && open && near > STORM + 100 && h.move !== w.fury.enter && Math.min(h.meter * w.fury.ms, (1000 * h.stamina) / w.fury.drain) < 3500 && h.action !== 'roll' && h.action !== 'hurt' && (!busy || s.phase !== 'windup')) input.burst = true;
         else if (w.fury && !modest && !h.fury && h.meter >= 1 && h.stamina > 70 && to.gap < NEAR + 1 && near > 700 && h.action !== 'roll' && h.action !== 'hurt' && (!busy || s.phase !== 'windup')) input.burst = true;
@@ -263,7 +266,7 @@ try {
         zones[x.part] = (zones[x.part] ?? 0) + x.damage;
       }
       return { moods, hurts, style, seconds: t / 1000, full, taken, seen, by, zones, broke, casts, sores, reeling, levels, moves, shares, duels: m.tally.perfect, end: m.state(), top: Math.max(0, ...m.struck.map((x) => x.damage)), drunk: 10 - m.hero.h.flasks.petite };
-    }, { human, gear, foe, lore: loreOf(foe), seconds, style, w: weapon, target, spells, potions, calm, whole, plain, meek, duels, modest }) });
+    }, { human, gear, foe, lore: loreOf(foe), seconds, style, w: weapon, target, spells, potions, calm, whole, plain, meek, duels, modest, coat }) });
     }
   }));
   if (many) {

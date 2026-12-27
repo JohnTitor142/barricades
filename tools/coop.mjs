@@ -211,13 +211,13 @@ async function flames(a, b, code) {
   // A plante sa balise puis tire : B voit la balise, et l'éclat coûte les mêmes points chez les deux.
   await a.evaluate(() => {
     const m = window.maquette3d;
-    m.hero.h.meter = 1;
+    m.hero.h.trace = 1;
     window.each = () => {
       const h = m.hero.h; h.hp = 100; h.grace = 30;
       const d = m.parts().find((p) => p.name === 'tête').discs[0];
       const [x, z] = [d.x - m.hero.pos.x, d.z - m.hero.pos.z];
       const free = h.action !== 'attack';
-      m.play({ aim: Math.atan2(z, x), pitch: Math.atan2(d.y - 1.5, Math.hypot(x, z)), burst: free && h.meter >= 1, left: free && Boolean(m.arrows.beacon()), leftHeld: false });
+      m.play({ aim: Math.atan2(z, x), pitch: Math.atan2(d.y - 1.5, Math.hypot(x, z)), mark: free && h.trace >= 1 && !m.arrows.beacon(), left: free && Boolean(m.arrows.beacon()), leftHeld: false });
     };
   });
   const lit = (page, mine) => page.waitForFunction((mine) => { const m = window.maquette3d; const x = m.arrows.beacon(mine ? 0 : m.allies[0].id); return x && x.stored > 0; }, mine, { timeout: 6000, polling: 16 }).then(() => true, () => false);

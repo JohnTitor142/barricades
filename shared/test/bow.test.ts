@@ -4,8 +4,9 @@ import { type Arrow, arrowPower, beaconAt, brimming, burn, charge, flyArrow, loo
 import { ARENA, beginAttack, createBoss, moveBoss, rushing, tickAttack } from '../src/boss.ts';
 import { VOUIVRE } from '../src/content/bosses.ts';
 import { BOW } from '../src/content/bow.ts';
+import { COATS, type Coat } from '../src/content/coats.ts';
 import { ticks } from '../src/math.ts';
-import { type Slayer, type SlayerInput, blade, chargeLevel, createSlayer, feedSweet, grazeSlayer, noInput, options, slayerPhase, stepSlayer, sweep } from '../src/slayer.ts';
+import { type Slayer, type SlayerInput, blade, chargeLevel, createSlayer, earn, feedSweet, grazeSlayer, noInput, options, slayerPhase, stepSlayer, sweep } from '../src/slayer.ts';
 
 const TICK = 1000 / 60;
 const go = (s: Slayer, input: Partial<SlayerInput> = {}, ms = TICK) => { for (let i = 0; i < ticks(ms); i++) stepSlayer(s, { ...noInput(), ...input }); };
@@ -194,7 +195,7 @@ test('arc : l’esquive parfaite garde la charge, rend l’endurance et remplit 
   go(s, { leftHeld: true }, 100);
   const before = s.stamina;
   grazeSlayer(s);
-  assert.ok(s.stamina > before + 15 && s.meter > 0.1);
+  assert.ok(s.stamina > before + 15 && s.meter > 0.05 && s.trace === 1);
   go(s, { leftHeld: true }, BOW.dodge.chain);
   assert.deepEqual([s.action, chargeLevel(s)], ['attack', 3]);
   // Sans rien bander avant : le tir suivant part au niveau 2, même une fois debout. Trop tard, il ne reste rien.
@@ -209,14 +210,11 @@ test('arc : l’esquive parfaite garde la charge, rend l’endurance et remplit 
   }
 });
 
-test('flèche-balise : F jauge pleine, les suivantes courbent leur course et la rejoignent, puis elle éclate', () => {
+test('flèche traçante : les suivantes courbent leur course et la rejoignent, puis elle éclate', () => {
   const s = createSlayer(BOW, 0, 0);
   s.drawn = true;
-  assert.equal(options(s).ultimate, null);
-  for (let i = 0; i < 9; i++) feedSweet(s, 3, 1);
-  assert.equal(s.meter, 1);
-  const [beacon] = shoot(s, { ultimate: true });
-  assert.deepEqual([s.move, s.meter], ['beacon', 0]);
+  const [beacon] = shoot(s, { mark: true });
+  assert.equal(s.move, 'tracer');
   const ball = { x: 14, y: 0, h: 1.5, r: 1 };
   let hit;
   while (!hit) hit = flyArrow(beacon, TICK, [ball]).struck[0];
@@ -247,5 +245,108 @@ test('flèche-balise : F jauge pleine, les suivantes courbent leur course et la 
   assert.equal(burn(mark, 9000), Math.round(mark.base + mark.stored), 'au bout de son temps, elle éclate');
   charge(mark, 1e6);
   assert.equal(brimming(mark), 1);
-  assert.equal(burn({ ...mark, left: 5000 }, TICK), Math.round(7 * mark.base), 'pleine, elle éclate aussitôt');
+  assert.equal(burn({ ...mark, left: 5000 }, TICK), Math.round((1 + mark.sheet.marks!.cap) * mark.base), 'pleine, elle éclate aussitôt');
+});
+
+test('traçante : clic droit en bandant, sur sa propre jauge ; clic resté tenu, il rebande ensuite', () => {
+  const s = createSlayer(BOW, 0, 0);
+  draw(s, 400);
+  assert.deepEqual(options(s).right, { move: 'tracer', ready: true });
+  go(s, { right: true, leftHeld: true });
+  assert.equal(s.move, 'tracer');
+  assert.equal(s.trace, 1, 'pas encore partie');
+  go(s, { leftHeld: true }, 700);
+  assert.ok(s.trace < 0.05);
+  assert.deepEqual([s.move, s.quiver!.left], ['shot', 10], 'elle ne vient pas du carquois');
+  assert.equal(options(s).right, null, 'jauge vide : le clic droit ne fait rien en bandant');
+  go(s, {}, BOW.trace!.restMs);
+  assert.equal(s.trace, 1, 'le temps la remplit');
+  s.trace = 0;
+  for (let i = 0; i < 10; i++) feedSweet(s, 3, 1);
+  assert.ok(s.trace > 0.25, 'et les tirs à bonne distance aussi');
+});
+
+test('carquois : dix tirs, puis le clic recharge ; R aussi, et une roulade l’interrompt', () => {
+  const s = createSlayer(BOW, 0, 0);
+  for (let i = 0; i < 10; i++) { assert.ok(shoot(s, { left: true }).length, `tir ${i + 1}`); go(s, {}, 700); }
+  assert.equal(s.quiver!.left, 0);
+  go(s, { left: true, leftHeld: true });
+  assert.equal(s.action, 'reload');
+  go(s, { leftHeld: true }, BOW.quiver!.ms + 50);
+  assert.deepEqual([s.move, s.quiver!.left, s.quiver!.stock], ['shot', 10, 3], 'clic tenu : le tir suit ; les flèches simples ne coûtent rien');
+  const t = createSlayer(BOW, 0, 0);
+  go(t, { load: 'same' });
+  assert.equal(t.action, 'idle', 'plein : rien à faire');
+  shoot(t, { left: true });
+  go(t, {}, 700);
+  go(t, { load: 'same', mx: 1 });
+  go(t, { mx: 1 }, 400);
+  assert.ok(t.x > 1, 'il marche en rechargeant');
+  go(t, { roll: true, mx: 1 });
+  go(t, {}, 600);
+  assert.equal(t.quiver!.left, 9);
+});
+
+test('enduits : une dose par carquois, le choix reste, et les doses reviennent avec le temps et les dégâts', () => {
+  const s = createSlayer(BOW, 0, 0);
+  const refill = (coat: Coat | 'same') => { s.quiver!.left = 0; go(s, { load: coat }); go(s, {}, BOW.quiver!.ms + 50); return [s.quiver!.coat, Math.floor(s.quiver!.stock)]; };
+  assert.deepEqual(refill('puissance'), ['puissance', 2]);
+  assert.deepEqual(refill('same'), ['puissance', 1]);
+  assert.deepEqual(refill('poison'), ['poison', 0]);
+  assert.deepEqual(refill('same'), ['simple', 0], 'plus de dose : flèches simples');
+  earn(s, BOW.quiver!.worth * 0.85);
+  assert.deepEqual(refill('same'), ['poison', 0], 'et l’enduit choisi revient dès qu’il peut');
+  s.quiver!.stock = 0;
+  go(s, {}, BOW.quiver!.restMs);
+  assert.ok(s.quiver!.stock > 0.99);
+  earn(s, 1e6);
+  assert.equal(s.quiver!.stock, 3);
+});
+
+test('enduits : chacun son effet', () => {
+  const body = Array.from({ length: 8 }, (_, i) => ({ x: 13 + i * 1.2, y: 0, h: 1.5, r: 1.2 }));
+  const fire = (coat: Coat, balls = body, press: Partial<SlayerInput> = { left: true }) => {
+    const s = createSlayer(BOW, 0, 0);
+    s.quiver!.coat = coat;
+    let [damage, hits, dose] = [0, 0, 0];
+    for (const a of shoot(s, press)) for (let i = 0; i < 200; i++) { const r = flyArrow(a, TICK, balls); for (const x of r.struck) { damage += x.damage; hits++; dose += a.dose; } if (r.over) break; }
+    return { damage, hits, dose };
+  };
+  const plain = fire('simple');
+  assert.ok(fire('puissance').damage > 1.2 * plain.damage);
+  assert.ok(fire('perforant').hits === 3 && fire('perforant').damage > 1.5 * plain.damage);
+  assert.ok(fire('perforant', [{ x: 14, y: 0, h: 1.5, r: 0.6 }]).damage < fire('simple', [{ x: 14, y: 0, h: 1.5, r: 0.6 }]).damage, 'sur un corps mince, elle vaut moins');
+  assert.ok(fire('proche', wall(6)).damage > 1.8 * fire('simple', wall(6)).damage);
+  assert.ok(fire('proche', wall(22)).damage < fire('simple', wall(22)).damage);
+  assert.equal(plain.dose, 0);
+  assert.ok(fire('poison').dose > 0 && COATS.poison.afflicts === 'poison');
+  assert.ok(Math.abs(fire('poison', [{ x: 6, y: 0, h: 1.5, r: 3 }], { right: true }).dose - fire('poison').dose) < 1e-6, 'une salve n’en dépose pas cinq fois plus');
+});
+
+test('baliste : longue à armer, puis elle laboure : plus le corps est long, plus il prend', () => {
+  const s = createSlayer(BOW, 0, 0);
+  s.meter = 1;
+  go(s, { ultimate: true });
+  go(s, {}, 1000);
+  go(s, { roll: true, mx: -1, leftHeld: true });
+  assert.deepEqual([s.action, s.meter], ['roll', 1], 'interrompue, la jauge reste');
+  go(s, { leftHeld: true }, 700);
+  assert.notEqual(s.move, 'ballista', 'et elle ne repart pas toute seule');
+  const pass = (n: number) => {
+    const t = createSlayer(BOW, 0, 0);
+    t.meter = 1;
+    go(t, { ultimate: true });
+    let out: Arrow[] = [];
+    while (!out.length) { go(t); out = loose(t); }
+    go(t);
+    assert.equal(t.meter, 0);
+    const balls = Array.from({ length: n }, (_, i) => ({ x: 12 + 2 * i, y: 0, h: 1.5, r: 1.3 }));
+    let [hits, inside, ms] = [0, 0, 0];
+    for (let r = flyArrow(out[0], TICK, balls); !r.over; r = flyArrow(out[0], TICK, balls)) { hits += r.struck.length; ms += TICK; if (out[0].gone > 11 && out[0].gone < 10 + 2 * n) inside += TICK; }
+    return { hits, inside, ms };
+  };
+  const [thin, long] = [pass(1), pass(6)];
+  assert.ok(thin.hits >= 3 && long.hits > 3 * thin.hits, `${thin.hits} et ${long.hits} coups`);
+  assert.ok(long.inside > 700, `${Math.round(long.inside)} ms dans la chair`);
+  assert.ok(pass(0).ms < 450, 'dans le vide, elle file');
 });

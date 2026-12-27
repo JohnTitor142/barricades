@@ -161,7 +161,7 @@ export function endAttack(b: Boss): void { Object.assign(b, { attack: null, duel
 export const isBroken = (b: Boss, part: string): boolean => b.wear[part] >= 1;
 
 /** Zone frappée, si c'est dans le dos, et si c'est une Rupture. */
-export interface Blow { part: string; back: boolean; burst?: boolean; charge?: Charge | null; sure?: boolean } // charge : ce que porte l'arme ; sure : une flèche
+export interface Blow { part: string; back: boolean; burst?: boolean; charge?: Charge | null; sure?: boolean; coat?: Charge | null } // coat : ce que dépose l'enduit d'une flèche ; charge : ce que porte l'arme ; sure : une flèche
 /** Il ne peut rien faire : à terre, figé ou endormi. */
 export const helpless = (b: Boss): boolean => stunned(b.stagger) || b.ailing.held !== null;
 /** Points de vie de départ, par rapport à un joueur seul : ses altérations tiennent d'autant plus longtemps. */
@@ -225,8 +225,8 @@ export function hurtBoss(b: Boss, damage: number, by: number, hit: Blow = { part
   const woke = b.ailing.held?.kind === 'sommeil';
   if (woke) b.ailing.held = null;
   const part = b.sheet.parts.find((p) => p.id === hit.part);
-  if (hit.charge && !isElement(hit.charge.kind) && b.hp > damage) {
-    const { kind, value } = hit.charge;
+  for (const load of [hit.charge, hit.coat]) if (load && !isElement(load.kind) && b.hp > damage) {
+    const { kind, value } = load;
     afflict(b.ailing, kind, value, b.sheet.frail[kind], hit.sure ? 0 : nextRandom(b), hit.sure);
     if (flare(b, hit.part) === 'explosion') damage += blastDamage(b.full);
   }

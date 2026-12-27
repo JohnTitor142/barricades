@@ -12,7 +12,7 @@ const SLIP = 8; // px : un appui qui glisse moins que ça ne tourne pas la vue
 const REST_MS = 700; // le pouce a lâché la vue depuis ce temps : elle peut se remettre à suivre le monstre
 const TURN = 2.1; // un doigt parcourt moins de chemin qu'une souris
 
-export type Press = 'left' | 'right' | 'roll' | 'burst';
+export type Press = 'left' | 'right' | 'roll' | 'burst' | 'mark' | 'load'; // mark : flèche traçante ; load : recharger, glisser choisit l'enduit
 interface Wires {
   press: (what: Press, down: boolean) => void;
   look: (dx: number, dy: number) => void;
@@ -62,7 +62,7 @@ export class Tactile {
         button.setPointerCapture(e.pointerId);
         button.classList.add('down');
         // Glisser depuis un bouton d'attaque vise : on bande l'arc, on ajuste et on lâche, du même doigt.
-        if (what === 'left' || what === 'right') this.fingers.set(e.pointerId, { x: e.clientX, y: e.clientY, from: [e.clientX, e.clientY], slid: false, bare: false });
+        if (what === 'left' || what === 'right' || what === 'load') this.fingers.set(e.pointerId, { x: e.clientX, y: e.clientY, from: [e.clientX, e.clientY], slid: false, bare: false });
         wires.press(what, true);
       });
       button.addEventListener('pointermove', (e) => this.slide(e));
@@ -167,6 +167,9 @@ export async function goWide(): Promise<void> {
 
 /** Les aides parlent de souris et de clavier : les mêmes phrases, pour le doigt. */
 export const thumbs = (text: string): string => text
+  .replace('Clic droit PENDANT que tu bandes : flèche', 'Bouton « Traçante » : flèche')
+  .replace('R recharge ; tiens R pour choisir l’enduit', 'le bouton du carquois recharge ; tiens-le et glisse pour choisir l’enduit')
+  .replace(/: F lance/, ': le bouton Rupture lance')
   .replace(/Clic (gauche|droit)/g, (_, side) => (side === 'gauche' ? 'Gros bouton' : 'Petit bouton'))
   .replace(/clic (gauche|droit)/g, (_, side) => (side === 'gauche' ? 'gros bouton' : 'petit bouton'));
 

@@ -1,5 +1,7 @@
 // Les flèches : elles partent d'un chasseur, filent droit en 3D et touchent des boules (les parties du monstre). PUR.
 // Chaque joueur calcule les siennes ; celles des alliés ne sont que du spectacle.
+import { COATS, type Coat, coatPower, coated, fromQuiver } from './content/coats.ts';
+import { ELEMENT_DRAW } from './content/elements.ts';
 import type { ArrowSheet } from './content/weapon.ts';
 import { clamp, ticks } from './math.ts';
 import { type Slayer, chargeLevel, nock } from './slayer.ts';
@@ -21,6 +23,9 @@ export interface Arrow {
   left: number; // touches restantes
   wait: number; // pas de nouvelle touche avant d'avoir parcouru tant de mètres
   level: number;
+  coat: Coat;
+  dose: number; // altération que dépose chaque touche
+  deep: number; // trait de baliste : il laboure, lentement, jusqu'à avoir parcouru tant de mètres
   seeks: boolean; // une balise l'attend : elle part en gerbe, puis courbe sa course
 }
 
@@ -28,8 +33,13 @@ export interface Arrow {
 export function loose(s: Slayer, seeks = false): Arrow[] {
   const shot = nock(s);
   if (!shot) return [];
-  const { sheet, damage } = shot;
-  if (seeks && sheet.marks) seeks = false; // la balise elle-même va tout droit
+  const plain = shot.sheet;
+  if (seeks && (plain.marks || plain.bore)) seeks = false; // la balise elle-même va tout droit, le trait de baliste aussi
+  const coat = s.quiver && fromQuiver(plain) ? s.quiver.coat : 'simple';
+  const sheet = coated(plain, coat);
+  const damage = shot.damage * coatPower(plain, coat);
+  const level = chargeLevel(s);
+  const dose = ((COATS[coat].dose ?? 0) * ELEMENT_DRAW[level]) / (plain.count * plain.pierce);
   return Array.from({ length: sheet.count }, (_, i) => {
     const off = i - (sheet.count - 1) / 2;
     const a = s.facing + (seeks ? GERB.wide * (sheet.count > 1 ? off / (sheet.count - 1) : 0.25) : off * sheet.fan);
@@ -37,7 +47,7 @@ export function loose(s: Slayer, seeks = false): Arrow[] {
     const flat = Math.cos(pitch);
     const [dx, dy, dh] = [Math.cos(a) * flat, Math.sin(a) * flat, Math.sin(pitch)];
     return { x: s.x + dx * HAND, y: s.y + dy * HAND, h: SHOULDER + dh * HAND, dx, dy, dh, // dans l'axe : elle passe par ce qu'il vise, même à la verticale
-      gone: HAND, damage, sheet, left: sheet.pierce, wait: 0, level: chargeLevel(s), seeks };
+      gone: HAND, damage, sheet, left: sheet.pierce, wait: 0, level, coat, dose, deep: 0, seeks };
   });
 }
 
@@ -114,8 +124,34 @@ export function seek(a: Arrow, to: { x: number; y: number; h: number }, ms: numb
   Object.assign(a, { dx: dx / n, dy: dy / n, dh: dh / n });
 }
 
+const BULK = 0.4; // demi-épaisseur du trait de baliste (m)
+/** Le trait de baliste : une flèche jusqu'au monstre, puis une charrue. Plus la chair est longue sur son trajet, plus il blesse. */
+function plough(a: Arrow, ms: number, balls: Ball[]): Flight {
+  const { slow, every } = a.sheet.bore!;
+  const { range, speed } = a.sheet;
+  const fat = balls.map((b) => ({ ...b, r: b.r + BULK }));
+  const struck: Flight['struck'] = [];
+  let left = ms / 1000;
+  while (left > 1e-9 && a.gone < range && a.h > 0) {
+    let [i, best] = [-1, 1];
+    fat.forEach((b, k) => { const near = Math.hypot(b.x - a.x, b.y - a.y, b.h - a.h) / b.r; if (near < best) [i, best] = [k, near]; });
+    if (i >= 0) {
+      a.deep = a.gone + 1.2; // un creux entre deux parties ne le relance pas
+      if (a.gone >= a.wait) { a.wait = a.gone + every; struck.push({ i, damage: Math.max(1, Math.round(a.damage)), gone: a.gone, x: a.x, y: a.y, h: a.h }); }
+    }
+    const v = a.gone < a.deep ? slow : speed;
+    const ahead = v === slow ? 0.1 : (firstBall(a, a, v * left, fat)?.at ?? Infinity) + 1e-3;
+    const d = Math.min(ahead, v * left, range - a.gone);
+    a.x += a.dx * d; a.y += a.dy * d; a.h += a.dh * d; a.gone += d;
+    left -= d / v;
+  }
+  return { struck, over: a.h <= 0 || a.gone >= range - 1e-9 };
+}
+
+export interface Flight { struck: { i: number; damage: number; gone: number; x: number; y: number; h: number }[]; over: boolean }
 /** Avance d'un pas. Rend les boules touchées, et si elle est finie (plantée, au sol ou trop loin). */
-export function flyArrow(a: Arrow, ms: number, balls: Ball[]): { struck: { i: number; damage: number; gone: number; x: number; y: number; h: number }[]; over: boolean } {
+export function flyArrow(a: Arrow, ms: number, balls: Ball[]): Flight {
+  if (a.sheet.bore) return plough(a, ms, balls);
   let reach = Math.min((a.sheet.speed * (a.seeks ? GERB.speed : 1) * ms) / 1000, a.sheet.range - a.gone); // jamais plus loin que sa portée
   const struck = [];
   const go = (d: number) => { a.x += a.dx * d; a.y += a.dy * d; a.h += a.dh * d; a.gone += d; reach -= d; };
@@ -126,6 +162,7 @@ export function flyArrow(a: Arrow, ms: number, balls: Ball[]): { struck: { i: nu
     go(hit.at);
     a.left--;
     a.wait = a.gone + DEPTH;
+    a.seeks = false; // si elle traverse, elle file tout droit au lieu de tourner autour de la balise
     struck.push({ i: hit.i, damage: Math.max(1, Math.round(a.damage * arrowPower(a.sheet, a.gone))), gone: a.gone, x: a.x, y: a.y, h: a.h });
   }
   if (a.left > 0) go(Math.max(0, reach));

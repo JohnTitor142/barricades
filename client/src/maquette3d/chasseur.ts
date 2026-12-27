@@ -117,6 +117,7 @@ export class Chasseur {
     this.actions.set('stand', only('guard', true));
     this.actions.set('drink', only('idle', false));
     this.actions.set('rest', only('idle', true));
+    if (weapon.quiver) this.actions.set('reload', only('reload', false));
     for (const name of ['winded', 'winded_drawn']) { this.actions.set(`${name}_legs`, only(name, true)); this.actions.set(name, only(name, false)); }
     for (const [id, m] of Object.entries(weapon.moves)) if (m.walk) { this.get(id); this.actions.set(id, only(id, false)); } // il tire en marchant
     for (const name of ['idle', 'guard', 'run', 'sprint', 'carry', 'roll', 'roll_drawn', 'hurt', 'hurt_drawn', 'dead', 'cast', 'cast_drawn', 'vault', 'vault_drawn', 'stumble', 'stumble_drawn', 'winded', 'winded_drawn', 'felled', 'felled_drawn', ...(weapon.guard ? ['block', 'block_walk', 'carve'] : [])]) this.get(name);
@@ -156,9 +157,9 @@ export class Chasseur {
 
   /** tired : il se relève en plein combat, ses sorts continuent de se recharger et ses potions bues le restent. */
   reset(tired = false): void {
-    const { rest, flasks } = this.h;
+    const { rest, flasks, quiver, trace } = this.h;
     this.h = createSlayer(this.weapon, this.pos.x, this.pos.z, this.h.facing, this.kit);
-    if (tired) Object.assign(this.h, { rest, flasks });
+    if (tired) Object.assign(this.h, { rest, flasks, quiver, trace });
   }
   show(on: boolean): void { this.root.visible = on; if (!on) this.unhorse(); }
   /** Son cheval disparaît d'un coup, avec lui. */
@@ -226,7 +227,7 @@ export class Chasseur {
       if (this.action) next.crossFadeFrom(this.action, fade, false);
       this.action = next;
     }
-    const walks = h.action === 'attack' ? this.weapon.moves[h.move!].walk : h.action === 'drink' ? DRINK.speed : h.action === 'winded' ? TIRED.windedSpeed : undefined;
+    const walks = h.action === 'attack' ? this.weapon.moves[h.move!].walk : h.action === 'drink' ? DRINK.speed : h.action === 'winded' ? TIRED.windedSpeed : h.action === 'reload' ? this.weapon.quiver!.speed : undefined;
     const under = h.action === 'winded' && !this.moving ? this.get(`${name}_legs`) : h.action === 'drink' && !this.moving ? this.get('rest') : name === 'sheathe' || (walks && this.moving) ? this.get('legs') : walks ? this.get('stand') : null;
     if (under !== this.under) {
       this.under?.fadeOut(fade);
@@ -254,6 +255,7 @@ export class Chasseur {
     } else if (h.action === 'stumble') at = (ms / TIRED.stumbleMs) * length;
     else if (h.action === 'felled') at = (ms / FELLED.ms) * length;
     else if (h.action === 'carve') at = (ms / CARVE.ms) * length;
+    else if (h.action === 'reload') at = (ms / this.weapon.quiver!.ms) * length;
     else if (h.action === 'cast') at = (ms / ROAR.castMs) * length;
     else if (h.action === 'vault') at = (ms / VAULT.ms) * length;
     else if (h.action === 'hurt') at = (ms / SLAYER.hurtMs) * length;

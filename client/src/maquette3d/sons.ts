@@ -134,14 +134,20 @@ export function heroSounds(sound: Sound, hero: Chasseur, volume = 1): () => void
     if (began && h.action === 'winded') say('essouffle');
     if (h.action === 'felled' && h.t >= ticks(FELLED.flyMs) && (before.action !== 'felled' || before.t < ticks(FELLED.flyMs))) say('chute');
     if (began && h.action === 'guard') say('ecu');
+    if (began && h.action === 'reload') say('range', { rate: 1.3 });
+    if (h.action === 'reload' && h.t === ticks(560)) say('taille', { rate: 1.5, gain: 0.5 });
+    if (began && before.action === 'reload' && h.quiver?.left && h.action !== 'roll') say('degaine', { rate: 1.35 });
     if (hit >= 0 && (hit !== before.hit || h.move !== before.move)) {
       const [name, skip] = SWING[hero.weapon.id];
       if (h.move === hero.weapon.tackle?.move) say('epaule');
+      else if (moveOf(h)?.arrows?.bore) { say('corde_lourde', { rate: 0.6, gain: 1.6 }); say('air_epee', { skip: 0.17, rate: 0.6, gain: 1.3 }); }
       else if (moveOf(h)?.arrows?.pierce! > 1 || moveOf(h)?.arrows?.marks) say('corde_lourde');
       else if (h.move === 'counter3' || moveOf(h)?.pierces) say(name, { skip, rate: 0.78, gain: 1.4 });
       else say(name, { skip, rate: level ? 1 - 0.06 * level : 1, gain: 1 + 0.2 * level });
     }
     if (level > before.level && moveOf(h)?.charges) say(`charge_${level}`);
+    const armed = moveOf(h)?.arrows?.bore ? ticks(moveOf(h)!.windup) : 0; // la baliste s'arme en trois crans
+    for (const i of [1, 2, 3]) if (armed && h.t === Math.floor((armed * i) / 3.2)) say(`charge_${i}`, { rate: 0.8 });
     if (moveOf(h)?.arrows && (h.move !== before.move || h.t < before.t)) say('bande');
     if (h.fury && !before.fury) say('elan', { rate: 1.15 });
     if (began && h.action === 'cast') say('rugissement');

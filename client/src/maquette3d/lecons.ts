@@ -20,7 +20,6 @@ export interface Stage {
   readonly tally: Tally;
   readonly blocks: number; // coups arrêtés par la garde, parfaite ou non
   readonly carved: number; // morceaux dépecés
-  readonly beacon: boolean; // sa balise est plantée
   readonly tail: boolean; // une queue tranchée est par terre
   readonly struck: readonly { move: string; level: number; part: string }[]; // tous les coups portés
   attack(id: string): void;
@@ -87,9 +86,20 @@ const OWN: Record<Kind, Lesson[]> = {
     { id: 'arc-bande', title: 'Bander l’arc', say: ['Tiens le clic gauche jusqu’au rouge, puis relâche : cinq fois plus fort. Tu peux marcher en visant.', 'Tiens le gros bouton jusqu’au rouge, puis lâche : cinq fois plus fort. Tu peux marcher en visant.'], goal: 1, count: (s) => hit(s, (x) => x.level === 3) },
     { id: 'arc-perce', title: 'Le trait perforant', say: ['Pendant un enchaînement (juste après un tir), clic droit : le trait traverse tout le corps.', 'Pendant un enchaînement (juste après un tir), petit bouton : le trait traverse tout le corps.'], goal: 1, count: (s) => hit(s, (x) => x.move === 'pierce') },
     { id: 'arc-tendue', title: 'La corde tendue', say: [`${near}Tiens le clic gauche, et quand la gueule plonge, roule SANS le lâcher : ta corde reste tendue. Relâche une fois debout.`, `${near}Tiens le gros bouton, et quand la gueule plonge, roule SANS le lâcher : ta corde reste tendue. Relâche une fois debout.`], goal: 1, count: tautShots, foe: 'bite', cue: { before: 420, say: ['Roule !', 'Roule !'] } },
-    { id: 'arc-balise', title: 'La balise', say: ['Tirer à bonne distance remplit la barre orange. La voilà pleine : F (ou clic molette) plante une balise. Tire ensuite où tu veux : tes flèches la rejoignent, puis elle éclate.', 'Tirer à bonne distance remplit la barre orange. La voilà pleine : le bouton Rupture devient « Balise ». Tire ensuite où tu veux : tes flèches la rejoignent, puis elle éclate.'], goal: 1, count: (s) => hit(s, (x) => x.move === 'beacon' && x.level === 3), each: (s) => { if (s.h.action !== 'attack' && !s.beacon) s.h.meter = 1; } },
+    { id: 'arc-tracante', title: 'La flèche traçante', say: ['Clic droit PENDANT que tu bandes (clic gauche tenu) : une flèche traçante se plante où tu vises. Tire ensuite où tu veux : tes flèches la rejoignent, puis elle éclate. Sa barre bleue revient vite.', 'Bouton « Traçante » : elle se plante où tu vises. Tire ensuite où tu veux : tes flèches la rejoignent, puis elle éclate. Sa barre bleue revient vite.'], goal: 1, count: (s) => hit(s, (x) => x.move === 'tracer' && x.level === 3) },
+    { id: 'arc-enduit', title: 'Recharger, choisir l’enduit', say: ['Ton carquois tient dix tirs. Tiens R, pousse la souris vers « Puissance », lâche. Un appui bref reprend le même enduit ; chaque carquois enduit coûte une des trois doses.', 'Ton carquois tient dix tirs. Tiens le bouton du carquois, glisse vers « Puissance », lâche. Un appui bref reprend le même enduit ; chaque carquois enduit coûte une des trois doses.'], goal: 1, count: dyed, ready: (s) => { Object.assign(s.h.quiver!, { left: 3, coat: 'simple', wish: 'simple', stock: 3 }); } },
+    { id: 'arc-baliste', title: 'La baliste', say: ['Tirer à bonne distance remplit la barre orange. La voilà pleine : F (ou clic molette). Le trait est long à armer, puis il laboure le monstre tant qu’il le traverse : vise dans la longueur.', 'Tirer à bonne distance remplit la barre orange. La voilà pleine : le bouton Rupture devient « Baliste ». Le trait est long à armer, puis il laboure le monstre tant qu’il le traverse : vise dans la longueur.'], goal: 4, count: (s) => hit(s, (x) => x.move === 'ballista'), each: (s) => { if (s.h.action !== 'attack') s.h.meter = 1; } },
   ],
 };
+let dips = 0;
+let dipping = false;
+/** Carquois enduits depuis le début : il rechargeait, et ses flèches portent maintenant quelque chose. */
+function dyed(s: Stage): number {
+  const now = s.h.action === 'reload';
+  if (dipping && !now && s.h.quiver && s.h.quiver.coat !== 'simple' && s.h.quiver.left >= 9) dips++;
+  dipping = now;
+  return dips;
+}
 let taut = 0;
 let kept = -1; // coups portés quand il a traversé l'attaque en bandant, ou -1
 /** Tirs bien bandés, partis juste après une esquive parfaite faite en bandant. */

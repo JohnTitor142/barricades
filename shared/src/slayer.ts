@@ -1,6 +1,7 @@
 // Le chasseur de la version 3D : coups engagés, enchaînements, charge, garde, esquive parfaite, arme rangée ou sortie.
 // L'arme n'est qu'une fiche de valeurs (content/). PUR : il ne connaît pas le monstre. L'appelant demande la zone de
 // la lame (blade) et signale les touches (struck, hurtSlayer) et les attaques traversées en roulant (grazeSlayer).
+import { type Coat, fromQuiver } from './content/coats.ts';
 import { DUEL, type Duel, strain } from './content/duel.ts';
 import { type ArrowSheet, FELLED, SLAYER, TIRED, type Hit, type Move, type Weapon } from './content/weapon.ts';
 import { type Kit, LEATHER, kitOf } from './content/armor.ts';
@@ -29,12 +30,14 @@ export interface SlayerInput {
   burst?: boolean; // Rupture, vient d'être appuyée
   ultimate?: boolean; // coup ultime, même touche : la page choisit, elle sait s'il y a une plaie à portée
   call?: boolean; // appeler sa monture, ou en descendre ; vient d'être appuyé
+  mark?: boolean; // flèche traçante, vient d'être appuyée (au doigt ; à la souris, clic droit en bandant)
+  load?: Coat | 'same' | null; // recharger, vient d'être appuyé : l'enduit voulu, ou le même qu'avant
   carve?: boolean; // dépecer, vient d'être appuyé : la page a vérifié qu'il y a de quoi
 }
 export const noInput = (aim = 0): SlayerInput => ({ mx: 0, my: 0, aim, roll: false, left: false, right: false, leftHeld: false, rightHeld: false, sprint: false });
 
-type Strike = 'left' | 'right' | 'burst' | 'ultimate';
-type Press = 'roll' | 'carve' | Strike | Slot | Flask;
+type Strike = 'left' | 'right' | 'burst' | 'ultimate' | 'mark';
+type Press = 'roll' | 'carve' | 'load' | Strike | Slot | Flask;
 
 const KEEP_MS = 700; // après une roulade, la corde garde ce temps-là ce qu'elle avait de tension
 
@@ -49,7 +52,7 @@ export interface Slayer {
   stamina: number;
   staminaWait: number;
   drawn: boolean;
-  action: 'idle' | 'duel' | 'roll' | 'attack' | 'guard' | 'sheathe' | 'hurt' | 'dead' | 'cast' | 'vault' | 'drink' | 'stumble' | 'winded' | 'felled' | 'carve' | 'mount';
+  action: 'idle' | 'duel' | 'roll' | 'attack' | 'guard' | 'sheathe' | 'hurt' | 'dead' | 'cast' | 'vault' | 'drink' | 'stumble' | 'winded' | 'felled' | 'carve' | 'mount' | 'reload';
   t: number; // ticks dans l'action (la charge n'y compte pas)
   move: string | null;
   charge: number; // ticks de charge
@@ -69,6 +72,9 @@ export interface Slayer {
   slice: boolean; // sa roulade traverse une attaque : ses lames tranchent
   /** À l'arc. draws : ce tir, interrompu par une roulade, reprend si le bouton est resté tenu ; had : sa charge d'alors ; charge : ce qu'il en garde ; left : ticks pour en profiter, une fois debout. */
   kept: { draws: string | null; had: number; charge: number; left: number } | null;
+  /** À l'arc. left : tirs restants ; coat : ce que portent ces flèches ; wish : l'enduit choisi, repris tant qu'il reste des doses ; stock : doses en réserve, la suivante comprise en partie. */
+  quiver: { left: number; coat: Coat; wish: Coat; stock: number } | null;
+  trace: number; // jauge de la flèche traçante, de 0 à 1
   primed: number; // ticks de charge déjà acquises par le coup suivant (charge d'épaule, duel de force)
   clashed: boolean; // ce coup a gagné un duel de force : la suite peut partir aussitôt
   duel: Duel | null; // il tient le monstre au bout de sa lame
@@ -89,7 +95,7 @@ export interface Slayer {
 
 export function createSlayer(weapon: Weapon, x: number, y: number, facing = 0, kit: Kit = kitOf(LEATHER)): Slayer {
   return { weapon, kit, x, y, facing, pitch: 0, hp: SLAYER.hp, stamina: kit.stamina, staminaWait: 0, drawn: false, action: 'idle', t: 0, move: null, charge: 0,
-    after: '', struck: [], dirX: 1, dirY: 0, grace: 0, guardRest: 0, parried: false, slide: 0, riposte: 0, reply: 0, meter: 0, fury: false, lull: 0, slice: false, kept: null, primed: 0, clashed: false, duel: null, settled: null, shell: 0,
+    after: '', struck: [], dirX: 1, dirY: 0, grace: 0, guardRest: 0, parried: false, slide: 0, riposte: 0, reply: 0, meter: 0, fury: false, lull: 0, slice: false, kept: null, quiver: weapon.quiver ? { left: weapon.quiver.size, coat: 'simple', wish: 'simple', stock: weapon.quiver.stock } : null, trace: 1, primed: 0, clashed: false, duel: null, settled: null, shell: 0,
     rest: { casque: 0, plastron: 0, bottes: 0 }, flasks: { petite: POTIONS.petite.count, grande: POTIONS.grande.count }, thirst: null, knife: false, grazed: false, rolls: 0, calm: 0, tired: false, fling: 0, steed: null, buffer: null };
 }
 
@@ -189,7 +195,7 @@ function start(s: Slayer, id: string, aim: number): void {
   if (cost) spend(s, cost);
   if (id === s.weapon.guard?.counter) s.riposte = 0;
   s.reply = 0;
-  if (id === s.weapon.ultimate?.move) s.meter = 0;
+  if (id === s.weapon.ultimate?.move && !s.weapon.moves[id].arrows) s.meter = 0; // à l'arc, elle n'est dépensée qu'au lâcher : interrompu, on ne perd rien
   if (id === s.weapon.fury?.enter) s.fury = true;
   if (id === s.weapon.fury?.finale) settleDown(s);
   leaveGuard(s);
@@ -210,6 +216,9 @@ function topMove(s: Slayer): string | null {
 /** Coup que donnera cet appui, dès que l'action en cours le permettra. */
 function following(s: Slayer, press: Strike): string | null {
   const w = s.weapon;
+  if (press === 'mark' || (press === 'right' && drawing(s) && moveOf(s)!.charges && w.trace)) {
+    return w.trace && s.trace >= 1 && (s.action === 'idle' || s.action === 'sheathe' || inDodge(s) || moveOf(s)) ? w.trace.move : null;
+  }
   if (press === 'burst' || press === 'ultimate') {
     const id = press === 'burst' ? w.burst : topMove(s);
     return s.action === 'idle' || s.action === 'sheathe' || s.action === 'guard' || inDodge(s) || (moveOf(s) && slayerPhase(s) !== 'charge') ? id : null;
@@ -230,6 +239,7 @@ function following(s: Slayer, press: Strike): string | null {
 function answer(s: Slayer, press: Strike): string | null {
   if (inDodge(s) && !dodged(s)) return null;
   const m = moveOf(s);
+  if ((press === 'mark' || press === 'right') && drawing(s) && m!.charges) return following(s, press); // la traçante remplace le tir qu'il bandait
   if (m && (slayerPhase(s) === 'charge' ? s.charge === 0 : !ready(s, m))) return null;
   const id = following(s, press);
   return id && s.weapon.moves[id].stamina && s.stamina <= 0 ? null : id;
@@ -237,13 +247,13 @@ function answer(s: Slayer, press: Strike): string | null {
 
 /** Pour l'aide aux combos : ce que fera un bouton, et si c'est possible tout de suite. move = null : la garde. */
 export interface Option { move: string | null; ready: boolean }
-export function options(s: Slayer): { left: Option | null; right: Option | null; burst: Option | null; ultimate: Option | null; roll: boolean } {
+export function options(s: Slayer): { left: Option | null; right: Option | null; burst: Option | null; ultimate: Option | null; mark: Option | null; roll: boolean } {
   const of = (press: Strike): Option | null => {
     const move = following(s, press);
     return move ? { move, ready: answer(s, press) !== null } : null;
   };
   const guard = s.action === 'guard' || s.action === 'hurt' || s.action === 'felled' || s.action === 'dead' ? null : { move: null, ready: canGuard(s) };
-  return { left: of('left'), right: s.weapon.guard ? guard : of('right'), burst: of('burst'), ultimate: of('ultimate'), roll: canRoll(s) };
+  return { left: of('left'), right: s.weapon.guard ? guard : of('right'), burst: of('burst'), ultimate: of('ultimate'), mark: of('mark'), roll: canRoll(s) };
 }
 
 /** Libre d'enchaîner sur autre chose : roulade ou garde. */
@@ -259,7 +269,7 @@ const canGuard = (s: Slayer): boolean => canLeave(s) || dodged(s);
 const canLeave = (s: Slayer): boolean => free(s) || Boolean(moveOf(s)?.cancel && slayerPhase(s) === 'windup') || drawing(s);
 /** Il bande son arc : une roulade peut l'interrompre. */
 const drawing = (s: Slayer): boolean => Boolean(moveOf(s)?.arrows && moveOf(s)!.cancel && (slayerPhase(s) === 'windup' || slayerPhase(s) === 'charge'));
-const canRoll = (s: Slayer): boolean => s.stamina > 0 && (canLeave(s) || s.action === 'drink' || s.action === 'carve' || s.action === 'mount'); // on peut toujours fuir : la potion est perdue, le morceau reste
+const canRoll = (s: Slayer): boolean => s.stamina > 0 && (canLeave(s) || s.action === 'drink' || s.action === 'carve' || s.action === 'mount' || s.action === 'reload'); // on peut toujours fuir : la potion est perdue, le morceau reste
 /** Ce que donnerait la prochaine roulade : 0 entière, 1 moins protégée, 2 faux pas. */
 export const weariness = (s: Slayer): number => Math.min(2, s.rolls);
 /** Ce sort peut-il partir maintenant ? */
@@ -286,6 +296,32 @@ function skin(s: Slayer): void {
 }
 /** Le morceau vient à cet instant précis. */
 export const carves = (s: Slayer): boolean => s.action === 'carve' && s.t === ticks(CARVE.atMs);
+
+// ---- Le carquois ----
+/** Ce coup demande une flèche, et il n'y en a plus. */
+export const dry = (s: Slayer, id: string): boolean => { const { arrows } = s.weapon.moves[id]; return Boolean(s.quiver && arrows && fromQuiver(arrows) && s.quiver.left <= 0); };
+/** Ce que donnerait un rechargement maintenant. */
+export const nextCoat = (s: Slayer): Coat => (s.quiver && s.quiver.stock >= 1 ? s.quiver.wish : 'simple');
+/** Utile, et possible tout de suite. */
+export const canLoad = (s: Slayer): boolean => Boolean(s.quiver && (s.quiver.left < s.weapon.quiver!.size || nextCoat(s) !== s.quiver.coat) && (canLeave(s) || dodged(s)));
+function load(s: Slayer): void { Object.assign(s, { action: 'reload', t: 0, move: null, charge: 0, kept: null, drawn: true }); }
+/** Le carquois est plein. */
+function loaded(s: Slayer): void {
+  const coat = nextCoat(s);
+  Object.assign(s.quiver!, { left: s.weapon.quiver!.size, coat, stock: s.quiver!.stock - (coat === 'simple' ? 0 : 1) });
+}
+/** La corde est lâchée : la flèche vient du carquois, ou d'une jauge. */
+function spent(s: Slayer, arrows: ArrowSheet): void {
+  if (s.quiver && fromQuiver(arrows)) s.quiver.left = Math.max(0, s.quiver.left - 1);
+  if (s.move === s.weapon.trace?.move) s.trace = 0;
+  if (s.move === s.weapon.ultimate?.move) s.meter = 0;
+}
+/** Il a blessé le monstre : des doses d'enduit reviennent. */
+export function earn(s: Slayer, damage: number): void {
+  const q = s.weapon.quiver;
+  if (q) s.quiver!.stock = Math.min(q.stock, s.quiver!.stock + damage / (SLAYER.power * s.kit.power * q.worth));
+}
+
 /** Points de vie rendus après t ticks à boire. */
 const drunk = (flask: Flask, t: number, bonus: number): number => Math.round(SLAYER.hp * POTIONS[flask].heal * bonus * Math.min(1, t / ticks(DRINK.ms)));
 function cast(s: Slayer, slot: Slot, input: SlayerInput): void {
@@ -354,7 +390,7 @@ function consume(s: Slayer, input: SlayerInput): void {
     spend(s, dodgeOf(s).stamina);
     leaveGuard(s);
     const worn = weariness(s);
-    if (worn > 1) s.kept = null; else if (drawing(s)) s.kept = { draws: s.move, had: s.charge, charge: 0, left: ticks(KEEP_MS) };
+    if (worn > 1) s.kept = null; else if (drawing(s)) s.kept = { draws: moveOf(s)!.charges ? s.move : null, had: s.charge, charge: 0, left: ticks(KEEP_MS) };
     Object.assign(s, { action: worn > 1 ? 'stumble' : 'roll', t: 0, move: null, charge: 0, struck: [], slice: false, grazed: false, tired: worn === 1, rolls: s.rolls + 1, calm: ticks(TIRED.restMs) });
   } else if (press === 'petite' || press === 'grande') {
     if (!canDrink(s, press)) return;
@@ -364,7 +400,11 @@ function consume(s: Slayer, input: SlayerInput): void {
     forget(s);
     s.facing = input.aim;
     skin(s);
-  } else if (press !== 'left' && press !== 'right' && press !== 'burst' && press !== 'ultimate') {
+  } else if (press === 'load') {
+    if (!canLoad(s)) return;
+    forget(s);
+    load(s);
+  } else if (press !== 'left' && press !== 'right' && press !== 'burst' && press !== 'ultimate' && press !== 'mark') {
     if (!canCast(s, press)) return;
     if (press !== 'plastron') forget(s);
     cast(s, press, input);
@@ -372,7 +412,8 @@ function consume(s: Slayer, input: SlayerInput): void {
     const id = answer(s, press);
     if (!id) return;
     forget(s);
-    start(s, id, input.aim);
+    if (dry(s, id)) load(s); // carquois vide : le clic recharge
+    else start(s, id, input.aim);
   }
   s.buffer = null;
 }
@@ -409,13 +450,16 @@ export function stepSlayer(s: Slayer, input: SlayerInput): void {
   if (s.action === 'dead') { s.t++; if (s.steed && !stepLoose(s.steed, s.x, s.y)) s.steed = null; return; }
   const w = s.weapon;
   if (s.buffer && --s.buffer.left < 0) s.buffer = null;
-  const press: Press | null = input.cast ?? input.drink ?? (input.roll ? 'roll' : input.carve ? 'carve' : input.ultimate ? 'ultimate' : input.burst ? 'burst' : input.right && !w.guard ? 'right' : input.left ? 'left' : null);
+  const press: Press | null = input.cast ?? input.drink ?? (input.roll ? 'roll' : input.carve ? 'carve' : input.load && s.quiver ? 'load' : input.mark ? 'mark' : input.ultimate ? 'ultimate' : input.burst ? 'burst' : input.right && !w.guard ? 'right' : input.left ? 'left' : null);
+  if (input.load && input.load !== 'same' && s.quiver) s.quiver.wish = input.load;
   if (press) s.buffer = { press, left: ticks(SLAYER.bufferMs) };
   if (s.grace > 0) s.grace--;
   if (s.guardRest > 0) s.guardRest--;
   if (s.riposte > 0) s.riposte--;
   if (s.reply > 0) s.reply--;
   if (s.shell > 0) s.shell--;
+  if (w.quiver) s.quiver!.stock = Math.min(w.quiver.stock, s.quiver!.stock + (1000 * DT) / w.quiver.restMs);
+  if (w.trace) s.trace = Math.min(1, s.trace + (1000 * DT) / w.trace.restMs);
   if (s.action !== 'sheathe' && s.action !== 'drink') s.thirst = null; // un autre geste : il ne boira plus
   if (s.action !== 'sheathe') s.knife = false;
   if (s.action !== 'attack') s.primed = 0;
@@ -429,6 +473,10 @@ export function stepSlayer(s: Slayer, input: SlayerInput): void {
     if (s.action !== 'idle' || --s.kept.left < 0) s.kept = null;
   }
   if (s.kept?.draws && input.leftHeld && !s.buffer && (s.action === 'idle' || dodged(s))) start(s, s.kept.draws, input.aim); // resté tenu : il rebande aussitôt
+  if (w.trace && s.move === w.trace.move && input.leftHeld && !s.buffer && !dry(s, w.drawn.left) && ready(s, moveOf(s)!)) { // de même après la traçante
+    s.primed = ticks(w.dodge.primed ?? 0);
+    start(s, w.drawn.left, input.aim);
+  }
   rage(s);
   const seated = s.action === 'mount';
   stepSteed(s);
@@ -480,6 +528,15 @@ export function stepSlayer(s: Slayer, input: SlayerInput): void {
     walk(s, input, DRINK.speed);
     s.facing = input.aim;
     sip(s);
+    return;
+  }
+  if (s.action === 'reload') {
+    walk(s, input, w.quiver!.speed);
+    s.facing = input.aim;
+    if (++s.t < ticks(w.quiver!.ms)) return;
+    loaded(s);
+    Object.assign(s, { action: 'idle', t: 0 });
+    if (input.leftHeld && !s.buffer) start(s, w.drawn.left, input.aim); // clic tenu : le tir suit
     return;
   }
   if (s.action === 'carve') {
@@ -544,6 +601,7 @@ export function stepSlayer(s: Slayer, input: SlayerInput): void {
     if (drain) spend(s, drain * DT);
     return;
   }
+  if (s.t === begin && m.arrows) spent(s, m.arrows);
   const end = begin + ticks(lastHit(m).to);
   if (s.t >= begin && s.t < end) {
     s.x += (Math.cos(s.facing) * m.lunge) / (end - begin);
@@ -575,7 +633,10 @@ export function feed(s: Slayer, preshot = false): void {
   if (m?.charges) fillMeter(s, ((s.weapon.ultimate?.fill?.[level] ?? 0) + (preshot && level ? s.weapon.ultimate?.preshot ?? 0 : 0)) * m.hits[Math.max(0, currentHit(s))].power);
 }
 /** Une de ses flèches touche à la bonne distance : la jauge monte. `share` : part du tir qu'elle représente. */
-export function feedSweet(s: Slayer, level: number, share: number): void { fillMeter(s, (s.weapon.ultimate?.sweet?.[level] ?? 0) * share); }
+export function feedSweet(s: Slayer, level: number, share: number): void {
+  fillMeter(s, (s.weapon.ultimate?.sweet?.[level] ?? 0) * share);
+  s.trace = Math.min(1, s.trace + (s.weapon.trace?.sweet ?? 0) * share);
+}
 function fillMeter(s: Slayer, share: number): void { if (s.weapon.ultimate) s.meter = Math.min(1, s.meter + share); }
 
 /** Il vient de lâcher une charge vers `away` + 180° : si l'attaque arrive maintenant, les deux coups se heurtent. */
@@ -672,6 +733,7 @@ export function grazeSlayer(s: Slayer): boolean {
     s.kept = { draws: s.kept?.draws ?? null, had: 0, charge: Math.max(s.kept?.had ?? 0, ticks(steady.prime)), left: ticks(KEEP_MS) };
     s.stamina = Math.min(s.kit.stamina, s.stamina + steady.stamina);
     fillMeter(s, steady.meter);
+    s.trace = Math.min(1, s.trace + steady.trace);
   }
   if (fury && s.fury) { s.meter = Math.min(1, s.meter + fury.extend); s.stamina = Math.min(s.kit.stamina, s.stamina + fury.dodge.stamina); }
   else if (fury) { s.meter = Math.min(1, s.meter + fury.graze); s.lull = ticks(fury.waitMs); }
