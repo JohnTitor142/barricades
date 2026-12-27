@@ -731,7 +731,7 @@ Demandé le 26/12/2026 : un cheval pour aller plus vite au bourg et au combat, e
 
 ## REVUE DES MONSTRES, UN PAR UN
 Demandé le 26/12/2026 : des monstres couchés sur l'horizontale (on peut frapper partout), plus rapides, qui enchaînent ; une annonce d'environ 1 s convient, mais la frappe doit être foudroyante.
-La Vouivre est le MODÈLE des autres : posture, temps et suites sont à reprendre pour les suivants (Mammouth, Salamandre, Béhémoth d'abord).
+La Vouivre est le MODÈLE des autres : posture, temps et suites sont à reprendre pour les suivants (ordre décidé le 27/12 : par rang ; Minotaure fait, puis Cocatrix et Crapaud ; Béhémoth à la fin).
 
 ### La Vouivre (EN LIGNE le 26/12/2026, EN ATTENTE d'avis)
 - **Ce qu'on reprend de Monster Hunter** (les idées, pas les chiffres : aucune page lue ne donne de durées) : corps horizontal, tête accessible mais dangereuse ; annonce claire puis coup très court ; charges répétées avec une
@@ -749,6 +749,16 @@ La Vouivre est le MODÈLE des autres : posture, temps et suites sont à reprendr
 - **Défaut ancien, non corrigé** : une flèche visée sur le bord d'une aile rate souvent, avant comme après cette revue (membrane fine et mobile).
 - **Reste** pour 8 à 10 min : phases plus marquées, sa zone, son décor. À décider après essai.
 
+### Le Minotaure (mis en ligne le 27/12/2026, en attente d’avis)
+Un bourreau qui traque : 14 gestes au lieu de 5. Réglages : `content/monstres/minotaure.ts`.
+- **Posture** : voûté, un poing au sol, la hache qui racle ; la tête est à portée d'épée au repos. Il se dresse pour prévenir. `STOOP`, `UP`, `STUCK` dans `minotaure.py`. La hache et le poing gauche s'y donnent par rapport au SOL (`axe`, `fist`, `hold`), et `tween` passe d'une pose à l'autre : à reprendre pour les autres monstres armés.
+- **Attaques** : manche (coup courant), fauche, revers (en suite), hache, **hache retenue** (même départ, 0,7 s plus tard), coup de cornes, ruade, grand tour, charge, bond, gerbe de pierres, recul ; **tourbillon** après la 1re rage.
+- **Suites** : 2 coups au calme, 4 en rage. En rage, jusqu'à 3 charges de suite tant qu'il a ses cornes. Cornes brisées : plus de coup de cornes. Hache fendue : ni tourbillon, ni gerbe.
+- **Règles nouvelles, pour tous** : `crash` (une ruée qui finit de face dans le mur mène à cette attaque sans danger : ici 3,4 s les cornes coincées) et `greed` (il voit boire à plus de 11 m et charge, 65 % de chances, un tirage par potion ; `Prey.drinks`). `again` accepte `angry` et `part`. `NEVER` : attaque réservée aux suites. `PROTOCOL` 27.
+- **Mesuré** : 15,7 coups par minute au calme, 18,4 en rage (Vouivre 17,5 et 22 ; Cocatrix, pas encore revu, 11,5 et 14,5). Esquive : au moins 130 ms de marge partout, avec les quatre armes. Robot, équipement du rang d'avant, 16 combats, tous gagnés : 3 min 52 en moyenne
+  (avant 4 min 08), car sa tête se frappe bien plus souvent. Points de vie 8000 (7800) : au-delà de 8100, il ne serait plus le premier monstre proposé (`FIRST_FOE`).
+- `duel.mjs` : le robot à la grande épée ou aux lames quitte une ruée de côté (il roulait dessous). `dodge.mjs` : une toupie qui avance se mesure coup par coup, et ses coups à la file.
+
 ## CARNET DE CHASSE (EN LIGNE le 26/12/2026, EN ATTENTE d'avis)
 Demandé : dans le jeu, tout ce que fait chaque monstre, illustré, ouvert une fois qu'on l'a vaincu ; et de quoi voir lesquels demandent le plus de travail.
 - Dans la fiche d'un monstre, bouton « Carnet : ses attaques » dès la première victoire du compte (`kills`). Chaque attaque : un film en boucle à la vraie vitesse (ou au ralenti), une frise (annonce, coups, ouverture), le conseil, les chiffres, les suites.
@@ -756,7 +766,7 @@ Demandé : dans le jeu, tout ce que fait chaque monstre, illustré, ouvert une f
 - Les chiffres viennent des fiches (`shared/src/notes.ts`) : rien à recopier. Les films sont tournés dans le vrai jeu par `node tools/carnet.mjs [monstre]` (3 min pour tous, 15 Mo, un seul monstre téléchargé à la fois).
   Un test échoue si les temps d'une attaque changent sans refaire son film ; il ne voit PAS un changement du seul modèle ou des seuls effets.
 - Contrôle : `node tools/feuilleter.mjs`.
-- Ce que montre la revue : à part la Vouivre, aucun monstre n'a de vraies suites, d'attaque réservée à la rage, ni plus de 6 attaques ; 17 sur 27 ont au moins une partie hors d'épée au repos.
+- Ce que montre la revue : à part la Vouivre et le Minotaure, aucun monstre n'a de vraies suites, d'attaque réservée à la rage, ni plus de 6 attaques ; 17 sur 27 ont au moins une partie hors d'épée au repos.
 
 ## ARMES : recherche et proposition dans [ARMES.md](ARMES.md) (26/12/2026) ; la grande épée d'abord
 ### Grande épée, refonte (26/12/2026, EN LIGNE, EN ATTENTE d'avis)

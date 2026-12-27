@@ -21,13 +21,14 @@ const ASIDE = 0.7; // au-delà de cet angle, sa cible n'est plus devant lui
 const STRAY = 0.3; // chances de changer de cible au hasard après une attaque
 
 /** Un chasseur vu par le monstre. `y` = profondeur (z dans l'affichage 3D). */
-export interface Prey { id: number; x: number; y: number; alive: boolean }
+export interface Prey { id: number; x: number; y: number; alive: boolean; drinks?: boolean } // drinks : il boit une potion
 
 /** Il chancelle depuis `t`, sur `ms`, et recule de (dx, dy) mètres en tout. */
 export interface Reel { t: number; ms: number; dx: number; dy: number }
 const PARRY_FILL = 0.15; // part de la jauge d'étourdissement que remplit une garde parfaite
 const DUEL_TURN = 7; // rad/s
 const PARRY_EXTRA = 1100; // une garde parfaite ouvre au moins d'autant (ms) plus longtemps que le repos de l'attaque
+const CRASH = 0.6; // de biais (plus de 53°), il glisse le long du mur au lieu de s'y assommer
 const REEL_SLIDE = 380; // ms pendant lesquelles il glisse en arrière
 
 export interface Boss {
@@ -55,6 +56,7 @@ export interface Boss {
   shotId: number;
   dash: number; // vitesse de la ruée (m/s)
   repeats: number; // ruées déjà enchaînées
+  noticed: number[]; // ceux qu'il a déjà vus boire cette potion-là
   eager: string | null; // attaque qu'il va relancer dès qu'il fait face
   pivot: Pivot | null; // à-coup en cours
   still: number; // ms avant le prochain à-coup
@@ -78,7 +80,7 @@ export function createBoss(sheet: BossSheet, seed: number, players = 1, hpScale 
   const hp = Math.round(sheet.hp * LENGTH * hpScale);
   return { sheet, x: 0, y: -4, facing: 0, hp, attack: null, serial: 0, time: 0, near: 0, cooldown: FIRST_MS + (players - 1) * 500,
     lastTwo: [], walking: 0, target: 0, threat: {}, size: sheet.size, seed, stagger: createStagger(), rules: staggerRules(hp),
-    full: hp, wear: Object.fromEntries(sheet.parts.map((p) => [p.id, 0])), shots: [], shotId: 0, dash: 0, repeats: 0, eager: null, pivot: null, still: sheet.gait?.lookMs ?? 0, held: 0, rage: false, tired: false, mood: 0, bouts: 0, step: 0, keep: 1, duel: null, duels: 0, wounds: createWounds(), ailing: createAiling(), reel: null };
+    full: hp, wear: Object.fromEntries(sheet.parts.map((p) => [p.id, 0])), shots: [], shotId: 0, dash: 0, repeats: 0, noticed: [], eager: null, pivot: null, still: sheet.gait?.lookMs ?? 0, held: 0, rage: false, tired: false, mood: 0, bouts: 0, step: 0, keep: 1, duel: null, duels: 0, wounds: createWounds(), ailing: createAiling(), reel: null };
 }
 
 /** Avancée (0 à 1) d'un geste de `ms`, doux au départ et à l'arrivée. */
@@ -295,6 +297,19 @@ function pickTarget(b: Boss, prey: Prey[]): void {
   }
 }
 
+/** Quelqu'un boit loin de lui : il laisse là sa pause et le charge, une fois tourné vers lui. */
+function notice(b: Boss, alive: Prey[]): void {
+  const { greed } = b.sheet;
+  if (!greed) return;
+  b.noticed = b.noticed.filter((id) => alive.some((p) => p.id === id && p.drinks));
+  if (b.eager || b.tired) return;
+  for (const p of alive) {
+    if (!p.drinks || b.noticed.includes(p.id) || Math.hypot(p.x - b.x, p.y - b.y) < greed.beyond) continue;
+    b.noticed.push(p.id);
+    if (nextRandom(b) < greed.chance) { Object.assign(b, { target: p.id, eager: greed.attack }); return; }
+  }
+}
+
 /** Se tourner, marcher, voler, choisir. `auto` = faux : il ne lance rien de lui-même. */
 export function moveBoss(b: Boss, prey: Prey[], ms: number, auto = true): void {
   const dt = ms / 1000;
@@ -351,9 +366,16 @@ export function moveBoss(b: Boss, prey: Prey[], ms: number, auto = true): void {
       b.walking = b.dash * (b.time < to ? 1 : 1 - (b.time - to) / skid);
       b.x += Math.sin(b.facing) * b.walking * dt;
       b.y += Math.cos(b.facing) * b.walking * dt;
-      const k = Math.min(1, (ARENA - margin(b)) / (Math.hypot(b.x, b.y) || 1)); // il longe le mur
+      const far = Math.hypot(b.x, b.y) || 1;
+      const k = Math.min(1, (ARENA - margin(b)) / far); // il longe le mur
+      const head = (b.x * Math.sin(b.facing) + b.y * Math.cos(b.facing)) / far; // 1 : de plein fouet
       b.x *= k;
       b.y *= k;
+      if (a.crash && k < 1 && head > CRASH && b.time < to + skid / 2) {
+        Object.assign(b, { eager: null, repeats: 0 });
+        beginAttack(b, a.crash);
+        return;
+      }
     }
     if (!a.aims(b.time) || !target) return;
     if (a.rush) { // en dérapant, il parcourt encore la moitié
@@ -381,6 +403,7 @@ export function moveBoss(b: Boss, prey: Prey[], ms: number, auto = true): void {
     beginAttack(b, rage.cry);
     return;
   }
+  if (auto) notice(b, alive);
   const haste = b.rage ? rage!.haste : b.tired ? rage!.tired.haste : 1;
   if (b.eager && target && auto) { // il pivote sur place et repart
     if (gait) shift(b, gait, want, ms, Math.min(0.6, haste)); // plus vif que d'habitude
@@ -473,7 +496,7 @@ export function tickAttack(b: Boss, ms: number, prey: Prey[] = []): boolean {
   }
   pickTarget(b, prey.filter((p) => p.alive));
   const at = prey.find((p) => p.id === b.target && p.alive);
-  const more = again && at && b.repeats < again.max && Math.hypot(at.x - b.x, at.y - b.y) > again.beyond && nextRandom(b) < again.chance;
+  const more = again && at && (!again.angry || b.rage) && !(again.part && isBroken(b, again.part)) && b.repeats < again.max && Math.hypot(at.x - b.x, at.y - b.y) > again.beyond && nextRandom(b) < again.chance;
   Object.assign(b, more ? { eager: id, repeats: b.repeats + 1 } : { repeats: 0 });
   return true;
 }
