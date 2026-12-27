@@ -7,7 +7,7 @@ Demandé : « le gameplay est assez banal et mou ». Source principale : Monster
 | Grande épée | 7 | charge d'épaule : elle encaisse, sans rien gagner de plus | aucune |
 | Lames jumelles (REFAITES depuis : voir `BOSS.md`) | 5 | Élan (+35 % pendant 5 s) après une roulade à travers un coup | aucune |
 | Lance (REFAITE depuis : voir `BOSS.md`) | 6 | garde parfaite, puis riposte à 130 dégâts : la seule vraie récompense | aucune |
-| Arc | 4 | aucune | aucune (endurance seulement) |
+| Arc (REFAIT depuis : voir `BOSS.md`) | 4 | aucune | aucune (endurance seulement) |
 
 1. **Rien à construire** : aucune jauge, donc aucun but entre deux ouvertures et aucun « grand coup » attendu.
 2. **Tous les coups se valent** : à l'épée sans charge, l'enchaînement donne 37 à 67 dégâts par seconde quel que soit le bouton. Choisir ne change rien.

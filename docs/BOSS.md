@@ -388,7 +388,7 @@ Valeurs dans `content/spells.ts`, règles dans `slayer.ts`, tests dans `spells.t
 ## Archer et ruée de la Vouivre (25/12/2026, en attente d'avis)
 - Fiche : `content/bow.ts`. Clic gauche : tir, à bander jusqu'à 3 niveaux en marchant (use l'endurance), puis trois flèches. Clic droit : salve
   en reculant, pour le contact ; pendant un enchaînement, trait perforant (jusqu'à 5 touches dans la longueur du corps). Après une roulade,
-  le tir est déjà à moitié bandé.
+  le tir est déjà à moitié bandé. Corde tendue, jauge et balise : voir « Arc, refonte ».
 - Bonne distance : 9 à 19 m, +30 % ; plus près −20 %, puis ça tombe jusqu'à 0,4 fois. Le viseur est doré quand la cible y est.
 - Règles : `shared/src/arrows.ts` (vol en 3D, contre les parties du monstre vues comme des boules). Chaque page calcule ses flèches ; celles des
   alliés sont dessinées sans blesser. Dessin : `client/src/maquette3d/fleches.ts`. Modèle : `tools/blender/arc.py`.
@@ -805,7 +805,7 @@ Approuvé par l'utilisateur : pression continue, l'inverse de la grande épée. 
 - Règle des 250 ms avec la roulade de furie : 27 monstres mesurés, rien de moins bon qu'avec la roulade normale. **Défaut ancien, à corriger** : à 12 m du Cerbère, une seule roulade
   ne suffit pas contre son Souffle (1,4 s de feu) avec les lames ni avec l'arc (`node tools/dodge.mjs cerbere lames souffle`). La grande épée passe, la lance garde.
 
-### Lance, refonte (mise en ligne le 27/12/2026, en attente d’avis)
+### Lance, refonte (en ligne le 27/12/2026 ; « ok pour l'instant »)
 Idée : un mur qui riposte. Chaque coup arrêté se rend ; les dégâts sont dans les ripostes, plus dans les estocs. Réglages : `content/lance.ts` ; règles : `slayer.ts` (`reply`, `riposte`, `fillMeter`).
 - **Revers** : un coup simplement bloqué ouvre 0,7 s pour le rendre (clic gauche, 52 dégâts, à l'abri derrière l'écu). La garde tenue n'est donc plus passive.
 - **Triple riposte** : garde parfaite, puis trois clics gauches : 60, 60, puis l'Empalement (130). Protégée de face pendant la préparation et la frappe de chaque coup.
@@ -816,3 +816,17 @@ Idée : un mur qui riposte. Chaque coup arrêté se rend ; les dégâts sont dan
   viennent des ripostes, 11 à 14 % du Perce-rempart. Le robot réussit presque toutes ses gardes parfaites : un joueur fera moins.
 - Défaut ancien : le Scorpion reste long à la lance (7 min 40 ; il était déjà le plus long avant).
 - Cinq animations de plus dans `lance.py`, deux leçons de plus (Revers, Perce-rempart). `PROTOCOL` 23.
+
+### Arc, refonte (27/12/2026, à essayer)
+Idée : rester mobile et garder sa distance. Réglages : `content/bow.ts` ; règles : `slayer.ts` (`kept`, `steady`, `feedSweet`) et `arrows.ts` (`Beacon`, `plant`, `seek`, `burn`).
+- **Rouler en bandant** : avant, l'arc bandé empêchait de rouler. La roulade coupe maintenant le tir ; clic resté tenu, il rebande aussitôt, à moitié.
+- **Corde tendue** : rouler À TRAVERS une attaque garde toute la charge (au moins le niveau 2, même sans rien bander avant), rend 25 d'endurance et 12 % de jauge. Valable 0,7 s une fois debout.
+- **Jauge** : les tirs qui touchent à la bonne distance (9 à 19 m), de 2 à 12 % selon la charge. Pleine, F : la **balise** (près d'une plaie, F reste la Rupture).
+- **Balise** : plantée 10 s, elle suit la partie touchée (le corps si cette partie tombe). Les flèches de son archer partent en gerbe et courbent leur course jusqu'à elle. Chacune lui ajoute la moitié
+  de ses dégâts ; elle éclate au bout du temps, ou dès qu'elle est pleine. Une seule à la fois. Les flèches des alliés ne la rejoignent pas.
+- Dégâts des autres coups inchangés. Robot, 26 monstres, équipement du rang d'avant, PV divisés par les dégâts par seconde (défaites comprises) : 264 s, avant 340 s avec le même robot ; épée 264 s.
+- **Le robot perd à l'arc** contre 8 monstres sur 26 au moins une fois sur deux (10 avec l'ancien arc) : il ne sait pas éviter les longs souffles de loin. `dodge.mjs` : ces attaques sont évitables, sauf le Souffle
+  du Cerbère à 12 m (défaut déjà noté plus haut). À surveiller quand même : l'arc est l'arme où l'on encaisse le plus.
+- Défaut ancien corrigé : la traînée des flèches était dessinée devant elles.
+- Coop : `PROTOCOL` 24 ; les alliés voient la balise se charger et éclater. Deux leçons de plus (La corde tendue, La balise), une animation (`beacon` dans `arc.py`).
+- `tactile.mjs` coupe l'ambiance et les décors, comme `coop.mjs` : sans carte graphique, un appui n'aboutissait pas toujours, sur `main` aussi.

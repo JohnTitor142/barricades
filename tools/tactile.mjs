@@ -10,7 +10,8 @@ const browser = await chromium.launch();
 let failed = 0;
 const PHONES = [['petit', devices['iPhone SE landscape']], ['courant', devices['Pixel 7 landscape']]];
 const TARGET = 40; // px : une cible plus petite se rate au doigt (44 conseillés ; les onglets serrés en font 40)
-const load = async (page) => { await page.goto(`${web.resolvedUrls.local[0]}?bourg=non`, { timeout: 60_000 }); await page.waitForFunction(() => window.maquette3d && !document.getElementById('fight').disabled, null, { timeout: 60_000 }); if (await page.isVisible('#teach')) await page.tap('#teach-close'); }; // première visite : « Plus tard »
+const load = async (page) => { await page.goto(`${web.resolvedUrls.local[0]}?bourg=non`, { timeout: 60_000 }); await page.waitForFunction(() => window.maquette3d && !document.getElementById('fight').disabled, null, { timeout: 60_000 }); await page.evaluate(() => { for (const id of ['mood', 'decor']) { const box = document.getElementById(id); box.checked = false; box.dispatchEvent(new Event('change')); } }); if (await page.isVisible('#teach')) await page.tap('#teach-close'); }; // première visite : « Plus tard »
+// On contrôle les doigts, pas l'image : sans carte graphique, l'ambiance ralentit la page au point qu'un appui n'aboutit pas toujours.
 
 /** Sans carte graphique, dessiner bloque tout : on espace les images. window.slow = true les laisse s'enchaîner, comme un téléphone qui peine. */
 const sparing = (page) => page.addInitScript(() => { const draw = window.requestAnimationFrame.bind(window); window.requestAnimationFrame = (f) => (window.slow ? draw(f) : setTimeout(() => draw(f), 250)); });
