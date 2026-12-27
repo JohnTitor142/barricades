@@ -137,7 +137,7 @@ function plough(a: Arrow, ms: number, balls: Ball[]): Flight {
     fat.forEach((b, k) => { const near = Math.hypot(b.x - a.x, b.y - a.y, b.h - a.h) / b.r; if (near < best) [i, best] = [k, near]; });
     if (i >= 0) {
       a.deep = a.gone + 1.2; // un creux entre deux parties ne le relance pas
-      if (a.gone >= a.wait) { a.wait = a.gone + every; struck.push({ i, damage: Math.max(1, Math.round(a.damage)), gone: a.gone, x: a.x, y: a.y, h: a.h }); }
+      if (a.gone >= a.wait) { a.wait = a.gone + every; struck.push({ i, damage: Math.max(1, Math.round(a.damage)), gone: a.gone, x: a.x, y: a.y, h: a.h, fills: false }); }
     }
     const v = a.gone < a.deep ? slow : speed;
     const ahead = v === slow ? 0.1 : (firstBall(a, a, v * left, fat)?.at ?? Infinity) + 1e-3;
@@ -148,7 +148,7 @@ function plough(a: Arrow, ms: number, balls: Ball[]): Flight {
   return { struck, over: a.h <= 0 || a.gone >= range - 1e-9 };
 }
 
-export interface Flight { struck: { i: number; damage: number; gone: number; x: number; y: number; h: number }[]; over: boolean }
+export interface Flight { struck: { i: number; damage: number; gone: number; x: number; y: number; h: number; fills: boolean }[]; over: boolean } // fills : cette touche remplit les barres (celles qu'ajoute l'enduit perforant, non)
 /** Avance d'un pas. Rend les boules touchées, et si elle est finie (plantée, au sol ou trop loin). */
 export function flyArrow(a: Arrow, ms: number, balls: Ball[]): Flight {
   if (a.sheet.bore) return plough(a, ms, balls);
@@ -163,7 +163,7 @@ export function flyArrow(a: Arrow, ms: number, balls: Ball[]): Flight {
     a.left--;
     a.wait = a.gone + DEPTH;
     a.seeks = false; // si elle traverse, elle file tout droit au lieu de tourner autour de la balise
-    struck.push({ i: hit.i, damage: Math.max(1, Math.round(a.damage * arrowPower(a.sheet, a.gone))), gone: a.gone, x: a.x, y: a.y, h: a.h });
+    struck.push({ i: hit.i, damage: Math.max(1, Math.round(a.damage * arrowPower(a.sheet, a.gone))), gone: a.gone, x: a.x, y: a.y, h: a.h, fills: a.left >= (COATS[a.coat].pierce ?? 0) });
   }
   if (a.left > 0) go(Math.max(0, reach));
   return { struck, over: a.left <= 0 || a.h <= 0 || a.gone >= a.sheet.range - 1e-9 };

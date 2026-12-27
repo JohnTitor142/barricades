@@ -18,9 +18,9 @@ export interface CoatSheet {
 }
 export const COATS: Record<Coat, CoatSheet> = {
   simple: { name: 'Flèches simples', short: 'Simples', color: '#e8dcc0', help: 'sans enduit, toujours disponibles' },
-  puissance: { name: 'Enduit de puissance', short: 'Puissance', color: '#ff6a4a', help: '+25 % de dégâts', power: 1.25 },
-  perforant: { name: 'Enduit perforant', short: 'Perforant', color: '#ffc93a', help: 'jusqu’à 3 touches en traversant : pour les corps longs', pierce: 2, thin: 0.6 },
-  proche: { name: 'Enduit de contact', short: 'Contact', color: '#7fe08a', help: 'forte de près (0 à 10 m), faible de loin', best: [0, 10], sweet: 1.3 },
+  puissance: { name: 'Enduit de puissance', short: 'Puissance', color: '#ff6a4a', help: '+20 % de dégâts', power: 1.2 },
+  perforant: { name: 'Enduit perforant', short: 'Perforant', color: '#ffc93a', help: 'jusqu’à 3 touches en traversant : pour les corps longs', pierce: 2, thin: 0.55 },
+  proche: { name: 'Enduit de contact', short: 'Contact', color: '#7fe08a', help: 'forte de près (0 à 8 m), faible de loin', best: [0, 8], sweet: 1.2 },
   poison: { name: 'Enduit de poison', short: 'Poison', color: '#b05cff', help: 's’accumule, puis ronge le monstre', afflicts: 'poison', dose: 25 },
   paralysie: { name: 'Enduit paralysant', short: 'Paralysie', color: '#8fb4ff', help: 's’accumule, puis fige le monstre', afflicts: 'paralysie', dose: 25 },
 };

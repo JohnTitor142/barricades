@@ -7,7 +7,7 @@ import { between } from './scene.ts';
 const MAX = 80;
 const VANISH = 5; // elle s'amincit sur ses derniers mètres
 const UP = new THREE.Vector3(0, 1, 0);
-export interface Struck { i: number; damage: number; gone: number; at: THREE.Vector3; arrow: Arrow }
+export interface Struck { i: number; damage: number; gone: number; at: THREE.Vector3; arrow: Arrow; fills: boolean }
 
 /** Une balise éclate : celle de `who`, dans la boule `i`. */
 export interface Popped { who: number; i: number; damage: number; at: THREE.Vector3; full: number }
@@ -99,7 +99,7 @@ export class Arrows {
         if (old) burst(x.who, old, Math.round(old.base + old.stored)); // une seule balise à la fois
         this.marks.set(x.who, plant(x.a, parts[s.i], s.i - first(parts[s.i]), s, balls[s.i], facing));
       }
-      if (x.who === ME) for (const s of struck) hit({ i: s.i, damage: s.damage, gone: s.gone, at: new THREE.Vector3(s.x, s.h, s.y), arrow: x.a });
+      if (x.who === ME) for (const s of struck) hit({ i: s.i, damage: s.damage, gone: s.gone, at: new THREE.Vector3(s.x, s.h, s.y), arrow: x.a, fills: s.fills });
       return !over;
     });
   }

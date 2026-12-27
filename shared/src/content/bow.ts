@@ -23,7 +23,7 @@ export const BOW: Weapon = {
     volley: { name: 'Salve de recul', windup: 240, hits: once(120), chain: 160, recovery: 420, damage: 10, reach: 0, half: 0, lunge: -2.6, turn: 6, stamina: 18, arrows: { count: 5, fan: 7 * DEG, speed: 90, range: 22, best: [0, 9], near: 1, sweet: 1, far: 0.3, pierce: 1 } },
     pierce: { name: 'Trait perforant', windup: 900, hits: once(120), chain: 420, recovery: 900, damage: 26, reach: 0, half: 0, lunge: -0.7, turn: 2.5, stamina: 35, arrows: { ...LONG, speed: 140, count: 1, fan: 0, pierce: 5 } },
     tracer: { name: 'Traçante', windup: 240, hits: once(100), chain: 120, recovery: 380, damage: 25, reach: 0, half: 0, lunge: -0.3, turn: 9, walk: 2.6, arrows: { ...LONG, speed: 120, count: 1, fan: 0, pierce: 1, marks: { ms: 10_000, share: 0.25, cap: 6 } } },
-    ballista: { name: 'Baliste', windup: 1900, hits: once(140), chain: 700, recovery: 1100, damage: 26, reach: 0, half: 0, lunge: -2, turn: 3, cancel: true, walk: 1.4, arrows: { count: 1, fan: 0, speed: 130, range: 45, best: [0, 45], near: 1, sweet: 1, far: 1, pierce: 1, bore: { slow: 10, every: 0.7 } } },
+    ballista: { name: 'Baliste', windup: 1900, hits: once(140), chain: 700, recovery: 1100, damage: 42, reach: 0, half: 0, lunge: -2, turn: 3, cancel: true, walk: 1.4, arrows: { count: 1, fan: 0, speed: 130, range: 45, best: [0, 45], near: 1, sweet: 1, far: 1, pierce: 1, bore: { slow: 10, every: 0.7 } } },
     rupture: { name: 'Rupture', windup: 720, hits: once(100), chain: 320, recovery: 700, damage: 31, reach: 0, half: 0, lunge: -0.5, turn: 5, bursts: true, arrows: { ...LONG, speed: 140, count: 1, fan: 0, pierce: 1, bursts: true } },
   },
   drawn: { left: 'shot', right: 'volley' },

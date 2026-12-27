@@ -812,12 +812,12 @@ async function start(): Promise<void> {
     }
     if (!arrows.flying) return;
     const { balls, owners } = over ? { balls: [], owners: [] } : targets();
-    arrows.step(ms, balls, owners.map((o) => o.name), boss.sim.facing, ({ i, damage, gone, at, arrow }: Struck) => {
+    arrows.step(ms, balls, owners.map((o) => o.name), boss.sim.facing, ({ i, damage, gone, at, arrow, fills }: Struck) => {
       if (over) return; // la flèche précédente l'a achevé
       if (arrow.sheet.sweet > 1 && sweetSpot(arrow.sheet, gone)) {
         feats++;
         const filled = h.meter;
-        if (!arrow.sheet.marks) feedSweet(h, arrow.level, 1 / arrow.sheet.count);
+        if (!arrow.sheet.marks && fills) feedSweet(h, arrow.level, 1 / arrow.sheet.count);
         brim(filled);
       }
       if (arrow.sheet.marks) {

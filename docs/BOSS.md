@@ -388,7 +388,7 @@ Valeurs dans `content/spells.ts`, règles dans `slayer.ts`, tests dans `spells.t
 ## Archer et ruée de la Vouivre (25/12/2026, en attente d'avis)
 - Fiche : `content/bow.ts`. Clic gauche : tir, à bander jusqu'à 3 niveaux en marchant (use l'endurance), puis trois flèches. Clic droit : salve
   en reculant, pour le contact ; pendant un enchaînement, trait perforant (jusqu'à 5 touches dans la longueur du corps). Après une roulade,
-  le tir est déjà à moitié bandé. Corde tendue, jauge et balise : voir « Arc, refonte ».
+  le tir est déjà à moitié bandé. Corde tendue, carquois, enduits et traçante : voir « Arc, refonte ».
 - Bonne distance : 9 à 19 m, +30 % ; plus près −20 %, puis ça tombe jusqu'à 0,4 fois. Le viseur est doré quand la cible y est.
 - Règles : `shared/src/arrows.ts` (vol en 3D, contre les parties du monstre vues comme des boules). Chaque page calcule ses flèches ; celles des
   alliés sont dessinées sans blesser. Dessin : `client/src/maquette3d/fleches.ts`. Modèle : `tools/blender/arc.py`.
@@ -817,16 +817,23 @@ Idée : un mur qui riposte. Chaque coup arrêté se rend ; les dégâts sont dan
 - Défaut ancien : le Scorpion reste long à la lance (7 min 40 ; il était déjà le plus long avant).
 - Cinq animations de plus dans `lance.py`, deux leçons de plus (Revers, Perce-rempart). `PROTOCOL` 23.
 
-### Arc, refonte (mise en ligne le 27/12/2026, en attente d’avis)
-Idée : rester mobile et garder sa distance. Réglages : `content/bow.ts` ; règles : `slayer.ts` (`kept`, `steady`, `feedSweet`) et `arrows.ts` (`Beacon`, `plant`, `seek`, `burn`).
+### Arc, refonte (première version en ligne le 27/12/2026 ; seconde version, carquois et enduits : PAS ENCORE en ligne)
+Idée : rester mobile et garder sa distance. Réglages : `content/bow.ts` ; règles : `slayer.ts` (`kept`, `steady`, `feedSweet`) et `arrows.ts` (`Beacon`, `plant`, `seek`, `burn`, `plough`).
 - **Rouler en bandant** : avant, l'arc bandé empêchait de rouler. La roulade coupe maintenant le tir ; clic resté tenu, il rebande aussitôt, à moitié.
 - **Corde tendue** : rouler À TRAVERS une attaque garde toute la charge (au moins le niveau 2, même sans rien bander avant), rend 25 d'endurance et 12 % de jauge. Valable 0,7 s une fois debout.
-- **Jauge** : les tirs qui touchent à la bonne distance (9 à 19 m), de 2 à 12 % selon la charge. Pleine, F : la **balise** (près d'une plaie, F reste la Rupture).
-- **Balise** : plantée 10 s, elle suit la partie touchée (le corps si cette partie tombe). Les flèches de son archer partent en gerbe et courbent leur course jusqu'à elle. Chacune lui ajoute la moitié
-  de ses dégâts ; elle éclate au bout du temps, ou dès qu'elle est pleine. Une seule à la fois. Les flèches des alliés ne la rejoignent pas.
-- Dégâts des autres coups inchangés. Robot, 26 monstres, équipement du rang d'avant, PV divisés par les dégâts par seconde (défaites comprises) : 264 s, avant 340 s avec le même robot ; épée 264 s.
-- **Le robot perd à l'arc** contre 8 monstres sur 26 au moins une fois sur deux (10 avec l'ancien arc) : il ne sait pas éviter les longs souffles de loin. `dodge.mjs` : ces attaques sont évitables, sauf le Souffle
-  du Cerbère à 12 m (défaut déjà noté plus haut). À surveiller quand même : l'arc est l'arme où l'on encaisse le plus.
+- **Traçante** (clic droit PENDANT qu'on bande ; bouton « Traçante » au téléphone) : une flèche plantée 10 s suit la partie touchée (le corps si cette partie tombe). Les flèches de son archer partent en gerbe et
+  courbent leur course jusqu'à elle ; chacune lui ajoute le quart de ses dégâts ; elle éclate au bout du temps, ou dès qu'elle est pleine. Une seule à la fois ; celles des alliés ne la rejoignent pas.
+  Elle a sa propre barre, bleue : 20 s, moins 3 % par tir à bonne distance et 25 % par roulade parfaite. Elle ne vient pas du carquois.
+- **Carquois** (`slayer.ts` : `quiver`, `dry`, `earn`) : 10 tirs, puis recharger (0,9 s en marchant ; une roulade ou un coup reçu l'interrompt). **R** court : le même enduit. **R tenu** : la roue, un geste de souris ou de pouce choisit,
+  lâcher recharge. Carquois vide, cliquer recharge aussi. À l'arc, l'Envol des bottes passe donc de R à **T**.
+- **Enduits** (`content/coats.ts`) : simples (gratuites), puissance (+20 %), perforant (3 touches, ×0,55 sur un corps mince), contact (0 à 8 m), poison, paralysie. Un carquois enduit coûte une dose sur 3 ;
+  une dose revient en 60 s, ou en 1300 dégâts infligés. Les touches en plus du perforant ne remplissent pas les barres.
+- **Jauge** : les tirs à bonne distance (9 à 19 m) la remplissent, de 1 à 7,5 % selon la charge. Pleine, F : la **baliste** (près d'une plaie, F reste la Rupture). 1,9 s à armer, une roulade l'interrompt sans perdre la jauge.
+  Le trait file à 130 m/s, tombe à 10 m/s dans la chair et blesse tous les 0,7 m (`plough`) : plus il traverse de monstre, plus il fait mal.
+- Robot, 26 monstres, équipement du rang d'avant, enduit de puissance, PV divisés par les dégâts par seconde (défaites comprises) : 249 s ; première version de la refonte 264 s, arc d'origine 340 s, épée et lance 264 s.
+  Par enduit contre le Minotaure (dégâts/s) : simples 64, poison 73, puissance 74, perforant 77 ; contre le Scorpion, plus long : simples 45, puissance 52, perforant 63. Baliste : 3 à 8 % des dégâts. `duel.mjs … enduit=<nom>` compare.
+- **Le robot perd à l'arc** contre 5 monstres sur 26 au moins une fois (8 avec la première version, 10 avec l'arc d'origine) : il ne sait pas éviter les longs souffles de loin. `dodge.mjs` : ces attaques sont évitables, sauf le Souffle
+  du Cerbère à 12 m (défaut déjà noté plus haut).
 - Défaut ancien corrigé : la traînée des flèches était dessinée devant elles.
-- Coop : `PROTOCOL` 24 ; les alliés voient la balise se charger et éclater. Deux leçons de plus (La corde tendue, La balise), une animation (`beacon` dans `arc.py`).
+- Coop : `PROTOCOL` 25 (la pose porte l'enduit, un coup porte sa dose ; le serveur n'accepte une dose que d'un arc, et la borne). Quatre leçons propres : corde tendue, traçante, enduit, baliste. Animations `tracer`, `ballista`, `reload` dans `arc.py`.
 - `tactile.mjs` coupe l'ambiance et les décors, comme `coop.mjs` : sans carte graphique, un appui n'aboutissait pas toujours, sur `main` aussi.

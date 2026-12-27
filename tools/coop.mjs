@@ -211,9 +211,9 @@ async function flames(a, b, code) {
   // A plante sa balise puis tire : B voit la balise, et l'éclat coûte les mêmes points chez les deux.
   await a.evaluate(() => {
     const m = window.maquette3d;
-    m.hero.h.trace = 1;
     window.each = () => {
       const h = m.hero.h; h.hp = 100; h.grace = 30;
+      if (!m.arrows.beacon()) h.trace = 1; // manquée (la tête bouge) : il recommence
       const d = m.parts().find((p) => p.name === 'tête').discs[0];
       const [x, z] = [d.x - m.hero.pos.x, d.z - m.hero.pos.z];
       const free = h.action !== 'attack';
@@ -228,7 +228,29 @@ async function flames(a, b, code) {
   await Promise.all([[a, true], [b, false]].map(([p, mine]) => p.evaluate((mine) => { const m = window.maquette3d; const x = m.arrows.beacon(mine ? 0 : m.allies[0].id); if (x) x.left = 100; }, mine)));
   await sleep(700 + 3 * lag);
   const spent = await Promise.all([a, b].map((p) => p.evaluate(() => { const m = window.maquette3d; return { hp: m.state().hp, gone: !m.arrows.beacon(0) && !m.arrows.beacon(m.allies[0].id) }; })));
-  check('balise de A : B la voit se charger, elle éclate, mêmes points perdus chez les deux', planted.every(Boolean) && spent.every((x) => x.gone) && spent[0].hp === spent[1].hp && whole - spent[0].hp > 50, `${planted.join(' et ')}, ${whole} puis ${spent.map((x) => x.hp).join(' et ')} PV`);
+  check('balise de A : B la voit se charger, elle éclate, mêmes points perdus chez les deux', planted.every(Boolean) && spent.every((x) => x.gone) && spent[0].hp === spent[1].hp && whole - spent[0].hp > 20, `${planted.join(' et ')}, ${whole} puis ${spent.map((x) => x.hp).join(' et ')} PV`);
+  // Puis sa baliste, qui laboure le monstre, et une flèche empoisonnée : B la voit partir, mêmes points et même poison chez les deux.
+  const sore = (p) => p.evaluate(() => { const m = window.maquette3d; return { hp: m.state().hp, poison: m.sim.ailing.gauges.poison ?? 0 }; });
+  await a.evaluate(() => {
+    const m = window.maquette3d;
+    let armed = false;
+    m.hero.h.meter = 1;
+    m.hero.h.quiver.coat = 'poison';
+    window.each = () => {
+      const h = m.hero.h; h.hp = 100; h.grace = 30;
+      const d = m.parts().find((p) => p.name === 'corps').discs[0];
+      const [x, z] = [d.x - m.hero.pos.x, d.z - m.hero.pos.z];
+      const free = h.action !== 'attack' && h.action !== 'hurt';
+      if (h.move === 'ballista') armed = true;
+      m.play({ aim: Math.atan2(z, x), pitch: Math.atan2(d.y - 1.5, Math.hypot(x, z)), ultimate: free && !armed, left: free && armed && h.meter < 1, leftHeld: h.move === 'shot' && h.charge < 80 });
+    };
+  });
+  const fired = await a.waitForFunction(() => window.maquette3d.struck.filter((x) => x.move === 'ballista').length >= 3 && (window.maquette3d.sim.ailing.gauges.poison ?? 0) > 0, null, { timeout: 12_000 }).then(() => true, () => false);
+  const furrows = await a.evaluate(() => window.maquette3d.struck.filter((x) => x.move === 'ballista').length);
+  await a.evaluate(() => { window.each = () => { window.maquette3d.hero.h.hp = 100; }; window.maquette3d.play({}); });
+  await sleep(1200 + 3 * lag);
+  const [ga, gb] = await Promise.all([a, b].map(sore));
+  check('baliste puis poison de A : mêmes points perdus et même poison chez les deux', fired && ga.hp === gb.hp && spent[0].hp - ga.hp > 60 && gb.poison > 0 && Math.abs(ga.poison - gb.poison) < 1, `${furrows} touches, ${spent[0].hp} puis ${ga.hp} et ${gb.hp} PV, poison ${ga.poison.toFixed(1)} et ${gb.poison.toFixed(1)}`);
   check('qui reste planté est touché, l’un comme l’autre', burned.every((n) => n > 0), `${burned.join(' et ')} fois`);
   if (shots) await a.screenshot({ path: `${shots}-feu.png` });
 

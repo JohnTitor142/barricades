@@ -237,10 +237,31 @@ async function phone([name, { defaultBrowserType, ...device }]) {
   b = await see();
   check('arc : maintenir bande la corde, glisser vise', b.charge > 30 && Math.abs(b.yaw - a.yaw) > 0.1, [b.action, b.charge, (b.yaw - a.yaw).toFixed(2)]);
   check('arc : le viseur est au milieu', await page.evaluate(() => { const r = document.getElementById('reticle').getBoundingClientRect(); return Math.abs(r.x + r.width / 2 - innerWidth / 2) < 40; }));
+  const bow = () => page.evaluate(() => { const { h } = window.maquette3d.hero; return { action: h.action, move: h.move, trace: h.trace, ...h.quiver }; });
+  const [star, quiver] = [await middle('[data-press=mark]'), await middle('[data-press=load]')];
+  await touch(2, ...star);
+  await run(3);
+  await lift(2);
+  await run(30);
+  b = await bow();
+  check('arc : « Traçante » pendant qu’on bande la décoche', b.trace < 0.5, JSON.stringify(b));
   await lift(1);
   await run(12);
   b = await see();
   check('arc : relâcher décoche', Boolean(b.move) && b.charge === 0 || b.action === 'attack', [b.action, b.move, b.charge]);
+  await run(70);
+  const yaw = (await see()).yaw;
+  await touch(2, ...quiver);
+  await page.waitForTimeout(250);
+  await slide(2, quiver[0] + 40, quiver[1] - 24);
+  await page.waitForTimeout(60);
+  const wheel = await page.evaluate(() => { const el = document.getElementById('wheel'); const r = el.getBoundingClientRect(); return { open: !el.hidden, inside: r.top >= 0 && r.bottom <= innerHeight, on: el.querySelector('.on')?.textContent }; });
+  check('arc : tenir le carquois ouvre la roue, glisser choisit', wheel.open && wheel.inside && wheel.on === 'Puissance', JSON.stringify(wheel));
+  await shot('roue');
+  await lift(2);
+  await run(75);
+  b = await bow();
+  check('arc : lâcher recharge avec cet enduit, sans tourner la vue', b.coat === 'puissance' && b.left === 10 && Math.abs((await see()).yaw - yaw) < 0.05, JSON.stringify(b));
   await run(120); await menu();
 
   // ---- La lance : garde tant que le petit bouton est tenu ----

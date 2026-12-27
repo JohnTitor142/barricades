@@ -313,8 +313,14 @@ test('enduits : chacun son effet', () => {
     return { damage, hits, dose };
   };
   const plain = fire('simple');
-  assert.ok(fire('puissance').damage > 1.2 * plain.damage);
+  assert.ok(fire('puissance').damage > 1.15 * plain.damage);
   assert.ok(fire('perforant').hits === 3 && fire('perforant').damage > 1.5 * plain.damage);
+  const s = createSlayer(BOW, 0, 0);
+  s.quiver!.coat = 'perforant';
+  const [arrow] = shoot(s, { left: true });
+  let fills = 0;
+  for (let i = 0; i < 200; i++) { const r = flyArrow(arrow, TICK, body); for (const x of r.struck) if (x.fills) fills++; if (r.over) break; }
+  assert.equal(fills, 1, 'ses trois touches ne remplissent les barres qu’une fois');
   assert.ok(fire('perforant', [{ x: 14, y: 0, h: 1.5, r: 0.6 }]).damage < fire('simple', [{ x: 14, y: 0, h: 1.5, r: 0.6 }]).damage, 'sur un corps mince, elle vaut moins');
   assert.ok(fire('proche', wall(6)).damage > 1.8 * fire('simple', wall(6)).damage);
   assert.ok(fire('proche', wall(22)).damage < fire('simple', wall(22)).damage);
