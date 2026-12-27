@@ -8,13 +8,13 @@ const LONG = { speed: 110, range: 36, best: [9, 19] as [number, number], near: 0
 export const BOW: Weapon = {
   id: 'arc',
   name: 'Arc',
-  help: 'Clic gauche : tir, à maintenir pour bander (3 niveaux, use l’endurance) ; tu peux marcher en visant · Clic droit : salve en reculant, faite pour les monstres tout proches ; pendant un enchaînement, trait perforant · Clic droit PENDANT que tu bandes : flèche traçante, si sa barre bleue est pleine ; plantée où tu vises, elle attire tes flèches pendant 10 s, puis éclate · Carquois de 10 tirs : R recharge ; tiens R pour choisir l’enduit (puissance, perforant, contact, poison, paralysie). Un carquois enduit coûte une dose ; elles reviennent avec le temps, et plus vite en blessant · Bonne distance : entre 9 et 19 m, tes flèches font 30 % de plus (viseur doré) ; au-delà de 36 m, hors de portée · Roulade : elle coupe le tir que tu bandes ; garde le clic tenu et il repart aussitôt, à moitié bandé. À TRAVERS une attaque, tu gardes toute ta tension et retrouves du souffle · Tirer à bonne distance remplit la jauge : F lance la baliste, un trait énorme et lent à armer qui laboure le monstre tant qu’il le traverse : vise-le dans la longueur',
+  help: 'Clic gauche : tir, à maintenir pour bander (3 niveaux, use l’endurance) ; tu peux marcher en visant · Clic droit : salve en reculant, faite pour les monstres tout proches ; pendant un enchaînement, trait perforant · Clic droit PENDANT que tu bandes : flèche traçante, si sa barre bleue est pleine ; plantée où tu vises, elle attire tes flèches pendant 10 s, puis éclate · Carquois de 10 tirs : R recharge ; tiens R pour choisir l’enduit (perforant, contact, poison, paralysie). Un carquois enduit coûte une dose ; tes flèches simples en rendent, le repos aussi (une par minute sans blesser) · Bonne distance : entre 9 et 19 m, tes flèches font 30 % de plus (viseur doré) ; au-delà de 36 m, hors de portée · Roulade : elle coupe le tir que tu bandes. À TRAVERS une attaque, elle te rend du souffle et remplit tes barres · Tirer à bonne distance remplit la jauge : F lance la baliste, un trait énorme et lent à armer qui laboure le monstre tant qu’il le traverse : vise-le dans la longueur',
   drawnSpeed: 5,
   sheatheMs: 350,
-  dodge: { ms: 420, iframeFrom: 40, iframeTo: 290, distance: 5.2, stamina: 20, chain: 290, primed: 350 },
-  steady: { prime: 750, stamina: 25, meter: 0.08, trace: 0.25 },
-  quiver: { size: 10, ms: 900, speed: 3.4, stock: 3, restMs: 60_000, worth: 1300 },
-  trace: { move: 'tracer', restMs: 20_000, sweet: 0.03 },
+  dodge: { ms: 420, iframeFrom: 40, iframeTo: 290, distance: 5.2, stamina: 20, chain: 290 },
+  steady: { stamina: 25, meter: 0.08, trace: 0.25 },
+  quiver: { size: 10, ms: 900, speed: 3.4, stock: 3, calmMs: 4000, restMs: 60_000, worth: 2000 },
+  trace: { move: 'tracer', restMs: 20_000, sweet: 0.03, primed: 350 },
   ultimate: { move: 'ballista', sweet: [0.01, 0.025, 0.045, 0.075] },
   charge: { at: [0, 350, 750, 1200], power: [1, 2.1, 3.4, 5], max: 4000, overLevel: 3, drain: 8 },
   moves: {

@@ -184,7 +184,7 @@ async function phone([name, { defaultBrowserType, ...device }]) {
   await touch(1, W * 0.6, H * 0.4); await slide(1, W * 0.6 + 60, H * 0.4); b = await see(); await lift(1);
   check('glisser à droite tourne la vue', Math.abs(a.yaw - b.yaw) > 0.15, (b.yaw - a.yaw).toFixed(2));
   await touch(1, W * 0.52, H * 0.4); await touch(2, W * 0.62, H * 0.4); a = await see(); await slide(2, W * 0.62 + 50, H * 0.4); b = await see(); await lift(1); await lift(2);
-  check('écarter deux doigts rapproche la vue', b.zoom < a.zoom && Math.abs(a.yaw - b.yaw) < 0.01, [a.zoom.toFixed(1), b.zoom.toFixed(1)]);
+  check('écarter deux doigts ne change pas le recul, il est fixe', b.zoom === a.zoom && b.zoom <= 24, [a.zoom.toFixed(1), b.zoom.toFixed(1)]);
   // Suivre : il se déplace sur le côté, la vue revient sur le monstre ; éteint, elle ne bouge pas
   const drift = async () => { await page.waitForTimeout(800); return page.evaluate(() => { const m = window.maquette3d; m.view.face(-Math.PI / 2 + 1.2); m.place(0, 14, 0, 0, 0); const off = () => Math.abs(Math.atan2(Math.sin(m.view.ahead + Math.PI / 2), Math.cos(m.view.ahead + Math.PI / 2))); const from = off(); for (let i = 0; i < 90; i++) m.advance(1000 / 60); return [from.toFixed(2), off().toFixed(2)].map(Number); }); };
   let d = await drift();
@@ -256,12 +256,12 @@ async function phone([name, { defaultBrowserType, ...device }]) {
   await slide(2, quiver[0] + 40, quiver[1] - 24);
   await page.waitForTimeout(60);
   const wheel = await page.evaluate(() => { const el = document.getElementById('wheel'); const r = el.getBoundingClientRect(); return { open: !el.hidden, inside: r.top >= 0 && r.bottom <= innerHeight, on: el.querySelector('.on')?.textContent }; });
-  check('arc : tenir le carquois ouvre la roue, glisser choisit', wheel.open && wheel.inside && wheel.on === 'Puissance', JSON.stringify(wheel));
+  check('arc : tenir le carquois ouvre la roue, glisser choisit', wheel.open && wheel.inside && wheel.on === 'Perforant', JSON.stringify(wheel));
   await shot('roue');
   await lift(2);
   await run(75);
   b = await bow();
-  check('arc : lâcher recharge avec cet enduit, sans tourner la vue', b.coat === 'puissance' && b.left === 10 && Math.abs((await see()).yaw - yaw) < 0.05, JSON.stringify(b));
+  check('arc : lâcher recharge avec cet enduit, sans tourner la vue', b.coat === 'perforant' && b.left === 10 && Math.abs((await see()).yaw - yaw) < 0.05, JSON.stringify(b));
   await run(120); await menu();
 
   // ---- La lance : garde tant que le petit bouton est tenu ----

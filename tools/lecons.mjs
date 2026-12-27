@@ -53,8 +53,7 @@ const play = (page, kind, whole) => page.evaluate(async ({ kind, whole }) => {
         if (h.action === 'idle' && !s.attack && s.cooldown < 900) input.left = true;
         input.leftHeld = !s.attack ? h.charge < 100 : until > 130;
       } else if (now.id.startsWith('lance')) { input.rightHeld = until < 150; if (h.riposte > 0 || h.move?.startsWith('counter')) input.left = true; }
-      else if (now.id === 'arc-tendue' && !(until < 120 && until > 40)) { input.leftHeld = h.action === 'roll' || Boolean(s.attack && !h.grazed); if (s.attack && h.action === 'idle' && !h.kept) input.left = true; }
-      else if (until < 120 && until > 40 && h.action !== 'roll') Object.assign(input, { roll: true, leftHeld: now.id === 'arc-tendue', mx: -input.aim ? Math.cos(input.aim) : 1, my: Math.sin(input.aim) });
+      else if (until < 120 && until > 40 && h.action !== 'roll') Object.assign(input, { roll: true, mx: -input.aim ? Math.cos(input.aim) : 1, my: Math.sin(input.aim) });
     } else if (now.id === 'depece') {
       const piece = m.debris.find((d) => d.skin);
       if (piece) { const { x, z } = piece.piece.position; go(x - pos.x, z - pos.z, 1); if (m.meatNear() && h.action !== 'carve' && !h.knife) Object.assign(input, { burst: true, mx: 0, my: 0 }); }
@@ -84,7 +83,7 @@ const play = (page, kind, whole) => page.evaluate(async ({ kind, whole }) => {
         else if (now.id === 'epee-suite') { input.leftHeld = h.move === 'true' && s.level < 2; if (there && (!busy || phase === 'recovery')) input.left = true; }
         else if (now.id === 'epee-epaule') { input.leftHeld = true; if (there && !busy) input.left = true; else if (phase === 'charge') input.right = true; }
         else if (now.id === 'rupture' || now.id === 'epee-ultime' || now.id === 'lance-ultime' || now.id === 'arc-baliste' || now.id === 'lames-tempete' || (now.id === 'lames-furie' && !h.fury)) { if (there && !busy) input.burst = true; }
-        else if (now.id === 'arc-enduit') { if (h.quiver.coat === 'simple' && h.action === 'idle') input.load = 'puissance'; }
+        else if (now.id === 'arc-enduit') { if (h.quiver.coat === 'simple' && h.action === 'idle') input.load = 'perforant'; }
         else if (now.id === 'arc-tracante' && !m.arrows.beacon()) { input.leftHeld = phase !== 'charge' || h.trace < 1; if (there && !busy) input.left = true; else if (phase === 'charge') input.right = true; }
         else if (now.id === 'lames-danse' || now.id === 'arc-perce') { if (!there) { /* il approche */ } else if (!busy) input.left = true; else if (h.move !== 'dance' && h.move !== 'pierce') input.right = true; }
         else if (there && (!busy || phase === 'recovery')) input.left = true;

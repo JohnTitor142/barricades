@@ -2,13 +2,12 @@
 import type { Ailment } from './elements.ts';
 import type { ArrowSheet } from './weapon.ts';
 
-export type Coat = 'simple' | 'puissance' | 'perforant' | 'proche' | 'poison' | 'paralysie';
+export type Coat = 'simple' | 'perforant' | 'proche' | 'poison' | 'paralysie';
 export interface CoatSheet {
   name: string;
   short: string; // sur la roue
   color: string;
   help: string;
-  power?: number; // dégâts multipliés d'autant
   pierce?: number; // touches en plus, en traversant ; une flèche qui ne traversait pas y perd en force (`thin`)
   thin?: number;
   best?: [number, number]; // autre bonne distance…
@@ -18,7 +17,6 @@ export interface CoatSheet {
 }
 export const COATS: Record<Coat, CoatSheet> = {
   simple: { name: 'Flèches simples', short: 'Simples', color: '#e8dcc0', help: 'sans enduit, toujours disponibles' },
-  puissance: { name: 'Enduit de puissance', short: 'Puissance', color: '#ff6a4a', help: '+20 % de dégâts', power: 1.2 },
   perforant: { name: 'Enduit perforant', short: 'Perforant', color: '#ffc93a', help: 'jusqu’à 3 touches en traversant : pour les corps longs', pierce: 2, thin: 0.55 },
   proche: { name: 'Enduit de contact', short: 'Contact', color: '#7fe08a', help: 'forte de près (0 à 8 m), faible de loin', best: [0, 8], sweet: 1.2 },
   poison: { name: 'Enduit de poison', short: 'Poison', color: '#b05cff', help: 's’accumule, puis ronge le monstre', afflicts: 'poison', dose: 25 },
@@ -32,6 +30,6 @@ export function coated(sheet: ArrowSheet, coat: Coat): ArrowSheet {
   return coat === 'simple' ? sheet : { ...sheet, pierce: sheet.pierce + pierce, best: best ?? sheet.best, sweet: sheet.sweet * sweet };
 }
 /** Dégâts d'une touche, enduite ou non. */
-export const coatPower = (sheet: ArrowSheet, coat: Coat): number => (COATS[coat].power ?? 1) * (sheet.pierce > 1 ? 1 : COATS[coat].thin ?? 1);
+export const coatPower = (sheet: ArrowSheet, coat: Coat): number => (sheet.pierce > 1 ? 1 : COATS[coat].thin ?? 1);
 /** Balise, baliste et Rupture ne viennent pas du carquois : ni enduit, ni flèche en moins. */
 export const fromQuiver = (sheet: ArrowSheet): boolean => !sheet.marks && !sheet.bore && !sheet.bursts;

@@ -86,7 +86,7 @@ export interface Weapon {
   help: string;
   drawnSpeed: number;
   sheatheMs: number;
-  dodge: { ms: number; iframeFrom: number; iframeTo: number; distance: number; stamina: number; chain: number; primed?: number }; // primed : ms de charge déjà acquises par le coup qui suit
+  dodge: { ms: number; iframeFrom: number; iframeTo: number; distance: number; stamina: number; chain: number };
   moves: Record<string, Move>;
   drawn: Choice; // premier coup, arme sortie
   sheathed: Choice; // premier coup, arme rangée
@@ -112,13 +112,14 @@ export interface Weapon {
     poke: string; counter: string; counterMs: number;
     reply: string; replyMs: number; // riposte plus courte, après un coup simplement bloqué
   };
-  /** Esquive parfaite à l'arc : rouler À TRAVERS une attaque garde la charge en cours (au moins `prime` ms), rend de l'endurance et remplit les jauges. */
-  steady?: { prime: number; stamina: number; meter: number; trace: number };
-  /** Carquois : `size` tirs, puis il faut recharger (`ms`, en marchant à `speed`), en choisissant l'enduit (coats.ts). Réserve de `stock` doses ; une revient
-   *  en `restMs`, plus vite en blessant (`worth` : dégâts qui en valent une, hors force de l'équipement). */
-  quiver?: { size: number; ms: number; speed: number; stock: number; restMs: number; worth: number };
-  /** Flèche traçante : sa propre jauge, pleine au départ, revient en `restMs`, plus vite par tir à la bonne distance (`sweet`). */
-  trace?: { move: string; restMs: number; sweet: number };
+  /** Esquive parfaite à l'arc : rouler À TRAVERS une attaque rend de l'endurance et remplit les jauges. */
+  steady?: { stamina: number; meter: number; trace: number };
+  /** Carquois : `size` tirs, puis il faut recharger (`ms`, en marchant à `speed`), en choisissant l'enduit (coats.ts). Réserve de `stock` doses. Une revient
+   *  pour `worth` dégâts de flèches SIMPLES (hors force de l'équipement), ou en `restMs` s'il ne blesse plus personne depuis `calmMs`. */
+  quiver?: { size: number; ms: number; speed: number; stock: number; calmMs: number; restMs: number; worth: number };
+  /** Flèche traçante : sa propre jauge, pleine au départ, revient en `restMs`, plus vite par tir à la bonne distance (`sweet`). Clic resté tenu : le tir
+   *  suivant commence avec `primed` ms de charge. */
+  trace?: { move: string; restMs: number; sweet: number; primed: number };
   /** Rouler À TRAVERS une attaque : les lames tranchent ce qui passe à moins de `reach` m, une fois par roulade. */
   slice?: { damage: number; reach: number };
   /** Furie : frapper remplit la jauge, qui retombe si on s'arrête. Pleine, la touche du coup ultime la déclenche : d'autres coups, une autre roulade, et

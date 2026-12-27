@@ -85,9 +85,8 @@ const OWN: Record<Kind, Lesson[]> = {
     { id: 'arc-tir', title: 'Viser', say: ['Vise la tête et tire (clic gauche). La bonne distance : 9 à 19 m, le viseur te le dit.', 'Glisse depuis le gros bouton pour viser la tête, puis lâche. La bonne distance : 9 à 19 m, le viseur te le dit.'], goal: 2, count: (s) => hit(s, (x) => x.part === 'tête') },
     { id: 'arc-bande', title: 'Bander l’arc', say: ['Tiens le clic gauche jusqu’au rouge, puis relâche : cinq fois plus fort. Tu peux marcher en visant.', 'Tiens le gros bouton jusqu’au rouge, puis lâche : cinq fois plus fort. Tu peux marcher en visant.'], goal: 1, count: (s) => hit(s, (x) => x.level === 3) },
     { id: 'arc-perce', title: 'Le trait perforant', say: ['Pendant un enchaînement (juste après un tir), clic droit : le trait traverse tout le corps.', 'Pendant un enchaînement (juste après un tir), petit bouton : le trait traverse tout le corps.'], goal: 1, count: (s) => hit(s, (x) => x.move === 'pierce') },
-    { id: 'arc-tendue', title: 'La corde tendue', say: [`${near}Tiens le clic gauche, et quand la gueule plonge, roule SANS le lâcher : ta corde reste tendue. Relâche une fois debout.`, `${near}Tiens le gros bouton, et quand la gueule plonge, roule SANS le lâcher : ta corde reste tendue. Relâche une fois debout.`], goal: 1, count: tautShots, foe: 'bite', cue: { before: 420, say: ['Roule !', 'Roule !'] } },
     { id: 'arc-tracante', title: 'La flèche traçante', say: ['Clic droit PENDANT que tu bandes (clic gauche tenu) : une flèche traçante se plante où tu vises. Tire ensuite où tu veux : tes flèches la rejoignent, puis elle éclate. Sa barre bleue revient vite.', 'Bouton « Traçante » : elle se plante où tu vises. Tire ensuite où tu veux : tes flèches la rejoignent, puis elle éclate. Sa barre bleue revient vite.'], goal: 1, count: (s) => hit(s, (x) => x.move === 'tracer' && x.level === 3) },
-    { id: 'arc-enduit', title: 'Recharger, choisir l’enduit', say: ['Ton carquois tient dix tirs. Tiens R, pousse la souris vers « Puissance », lâche. Un appui bref reprend le même enduit ; chaque carquois enduit coûte une des trois doses.', 'Ton carquois tient dix tirs. Tiens le bouton du carquois, glisse vers « Puissance », lâche. Un appui bref reprend le même enduit ; chaque carquois enduit coûte une des trois doses.'], goal: 1, count: dyed, ready: (s) => { Object.assign(s.h.quiver!, { left: 3, coat: 'simple', wish: 'simple', stock: 3 }); } },
+    { id: 'arc-enduit', title: 'Recharger, choisir l’enduit', say: ['Ton carquois tient dix tirs. Tiens R, pousse la souris vers « Perforant », lâche. Un appui bref reprend le même enduit ; chaque carquois enduit coûte une des trois doses.', 'Ton carquois tient dix tirs. Tiens le bouton du carquois, glisse vers « Perforant », lâche. Un appui bref reprend le même enduit ; chaque carquois enduit coûte une des trois doses.'], goal: 1, count: dyed, ready: (s) => { Object.assign(s.h.quiver!, { left: 3, coat: 'simple', wish: 'simple', stock: 3 }); } },
     { id: 'arc-baliste', title: 'La baliste', say: ['Tirer à bonne distance remplit la barre orange. La voilà pleine : F (ou clic molette). Le trait est long à armer, puis il laboure le monstre tant qu’il le traverse : vise dans la longueur.', 'Tirer à bonne distance remplit la barre orange. La voilà pleine : le bouton Rupture devient « Baliste ». Le trait est long à armer, puis il laboure le monstre tant qu’il le traverse : vise dans la longueur.'], goal: 4, count: (s) => hit(s, (x) => x.move === 'ballista'), each: (s) => { if (s.h.action !== 'attack') s.h.meter = 1; } },
   ],
 };
@@ -99,14 +98,6 @@ function dyed(s: Stage): number {
   if (dipping && !now && s.h.quiver && s.h.quiver.coat !== 'simple' && s.h.quiver.left >= 9) dips++;
   dipping = now;
   return dips;
-}
-let taut = 0;
-let kept = -1; // coups portés quand il a traversé l'attaque en bandant, ou -1
-/** Tirs bien bandés, partis juste après une esquive parfaite faite en bandant. */
-function tautShots(s: Stage): number {
-  if (s.h.action === 'roll' && s.h.grazed && s.h.kept?.draws) kept = s.struck.length;
-  else if (kept >= 0 && s.struck.length > kept) { if (s.struck.at(-1)!.level >= 2) taut++; kept = -1; }
-  return taut;
 }
 let swung = '';
 let swings = 0;

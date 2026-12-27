@@ -36,7 +36,7 @@ async function visit(): Promise<void> {
   choose(0);
 
   const keys = new Set<string>();
-  const touch = new Tactile(canvas, { press: () => {}, look: (dx, dy) => { if (!bourg.plan) view.look(dx, dy, 1); }, zoom: (k) => view.scale(k), changed: () => {} });
+  const touch = new Tactile(canvas, { press: () => {}, look: (dx, dy) => { if (!bourg.plan) view.look(dx, dy, 1); }, changed: () => {} });
   let drag = false;
   canvas.addEventListener('pointerdown', (e) => {
     if (e.pointerType === 'touch' || bourg.plan) return;
@@ -45,7 +45,6 @@ async function visit(): Promise<void> {
   });
   addEventListener('pointerup', () => { drag = false; });
   document.addEventListener('mousemove', (e) => { if (!bourg.plan && !touch.on && (document.pointerLockElement || drag)) view.look(e.movementX, e.movementY, 1); });
-  canvas.addEventListener('wheel', (e) => { e.preventDefault(); view.zoom(Math.sign(e.deltaY)); }, { passive: false });
   addEventListener('keydown', (e) => {
     if (e.code.startsWith('Arrow') || e.code === 'Space') e.preventDefault();
     const mode = ['Digit1', 'Digit2', 'Digit3'].indexOf(e.code);

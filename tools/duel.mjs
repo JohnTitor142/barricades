@@ -43,7 +43,7 @@ const human = process.argv.includes('joueur');
 const plain = process.argv.includes('sans-rupture'); // il ne fait jamais éclater les plaies
 const duels = process.argv.includes('duels');
 const modest = process.argv.includes('sans-ultime');
-const coat = process.argv.find((x) => x.startsWith('enduit='))?.slice(7) ?? 'puissance'; // à l'arc
+const coat = process.argv.find((x) => x.startsWith('enduit='))?.slice(7) ?? 'perforant'; // à l'arc
 const meek = process.argv.includes('sans-recul'); // une garde parfaite ne repousse pas (comme avant)
 const server = await createServer({ root: 'client', configFile: 'client/vite.config.ts', logLevel: 'warn', server: { port: 0, strictPort: false, hmr: false } });
 await server.listen();
@@ -102,6 +102,8 @@ try {
       const BURST = w.moves[w.burst].windup + lastTo(w.burst) + 60;
       const TOP = w.id === 'arc' ? 1400 : w.ultimate && w.moves[w.ultimate.move].windup + lastTo(w.ultimate.move) + 60; // à l'arc, une roulade interrompt la baliste sans perdre la jauge
       const STORM = w.fury && w.moves[w.fury.finale].windup + lastTo(w.fury.finale) + 60;
+      const quivers = {}; // carquois chargés, par enduit
+      let loading = false;
       const shares = {}; // dégâts par niveau de charge, Rupture et coup ultime à part
       let clashing = -1; // il charge pour un duel de force
       let reeling = 0;
@@ -210,7 +212,6 @@ try {
         else if (bow && near < (rush === null ? press : 175) && near > (rush === null ? -60 : -400) && h.action !== 'roll') { const ball = Math.min(...flights) < 175; Object.assign(input, { roll: true, mx: ball ? Math.cos(bow.aim) : bow.side[0], my: ball ? Math.sin(bow.aim) : bow.side[1], leftHeld: true }); } // une gerbe se traverse de face : de côté, on roule dans la boule voisine
         else if (bow && h.trace >= 1 && !m.arrows.beacon() && s.phase === 'charge' && near > 450) Object.assign(input, { right: true, leftHeld: true });
         else if (bow && h.quiver.wish !== coat) input.load = coat;
-        else if (bow && h.action === 'roll') { input.leftHeld = true; goal = Math.max(goal, 2); } // bouton tenu : il rebande en se relevant
         else if (w.fury && !modest && h.fury && to.gap < NEAR + 0.6 && open && near > STORM + 100 && h.move !== w.fury.enter && Math.min(h.meter * w.fury.ms, (1000 * h.stamina) / w.fury.drain) < 3500 && h.action !== 'roll' && h.action !== 'hurt' && (!busy || s.phase !== 'windup')) input.burst = true;
         else if (w.fury && !modest && !h.fury && h.meter >= 1 && h.stamina > 70 && to.gap < NEAR + 1 && near > 700 && h.action !== 'roll' && h.action !== 'hurt' && (!busy || s.phase !== 'windup')) input.burst = true;
         else if (!modest && w.ultimate && h.meter >= 1 && (bow ? bow.flat < 20 : to.gap < NEAR + 0.6) && open && near > TOP + 100 && h.action !== 'roll' && h.action !== 'hurt' && (!busy || (s.phase !== 'windup' && s.phase !== 'charge'))) input.burst = true;
@@ -253,6 +254,8 @@ try {
         was = m.sim.rage;
         if (gash) for (const x of m.struck.slice(n)) if (x.part === gash.zone) { sores.at(-1).damage += x.damage; if (x.burst) sores.at(-1).burst = Math.round((30_000 - gash.left) / 100) / 10; }
         if (m.sim.wounds.open && m.sim.wounds.open !== gash) sores.push({ zone: m.sim.wounds.open.zone, at: Math.round(t / 1000), damage: 0 });
+        if (loading && h.action !== 'reload' && h.quiver.left >= 9) quivers[h.quiver.coat] = (quivers[h.quiver.coat] ?? 0) + 1;
+        loading = h.action === 'reload';
         for (const x of m.struck.slice(n)) { const key = x.move === w.burst ? 'Rupture' : x.move === w.ultimate?.move || (w.fury && x.move === w.fury.finale) ? 'ultime' : w.fury && !x.move ? 'roulade' : w.fury && ['unleash', 'fang1', 'fang2', 'whirl', 'dash'].includes(x.move) ? 'furie' : w.guard && (x.move?.startsWith('counter') || x.move === w.guard.reply) ? 'riposte' : `charge ${x.level}`; shares[key] = (shares[key] ?? 0) + x.damage; }
         if (m.struck.length > n) { levels[s.level]++; moves[h.move] = (moves[h.move] ?? 0) + m.struck.at(-1).damage; }
       }
@@ -265,7 +268,7 @@ try {
         if (x.part === 'tête') by[id].head++;
         zones[x.part] = (zones[x.part] ?? 0) + x.damage;
       }
-      return { moods, hurts, style, seconds: t / 1000, full, taken, seen, by, zones, broke, casts, sores, reeling, levels, moves, shares, duels: m.tally.perfect, end: m.state(), top: Math.max(0, ...m.struck.map((x) => x.damage)), drunk: 10 - m.hero.h.flasks.petite };
+      return { moods, hurts, style, seconds: t / 1000, full, taken, seen, by, zones, broke, casts, sores, reeling, levels, moves, shares, quivers, duels: m.tally.perfect, end: m.state(), top: Math.max(0, ...m.struck.map((x) => x.damage)), drunk: 10 - m.hero.h.flasks.petite };
     }, { human, gear, foe, lore: loreOf(foe), seconds, style, w: weapon, target, spells, potions, calm, whole, plain, meek, duels, modest, coat }) });
     }
   }));
@@ -286,6 +289,7 @@ try {
     const dealt = r.full - r.end.hp;
     console.log(`${r.style} · ${Math.round(r.seconds)} s : ${dealt}/${r.full} PV, ${(dealt / r.seconds).toFixed(1)} dégâts/s, reçu ${r.taken}, vies ${r.end.lives}, ${r.end.over ?? 'pas fini'} · touché ${r.end.hits}, étourdi ${r.end.stuns} fois, bloqué ${r.end.blocks}, parfaits ${r.end.feats}, plus gros coup ${r.top}${weapon.charge ? ` · touches par charge ${r.levels.join('/')}` : ''}`);
     console.log(`   part des dégâts : ${Object.entries(r.shares).sort().map(([id, x]) => `${id} ${Math.round((100 * x) / dealt)} %`).join(', ')}${weapon.clash ? ` · duels de force gagnés : ${r.duels}` : ''}`);
+    if (weapon.quiver) console.log(`   carquois : ${Object.entries(r.quivers).map(([id, x]) => `${id} ${x}`).join(', ')}`);
     console.log(`   touché par : ${Object.entries(r.hurts).map(([id, at]) => `${id} ${r.seen[id] ? `(vue ${r.seen[id]} fois) ` : ''}à ${at.join(', ')} ms`).join(' ; ') || 'rien'}`);
     console.log(`   dégâts par coup : ${Object.entries(r.moves).map(([id, x]) => `${id} ${x}`).join(', ')}`);
     console.log(`   dégâts par zone : ${Object.entries(r.zones).map(([id, x]) => `${id} ${x}`).join(', ')} · cassé : ${Object.entries(r.broke).map(([id, s]) => `${id} à ${s} s`).join(', ') || 'rien'}${potions ? ` · potions bues : ${r.drunk}` : ''}${spells ? ` · sorts : ${JSON.stringify(r.casts)}` : ''}`);

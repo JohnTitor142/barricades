@@ -727,7 +727,7 @@ async function start(): Promise<void> {
     const cuts = grazeSlayer(hero.h);
     if (hero.weapon.steady && fresh && hero.h.grazed) {
       pulseAge = 0;
-      popup('CORDE TENDUE', hero.pos.clone().setY(2.8), 'pre');
+      popup('ESQUIVE PARFAITE', hero.pos.clone().setY(2.8), 'pre');
       sound.play('elan', { rate: 1.3, gain: 0.6 });
       volumes.sparks(hero.pos.clone().setY(1.3), 10, 6, 0.09, 0x8fe6ff, 380);
       brim(filled);
@@ -865,7 +865,7 @@ async function start(): Promise<void> {
     const seen = Math.round(damage * wakeFactor(boss.sim.ailing)); // endormi : le serveur, ou hurtBoss, double le coup
     const back = !head && behind();
     const venom = arrow?.dose ? COATS[arrow.coat].afflicts! : null;
-    earn(h, damage);
+    earn(h, damage, arrow);
     if (!online()) count(tally, boss.sim, part.name, burst, () => { hurtBoss(boss.sim, damage, 0, { part: part.name, back, burst, charge, sure: draw !== undefined, coat: venom && { kind: venom, value: 10 * arrow!.dose } }); }); // à plusieurs, c'est le serveur qui compte
     struck.push({ ms: msOf(h.charge), attack: dazed ? 'étourdi' : attack?.id ?? null, time, damage, part: part.name, burst, move: name, level: draw ?? chargeLevel(h) });
     glow = 90;
@@ -1287,7 +1287,7 @@ async function start(): Promise<void> {
   }
   function showControls(): void {
     const style = WEAPONS[ARMS[satchel.shown].kind].help.split(' · ');
-    const lines = touch.on ? TOUCH_HELP(style, SLOTS.filter((slot) => satchel.kit($('training').checked).spells.includes(slot)).map((slot) => `${SPELLS[slot].name} : ${SPELLS[slot].help}`)) : ['ZQSD ou flèches : bouger', ...(free() ? ['Souris : tourner la vue, tu frappes droit devant', 'Molette : reculer ou avancer la vue', 'Tab : libérer la souris'] : ['Souris : viser', 'Molette : reculer ou avancer la vue']), ...style, 'Espace : roulade ; d’affilée, elle protège moins, puis tu trébuches (1 s de repos suffit)', 'Un gros coup te renverse : intouchable, le temps de te relever', ...SLOTS.flatMap((slot, i) => (satchel.kit($('training').checked).spells.includes(slot) ? [`${WEAPONS[ARMS[satchel.shown].kind].quiver && slot === 'bottes' ? 'T' : 'AER'[i]} : ${SPELLS[slot].name}. ${SPELLS[slot].help}`] : [])), '1 et 2 : boire une petite ou une grande potion (2 s, l’arme se range ; un coup reçu interrompt)', 'Maj : ranger l’arme et sprinter', 'C : appeler ton cheval ; il arrive en 1,5 s et tu montes. Maj pour galoper ; C, attaquer ou rouler fait descendre. On boit en selle, mais on y reste vulnérable', ...(free() ? [] : ['W / X : tourner la caméra']), 'M : couper le son', 'F ou clic molette : Rupture. Sur une plaie ouverte, elle la fait éclater : énormes dégâts et le monstre chancelle ; sans plaie à portée et jauge pleine, c’est le coup ultime de l’arme', 'F maintenu : relever un allié', 'Barre jaune sous ses PV : pleine, un coup à la tête l’étourdit', 'Cornes, ailes, queue de la Vouivre : frappe-les assez et elles cassent, chacune donne ses matériaux', 'Échap : pause'];
+    const lines = touch.on ? TOUCH_HELP(style, SLOTS.filter((slot) => satchel.kit($('training').checked).spells.includes(slot)).map((slot) => `${SPELLS[slot].name} : ${SPELLS[slot].help}`)) : ['ZQSD ou flèches : bouger', ...(free() ? ['Souris : tourner la vue, tu frappes droit devant', 'Tab : libérer la souris'] : ['Souris : viser']), ...style, 'Espace : roulade ; d’affilée, elle protège moins, puis tu trébuches (1 s de repos suffit)', 'Un gros coup te renverse : intouchable, le temps de te relever', ...SLOTS.flatMap((slot, i) => (satchel.kit($('training').checked).spells.includes(slot) ? [`${WEAPONS[ARMS[satchel.shown].kind].quiver && slot === 'bottes' ? 'T' : 'AER'[i]} : ${SPELLS[slot].name}. ${SPELLS[slot].help}`] : [])), '1 et 2 : boire une petite ou une grande potion (2 s, l’arme se range ; un coup reçu interrompt)', 'Maj : ranger l’arme et sprinter', 'C : appeler ton cheval ; il arrive en 1,5 s et tu montes. Maj pour galoper ; C, attaquer ou rouler fait descendre. On boit en selle, mais on y reste vulnérable', ...(free() ? [] : ['W / X : tourner la caméra']), 'M : couper le son', 'F ou clic molette : Rupture. Sur une plaie ouverte, elle la fait éclater : énormes dégâts et le monstre chancelle ; sans plaie à portée et jauge pleine, c’est le coup ultime de l’arme', 'F maintenu : relever un allié', 'Barre jaune sous ses PV : pleine, un coup à la tête l’étourdit', 'Cornes, ailes, queue de la Vouivre : frappe-les assez et elles cassent, chacune donne ses matériaux', 'Échap : pause'];
     $('controls').replaceChildren(...lines.map((line) => {
       const [key, ...what] = line.split(' : ');
       const [li, b] = [document.createElement('li'), document.createElement('b')];
@@ -1772,7 +1772,6 @@ async function start(): Promise<void> {
       if (down) pressed[what] = true;
     },
     look: (dx, dy) => { if (wheel) spin(dx / 2, dy / 2); else if (!halted) turning()?.look(dx, dy, Number($('sensibilite').value) / 100); },
-    zoom: (times) => { if (!halted) turning()?.scale(times); },
     changed: () => queueMicrotask(() => { mouse.seen = false; if (touch.on && held()) document.exitPointerLock(); showControls(); }),
   });
   // ---- La roue des enduits (arc) : un appui bref recharge avec le même ; tenu, on choisit d'un geste de souris ou de pouce ----
@@ -1840,14 +1839,14 @@ async function start(): Promise<void> {
     openMenu(); // Échap
   });
   document.addEventListener('mousemove', (e) => { if (wheel && !touch.on) spin(e.movementX, e.movementY); else if (held() && !halted) turning()?.look(e.movementX, e.movementY, Number($('sensibilite').value) / 100); });
-  canvas.addEventListener('wheel', (e) => { e.preventDefault(); if (!halted) turning()?.zoom(Math.sign(e.deltaY)); }, { passive: false });
+  canvas.addEventListener('wheel', (e) => { e.preventDefault(); }, { passive: false });
   for (const [id, first] of [['camera', 'libre'], ['sensibilite', '100']]) {
     try { $(id).value = localStorage.getItem(id) ?? first; } catch { $(id).value = first; }
-    $(id).onchange = () => { try { localStorage.setItem(id, $(id).value); } catch { /* le réglage ne sera pas retenu */ } showControls(); $(id).blur(); if (!free()) view.goal.tilt = Math.max(38, view.goal.tilt); }; // au curseur, il faut voir le sol
+    $(id).onchange = () => { try { localStorage.setItem(id, $(id).value); } catch { /* le réglage ne sera pas retenu */ } showControls(); $(id).blur(); view.widen(!free()); if (!free()) view.goal.tilt = Math.max(38, view.goal.tilt); }; // au curseur, il faut voir le sol
   }
+  view.widen(!free());
   if (!free()) view.goal.tilt = 38;
   $('tilt').oninput = () => { view.goal.tilt = Number($('tilt').value); };
-  $('view-width').oninput = () => { view.goal.view = Number($('view-width').value); };
 
   let stopped = false; // les mesures automatiques avancent le temps elles-mêmes
   const keys = new Set<string>();
@@ -2309,7 +2308,6 @@ async function start(): Promise<void> {
       hero.step(read());
       if (hero.h.action === 'duel' && (over || boss.sim.duel?.by !== mine())) winDuel(hero.h); // un allié l'a renversé, ou il est mort : il lâche prise
       if (hero.h.settled) { settle(hero.h.settled); hero.h.settled = null; }
-      if ($('training').checked && hero.h.quiver) { hero.h.trace = Math.min(1, hero.h.trace + TICK / TRAINING_REST_MS); hero.h.quiver.stock = Math.min(hero.weapon.quiver!.stock, hero.h.quiver.stock + TICK / TRAINING_REST_MS); }
       if ($('training').checked) for (const slot of SLOTS) hero.h.rest[slot] = Math.min(hero.h.rest[slot], ticks(TRAINING_REST_MS));
       const { flasks } = hero.h;
       if (flasks.petite + flasks.grande < sipped) tally.potions++;
@@ -2495,7 +2493,7 @@ async function start(): Promise<void> {
     $('way-load').hidden = !h.quiver;
     if (h.quiver) row('way-load', canLoad(h), 'Recharger', h.quiver.left ? `tenu : choisir l’enduit · ${COATS[nextCoat(h)].short.toLowerCase()}` : 'carquois vide !', !h.quiver.left);
     if (touch.on) showPad(charging);
-    row('way-roll', roll, ['Roulade', 'Roulade fatiguée', 'Faux pas'][worn], [w.steady ? 'à travers une attaque : ta corde reste tendue' : 'traverser une attaque ne fatigue pas' + (w.slice ? ' et tranche le monstre' : ''), 'moins protégée : attends 1 s', 'aucune protection : attends 1 s'][worn], worn === 2);
+    row('way-roll', roll, ['Roulade', 'Roulade fatiguée', 'Faux pas'][worn], [w.steady ? 'à travers une attaque : du souffle, et tes barres montent' : 'traverser une attaque ne fatigue pas' + (w.slice ? ' et tranche le monstre' : ''), 'moins protégée : attends 1 s', 'aucune protection : attends 1 s'][worn], worn === 2);
   }
 
   /** Les boutons du pouce droit : le nom du prochain coup, allumé quand il peut partir, et la charge en anneau. */
@@ -2593,9 +2591,8 @@ async function start(): Promise<void> {
     const drawing = plain.bore ? clamp(msOf(h.t) / moveOf(h)!.windup, 0, 1) : 0;
     el.style.color = metres === null ? '#f1e3c4' : lost ? '#ff6a55' : good ? '#ffcf4a' : '#d9d2c4';
     const ring = el.querySelector('i')!;
-    const taut = h.kept?.charge ? chargeLevel({ ...h, charge: h.kept.charge }) : level; // en roulant, la tension gardée se voit encore
-    const wide = slayerPhase(h) === 'charge' || h.charge || taut ? 40 - 8 * taut : drawing ? 90 - 66 * drawing : 44;
-    Object.assign(ring.style, { width: `${wide}px`, height: `${wide}px`, borderColor: taut && !lost ? `#${LEVEL_COLORS[taut].toString(16).padStart(6, '0')}` : el.style.color });
+    const wide = slayerPhase(h) === 'charge' || h.charge ? 40 - 8 * level : drawing ? 90 - 66 * drawing : 44;
+    Object.assign(ring.style, { width: `${wide}px`, height: `${wide}px`, borderColor: level && !lost ? `#${LEVEL_COLORS[level].toString(16).padStart(6, '0')}` : el.style.color });
     const text = metres === null ? '' : `${Math.round(metres)} m${good ? '' : lost ? ' · hors de portée' : metres < sheet!.best[0] ? ' · trop près' : ' · loin, moins fort'}`;
     const span = el.querySelector('span')!;
     if (span.textContent !== text) span.textContent = text;

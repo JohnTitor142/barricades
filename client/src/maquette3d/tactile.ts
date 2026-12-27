@@ -16,11 +16,10 @@ export type Press = 'left' | 'right' | 'roll' | 'burst' | 'mark' | 'load'; // ma
 interface Wires {
   press: (what: Press, down: boolean) => void;
   look: (dx: number, dy: number) => void;
-  zoom: (times: number) => void;
   /** Le doigt vient de remplacer la souris, ou l'inverse. */
   changed: () => void;
 }
-interface Finger { x: number; y: number; from: [number, number]; slid: boolean; bare: boolean } // bare : posé sur l'image, pas sur un bouton
+interface Finger { x: number; y: number; from: [number, number]; slid: boolean }
 
 export class Tactile {
   on = false;
@@ -47,7 +46,7 @@ export class Tactile {
       if (!this.thumb && e.clientX < innerWidth * LEFT_SIDE) {
         this.thumb = { id: e.pointerId, x: e.clientX, y: e.clientY, since: 0 };
         this.drawStick(0, 0);
-      } else this.fingers.set(e.pointerId, { x: e.clientX, y: e.clientY, from: [e.clientX, e.clientY], slid: true, bare: true });
+      } else this.fingers.set(e.pointerId, { x: e.clientX, y: e.clientY, from: [e.clientX, e.clientY], slid: true });
     });
     canvas.addEventListener('pointermove', (e) => { if (e.pointerId === this.thumb?.id) this.push(e.clientX, e.clientY); else this.slide(e); });
     for (const type of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) canvas.addEventListener(type, (e) => {
@@ -62,7 +61,7 @@ export class Tactile {
         button.setPointerCapture(e.pointerId);
         button.classList.add('down');
         // Glisser depuis un bouton d'attaque vise : on bande l'arc, on ajuste et on lâche, du même doigt.
-        if (what === 'left' || what === 'right' || what === 'load') this.fingers.set(e.pointerId, { x: e.clientX, y: e.clientY, from: [e.clientX, e.clientY], slid: false, bare: false });
+        if (what === 'left' || what === 'right' || what === 'load') this.fingers.set(e.pointerId, { x: e.clientX, y: e.clientY, from: [e.clientX, e.clientY], slid: false });
         wires.press(what, true);
       });
       button.addEventListener('pointermove', (e) => this.slide(e));
@@ -140,14 +139,8 @@ export class Tactile {
       if (Math.hypot(e.clientX - f.from[0], e.clientY - f.from[1]) < SLIP) return;
       Object.assign(f, { slid: true, x: e.clientX, y: e.clientY }); // la vue ne saute pas de ces quelques pixels
     }
-    const free = f.bare ? [...this.fingers.entries()].filter(([id, g]) => id !== e.pointerId && g.bare) : [];
     const [dx, dy] = [e.clientX - f.x, e.clientY - f.y];
-    if (free.length === 1) { // deux doigts : pincer recule ou avance la vue
-      const [, g] = free[0];
-      const was = Math.hypot(f.x - g.x, f.y - g.y);
-      const is = Math.hypot(e.clientX - g.x, e.clientY - g.y);
-      if (was > 20 && is > 20) this.wires.zoom(was / is);
-    } else this.wires.look(dx * TURN, dy * TURN);
+    this.wires.look(dx * TURN, dy * TURN);
     Object.assign(f, { x: e.clientX, y: e.clientY });
     this.looked = performance.now();
   }
@@ -178,7 +171,7 @@ export const TOUCH_HELP = (weapon: string[], spells: string[]): string[] => [
   'Gros et petit boutons : tes coups. Tu frappes la partie du monstre la plus proche, vers où pousse le joystick',
   ...weapon.map(thumbs),
   'Glisser depuis un bouton d’attaque : viser sans lâcher la charge',
-  'Glisser sur la droite de l’écran : tourner la vue ; pincer : reculer ou avancer',
+  'Glisser sur la droite de l’écran : tourner la vue',
   'Bouton « Suivre » : la caméra garde le monstre devant toi ; éteins-le pour la tourner toi-même',
   'Roulade : d’affilée, elle protège moins, puis tu trébuches (1 s de repos suffit)',
   'Rupture : sur une plaie ouverte, énormes dégâts et le monstre chancelle. Sans plaie à portée et jauge pleine, il devient le coup ultime de l’arme. Près d’un allié à terre, le bouton devient « Relever » : tiens-le',
