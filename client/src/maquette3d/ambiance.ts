@@ -1,5 +1,5 @@
 // Ambiance du combat (touche V, docs/GRAPHISMES.md). La priorité est la LECTURE : le décor s'assombrit, les acteurs gardent
-// leur clarté, un contre-jour découpe les silhouettes, et seul le décor lointain devient flou. Coupé, l'image est celle d'avant.
+// leur clarté, un contre-jour découpe les silhouettes. Coupé, l'image est celle d'avant.
 import * as THREE from 'three';
 import './lumieres.ts';
 import type { Fx } from './scene.ts';
@@ -77,8 +77,7 @@ export class Ambiance {
     const hit = this.lamps[HIT];
     lamp(HIT, hit.position, hit.color.getHex(), this.flashPower * Math.max(0, 1 - this.flashAge / FLASH_MS), 12);
     lamp(ARM, hero.clone().setY(1.6), heatColor, heat * 9, 7);
-    const focus = Math.max(camera.position.distanceTo(hero), camera.position.distanceTo(boss)) * 1.35;
-    return { glow: 1.1, focus, blur: 1.8, edges: 0.4 };
+    return { glow: 1.1, edges: 0.4 };
   }
 }
 

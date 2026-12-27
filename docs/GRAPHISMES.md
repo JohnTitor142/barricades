@@ -112,6 +112,10 @@ Ambiance, impact et décors (golem, vouivre) sont allumés d'office, à la deman
 Le réglage n'est pas mémorisé. Les sections « à l'essai » ci-dessus sont leur histoire. Le bourg aussi, sur toute la ville (19 lanternes,
 le foyer, les fenêtres) : « le soir » par défaut, V passe au jour puis à l'image d'origine ; le plan reste éclairé de jour. Pendant la furie des lames jumelles, l'arrêt à l'impact garde sa valeur réduite.
 
+## Flou au lointain retiré (27/12/2026)
+Avis après mise en ligne : « trop violent, on devrait pouvoir voir clair de loin, surtout qu'il y a des gros mobs ». Retiré en combat
+comme au bourg ; halo, lumières et bords assombris restent. Les mentions du flou plus haut sont l'histoire.
+
 ## Risques à mesurer
 - Lisibilité des attaques : halo et flou ne doivent rien masquer (règle des 250 ms de réaction).
 - Fluidité sur téléphone et petite carte graphique : prévoir de couper les effets avec la baisse automatique de qualité.

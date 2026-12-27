@@ -1,4 +1,4 @@
-// Ambiance du bourg (docs/GRAPHISMES.md) : lumières locales aux lanternes et au foyer, halo, flou au lointain, soir.
+// Ambiance du bourg (docs/GRAPHISMES.md) : lumières locales aux lanternes et au foyer, halo, soir.
 // Rendu seulement, aucune règle. Dans le jeu : V passe du soir au jour puis à l'image d'origine.
 import * as THREE from 'three';
 import { BOURG } from '../../../shared/src/content/bourg.ts';
@@ -68,7 +68,7 @@ export class Ambiance {
   }
 
   /** Avant chaque image. Renvoie les effets à appliquer, ou rien (le rendu d'origine). */
-  frame(now: number, hero: THREE.Vector3, eye: THREE.Vector3): Fx | undefined {
+  frame(now: number, hero: THREE.Vector3): Fx | undefined {
     if (!this.mode) return undefined;
     const dusk = this.mode === 2;
     const near = [...flames].sort((a, b) => a.at.distanceToSquared(hero) - b.at.distanceToSquared(hero));
@@ -83,7 +83,6 @@ export class Ambiance {
       // La dernière lumière s'éteint en s'éloignant, pour qu'elle ne « saute » pas d'une lampe à l'autre.
       lamp.intensity = f.power * flicker * (dusk ? 1 : 0.55) * (i === LAMPS - 1 ? 0.4 : 1);
     });
-    const focus = eye.distanceTo(hero) * 1.25;
-    return { glow: dusk ? 1.5 : 1.0, focus, blur: 2.4, edges: dusk ? 0.45 : 0.25 };
+    return { glow: dusk ? 1.5 : 1.0, edges: dusk ? 0.45 : 0.25 };
   }
 }

@@ -307,11 +307,9 @@ export function blend(out: THREE.Vector3, before: THREE.Vector3, now: THREE.Vect
   return between.k < 1 && before.distanceToSquared(now) < 4 ? out.lerpVectors(before, now, between.k) : out.copy(now); // plus loin : il a été déplacé d'un coup
 }
 
-/** Effets d'ambiance, à l'essai (ville.html). Sans eux, l'image est exactement celle d'avant. */
+/** Effets d'ambiance. Sans eux, l'image est exactement celle d'avant. Pas de flou au lointain : les grands monstres se lisent de loin. */
 export interface Fx {
   glow: number; // force du halo autour de ce qui dépasse le blanc (lueurs)
-  focus: number; // m : au-delà de cette distance, le lointain devient flou
-  blur: number; // pixels du jeu, au plus
   edges: number; // 0 à 1 : bords assombris
 }
 
@@ -386,18 +384,10 @@ export function createPixelRenderer(canvas: HTMLCanvasElement) {
         for (int i = -6; i <= 6; i++) { float k = exp(-float(i * i) / 14.0); sum += k * texture2D(map, vUv + step * float(i)).rgb; total += k; }
         gl_FragColor = vec4(sum / total, 1.0);
       }`);
-    const mix = pass({ map: { value: inked.texture }, halo: { value: small[0].texture }, depthMap: { value: raw.depthTexture }, texel: uniforms.texel,
-      near: uniforms.near, far: uniforms.far, glow: { value: 0 }, focus: { value: 0 }, blur: { value: 0 }, edges: { value: 0 } }, `
-      uniform sampler2D map, halo, depthMap; uniform vec2 texel; uniform float near, far, glow, focus, blur, edges; varying vec2 vUv;
+    const mix = pass({ map: { value: inked.texture }, halo: { value: small[0].texture }, glow: { value: 0 }, edges: { value: 0 } }, `
+      uniform sampler2D map, halo; uniform float glow, edges; varying vec2 vUv;
       void main() {
-        float d = texture2D(depthMap, vUv).r;
-        float metres = near * far / (far - d * (far - near));
-        float radius = blur * smoothstep(focus, focus * 1.9, metres);
         vec3 color = texture2D(map, vUv).rgb;
-        if (radius > 0.35) {
-          for (int i = 1; i <= 12; i++) { float a = float(i) * 2.399; color += texture2D(map, vUv + vec2(cos(a), sin(a)) * sqrt(float(i) / 12.0) * radius * texel).rgb; }
-          color /= 13.0;
-        }
         color += glow * texture2D(halo, vUv).rgb;
         color *= 1.0 - edges * smoothstep(0.35, 0.8, length(vUv - 0.5));
         gl_FragColor = vec4(color, 1.0);
@@ -423,7 +413,7 @@ export function createPixelRenderer(canvas: HTMLCanvasElement) {
         soften.uniforms.map.value = small[1].texture;
         soften.uniforms.step.value.set(0, 1 / small[0].height);
         stage(soften, small[0]);
-        for (const key of ['glow', 'focus', 'blur', 'edges'] as const) mix.uniforms[key].value = fx[key];
+        for (const key of ['glow', 'edges'] as const) mix.uniforms[key].value = fx[key];
         stage(mix, null);
         quad.material = outlined;
         uniforms.colorMap.value = target.texture;

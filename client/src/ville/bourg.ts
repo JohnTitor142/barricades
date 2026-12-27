@@ -275,7 +275,7 @@ export class Bourg {
     for (const f of [...folk].sort((a, b) => a.root.position.distanceToSquared(hero.seen) - b.root.position.distanceToSquared(hero.seen))) f.draw(ms, hero.seen, eyeing, plan, taken);
     const fog = scene.fog;
     if (plan) scene.fog = null;
-    const fx = this.ambiance.frame(performance.now(), hero.seen, camera.position);
+    const fx = this.ambiance.frame(performance.now(), hero.seen);
     const dusk = plan ? this.ambiance.daylight() : null;
     pixels.render(scene, eyeing, outline, plan ? undefined : fx);
     dusk?.();
