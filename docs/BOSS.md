@@ -805,7 +805,7 @@ Approuvé par l'utilisateur : pression continue, l'inverse de la grande épée. 
 - Règle des 250 ms avec la roulade de furie : 27 monstres mesurés, rien de moins bon qu'avec la roulade normale. **Défaut ancien, à corriger** : à 12 m du Cerbère, une seule roulade
   ne suffit pas contre son Souffle (1,4 s de feu) avec les lames ni avec l'arc (`node tools/dodge.mjs cerbere lames souffle`). La grande épée passe, la lance garde.
 
-### Lance, refonte (26/12/2026, à essayer)
+### Lance, refonte (mise en ligne le 27/12/2026, en attente d’avis)
 Idée : un mur qui riposte. Chaque coup arrêté se rend ; les dégâts sont dans les ripostes, plus dans les estocs. Réglages : `content/lance.ts` ; règles : `slayer.ts` (`reply`, `riposte`, `fillMeter`).
 - **Revers** : un coup simplement bloqué ouvre 0,7 s pour le rendre (clic gauche, 52 dégâts, à l'abri derrière l'écu). La garde tenue n'est donc plus passive.
 - **Triple riposte** : garde parfaite, puis trois clics gauches : 60, 60, puis l'Empalement (130). Protégée de face pendant la préparation et la frappe de chaque coup.

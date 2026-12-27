@@ -32,6 +32,8 @@ const open = async (name, query) => {
   });
   await page.goto(`${base}?retard=${lag}&bourg=non${query}`);
   await page.waitForFunction(() => window.maquette3d && !document.getElementById('create').disabled, null, { timeout: 45_000 });
+  // Ici on contrôle le réseau, pas l'image : sans carte graphique, l'ambiance ralentit trois pages au point de doubler la latence mesurée.
+  await page.evaluate(() => { for (const id of ['mood', 'decor']) { const box = document.getElementById(id); box.checked = false; box.dispatchEvent(new Event('change')); } });
   return page;
 };
 /** Fait tourner les règles à la vraie vitesse même si l'affichage logiciel rame. */
