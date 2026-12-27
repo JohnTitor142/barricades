@@ -5,7 +5,7 @@ import { stable } from '../maquette3d/cheval.ts';
 import { Chasseur } from '../maquette3d/chasseur.ts';
 import { addGhost, between, createPixelRenderer, loadActors } from '../maquette3d/scene.ts';
 import { Tactile } from '../maquette3d/tactile.ts';
-import { Ambiance, MODES } from './ambiance.ts';
+import { MODES } from './ambiance.ts';
 import { Bourg } from './bourg.ts';
 
 const $ = (id: string) => document.getElementById(id)!;
@@ -27,7 +27,7 @@ async function visit(): Promise<void> {
     planned: (on) => { if (on && document.pointerLockElement) document.exitPointerLock(); },
   });
   const { view } = bourg;
-  const ambiance = new Ambiance(bourg.scene);
+  const { ambiance } = bourg;
   const choose = (mode: number) => {
     ambiance.use(mode);
     for (const [i, button] of [...$('ambiance').querySelectorAll('button')].entries()) button.ariaPressed = String(i === mode);
@@ -82,7 +82,7 @@ async function visit(): Promise<void> {
     between.k = rest / TICK;
     bourg.note = bourg.plan ? 'Le point rouge, c’est toi' : touch.on ? 'Pouce gauche : bouger · droit : regarder'
       : document.pointerLockElement ? 'ZQSD ou flèches : bouger · Maj : sprinter · molette : zoom · P : plan · Échap : souris' : 'Clique dans l’image pour tourner la vue à la souris, ou fais glisser';
-    bourg.draw(ms, pixels, true, ambiance.frame(now, bourg.hero.seen, view.camera.position));
+    bourg.draw(ms, pixels);
     drawn++;
     if (now - since >= 1000) { $('rate').textContent = `${Math.round((drawn * 1000) / (now - since))} images/s`; [drawn, since] = [0, now]; }
     requestAnimationFrame(frame);
