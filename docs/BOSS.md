@@ -224,7 +224,7 @@ la même planche (`gravats`), et le coup de queue rien.
 
 ## Caméra libre à la souris (25/12/2026)
 - La souris fait tourner la vue autour du chasseur, de presque à la verticale (78°) jusqu'à regarder vers le ciel (-62° ; à moins de 3 m de la caméra, le chasseur n'est plus dessiné), en perspective.
-  Il avance et frappe par rapport à la vue. Molette : largeur vue de 14 à 84 m. Au départ : 24° et 42 m. Tab libère la souris, Échap ouvre
+  Il avance et frappe par rapport à la vue. Recul FIXE et proche depuis le 27/12/2026 (demande de l'utilisateur : dézoomer cassait l'immersion et rapetissait les monstres) : 20 m de largeur vue, avant 14 à 84 m à la molette ou en pinçant. Au départ : 14°. « Vue fixe, la souris vise » garde 42 m, pour désigner un monstre au loin (`camera.ts`). Tab libère la souris, Échap ouvre
   le menu. Menu : sensibilité, ou « Vue fixe, la souris vise » (l'ancienne visée ; W et X y tournent la caméra).
 - Elle ne passe pas sous le sol : en vue très basse elle se rapproche du chasseur au lieu de descendre (0,5 m de haut au moins).
   Elle ne contourne pas les monstres : elle peut encore entrer dans leur corps.
@@ -387,8 +387,7 @@ Valeurs dans `content/spells.ts`, règles dans `slayer.ts`, tests dans `spells.t
 
 ## Archer et ruée de la Vouivre (25/12/2026, en attente d'avis)
 - Fiche : `content/bow.ts`. Clic gauche : tir, à bander jusqu'à 3 niveaux en marchant (use l'endurance), puis trois flèches. Clic droit : salve
-  en reculant, pour le contact ; pendant un enchaînement, trait perforant (jusqu'à 5 touches dans la longueur du corps). Après une roulade,
-  le tir est déjà à moitié bandé. Corde tendue, carquois, enduits et traçante : voir « Arc, refonte ».
+  en reculant, pour le contact ; pendant un enchaînement, trait perforant (jusqu'à 5 touches dans la longueur du corps). Carquois, enduits et traçante : voir « Arc, refonte ».
 - Bonne distance : 9 à 19 m, +30 % ; plus près −20 %, puis ça tombe jusqu'à 0,4 fois. Le viseur est doré quand la cible y est.
 - Règles : `shared/src/arrows.ts` (vol en 3D, contre les parties du monstre vues comme des boules). Chaque page calcule ses flèches ; celles des
   alliés sont dessinées sans blesser. Dessin : `client/src/maquette3d/fleches.ts`. Modèle : `tools/blender/arc.py`.
@@ -586,7 +585,7 @@ distincts et animés, dont les parties cassées servent à fabriquer des armes p
   l'arc, un anneau montre où elle en est. Garde de la lance : petit bouton tenu. Les boutons portent le nom du prochain coup.
 - **Viser** : pas de souris, donc au corps à corps le coup part vers la partie la plus proche, de préférence vers où pousse le joystick (un triangle au sol la montre). À l'arc, on vise au milieu de l'écran :
   glisser depuis le gros bouton tourne la vue sans lâcher la corde.
-- **Vue** : glisser à droite, pincer pour reculer ou avancer. « Suivre » (allumé au départ) garde le monstre devant ; un doigt sur la vue l'interrompt 0,7 s.
+- **Vue** : glisser à droite. « Suivre » (allumé au départ) garde le monstre devant ; un doigt sur la vue l'interrompt 0,7 s.
 - **Menu couché** : quatre pages (Monstres, Équipement, Salon, Réglages) au lieu d'une longue. Cases de 48 à 56 px, « Combattre » toujours visible.
 - **Glisser-déposer** : partir de côté, ou poser le doigt 0,22 s, prend la carte ; partir vers le haut ou le bas fait défiler. La carte flotte au-dessus du doigt. « Équiper » / « Essayer » marchent aussi.
 - **Paysage** : debout, une consigne et la pause. Android : plein écran et blocage couché en lançant un combat. iPhone : Safari l'interdit aux pages, il faut « Sur l'écran d'accueil » (manifeste et icônes fournis).
@@ -817,23 +816,23 @@ Idée : un mur qui riposte. Chaque coup arrêté se rend ; les dégâts sont dan
 - Défaut ancien : le Scorpion reste long à la lance (7 min 40 ; il était déjà le plus long avant).
 - Cinq animations de plus dans `lance.py`, deux leçons de plus (Revers, Perce-rempart). `PROTOCOL` 23.
 
-### Arc, refonte (en ligne le 27/12/2026 ; seconde version, carquois et enduits, mise en ligne le même jour, en attente d’avis)
-Idée : rester mobile et garder sa distance. Réglages : `content/bow.ts` ; règles : `slayer.ts` (`kept`, `steady`, `feedSweet`) et `arrows.ts` (`Beacon`, `plant`, `seek`, `burn`, `plough`).
-- **Rouler en bandant** : avant, l'arc bandé empêchait de rouler. La roulade coupe maintenant le tir ; clic resté tenu, il rebande aussitôt, à moitié.
-- **Corde tendue** : rouler À TRAVERS une attaque garde toute la charge (au moins le niveau 2, même sans rien bander avant), rend 25 d'endurance et 12 % de jauge. Valable 0,7 s une fois debout.
+### Arc, refonte (en ligne le 27/12/2026 ; carquois et enduits le même jour ; retouches demandées après essai : PAS ENCORE en ligne)
+Idée : rester mobile et garder sa distance. Réglages : `content/bow.ts` ; règles : `slayer.ts` (`steady`, `feedSweet`) et `arrows.ts` (`Beacon`, `plant`, `seek`, `burn`, `plough`).
+- **Roulade** : elle coupe le tir qu'on bande, et rien n'en reste (la « corde tendue » de la première version, qui gardait la charge, a été retirée à la demande de l'utilisateur, avec le tir déjà à moitié bandé après une roulade).
+  Rouler À TRAVERS une attaque rend 25 d'endurance, 8 % de jauge et 25 % de la barre de traçante (`steady`).
 - **Traçante** (clic droit PENDANT qu'on bande ; bouton « Traçante » au téléphone) : une flèche plantée 10 s suit la partie touchée (le corps si cette partie tombe). Les flèches de son archer partent en gerbe et
   courbent leur course jusqu'à elle ; chacune lui ajoute le quart de ses dégâts ; elle éclate au bout du temps, ou dès qu'elle est pleine. Une seule à la fois ; celles des alliés ne la rejoignent pas.
   Elle a sa propre barre, bleue : 20 s, moins 3 % par tir à bonne distance et 25 % par roulade parfaite. Elle ne vient pas du carquois.
 - **Carquois** (`slayer.ts` : `quiver`, `dry`, `earn`) : 10 tirs, puis recharger (0,9 s en marchant ; une roulade ou un coup reçu l'interrompt). **R** court : le même enduit. **R tenu** : la roue, un geste de souris ou de pouce choisit,
   lâcher recharge. Carquois vide, cliquer recharge aussi. À l'arc, l'Envol des bottes passe donc de R à **T**.
-- **Enduits** (`content/coats.ts`) : simples (gratuites), puissance (+20 %), perforant (3 touches, ×0,55 sur un corps mince), contact (0 à 8 m), poison, paralysie. Un carquois enduit coûte une dose sur 3 ;
-  une dose revient en 60 s, ou en 1300 dégâts infligés. Les touches en plus du perforant ne remplissent pas les barres.
+- **Enduits** (`content/coats.ts`) : simples (gratuites), perforant (3 touches, ×0,55 sur un corps mince), contact (0 à 8 m), poison, paralysie. Celui de puissance a été retiré. Un carquois enduit coûte une dose sur 3.
+  Une dose revient pour 2000 dégâts de flèches SIMPLES (`worth`, hors force de l'équipement), ou en une minute de repos, comptée 4 s après la dernière blessure (`calmMs`). Flèches enduites, traçante, baliste et Rupture n'en rendent pas.
+  Robot : 6 carquois enduits pour 10 simples en 4 min. Les touches en plus du perforant ne remplissent pas les barres. À l'entraînement, doses et traçante vont au vrai rythme.
 - **Jauge** : les tirs à bonne distance (9 à 19 m) la remplissent, de 1 à 7,5 % selon la charge. Pleine, F : la **baliste** (près d'une plaie, F reste la Rupture). 1,9 s à armer, une roulade l'interrompt sans perdre la jauge.
   Le trait file à 130 m/s, tombe à 10 m/s dans la chair et blesse tous les 0,7 m (`plough`) : plus il traverse de monstre, plus il fait mal.
-- Robot, 26 monstres, équipement du rang d'avant, enduit de puissance, PV divisés par les dégâts par seconde (défaites comprises) : 249 s ; première version de la refonte 264 s, arc d'origine 340 s, épée et lance 264 s.
-  Par enduit contre le Minotaure (dégâts/s) : simples 64, poison 73, puissance 74, perforant 77 ; contre le Scorpion, plus long : simples 45, puissance 52, perforant 63. Baliste : 3 à 8 % des dégâts. `duel.mjs … enduit=<nom>` compare.
-- **Le robot perd à l'arc** contre 5 monstres sur 26 au moins une fois (8 avec la première version, 10 avec l'arc d'origine) : il ne sait pas éviter les longs souffles de loin. `dodge.mjs` : ces attaques sont évitables, sauf le Souffle
-  du Cerbère à 12 m (défaut déjà noté plus haut).
+- Robot, 26 monstres, équipement du rang d'avant, enduit perforant, PV divisés par les dégâts par seconde (défaites comprises) : 262 s, comme l'épée et la lance (264 s) ; tirs relevés de 5 % pour compenser les enduits plus rares.
+  `duel.mjs … enduit=<nom>` compare les enduits et compte les carquois. Baliste : 3 à 8 % des dégâts.
+- **Le robot perd à l'arc** contre 7 monstres sur 26 au moins une fois : il ne sait pas éviter les longs souffles de loin. `dodge.mjs` : ces attaques sont évitables, sauf le Souffle du Cerbère à 12 m (défaut déjà noté plus haut).
 - Défaut ancien corrigé : la traînée des flèches était dessinée devant elles.
-- Coop : `PROTOCOL` 25 (la pose porte l'enduit, un coup porte sa dose ; le serveur n'accepte une dose que d'un arc, et la borne). Quatre leçons propres : corde tendue, traçante, enduit, baliste. Animations `tracer`, `ballista`, `reload` dans `arc.py`.
+- Coop : `PROTOCOL` 26 (la pose porte l'enduit, un coup porte sa dose ; le serveur n'accepte une dose que d'un arc, et la borne). Trois leçons propres : traçante, enduit, baliste. Animations `tracer`, `ballista`, `reload` dans `arc.py`.
 - `tactile.mjs` coupe l'ambiance et les décors, comme `coop.mjs` : sans carte graphique, un appui n'aboutissait pas toujours, sur `main` aussi.
