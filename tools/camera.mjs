@@ -32,7 +32,7 @@ try {
   const b = await look();
   // Droite de l'écran = angle qui augmente dans shared/ (x vers la droite, y vers le bas).
   check('souris à droite : la vue tourne à droite', Math.sin(b.ahead - a.ahead) > 0.3, `${Math.round(((b.ahead - a.ahead) * 180) / Math.PI)}°`);
-  await turn(0, 5000); await turn(0, 5000);
+  for (let i = 0; i < 3; i++) await turn(0, 5000);
   const c = await look();
   for (let i = 0; i < 5; i++) await turn(0, -5000);
   const d = await look();

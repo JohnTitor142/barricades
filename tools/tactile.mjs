@@ -254,7 +254,7 @@ async function phone([name, { defaultBrowserType, ...device }]) {
   await touch(2, ...quiver);
   await page.waitForTimeout(250);
   await slide(2, quiver[0] + 40, quiver[1] - 24);
-  await page.waitForTimeout(60);
+  await page.waitForFunction(() => document.querySelector('#wheel .on')?.textContent === 'Perforant', null, { timeout: 2000 }).catch(() => {}); // dessinée à l'image suivante
   const wheel = await page.evaluate(() => { const el = document.getElementById('wheel'); const r = el.getBoundingClientRect(); return { open: !el.hidden, inside: r.top >= 0 && r.bottom <= innerHeight, on: el.querySelector('.on')?.textContent }; });
   check('arc : tenir le carquois ouvre la roue, glisser choisit', wheel.open && wheel.inside && wheel.on === 'Perforant', JSON.stringify(wheel));
   await shot('roue');

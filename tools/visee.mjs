@@ -11,7 +11,7 @@ const browser = await chromium.launch();
 let failed = 0;
 const check = (what, ok, detail = '') => { if (!ok) failed++; console.log(`${ok ? 'ok ' : 'NON'} ${what}${detail === '' ? '' : ` : ${detail}`}`); };
 const CASES = [ // partie visée, disque, distance, attaque figée (nom, instant), réglages de vue
-  { name: 'tête', d: 14 }, { name: 'tête', d: 9 }, { name: 'tête', d: 24 }, { name: 'ailes', d: 18 }, { name: 'queue', d: 16, side: true },
+  { name: 'tête', d: 14 }, { name: 'tête', d: 9, shown: true }, { name: 'tête', d: 24 }, { name: 'ailes', d: 18 }, { name: 'queue', d: 16, side: true },
   { name: 'tête', d: 11 }, { name: 'tête', d: 60, far: true }, // trop loin : le viseur le dit et rien n'est touché
   { name: 'tête', d: 14, attack: 'breath', at: 1400 }, { name: 'corps', d: 20, attack: 'dive', at: 1200, any: true },
   // À 9 m, sa tête est au-dessus du chasseur : on vise d'un peu plus loin.
@@ -41,7 +41,7 @@ try {
         if (c.side) m.place(-c.d, 0, 0, 0, 0); else m.place(0, c.d, 0, 0, 0);
         if (c.attack) { m.begin(c.attack); while (m.state().time < c.at) m.step(T); }
         // Tourne la souris jusqu'à ce que la partie soit au milieu de l'écran.
-        const target = () => { const { balls, owners } = m.targets(); const all = balls.filter((_, j) => owners[j].name === c.name); return all[Math.floor(all.length / 2)]; };
+        const target = () => { const { balls, owners } = m.targets(); const all = balls.filter((_, j) => owners[j].name === c.name); return c.name === 'ailes' ? all.toSorted((p, q) => q.r - p.r)[0] : all[Math.floor(all.length / 2)]; }; // le bout d'aile bouge de plus d'un mètre pendant le tir : on vise le gras
         const { camera } = m.view;
         const wait = () => new Promise((ok) => requestAnimationFrame(ok));
         // Chaque cas repart d'une vue à l'horizontale, face au monstre : sinon il hérite de celle du cas précédent.

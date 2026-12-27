@@ -48,6 +48,7 @@
     #reticle.lost i { border-style: dashed; } #reticle.lost::before { content: ''; position: absolute; width: 34px; height: 3px; margin: -1px -17px; background: currentColor; transform: rotate(-45deg); box-shadow: 0 0 0 1px #0008; }
     #reticle::after { content: ''; position: absolute; width: 4px; height: 4px; margin: -2px; background: currentColor; box-shadow: 0 0 0 1px #000a; } #reticle span { position: absolute; left: 26px; top: 10px; font-weight: 700; font-size: 14px; white-space: nowrap; }
     #reticle em { position: absolute; right: 30px; top: 10px; font: 700 16px system-ui, sans-serif; white-space: nowrap; } #reticle em.trace::before { content: '◆ '; color: #8fe6ff; }
+    #threat { position: absolute; width: 34px; height: 26px; background: #ff9a3c; clip-path: polygon(50% 0, 100% 100%, 50% 74%, 0 100%); pointer-events: none; } #threat[hidden] { display: none; } #threat.now { background: #ff3a24; width: 48px; height: 38px; }
     #trace { background: #3f8fb0; } #trace.full { background: #8fe6ff; box-shadow: 0 0 8px #4ac8ff; }
     #quiver { display: flex; gap: 3px; align-items: center; justify-content: center; margin-top: 5px; height: 14px; } #quiver[hidden] { display: none; }
     #quiver i { width: 7px; height: 13px; background: #1a1411cc; border: 1px solid #8a7452; box-sizing: border-box; clip-path: polygon(50% 0, 100% 35%, 100% 100%, 0 100%, 0 35%); } #quiver i.full { background: var(--c); border-color: var(--c); }
@@ -361,6 +362,7 @@
       <div id="lesson" hidden><small><span id="lesson-rank"></span></small><b id="lesson-title"></b><p id="lesson-say"></p><div id="lesson-got"></div><button id="lesson-skip" tabindex="-1">N : passer</button></div>
       <div id="harvest"><b id="harvest-time"></b><span id="harvest-left"></span><button id="harvest-done" tabindex="-1"></button></div>
       <div id="reticle" hidden><i></i><span></span><em></em></div>
+      <div id="threat" hidden></div>
       <div id="wheel" hidden></div>
       <div id="keys">Échap : menu et commandes</div>
       <div id="banner"></div>
@@ -405,7 +407,7 @@
       <label>Sans dégâts <input type="checkbox" id="training"></label>
       <button id="pause">Figer l’attaque</button>
       <input id="time" type="range" min="0" max="1000" value="0" aria-label="Temps de l’attaque">
-      <label>Inclinaison <input type="range" id="tilt" min="-62" max="78" value="14"></label>
+      <label>Inclinaison <input type="range" id="tilt" min="-62" max="78" value="8"></label>
       <label>Taille du monstre <input type="range" id="size" min="22" max="44" value="32"></label>
       <label>Pixels <select id="res"><option value="360">Gros</option><option value="480">Moyens</option><option value="720" selected>Fins</option></select></label>
       <label>Ambiance du combat (V) <input type="checkbox" id="mood" checked></label>

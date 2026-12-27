@@ -17,7 +17,6 @@ import { type Dress, type Dressed, Mates } from './compagnons.ts';
 import { buildTown } from './decor.ts';
 import { Folk } from './pnj.ts';
 
-const START_VIEW = 34;
 const CSS = `
   .town { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
   .town > :first-child > * { position: absolute; left: 0; top: 0; white-space: nowrap; }
@@ -63,8 +62,7 @@ export class Bourg {
   ready = false;
   private was = this.place;
   private climb = this.place.y; // hauteur de la caméra, amortie
-  private over = 0; // degrés : de combien elle s'élève pour voir par-dessus un toit
-  hiddenNow = false; // un toit le cache encore (pour tools/ville.mjs)
+  hiddenNow = false; // un mur le cache (pour tools/ville.mjs)
   private reach = 30; // m, de la caméra au chasseur
   private pull = 1; // 1 : à sa distance normale ; moins : un mur la rapproche
   private me!: Dressed;
@@ -108,7 +106,6 @@ export class Bourg {
       return { el, wide: 0, station: s, at: new THREE.Vector3(s.at[0], s.at[2] + 3.4, s.at[1]) };
     });
     this.above.up.set(0, 0, -1);
-    this.view.goal.view = this.view.now.view = START_VIEW;
     this.wear(look);
     this.appear(false);
   }
@@ -217,6 +214,7 @@ export class Bourg {
     this.climb += (lift - this.climb) * (1 - Math.exp(-ms / 110));
     const aspect = canvas.width / canvas.height;
     const flat = point.copy(hero.seen).setY(0);
+    view.mounted = riding(hero.h);
     view.follow(flat, null, ms, aspect);
     const { camera } = view;
     camera.position.y += this.climb;
@@ -234,19 +232,10 @@ export class Bourg {
       for (let i = 0; i < 6; i++) { const m = (a + b) / 2; if (hidden(m)) b = m; else a = m; }
       return Math.max(0, a - 0.4);
     };
-    const right = new THREE.Vector3(Math.cos(view.now.yaw), 0, -Math.sin(view.now.yaw));
-    const lifted = (deg: number) => way.clone().applyAxisAngle(right, -THREE.MathUtils.degToRad(deg));
-    // Une maison derrière lui : la vue s'élève d'abord au-dessus du toit ; elle ne se rapproche que si ça ne suffit pas.
-    const room = Math.max(0, 78 - view.now.tilt);
-    const tries = view.goal.tilt < 5 ? [0] : [0, 10, 20, 30, 40, 50].filter((x) => x <= room);
-    const best = tries.find((x) => clear(lifted(x), 1.8) >= far * 0.95) ?? tries.map((x) => [x, clear(lifted(x), 1.8)]).reduce((a, b) => (b[1] > a[1] + 1 ? b : a))[0];
-    this.hiddenNow = clear(lifted(this.over), 1.8) < far * 0.95;
-    this.over += (best - this.over) * (1 - Math.exp(-ms / 260));
-    const now = lifted(this.over);
-    const goal = Math.max(0.08, Math.min(clear(now), Math.abs(best - this.over) < 2 ? clear(now, 1.8) : far) / far);
+    const goal = Math.max(0.08, Math.min(clear(way), clear(way, 1.8)) / far);
     this.pull += goal < this.pull ? (goal - this.pull) * (1 - Math.exp(-ms / 60)) : (goal - this.pull) * (1 - Math.exp(-ms / 300)); // elle avance vite, recule en douceur
-    camera.position.copy(eye).addScaledVector(now, this.pull);
-    camera.quaternion.premultiply(new THREE.Quaternion().setFromAxisAngle(right, -THREE.MathUtils.degToRad(this.over)));
+    this.hiddenNow = clear(way, 1.8) / far < this.pull - 0.05;
+    camera.position.copy(eye).addScaledVector(way, this.pull);
     camera.updateMatrixWorld();
     this.reach = far * this.pull;
   }

@@ -38,7 +38,7 @@ try {
   // Un habitant : il suit des yeux, salue une fois, et la fois suivante seulement si on est reparti loin.
   const folk = (i) => page.evaluate((i) => { const f = window.ville.folk[i]; const p = window.ville.place; const want = Math.atan2(p.x - f.root.position.x, p.z - f.root.position.z); return { waving: f.waving, off: Math.abs(Math.atan2(Math.sin(want - f.gaze), Math.cos(want - f.gaze))) }; }, i);
   const child = 11;
-  await page.evaluate(() => { window.ville.go(0.4, 28.6, 0); window.ville.view.goal.yaw = 0.3; window.ville.view.goal.view = 18; });
+  await page.evaluate(() => { window.ville.go(0.4, 28.6, 0); window.ville.view.goal.yaw = 0.3; });
   await page.waitForFunction((i) => window.ville.folk[i].waving, child, { timeout: 5000 }).catch(() => {});
   check((await folk(child)).waving, 'un habitant salue quand on approche');
   await page.waitForTimeout(700);
@@ -47,7 +47,6 @@ try {
   await page.waitForFunction((i) => !window.ville.folk[i].waving, child, { timeout: 15_000 }).catch(() => {}); // sans carte graphique, le temps du jeu ralentit
   const after = await folk(child);
   check(after.off < 0.15 && !after.waving, `il suit des yeux sans resaluer (écart ${after.off.toFixed(2)} rad)`);
-  await page.evaluate(() => { window.ville.view.goal.view = 34; });
   const spots = { quetes: [3, -34, 3, 0], portail: [15.2, -34, 3, -20], forge: [-6, 21, 0, 60], coffre: [-4, 31, 0, 100], echoppe: [12.4, 21.6, 0, -80], taverne: [-10, -14, 0, 50], pont: [0.2, 3, 1.2, 15], berge: [-27.4, 12.6, 0.1, 170], faubourg: [-20, 41, 0, 200], hameau: [-41, -8, 0, 25], belvedere: [49, 26, 4, 75], moulin: [16, -9.6, 0, 190] };
   for (const [name, [x, z, y, yaw]] of Object.entries(spots)) {
     await page.evaluate(([x, z, y, yaw]) => { window.ville.go(x, z, y); window.ville.view.goal.yaw = (yaw * Math.PI) / 180; window.ville.look(4000); }, [x, z, y, yaw]);
@@ -66,8 +65,8 @@ try {
     return { lost: far.filter((v) => v.lost).length, views: far.map((v) => v.far).sort((a, b) => a - b) };
   });
   check(lost <= views.length * 0.1, `le chasseur n’est caché par un bâtiment que sous ${lost} angles sur ${views.length}`);
-  const close = views.filter((d) => d < 8).length;
-  check(close <= views.length * 0.1, `vue dégagée : ${close} angles sur ${views.length} à moins de 8 m, médiane ${views[views.length >> 1].toFixed(0)} m`);
+  const close = views.filter((d) => d < 2.5).length;
+  check(close <= views.length * 0.1, `vue dégagée : ${close} angles sur ${views.length} à moins de 2,5 m, médiane ${views[views.length >> 1].toFixed(1)} m`);
   await page.evaluate(() => { window.ville.go(4, 30, 0); window.ville.showPlan(true); });
   await page.waitForTimeout(500);
   await page.screenshot({ path: `${out}/plan.png` });

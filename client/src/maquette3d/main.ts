@@ -65,7 +65,7 @@ import { sign } from './signatures.ts';
 import { Trails } from './traine.ts';
 import { Impacts } from './impact.ts';
 import { Volumes } from './volumes.ts';
-import { View } from './camera.ts';
+import { View, recoil } from './camera.ts';
 import { TOUCH_HELP, Tactile, goWide } from './tactile.ts';
 import { Ambiance } from './ambiance.ts';
 import { MODES as TOWN_MODES } from '../ville/ambiance.ts';
@@ -280,7 +280,7 @@ class Actor {
     const ray = new THREE.Raycaster();
     const seen = (side: number, k: number) => [0.5, 1.2, 2].every((y) => {
       const spot = new THREE.Vector3(0, y, reach + BLADE);
-      const eye = new THREE.Vector3(side, 0, k).normalize().multiplyScalar(duelView(size) / 1.243).add(new THREE.Vector3(0, 2, reach + 0.1));
+      const eye = new THREE.Vector3(side, 0, k).normalize().multiplyScalar(recoil(duelView(size))).add(new THREE.Vector3(0, 2, reach + 0.1));
       ray.set(eye, spot.clone().sub(eye).normalize());
       ray.far = eye.distanceTo(spot) - 0.3;
       return ray.intersectObjects(solid).length === 0;
@@ -562,7 +562,6 @@ async function start(): Promise<void> {
   };
   const zones = Array.from({ length: 40 }, () => flatDisc(new THREE.CircleGeometry(1, 24).rotateX(-Math.PI / 2), 0xff9a3c, 0.3));
   // Flèche au sol autour du chasseur : où est le monstre quand il est hors de l'image.
-  const arrow = flatDisc(new THREE.CircleGeometry(0.9, 3).rotateX(-Math.PI / 2).scale(1.7, 1, 0.75), 0xff9a3c, 0.9);
   // Petite marque devant lui : où il frappera, quand il n'y a pas de curseur.
   const sight = flatDisc(new THREE.CircleGeometry(0.42, 3).rotateX(-Math.PI / 2), 0xfff2d0, 0.55);
 
@@ -1974,6 +1973,7 @@ async function start(): Promise<void> {
     caster.setFromCamera(spot, camera);
     const { origin, direction: way } = caster.ray;
     const from = hero.pos.clone().setY(1.5);
+    if (free()) origin.addScaledVector(way, Math.max(0, from.clone().sub(origin).dot(way))); // la caméra est derrière lui, parfois DANS le monstre : le regard part de sa hauteur à lui
     // Ce qui est entre la caméra et lui ne compte pas. Mesuré À PLAT : une tête dressée au-dessus de lui est devant, pas derrière.
     const front = new THREE.Vector2(way.x, way.z).normalize();
     const balls = over ? [] : targets().balls.filter((b) => (b.x - from.x) * front.x + (b.y - from.z) * front.y > -b.r / 2);
@@ -2755,11 +2755,20 @@ async function start(): Promise<void> {
       const at = new THREE.Vector3(boss.sim.x + ux * (reach + 0.1), 1.05, boss.sim.y + uz * (reach + 0.1));
       view.stage({ at, yaw: Math.atan2(ux * k - uz * duelSide, uz * k + ux * duelSide), tilt: 7, view: duelView(boss.sim.size) });
     } else view.stage(null);
+    view.mounted = riding(hero.h);
     view.follow(hero.seen, lean, ms, canvas.width / canvas.height);
+    const chest = hero.seen.clone().setY(1.4);
+    const line = new THREE.Line3(camera.position, chest);
+    view.clear(free() && !over && hero.h.action !== 'duel' && targets().balls.some((b) => { const at = new THREE.Vector3(b.x, b.h, b.y); return line.closestPointToPoint(at, true, new THREE.Vector3()).distanceTo(at) < 0.9 * b.r; }), ms);
     const spot = project(boss.foe.model.scene.position);
-    arrow.visible = Math.abs(spot.x) > 1 || Math.abs(spot.y) > 1; // le monstre est hors de l'image
-    arrow.rotation.y = Math.atan2(-toBoss.z, toBoss.x);
-    arrow.position.copy(toBoss).setLength(3).add(hero.seen).setY(0.1);
+    // Hors de l'image : un repère au bord, de son côté (en bas : derrière lui), rouge dès qu'il attaque.
+    const threat = $('threat');
+    threat.hidden = (Math.abs(spot.x) <= 1 && spot.y !== -9) || over === 'won' || hero.h.action === 'duel';
+    if (!threat.hidden) {
+      const way = angleDiff(Math.atan2(toBoss.z, toBoss.x), view.ahead);
+      Object.assign(threat.style, { left: `${50 + 36 * Math.sin(way)}%`, top: `${50 - 27 * Math.cos(way)}%`, transform: `translate(-50%, -50%) rotate(${way}rad)` });
+      threat.className = attack ? 'now' : '';
+    }
     sight.visible = (touch.on || held()) && hero.weapon !== BOW && hero.h.action !== 'dead';
     const way = touch.on ? sent.aim : view.ahead;
     sight.rotation.y = -way;

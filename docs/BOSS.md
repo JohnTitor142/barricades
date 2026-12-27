@@ -224,7 +224,10 @@ la même planche (`gravats`), et le coup de queue rien.
 
 ## Caméra libre à la souris (25/12/2026)
 - La souris fait tourner la vue autour du chasseur, de presque à la verticale (78°) jusqu'à regarder vers le ciel (-62° ; à moins de 3 m de la caméra, le chasseur n'est plus dessiné), en perspective.
-  Il avance et frappe par rapport à la vue. Recul FIXE et proche depuis le 27/12/2026 (demande de l'utilisateur : dézoomer cassait l'immersion et rapetissait les monstres) : 20 m de largeur vue, avant 14 à 84 m à la molette ou en pinçant. Au départ : 14°. « Vue fixe, la souris vise » garde 42 m, pour désigner un monstre au loin (`camera.ts`). Tab libère la souris, Échap ouvre
+  Il avance et frappe par rapport à la vue. Vue ÉPAULE fixe depuis le 27/12/2026 (l'utilisateur : dézoomer cassait l'immersion, et le premier essai à 20 m de large restait « beaucoup trop loin ») :
+  4 m derrière lui (`VIEW` 7 m de large), 0,95 m vers la droite (`SIDE`), angle ouvert à 60°. À cheval : plus haut et 1,4 fois plus loin. Même vue dans le bourg. « Vue fixe, la souris vise » garde 42 m.
+- Un morceau de monstre entre la caméra et lui : `View.clear` ne dessine plus ce qui est plus près qu'elle de son dos. Monstre hors de l'image : repère au bord (`#threat`, en bas = derrière lui), rouge et plus gros dès qu'il attaque.
+- Le regard de l'arc part de la hauteur du chasseur, pas de la caméra : elle est parfois DANS le monstre.
   le menu. Menu : sensibilité, ou « Vue fixe, la souris vise » (l'ancienne visée ; W et X y tournent la caméra).
 - Elle ne passe pas sous le sol : en vue très basse elle se rapproche du chasseur au lieu de descendre (0,5 m de haut au moins).
   Elle ne contourne pas les monstres : elle peut encore entrer dans leur corps.
@@ -605,7 +608,7 @@ lignes droites : un village le long d'une rivière, un pont, de quoi faire sur l
 - L'idée de départ vient de hd2d-world-builder (MIT), mais ses sols sont des rectangles alignés : format abandonné, rien de son code n'est dans le dépôt.
 - Les tests explorent tout le bourg à pied : stations à moins de 14 s de course, aucun terrain isolé, aucun bâtiment sur un autre ni dans l'eau.
 - `node tools/ville.mjs <dossier>` : marche au clavier et au doigt, salut d'un habitant, dégagement de la caméra, photos.
-- Caméra : une maison derrière le chasseur la fait passer au-dessus du toit ; elle ne se rapproche qu'en dernier recours.
+- Caméra : vue épaule, comme au combat ; un mur derrière le chasseur la rapproche.
 - Pièges : `Tactile` appelle `changed` pendant sa construction, seulement sur un écran tactile ; un maillage par couleur couvre tout le bourg, donc rien n'est
   jamais hors champ (3 images/s sans carte graphique, contre 10 avec un maillage par carré de 32 m).
 - Suite : 4. vrais modèles Blender ; à part, décors d'arène.
