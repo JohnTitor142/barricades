@@ -8,7 +8,7 @@ import type { Ailment } from './content/elements.ts';
 import { type Steed, type SteedView, packSteed, unpackSteed, validSteed } from './steed.ts';
 import type { Hunter, Own } from './tally.ts';
 
-export const PROTOCOL = 27;
+export const PROTOCOL = 28;
 
 /** Ce que les autres voient de mon chasseur, en tableau pour rester court (30 fois par seconde). */
 export type Pose = [x: number, y: number, facing: number, hp: number, stamina: number, drawn: number, action: number, t: number, move: string,
@@ -30,6 +30,9 @@ export function unpack(s: Slayer, p: Pose): { mx: number; my: number; sprint: bo
   return { mx, my, sprint: Boolean(sprint) };
 }
 export const isDrinking = (p: Pose): boolean => ACTIONS[p[6]] === 'drink';
+/** Il vient de prendre un coup, ou de le bloquer. */
+export const isStruck = (s: Pick<Slayer, 'action' | 'slide'>): boolean => ['hurt', 'felled', 'dead'].includes(s.action) || s.slide > 0;
+export const wasStruck = (p: Pose): boolean => isStruck({ action: ACTIONS[p[6]], slide: p[12] });
 export const isDown = (p: Pose): boolean => ACTIONS[p[6]] === 'dead';
 export function validPose(p: unknown): p is Pose {
   return Array.isArray(p) && p.length === POSE + 5 && validSteed(p.slice(POSE)) && p.every((v, i) => (i === 8 ? typeof v === 'string' && v.length < 16 : Number.isFinite(v))) && p[6] in ACTIONS && p[22] in COAT_IDS
@@ -61,9 +64,10 @@ export type ToServer =
   | { t: 'shove'; to: number; x: number; y: number } // déplacement en mètres
   | { t: 'ping'; at: number };
 /** Un projectile, en tableau lui aussi ; age à l'heure `clock`. */
-export type PackedShot = [id: number, from: string, drop: number, x: number, y: number, tx: number, ty: number, age: number];
-export const packShot = (s: Shot): PackedShot => [s.id, s.from, Number(s.kind === 'drop'), round(s.x), round(s.y), Math.round(s.tx * 1e4) / 1e4, Math.round(s.ty * 1e4) / 1e4, Math.round(s.age)];
-export const unpackShot = ([id, from, drop, x, y, tx, ty, age]: PackedShot, late: number): Shot => ({ id, from, kind: drop ? 'drop' : 'ball', x, y, tx, ty, age: age + late });
+export type PackedShot = [id: number, from: string, kind: number, x: number, y: number, tx: number, ty: number, age: number];
+const KINDS: Shot['kind'][] = ['ball', 'drop', 'pool'];
+export const packShot = (s: Shot): PackedShot => [s.id, s.from, KINDS.indexOf(s.kind), round(s.x), round(s.y), Math.round(s.tx * 1e4) / 1e4, Math.round(s.ty * 1e4) / 1e4, Math.round(s.age)];
+export const unpackShot = ([id, from, kind, x, y, tx, ty, age]: PackedShot, late: number): Shot => ({ id, from, kind: KINDS[kind], x, y, tx, ty, age: age + late });
 
 export interface World {
   t: 'world';

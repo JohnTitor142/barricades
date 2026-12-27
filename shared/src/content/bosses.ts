@@ -42,8 +42,14 @@ export interface BossAttack {
   weight?: number;
   /** S'il enchaîne sur un autre coup, il coupe son geste à cet instant, sans se remettre. */
   flow?: number;
-  /** Il bondit de `by` mètres devant lui (négatif : en arrière) entre `from` et `to`. */
-  leap?: { from: number; to: number; by: number };
+  /** Il bondit de `by` mètres devant lui (négatif : en arrière) entre `from` et `to`. `aside` : de côté, une fois à gauche, une fois à droite. */
+  leap?: { from: number; to: number; by: number; aside?: boolean };
+  /** De petits bonds vers sa cible, un par période : il se pose à `reach` m d'elle (de centre à centre), sans dépasser `max` m/s. */
+  hops?: { spans: [number, number][]; reach: number; max: number };
+  /** Si aucun chasseur n'a été touché par le dernier coup à l'instant `at`, cette attaque-là, sans danger, prend la suite. */
+  plants?: { at: number; to: string };
+  /** Les nappes qu'il laisse au sol (shots.ts) : à quel instant, à quelle distance (m), de quel côté (radians, > 0 = à sa gauche). */
+  pools?: { at: number; d: number; a: number }[];
   /** Il ne la tente qu'à partir de ce nombre de rages : le combat change d'acte. */
   after?: number;
   /** En l'air de `from` à `to` : il survole sa cible jusqu'à `lock`, à `speed` m/s ; `ahead` = où il tombe devant lui (modèle). */
@@ -252,5 +258,5 @@ export const BEHEMOTH: BossSheet = {
 export const BOSSES: Record<string, BossSheet> = { vouivre: VOUIVRE, behemoth: BEHEMOTH, ...Object.fromEntries(MONSTRES.map(({ sheet }) => [sheet.id, sheet])) };
 /** Ceux qu'on peut chasser. */
 export const HUNTED: string[] = Object.keys(BOSSES).filter((id) => !BOSSES[id].retired);
-/** Le premier monstre proposé : le plus fragile du premier rang. */
-export const FIRST_FOE = HUNTED.filter((id) => BOSSES[id].rank === 1).sort((a, b) => BOSSES[a].hp - BOSSES[b].hp)[0];
+/** Le premier monstre proposé. */
+export const FIRST_FOE = 'minotaure';

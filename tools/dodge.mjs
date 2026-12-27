@@ -62,7 +62,7 @@ CASES[foe] ??= BOSSES[foe].attacks.flatMap((a) => {
     return (v.kind === 'drop' ? [8, 20] : [reach + 4, reach + 12, reach + 24].map(Math.round)).map((d) => ({ id: a.id, label: `tir ${i + 1}, ${d} m`, x: 0, z: d, shot: before + Math.ceil((v.fan ?? 1) / 2), fan: Math.floor((v.fan ?? 1) / 2), signal: v.kind === 'drop' ? v.at : v.at - 350, until: v.at + (v.kind === 'drop' ? 1450 : ((d - reach) / BALL.speed) * 1000 + 160), auto: a.id }));
   });
   // Une toupie qui avance : ses coups à la file, une roulade pour chacun.
-  const row = a.rush && a.active.length > 1 ? [6, 10].map((d) => ({ id: a.id, label: `ses ${a.active.length} coups de suite, ${d} m`, x: 0, z: d, series: a.active.map(([from]) => from), until: a.active.at(-1)[1] + 100 })) : [];
+  const row = (a.rush || a.hops) && a.active.length > 1 ? [6, 10].map((d) => ({ id: a.id, label: `ses ${a.active.length} coups de suite, ${d} m`, x: 0, z: d, series: a.active.map(([from]) => from), until: a.active.at(-1)[1] + 100 })) : [];
   return shots.concat(row, a.active.flatMap(([from, to], pass) => { // une attaque peut frapper ET tirer
     // Le signal : il a fini de viser pour ce coup, et le geste se reconnaît (450 ms avant, au plus tard).
     let aim = 0;
@@ -93,6 +93,7 @@ try {
         m.place(c.x, c.z, 0, 0, 0);
         const base = m.sim.shotId;
         for (const id in m.sim.wear) m.sim.wear[id] = Number(id === c.broken);
+        m.sim.hp = 1e6; // la roulade des lames blesse : il mourrait pendant la mesure
         m.begin(c.id);
         m.play(null);
         m.keys.clear();
@@ -124,6 +125,7 @@ try {
       // Une roulade `lead` ms avant chaque coup, en marchant dans la même direction le reste du temps ; vrai si aucun ne touche.
       const chain = (c, lead, dx, dz, beats = c.series) => {
         m.place(c.x, c.z, 0, 0, 0);
+        m.sim.hp = 1e6;
         for (const id in m.sim.wear) m.sim.wear[id] = 0;
         m.begin(c.id);
         const before = m.state().hits;

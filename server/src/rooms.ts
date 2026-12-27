@@ -16,7 +16,7 @@ import { woundView } from '../../shared/src/wound.ts';
 import { type Tally, newTally, strike, takeOwn } from '../../shared/src/tally.ts';
 import { BOURG } from '../../shared/src/content/bourg.ts';
 import { atGate } from '../../shared/src/ville.ts';
-import { PROTOCOL, type Pose, type ToClient, type Walk, isDown, isDrinking, packShot, validPose, validWalk } from '../../shared/src/protocol.ts';
+import { PROTOCOL, type Pose, type ToClient, type Walk, isDown, isDrinking, packShot, wasStruck, validPose, validWalk } from '../../shared/src/protocol.ts';
 
 const AWAY_MS = 2500; // sans nouvelles (onglet caché) : le monstre l'ignore
 const EMPTY_MS = 120_000; // un salon vide attend un peu : on peut recharger la page
@@ -242,7 +242,7 @@ export class Rooms {
       p.rising = Math.max(0, p.rising - TICK);
       if (p.pose && p.silent < AWAY_MS) here.push(p);
     }
-    const prey: Prey[] = here.map((p) => ({ id: p.id, x: p.pose![0], y: p.pose![1], alive: !p.down, drinks: isDrinking(p.pose!) }));
+    const prey: Prey[] = here.map((p) => ({ id: p.id, x: p.pose![0], y: p.pose![1], alive: !p.down, drinks: isDrinking(p.pose!), struck: wasStruck(p.pose!) }));
     tickShots(boss, TICK);
     moveBoss(boss, prey, TICK);
     if (!boss.hp) { this.end(room, true); return; } // le poison l'a achevé

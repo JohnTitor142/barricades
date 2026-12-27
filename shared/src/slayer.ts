@@ -332,6 +332,12 @@ function cast(s: Slayer, slot: Slot, input: SlayerInput): void {
 /** Le cri porte à cet instant précis. */
 export const roars = (s: Slayer): boolean => s.action === 'cast' && s.t === ticks(ROAR.atMs);
 /** En l'air : ce qui rase le sol passe dessous. */
+/** Une nappe le ronge : ni recul ni chute, et il lui reste toujours au moins 1 point de vie. Renvoie ce qu'il perd. */
+export function corrode(s: Slayer, damage: number): number {
+  const lost = Math.max(0, Math.min(s.hp - 1, Math.max(1, Math.round(damage * s.kit.taken))));
+  s.hp -= lost;
+  return lost;
+}
 export const airborne = (s: Slayer): boolean => s.action === 'vault' && msOf(s.t) >= VAULT.fromMs && msOf(s.t) < VAULT.toMs;
 /** Hauteur de ses pieds (m), pour l'affichage. */
 export const heightOf = (s: Slayer): number => (s.action === 'vault' ? VAULT.height * Math.sin(Math.PI * Math.min(1, msOf(s.t) / VAULT.toMs)) : 0);

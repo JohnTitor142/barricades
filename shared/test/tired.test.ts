@@ -136,6 +136,6 @@ test('renversé par le premier coup d’une série, on ne prend pas les suivants
   }
 });
 
-test('chaque monstre met à terre avec plus de la moitié de ses attaques', () => {
-  for (const { id, attacks } of Object.values(BOSSES)) assert.ok(attacks.filter((a) => a.fells).length > attacks.length / 2, id);
+test('chaque monstre met à terre avec plus de la moitié des attaques qui blessent', () => {
+  for (const { id, attacks } of Object.values(BOSSES)) assert.ok(attacks.filter((a) => a.fells).length > attacks.filter((a) => a.damage > 0).length / 2, id);
 });

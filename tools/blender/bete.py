@@ -27,6 +27,14 @@ def add(*poses):
 def times(p, k):
     """Une pose, à moitié, au double…"""
     return {n: times(v, k) if isinstance(v, dict) else [x*k for x in v] if hasattr(v, '__len__') else v*k for n, v in p.items()}
+def tween(keys, ms):
+    """[(ms, pose)…] : chaque nombre de la pose est adouci d'une clé à la suivante ; absent = 0."""
+    names = {n for _, p in keys for n in p}; out = {}
+    for n in names:
+        like = next(p[n] for _, p in keys if n in p); wide = max(len(p[n]) for _, p in keys if n in p) if hasattr(like, '__len__') else 0
+        out[n] = track([(t, (list(p.get(n, ())) + [0]*wide)[:wide] if wide else p.get(n, 0.0)) for t, p in keys], ms)
+    return out
+def but(pose, **k): return {**pose, **k}
 
 class Beast:
     """body : 4 points (croupe, reins, poitrail, base du cou). neck, tail : suites de points. head, jaw : (base, bout).

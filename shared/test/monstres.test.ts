@@ -2,12 +2,18 @@
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { ARENA, beginAttack, bodyRadius, createBoss, moveBoss, tickAttack, tickShots } from '../src/boss.ts';
+import { ARENA, type Boss, type Prey, beginAttack, bodyRadius, createBoss, moveBoss, tickAttack, tickShots } from '../src/boss.ts';
 import { ARMS } from '../src/content/arsenal.ts';
 import { type BossAttack, BOSSES } from '../src/content/bosses.ts';
 import { MATERIALS, gemOf } from '../src/content/materials.ts';
+import { COCATRIX } from '../src/content/monstres/cocatrix.ts';
 import { MINOTAURE } from '../src/content/monstres/minotaure.ts';
 import { MONSTRES } from '../src/content/monstres/index.ts';
+import { WEAPONS } from '../src/content/weapons.ts';
+import { angleDiff } from '../src/math.ts';
+import { packShot, unpackShot } from '../src/protocol.ts';
+import { POOL, type Shot, shotAt } from '../src/shots.ts';
+import { corrode, createSlayer } from '../src/slayer.ts';
 
 const ASSETS = new URL('../../client/src/maquette3d/assets/', import.meta.url);
 
@@ -152,4 +158,87 @@ test('Minotaure : au calme deux coups au plus, en rage jusqu’à quatre ; hache
   };
   assert.equal(longest(false), 2);
   assert.equal(longest(true), 4);
+});
+
+/** Une attaque du Cocatrix menée jusqu'au bout, sans la suivante. */
+function cock(id: string, p: Prey, each: (b: Boss) => void = () => {}): Boss {
+  const ms = 1000 / 60;
+  const b = createBoss(COCATRIX.sheet, 4);
+  Object.assign(b, { x: 0, y: 0, facing: 0, target: p.id });
+  beginAttack(b, id);
+  b.keep = 1;
+  for (let t = 0; t < 9000 && b.attack; t += ms) { moveBoss(b, [p], ms, false); tickAttack(b, ms, [p]); tickShots(b, ms); each(b); }
+  return b;
+}
+
+test('Cocatrix : son souffle laisse trois nappes pendant 5 s, devant lui, sans danger tant qu’elles s’étalent', () => {
+  const pools = new Map<number, number>(); // nappe -> ms où elle ronge
+  const b = createBoss(COCATRIX.sheet, 4);
+  Object.assign(b, { x: 0, y: 0, facing: 0 });
+  beginAttack(b, 'souffle');
+  const p = [{ id: 1, x: 0, y: 10, alive: true }];
+  for (let t = 0; t < 12_000; t += 1000 / 60) {
+    if (t < 4000) tickAttack(b, 1000 / 60, p);
+    tickShots(b, 1000 / 60);
+    for (const s of b.shots) {
+      assert.equal(s.kind, 'pool');
+      const at = shotAt(s);
+      assert.ok(at.y > 7 && Math.abs(at.x) < 7 && (at.live ? s.age >= 500 && at.r === POOL.r : true));
+      pools.set(s.id, (pools.get(s.id) ?? 0) + (at.live ? 1000 / 60 : 0));
+    }
+  }
+  assert.equal(pools.size, 3);
+  for (const ms of pools.values()) assert.ok(ms > 4300 && ms < 4700);
+  assert.equal(b.shots.length, 0);
+});
+
+test('nappe : elle ronge sans tuer, et passe le réseau', () => {
+  const s = createSlayer(WEAPONS.epee, 0, 0);
+  for (let i = 0; i < 100; i++) corrode(s, POOL.damage);
+  assert.deepEqual([s.hp, s.action], [1, 'idle']);
+  const shot: Shot = { id: 3, from: 'souffle', kind: 'pool', x: 1, y: 2, tx: 3, ty: 4, age: 700 };
+  assert.deepEqual(unpackShot(JSON.parse(JSON.stringify(packShot(shot))), 100), { ...shot, age: 800 });
+});
+
+test('Cocatrix : son bec reste planté si le dernier coup du picorage ne touche personne, et seulement alors', () => {
+  const stuck = (struck: (b: Boss) => boolean): boolean => {
+    let seen = false;
+    const p: Prey = { id: 1, x: 0, y: 7, alive: true };
+    cock('picorage', p, (b) => { p.struck = struck(b); seen ||= b.attack?.id === 'plante'; });
+    return seen;
+  };
+  assert.equal(stuck(() => false), true);
+  assert.equal(stuck((b) => b.time > 2250 && b.time < 2600), false);
+  assert.equal(stuck((b) => b.time > 900 && b.time < 1300), true, 'touché par le premier coup, puis il a esquivé');
+});
+
+test('Cocatrix : le pas de côté le met sur le flanc sans l’éloigner, les petits bonds s’arrêtent devant sa cible', () => {
+  const aside = cock('pas', { id: 1, x: 0, y: 6, alive: true });
+  assert.ok(Math.abs(aside.x) > 3, `${aside.x}`);
+  const gap = Math.hypot(aside.x, aside.y - 6);
+  assert.ok(gap > 3 && gap < 9, `${gap}`);
+  assert.ok(Math.abs(angleDiff(Math.atan2(-aside.x, 6 - aside.y), aside.facing)) < 0.8, 'il lui fait encore face');
+  const far = cock('danse', { id: 1, x: 0, y: 18, alive: true });
+  assert.ok(Math.abs(Math.hypot(far.x, far.y - 18) - 4) < 0.5);
+});
+
+test('Cocatrix : au calme deux coups au plus (le pas de côté n’en est pas un), en rage jusqu’à quatre ; crête brisée, plus de souffle', () => {
+  const ms = 1000 / 60;
+  for (const angry of [false, true]) {
+    const b = createBoss(COCATRIX.sheet, 7);
+    let best = 0;
+    for (let t = 0, last = 0; t < 180_000; t += ms) {
+      b.wear['tête'] = 1;
+      Object.assign(b, angry ? { rage: true, mood: 1e9, bouts: 3 } : {});
+      const p = [{ id: 1, x: 7 * Math.sin(t / 3000), y: 7 * Math.cos(t / 3000), alive: true, struck: true }];
+      moveBoss(b, p, ms);
+      if (b.attack && b.serial !== last) {
+        last = b.serial;
+        assert.notEqual(b.attack.id, 'souffle');
+        best = Math.max(best, b.step + 1);
+      }
+      tickAttack(b, ms, p);
+    }
+    assert.equal(best, angry ? 4 : 2);
+  }
 });

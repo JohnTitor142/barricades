@@ -731,7 +731,7 @@ Demandé le 26/12/2026 : un cheval pour aller plus vite au bourg et au combat, e
 
 ## REVUE DES MONSTRES, UN PAR UN
 Demandé le 26/12/2026 : des monstres couchés sur l'horizontale (on peut frapper partout), plus rapides, qui enchaînent ; une annonce d'environ 1 s convient, mais la frappe doit être foudroyante.
-La Vouivre est le MODÈLE des autres : posture, temps et suites sont à reprendre pour les suivants (ordre décidé le 27/12 : par rang ; Minotaure fait, puis Cocatrix et Crapaud ; Béhémoth à la fin).
+La Vouivre est le MODÈLE des autres : posture, temps et suites sont à reprendre pour les suivants (ordre décidé le 27/12 : par rang ; Minotaure et Cocatrix faits, puis Crapaud ; Béhémoth à la fin).
 
 ### La Vouivre (EN LIGNE le 26/12/2026, EN ATTENTE d'avis)
 - **Ce qu'on reprend de Monster Hunter** (les idées, pas les chiffres : aucune page lue ne donne de durées) : corps horizontal, tête accessible mais dangereuse ; annonce claire puis coup très court ; charges répétées avec une
@@ -756,8 +756,21 @@ Un bourreau qui traque : 14 gestes au lieu de 5. Réglages : `content/monstres/m
 - **Suites** : 2 coups au calme, 4 en rage. En rage, jusqu'à 3 charges de suite tant qu'il a ses cornes. Cornes brisées : plus de coup de cornes. Hache fendue : ni tourbillon, ni gerbe.
 - **Règles nouvelles, pour tous** : `crash` (une ruée qui finit de face dans le mur mène à cette attaque sans danger : ici 3,4 s les cornes coincées) et `greed` (il voit boire à plus de 11 m et charge, 65 % de chances, un tirage par potion ; `Prey.drinks`). `again` accepte `angry` et `part`. `NEVER` : attaque réservée aux suites. `PROTOCOL` 27.
 - **Mesuré** : 15,7 coups par minute au calme, 18,4 en rage (Vouivre 17,5 et 22 ; Cocatrix, pas encore revu, 11,5 et 14,5). Esquive : au moins 130 ms de marge partout, avec les quatre armes. Robot, équipement du rang d'avant, 16 combats, tous gagnés : 3 min 52 en moyenne
-  (avant 4 min 08), car sa tête se frappe bien plus souvent. Points de vie 8000 (7800) : au-delà de 8100, il ne serait plus le premier monstre proposé (`FIRST_FOE`).
+  (avant 4 min 08), car sa tête se frappe bien plus souvent. Points de vie 8000 (7800).
 - `duel.mjs` : le robot à la grande épée ou aux lames quitte une ruée de côté (il roulait dessous). `dodge.mjs` : une toupie qui avance se mesure coup par coup, et ses coups à la file.
+
+### Le Cocatrix (27/12/2026, PAS EN LIGNE, en attente d’avis)
+Idée : un coq de combat. Au repos le cou est bas, tendu vers toi, la tête à hauteur d'épée ; il se dresse pour annoncer. Il pique, feinte, saute sur ton flanc.
+- 12 attaques (5 avant) : coup de bec, bec retenu (même départ, frappe 0,7 s plus tard), picorage en trois coups qui avance, coup d'ergot, gifle d'ailes (flancs),
+  volte-fouet, pas de côté (sans dégâts), battement (devenu rare ; suivi des éperons), course folle, éperons sautés, souffle, danse des ergots (après la première rage).
+- **Nappes de poison** : le souffle en laisse trois, 5 s. 3 PV toutes les 0,5 s à qui reste dedans, sans recul ni chute, jamais jusqu'à la mort ; une roulade les traverse sans mal.
+- **Bec planté** : si le DERNIER coup du picorage ne touche personne, 2,5 s le bec dans le sol, tête offerte.
+- Suites : 2 coups au plus au calme, 4 en rage ; le pas de côté n'est pas compté. Crête brisée : plus de souffle, donc plus de nappes. Queue tranchée : volte-fouet de très près seulement.
+- Mesures : 17,4 coups/min au calme et 20,5 en rage (avant 11,5 et 14,5) ; dégâts 12 à 28 ; 95 cas d'esquive sur 95 aux quatre armes ;
+  robot `rang` : 4 min 03 en moyenne (3 min 18 à 4 min 26), 16 victoires sur 16. Points de vie 7000 (8100), car il se déplace plus.
+- `FIRST_FOE` est maintenant écrit en dur (Minotaure) : les points de vie ne décident plus du premier monstre proposé.
+- `PROTOCOL` 28 (nappes). La règle « plus de la moitié des attaques met à terre » ne compte plus que les attaques qui blessent.
+- Outils corrigés : le robot attend la queue d'une volte au bon moment et quitte les ruées de côté à l'arc aussi ; `dodge.mjs` rend ses points de vie au monstre à chaque essai.
 
 ## CARNET DE CHASSE (EN LIGNE le 26/12/2026, EN ATTENTE d'avis)
 Demandé : dans le jeu, tout ce que fait chaque monstre, illustré, ouvert une fois qu'on l'a vaincu ; et de quoi voir lesquels demandent le plus de travail.

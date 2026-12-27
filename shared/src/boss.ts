@@ -21,7 +21,7 @@ const ASIDE = 0.7; // au-delà de cet angle, sa cible n'est plus devant lui
 const STRAY = 0.3; // chances de changer de cible au hasard après une attaque
 
 /** Un chasseur vu par le monstre. `y` = profondeur (z dans l'affichage 3D). */
-export interface Prey { id: number; x: number; y: number; alive: boolean; drinks?: boolean } // drinks : il boit une potion
+export interface Prey { id: number; x: number; y: number; alive: boolean; drinks?: boolean; struck?: boolean } // drinks : il boit une potion ; struck : il vient de prendre un coup, ou de le bloquer
 
 /** Il chancelle depuis `t`, sur `ms`, et recule de (dx, dy) mètres en tout. */
 export interface Reel { t: number; ms: number; dx: number; dy: number }
@@ -56,6 +56,7 @@ export interface Boss {
   shotId: number;
   dash: number; // vitesse de la ruée (m/s)
   repeats: number; // ruées déjà enchaînées
+  scored: boolean; // son dernier coup a touché quelqu'un
   noticed: number[]; // ceux qu'il a déjà vus boire cette potion-là
   eager: string | null; // attaque qu'il va relancer dès qu'il fait face
   pivot: Pivot | null; // à-coup en cours
@@ -80,7 +81,7 @@ export function createBoss(sheet: BossSheet, seed: number, players = 1, hpScale 
   const hp = Math.round(sheet.hp * LENGTH * hpScale);
   return { sheet, x: 0, y: -4, facing: 0, hp, attack: null, serial: 0, time: 0, near: 0, cooldown: FIRST_MS + (players - 1) * 500,
     lastTwo: [], walking: 0, target: 0, threat: {}, size: sheet.size, seed, stagger: createStagger(), rules: staggerRules(hp),
-    full: hp, wear: Object.fromEntries(sheet.parts.map((p) => [p.id, 0])), shots: [], shotId: 0, dash: 0, repeats: 0, noticed: [], eager: null, pivot: null, still: sheet.gait?.lookMs ?? 0, held: 0, rage: false, tired: false, mood: 0, bouts: 0, step: 0, keep: 1, duel: null, duels: 0, wounds: createWounds(), ailing: createAiling(), reel: null };
+    full: hp, wear: Object.fromEntries(sheet.parts.map((p) => [p.id, 0])), shots: [], shotId: 0, dash: 0, repeats: 0, scored: false, noticed: [], eager: null, pivot: null, still: sheet.gait?.lookMs ?? 0, held: 0, rage: false, tired: false, mood: 0, bouts: 0, step: 0, keep: 1, duel: null, duels: 0, wounds: createWounds(), ailing: createAiling(), reel: null };
 }
 
 /** Avancée (0 à 1) d'un geste de `ms`, doux au départ et à l'arrivée. */
@@ -139,13 +140,13 @@ export function beginAttack(b: Boss, id: string, chained = false): void {
   const attack = b.sheet.attacks.find((a) => a.id === id);
   if (!attack) throw new Error(`attaque inconnue : ${id}`);
   const { rage, combos } = b.sheet;
-  b.step = chained ? b.step + 1 : 0;
+  b.step = chained ? b.step + Number(attack.damage > 0) : 0; // un pas de côté n'est pas un coup
   const links = combos?.after[id];
   const chain = links ? (b.step + 1 < combos!.max[Number(b.rage)] ? { chance: links.reduce((sum, x) => sum + odds(b, x), 0) } : undefined)
     : b.rage && !chained ? rage!.chains[id] : undefined; // sans suites à lui, deux coups au plus, et en rage
   if (id === rage?.cry) enrage(b);
   b.keep = chain && nextRandom(b) < chain.chance ? 0 : b.rage ? rage!.calm : 1;
-  Object.assign(b, { attack: paced(attack, b.keep), time: 0, walking: 0, serial: b.serial + 1, pivot: null, held: b.facing, reel: null, duel: null });
+  Object.assign(b, { attack: paced(attack, b.keep), time: 0, scored: false, walking: 0, serial: b.serial + 1, pivot: null, held: b.facing, reel: null, duel: null });
 }
 const odds = (b: Boss, x: Link): number => (b.rage ? x.angry ?? x.chance : x.chance);
 /** Le coup qui suit celui-ci, s'il y en a un à portée de sa cible. */
@@ -310,6 +311,13 @@ function notice(b: Boss, alive: Prey[]): void {
   }
 }
 
+/** Le mur l'arrête. */
+function hem(b: Boss): void {
+  const k = Math.min(1, (ARENA - margin(b)) / (Math.hypot(b.x, b.y) || 1));
+  b.x *= k;
+  b.y *= k;
+}
+
 /** Se tourner, marcher, voler, choisir. `auto` = faux : il ne lance rien de lui-même. */
 export function moveBoss(b: Boss, prey: Prey[], ms: number, auto = true): void {
   const dt = ms / 1000;
@@ -355,11 +363,17 @@ export function moveBoss(b: Boss, prey: Prey[], ms: number, auto = true): void {
     if (a.leap && b.time < a.leap.to) {
       const { from, to, by } = a.leap;
       const k = by * (smooth((b.time + ms - from) / (to - from)) - smooth((b.time - from) / (to - from)));
-      b.x += Math.sin(b.facing) * k;
-      b.y += Math.cos(b.facing) * k;
-      const wall = Math.min(1, (ARENA - margin(b)) / (Math.hypot(b.x, b.y) || 1));
-      b.x *= wall;
-      b.y *= wall;
+      const way = b.facing + (a.leap.aside ? (b.serial % 2 ? 1 : -1) * (Math.PI / 2) : 0);
+      b.x += Math.sin(way) * k;
+      b.y += Math.cos(way) * k;
+      hem(b);
+    }
+    const hop = a.hops?.spans.find(([from, to]) => b.time >= from && b.time < to);
+    if (hop) {
+      if (b.time - ms < hop[0]) b.dash = clamp((distance - a.hops!.reach) / ((hop[1] - hop[0]) / 1000), 0, a.hops!.max); // il mesure son bond en partant
+      b.x += Math.sin(b.facing) * b.dash * dt;
+      b.y += Math.cos(b.facing) * b.dash * dt;
+      hem(b);
     }
     if (a.rush && rushing(b)) {
       const { to, skid } = a.rush;
@@ -479,6 +493,16 @@ export function tickAttack(b: Boss, ms: number, prey: Prey[] = []): boolean {
   }
   if (b.attack.active.some(([, to]) => before < to && b.time >= to)) b.held = b.facing; // il se replace entre deux morsures
   for (const v of b.attack.shoots?.volleys ?? []) if (before < v.at && b.time >= v.at) launch(b, b.attack, v, prey);
+  for (const { at, d, a } of b.attack.pools ?? []) if (before < at && b.time >= at) {
+    const [px, py] = [b.x + Math.sin(b.facing + a) * d, b.y + Math.cos(b.facing + a) * d];
+    const k = Math.min(1, (ARENA - 1) / (Math.hypot(px, py) || 1));
+    b.shots.push({ id: ++b.shotId, from: b.attack.id, kind: 'pool', x: b.x, y: b.y, tx: px * k, ty: py * k, age: 0 });
+  }
+  const { plants } = b.attack;
+  if (plants && b.time >= b.attack.active.at(-1)![0] && before < plants.at) {
+    b.scored ||= prey.some((p) => p.struck || !p.alive);
+    if (b.time >= plants.at && !b.scored) { beginAttack(b, plants.to); return true; }
+  }
   if (b.time < b.attack.total) return false;
   const { id, again, flow } = b.attack;
   const same = b.keep === 0 && prey.find((p) => p.id === b.target && p.alive); // il enchaîne sur la même cible, si elle est encore à portée

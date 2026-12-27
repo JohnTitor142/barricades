@@ -11,7 +11,7 @@ import { BOW } from '../../../shared/src/content/bow.ts';
 import { DEG, SLAYER } from '../../../shared/src/content/weapon.ts';
 import { COATS, COAT_IDS, type Coat, coated, fromQuiver } from '../../../shared/src/content/coats.ts';
 import { ROAR, SLOTS, SPELLS, type Slot } from '../../../shared/src/content/spells.ts';
-import { type SlayerInput, airborne, blade, canCast, carves, chargeLevel, currentHit, feed, feedSweet, grazeSlayer, hurtSlayer, moveOf, noInput, options, riding, roars, canDrink, slayerInvincible, slayerPhase, sweep, weariness, winDuel, canLoad, dry, earn, nextCoat } from '../../../shared/src/slayer.ts';
+import { type SlayerInput, airborne, blade, canCast, carves, chargeLevel, corrode, currentHit, feed, feedSweet, grazeSlayer, hurtSlayer, moveOf, noInput, options, riding, roars, canDrink, slayerInvincible, slayerPhase, sweep, weariness, winDuel, canLoad, dry, earn, nextCoat } from '../../../shared/src/slayer.ts';
 import { angleDiff, clamp, msOf, ticks } from '../../../shared/src/math.ts';
 import { DUEL } from '../../../shared/src/content/duel.ts';
 import { ARENA, type Boss, beginAttack, beginDuel, bodyRadius, clipTime, createBoss, enrage, flying as isFlying, hearRoar, helpless, hurtBoss, isBroken, moveBoss, paced, parry, pauseOf, repels, rushing, safeDistance, settleDuel, tickAttack, tickShots, toughness, twist } from '../../../shared/src/boss.ts';
@@ -19,8 +19,8 @@ import { type Ailing, ailingView, ailmentNeed, elementDamage, wakeFactor } from 
 import { type Ailment, auraOf, isElement } from '../../../shared/src/content/elements.ts';
 import { showAilments, showFlare, wisps } from './alterations.ts';
 import { COOP, bodyPush, shoveOf, shoveTaken } from '../../../shared/src/coop.ts';
-import { type Member, type ToClient, type World, pack, unpackShot } from '../../../shared/src/protocol.ts';
-import { DROP, shotAt, shotOver } from '../../../shared/src/shots.ts';
+import { type Member, type ToClient, type World, isStruck, pack, unpackShot } from '../../../shared/src/protocol.ts';
+import { DROP, POOL, shotAt, shotOver } from '../../../shared/src/shots.ts';
 import { gauge, needed, stunned } from '../../../shared/src/stagger.ts';
 import { LEATHER, type Worn, kitOf } from '../../../shared/src/content/armor.ts';
 import { type Cut, carve, fleshOf, claim, gemsOf, lucky, owed, wear as equip } from '../../../shared/src/loot.ts';
@@ -1121,10 +1121,34 @@ async function start(): Promise<void> {
     tally.dodges++;
   }
 
+  /** Les nappes au sol rongent qui y reste : elles ne font ni tomber ni broncher. Y passer d'une roulade ne coûte rien. */
+  let soaked = 0; // ms passées dedans
+  function corroding(ms: number): void {
+    const inside = !over && hero.h.action !== 'dead' && !slayerInvincible(hero.h) && !airborne(hero.h) && boss.sim.shots.some((s) => {
+      if (s.kind !== 'pool') return false;
+      const p = shotAt(s);
+      return p.live && Math.hypot(hero.pos.x - p.x, hero.pos.z - p.y) < p.r;
+    });
+    if (!inside) { soaked = POOL.everyMs - POOL.firstMs; return; }
+    if ((soaked += ms) < POOL.everyMs) return;
+    soaked -= POOL.everyMs;
+    const training = $('training').checked;
+    const hp = hero.h.hp;
+    const lost = corrode(hero.h, POOL.damage);
+    if (training) hero.h.hp = hp;
+    else tally.taken += lost;
+    if (!lost) return;
+    popup(`-${lost}`, hero.pos.clone().setY(2.6), 'hurt');
+    flash = Math.max(flash, 110);
+    sound.play('feu_choc', { at: hero.pos, rate: 1.7, gain: 0.35 });
+  }
+
   /** Projectiles en l'air : touchent-ils ? Celui qui m'a brûlé s'arrête sur moi. */
-  function burn(): void {
+  function burn(ms: number): void {
     const { sim } = boss;
+    corroding(ms);
     for (const s of sim.shots) {
+      if (s.kind === 'pool') continue;
       const p = shotAt(s);
       if (s.kind === 'drop' && s.age >= DROP.fallMs && !landed.has(s.id)) {
         landed.add(s.id);
@@ -2294,7 +2318,7 @@ async function start(): Promise<void> {
   };
   try { $('pseudo').value = localStorage.getItem('pseudo') ?? ''; } catch { /* stockage interdit */ }
 
-  const prey = () => [{ id: 0, x: hero.pos.x, y: hero.pos.z, alive: hero.h.action !== 'dead', drinks: hero.h.action === 'drink' }];
+  const prey = () => [{ id: 0, x: hero.pos.x, y: hero.pos.z, alive: hero.h.action !== 'dead', drinks: hero.h.action === 'drink', struck: isStruck(hero.h) }];
   /** Un pas de 1/60 s au plus : à 500°/s, la queue sauterait par-dessus le chasseur avec des pas plus longs. */
   function step(ms: number): void {
     const dt = ms / 1000;
@@ -2385,7 +2409,7 @@ async function start(): Promise<void> {
     for (const ally of allies.list.values()) if (ally.seen) plough(ally.hero, false);
     heard();
 
-    burn();
+    burn(ms);
     if (attack && sim.attack && !paused && !sim.duel) {
       const pass = window(time);
       if (pass >= 0 && hero.h.action !== 'dead' && !touched.has(pass) && !(attack.low && airborne(hero.h)) && discs().some((d) => Math.hypot(hero.pos.x - d.x, hero.pos.z - d.z) < d.r + HERO_RADIUS)) {

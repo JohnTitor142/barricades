@@ -1,12 +1,12 @@
 // Le feu (et l'eau, la foudre, le venin… : flammes.ts) : boules, braises qui retombent, jet. Tout est dessiné avec des boules de couleur, en un seul ordre
 // d'affichage. Chaque flamme se déduit de l'âge du projectile : rien à synchroniser, et ce qu'on voit est ce qui brûle.
 import * as THREE from 'three';
-import { DROP, type Shot, shotAt } from '../../../shared/src/shots.ts';
+import { DROP, POOL, type Shot, shotAt } from '../../../shared/src/shots.ts';
 import { type Flame, flameColor, flameHue } from './flammes.ts';
 import type { Disc } from './foes.ts';
 
 const MAX = 900;
-const MOUTH = { ball: 4.2, drop: 15.4 }; // hauteur de la gueule (m), pour un projectile qu'on n'a pas vu partir
+const MOUTH = { ball: 4.2, drop: 15.4, pool: 0 }; // hauteur de la gueule (m), pour un projectile qu'on n'a pas vu partir
 const noise = (n: number) => { const v = Math.sin(n * 127.1) * 43758.5453; return v - Math.floor(v); };
 
 export class Fire {
@@ -51,6 +51,7 @@ export class Fire {
     for (const s of shots) {
       this.flame = kinds(s.from);
       const hue = flameHue(this.flame);
+      if (s.kind === 'pool') { shade = this.pool(s, shade, hue); continue; }
       if (!this.from.has(s.id)) {
         if (this.from.size > 200) this.from.clear();
         this.from.set(s.id, s.age < 120 ? throat.y : MOUTH[s.kind]);
@@ -99,6 +100,26 @@ export class Fire {
     this.puffs.instanceMatrix.needsUpdate = true;
     this.puffs.instanceColor!.needsUpdate = true;
     for (; shade < this.shadows.length; shade++) this.shadows[shade].visible = false;
+  }
+  /** Une nappe : son bord exact, un fond qui pâlit quand elle s'en va, et des bulles qui montent et crèvent. */
+  private pool(s: Shot, shade: number, hue: number): number {
+    const { r } = shotAt(s);
+    const left = Math.min(1, (POOL.lifeMs - s.age) / (2 * POOL.fadeMs)); // elle sèche avant de cesser de ronger
+    const k = Math.max(0, left);
+    shade = this.shadow(shade, s.tx, s.ty, r, 0x2a1638, 0.7 * k);
+    shade = this.shadow(shade, s.tx, s.ty, r * 0.9, hue, 0.55 * k);
+    for (let i = 0; i < 16; i++) { // le bord
+      const a = (i / 16) * 2 * Math.PI + noise(s.id + i) * 0.25;
+      this.puff(s.tx + Math.cos(a) * r * 0.94, 0.05, s.ty + Math.sin(a) * r * 0.94, (0.24 + 0.12 * noise(s.id * 3 + i)) * k, 0.55);
+    }
+    for (let i = 0; i < 12; i++) {
+      const life = 620 + 500 * noise(s.id + i * 7);
+      const turn = Math.floor(s.age / life + noise(i));
+      const u = (s.age / life + noise(i)) % 1;
+      const [a, d] = [noise(s.id + i * 13 + turn) * 6.28, r * 0.85 * Math.sqrt(noise(s.id + i * 5 + turn * 3))];
+      this.puff(s.tx + Math.cos(a) * d, 0.05 + 0.9 * u * u, s.ty + Math.sin(a) * d, (u < 0.85 ? 0.1 + 0.26 * u : 0.42) * k, u < 0.85 ? 0.2 : 0);
+    }
+    return shade;
   }
   private shadow(i: number, x: number, z: number, r: number, color: number, opacity: number): number {
     const mesh = this.shadows[i];

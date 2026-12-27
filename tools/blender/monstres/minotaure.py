@@ -139,14 +139,6 @@ b = Taureau('minotaure', BODY, NECK, (HEAD@V((0,0,0)), HEAD@V((0,-1.25,-0.2))), 
     chains={'fer': FER}, hang={'fer': 'hand_R'})
 
 # ------------------------------------------------------------ les poses : on passe de l'une à l'autre
-def tween(keys, ms):
-    """[(ms, pose)…] : chaque nombre de la pose est adouci d'une clé à la suivante ; absent = 0."""
-    names = {n for _, p in keys for n in p}; out = {}
-    for n in names:
-        like = next(p[n] for _, p in keys if n in p); wide = max(len(p[n]) for _, p in keys if n in p) if hasattr(like, '__len__') else 0
-        out[n] = track([(t, (list(p.get(n, ())) + [0]*wide)[:wide] if wide else p.get(n, 0.0)) for t, p in keys], ms)
-    return out
-def but(pose, **k): return {**pose, **k}
 def flat(angle, z=1.5, out=1.6, cy=-1.0, lead=1, dip=-0.04):
     """La hache à plat, pointée vers `angle` (degrés, 0 = devant, > 0 = à sa gauche)."""
     a = math.radians(angle); return (math.sin(a)*out, cy - math.cos(a)*out, z, math.sin(a), -math.cos(a), dip, math.cos(a)*lead, math.sin(a)*lead, 0)
