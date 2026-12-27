@@ -2773,7 +2773,7 @@ async function start(): Promise<void> {
     const way = touch.on ? sent.aim : view.ahead;
     sight.rotation.y = -way;
     sight.position.set(Math.cos(way), 0, Math.sin(way)).multiplyScalar(2).add(hero.seen).setY(0.09);
-    hero.veil(camera.position.distanceTo(hero.seen.clone().setY(1.3)) < 3);
+    hero.veil(camera.position.distanceTo(hero.seen.clone().setY(1.3)) < 1.7);
     decors.use($<HTMLInputElement>('decor').checked ? boss.foe.sheet.id : '');
     moveSun(sun, focus);
     if (shake > 0 && !paused) camera.position.y += Math.sin(shake / 18) * shake / 1200; // secousse à l'impact

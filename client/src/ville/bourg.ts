@@ -245,7 +245,7 @@ export class Bourg {
     const { hero, plan, view, canvas, scene, sun, above, folk, point, place } = this;
     const { camera } = view;
     const aspect = canvas.width / canvas.height;
-    hero.veil(!plan && this.reach < 3);
+    hero.veil(!plan && this.reach < 1.5);
     moveSun(sun, view.focus);
     sun.castShadow = true;
     if (plan) {

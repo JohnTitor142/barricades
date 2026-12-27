@@ -223,12 +223,12 @@ la même planche (`gravats`), et le coup de queue rien.
 - `node tools/effets.mjs [dossier] [monstre] [attaques] [inclinaison] [largeur] [rotation]` : captures et contrôles, 15 s.
 
 ## Caméra libre à la souris (25/12/2026)
-- La souris fait tourner la vue autour du chasseur, de presque à la verticale (78°) jusqu'à regarder vers le ciel (-62° ; à moins de 3 m de la caméra, le chasseur n'est plus dessiné), en perspective.
+- La souris fait tourner la vue autour du chasseur, de presque à la verticale (78°) jusqu'à regarder vers le ciel (-62° ; à moins de 1,7 m de la caméra, le chasseur n'est plus dessiné), en perspective.
   Il avance et frappe par rapport à la vue. Vue ÉPAULE fixe depuis le 27/12/2026 (l'utilisateur : dézoomer cassait l'immersion, et le premier essai à 20 m de large restait « beaucoup trop loin ») :
   4 m derrière lui (`VIEW` 7 m de large), 0,95 m vers la droite (`SIDE`), angle ouvert à 60°. À cheval : plus haut et 1,4 fois plus loin. Même vue dans le bourg. « Vue fixe, la souris vise » garde 42 m.
 - Un morceau de monstre entre la caméra et lui : `View.clear` ne dessine plus ce qui est plus près qu'elle de son dos. Monstre hors de l'image : repère au bord (`#threat`, en bas = derrière lui), rouge et plus gros dès qu'il attaque.
 - Le regard de l'arc part de la hauteur du chasseur, pas de la caméra : elle est parfois DANS le monstre.
-  le menu. Menu : sensibilité, ou « Vue fixe, la souris vise » (l'ancienne visée ; W et X y tournent la caméra).
+- Menu : sensibilité, ou « Vue fixe, la souris vise » (l'ancienne visée ; W et X y tournent la caméra).
 - Elle ne passe pas sous le sol : en vue très basse elle se rapproche du chasseur au lieu de descendre (0,5 m de haut au moins).
   Elle ne contourne pas les monstres : elle peut encore entrer dans leur corps.
 - Le navigateur « capture » la souris (Pointer Lock). S'il refuse, on vise au curseur ; un clic dans l'image redemande.
