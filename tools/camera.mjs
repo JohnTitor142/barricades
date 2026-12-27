@@ -21,6 +21,9 @@ try {
   await page.click('#train');
   await page.waitForFunction(() => document.pointerLockElement, null, { timeout: 5000 }).then(() => check('la souris est prise au début du combat', true), () => check('la souris est prise au début du combat', false));
   await page.evaluate(() => { document.getElementById('auto').checked = false; });
+  // Le monstre reste calme : renversé au mauvais moment, le chasseur fausserait les mesures de vue, de marche et de frappe.
+  await page.evaluate(() => Object.assign(window.maquette3d.sim, { attack: null, cooldown: 1e9, eager: null }));
+  await page.waitForFunction(() => window.maquette3d.hero.h.action === 'idle', null, { timeout: 5000 });
   const look = () => page.evaluate(() => { const { goal, ahead } = window.maquette3d.view; return { ...goal, ahead }; });
   const turn = (dx, dy) => page.evaluate(([movementX, movementY]) => document.dispatchEvent(new MouseEvent('mousemove', { movementX, movementY, bubbles: true })), [dx, dy]);
   const a = await look();

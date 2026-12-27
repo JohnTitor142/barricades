@@ -766,7 +766,7 @@ async function start(): Promise<void> {
     if (heavy) boss.bump(boss.pos.x - hero.pos.x, boss.pos.z - hero.pos.z, Math.min(0.45, 0.06 + damage / 900));
     const top = h.move !== null && (h.move === hero.weapon.ultimate?.move || h.move === hero.weapon.fury?.finale);
     if (top && cut.hit === moveOf(h)!.hits.length - 1) { shocks.play('duel', at, 1.2); sound.play('rupture', { at }); voice('mal'); pain = 0; }
-    if (!h.fury) freeze = impacts.stop(freeze); // en furie, l'arrêt reste à peine un accroc
+    if (!h.fury && (heavy || !moveOf(h)?.pierces)) freeze = impacts.stop(freeze); // en furie ou en pleine charge, l'arrêt reste à peine un accroc
     impacts.hit(at, hero.pos, damage, part.factor > 1);
     if (online()) { hold = freeze * 0.6; freeze = 0; }
     if (damage >= 80) shake = Math.max(shake, 120 + Math.min(heavy ? 330 : 230, damage * 0.6));

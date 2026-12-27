@@ -345,14 +345,17 @@ async function flames(a, b, code) {
 /** Se voir, se pousser, frapper, se relever, vaincre. */
 async function bodies(a, b) {
   // Loin du monstre pour les essais : à l'autre bout de l'arène, hors de portée de sa charge (60 m), et une fois son attaque finie.
+  // Le serveur l'empêche d'attaquer pendant ces essais : un monstre qui charge vite traverse l'arène et fausse les bousculades.
+  const boss = [...game.rooms.all.values()][0].boss;
   const away = async () => {
     for (let i = 0; i < 12; i++) {
+      if (!boss.attack) Object.assign(boss, { cooldown: 1e9, eager: null });
       const far = await a.evaluate(() => (window.maquette3d.sim.y > 0 ? -78 : 78));
       await put(a, 0, far, 0);
       await put(b, 6, far, Math.PI);
       await sleep(lag + 300);
       const calm = await a.evaluate((far) => { const s = window.maquette3d.sim; return !s.attack && Math.hypot(s.x, s.y - far) > 72; }, far);
-      if (calm) return far;
+      if (calm && !boss.attack && boss.cooldown > 1e8) return far;
       await sleep(500);
     }
     throw new Error('le monstre ne laisse jamais de calme à 72 m');
@@ -450,7 +453,6 @@ async function bodies(a, b) {
     };
   });
   // Le serveur lui impose le tournoiement, un seul coup : ce robot roule à chaque impact, même de travers, et l'esquive s'use.
-  const boss = [...game.rooms.all.values()][0].boss;
   boss.target = await a.evaluate(() => window.maquette3d.allies[0].id);
   Object.assign(boss, { attack: null, cooldown: 1e9, eager: null });
   for (let i = 0; i < 4; i++) {
