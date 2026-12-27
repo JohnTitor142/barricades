@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import { type Arrow, arrowPower, beaconAt, brimming, burn, charge, flyArrow, loose, outOfRange, plant, relay, seek } from '../src/arrows.ts';
 import { ARENA, beginAttack, createBoss, moveBoss, rushing, tickAttack } from '../src/boss.ts';
 import { VOUIVRE } from '../src/content/bosses.ts';
+import { SLAYER } from '../src/content/weapon.ts';
 import { BOW } from '../src/content/bow.ts';
 import { COATS, type Coat } from '../src/content/coats.ts';
 import { ticks } from '../src/math.ts';
@@ -41,15 +42,6 @@ test('arc : on marche en bandant, ça use l’endurance, et à sec la corde part
   s.stamina = 3;
   go(s, { leftHeld: true }, 500);
   assert.notEqual(slayerPhase(s), 'charge');
-});
-
-test('arc : après une roulade, le tir est déjà à moitié bandé', () => {
-  const s = createSlayer(BOW, 0, 0);
-  go(s, { roll: true, mx: 1 });
-  go(s, {}, BOW.dodge.chain);
-  go(s, { left: true });
-  assert.equal(s.action, 'attack');
-  assert.equal(chargeLevel(s), 1);
 });
 
 test('arc : bonne distance', () => {
@@ -173,41 +165,32 @@ test('arc : le viseur « hors de portée » dit vrai, au centimètre', () => {
 
 const draw = (s: Slayer, ms: number) => { go(s, { left: true, leftHeld: true }); while (slayerPhase(s) !== 'charge') go(s, { leftHeld: true }); go(s, { leftHeld: true }, ms); };
 
-test('arc : une roulade coupe le tir qu’on bande ; bouton resté tenu, il rebande aussitôt', () => {
-  const s = createSlayer(BOW, 0, 0);
-  draw(s, 1300);
-  assert.equal(chargeLevel(s), 3);
-  go(s, { roll: true, mx: 1, leftHeld: true });
-  assert.equal(s.action, 'roll');
-  go(s, { leftHeld: true }, BOW.dodge.chain + 50);
-  assert.deepEqual([s.action, s.move, chargeLevel(s)], ['attack', 'shot', 1], 'sans rien traverser, il repart à moitié bandé');
-  const t = createSlayer(BOW, 0, 0);
-  draw(t, 1300);
-  go(t, { roll: true, mx: 1 });
-  go(t, {}, 600);
-  assert.equal(t.action, 'idle', 'bouton lâché : rien ne part tout seul');
+test('arc : une roulade coupe le tir qu’on bande, et rien n’en reste', () => {
+  for (const leftHeld of [true, false]) {
+    const s = createSlayer(BOW, 0, 0);
+    draw(s, 1300);
+    assert.equal(chargeLevel(s), 3);
+    go(s, { roll: true, mx: 1, leftHeld });
+    assert.equal(s.action, 'roll');
+    go(s, { leftHeld }, 600);
+    assert.equal(s.action, 'idle', 'rien ne repart tout seul');
+    go(s, { left: true });
+    assert.deepEqual([s.action, chargeLevel(s)], ['attack', 0], 'le tir suivant se bande depuis le début');
+  }
 });
 
-test('arc : l’esquive parfaite garde la charge, rend l’endurance et remplit la jauge', () => {
+test('arc : l’esquive parfaite rend l’endurance et remplit les barres', () => {
   const s = createSlayer(BOW, 0, 0);
   draw(s, 1300);
-  go(s, { roll: true, mx: 1, leftHeld: true });
-  go(s, { leftHeld: true }, 100);
+  s.trace = 0.5;
+  go(s, { roll: true, mx: 1 });
+  go(s, {}, 100);
   const before = s.stamina;
   grazeSlayer(s);
-  assert.ok(s.stamina > before + 15 && s.meter > 0.05 && s.trace === 1);
-  go(s, { leftHeld: true }, BOW.dodge.chain);
-  assert.deepEqual([s.action, chargeLevel(s)], ['attack', 3]);
-  // Sans rien bander avant : le tir suivant part au niveau 2, même une fois debout. Trop tard, il ne reste rien.
-  for (const [wait, level] of [[500, 2], [1500, 0]]) {
-    const t = createSlayer(BOW, 0, 0);
-    go(t, { roll: true, mx: 1 });
-    go(t, {}, 100);
-    grazeSlayer(t);
-    go(t, {}, wait);
-    go(t, { left: true });
-    assert.deepEqual([t.action, chargeLevel(t)], ['attack', level], `${wait} ms`);
-  }
+  assert.ok(s.stamina > before + 15 && s.meter > 0.05 && s.trace > 0.7);
+  go(s, {}, BOW.dodge.chain);
+  go(s, { left: true });
+  assert.deepEqual([s.action, chargeLevel(s)], ['attack', 0], 'mais ne garde aucune tension');
 });
 
 test('flèche traçante : les suivantes courbent leur course et la rejoignent, puis elle éclate', () => {
@@ -287,20 +270,38 @@ test('carquois : dix tirs, puis le clic recharge ; R aussi, et une roulade l’i
   assert.equal(t.quiver!.left, 9);
 });
 
-test('enduits : une dose par carquois, le choix reste, et les doses reviennent avec le temps et les dégâts', () => {
+test('enduits : une dose par carquois, et le choix reste', () => {
   const s = createSlayer(BOW, 0, 0);
   const refill = (coat: Coat | 'same') => { s.quiver!.left = 0; go(s, { load: coat }); go(s, {}, BOW.quiver!.ms + 50); return [s.quiver!.coat, Math.floor(s.quiver!.stock)]; };
-  assert.deepEqual(refill('puissance'), ['puissance', 2]);
-  assert.deepEqual(refill('same'), ['puissance', 1]);
+  assert.deepEqual(refill('perforant'), ['perforant', 2]);
+  assert.deepEqual(refill('same'), ['perforant', 1]);
   assert.deepEqual(refill('poison'), ['poison', 0]);
   assert.deepEqual(refill('same'), ['simple', 0], 'plus de dose : flèches simples');
-  earn(s, BOW.quiver!.worth * 0.85);
+  s.quiver!.stock = 1;
   assert.deepEqual(refill('same'), ['poison', 0], 'et l’enduit choisi revient dès qu’il peut');
+});
+
+test('enduits : les doses reviennent en touchant avec des flèches simples, ou au repos, une par minute', () => {
+  const { calmMs, restMs } = BOW.quiver!;
+  const worth = BOW.quiver!.worth * SLAYER.power; // en points de vie du monstre
+  const sheet = BOW.moves.shot.arrows!;
+  const s = createSlayer(BOW, 0, 0);
+  const stock = () => s.quiver!.stock;
   s.quiver!.stock = 0;
-  go(s, {}, BOW.quiver!.restMs);
-  assert.ok(s.quiver!.stock > 0.99);
-  earn(s, 1e6);
-  assert.equal(s.quiver!.stock, 3);
+  earn(s, worth / 2, { coat: 'simple', sheet });
+  assert.ok(Math.abs(stock() - 0.5) < 0.01);
+  const half = stock();
+  earn(s, worth, { coat: 'poison', sheet }); // enduite
+  earn(s, worth, { coat: 'simple', sheet: BOW.moves.ballista.arrows! }); // la baliste ne vient pas du carquois
+  earn(s, worth); // l'éclat de la traçante
+  assert.equal(stock(), half, 'le reste n’en rend pas');
+  for (let i = 0; i < 40; i++) { go(s, {}, calmMs - 500); earn(s, 1, { coat: 'poison', sheet }); }
+  assert.equal(stock(), half, 'tant qu’il blesse, le temps ne rend rien');
+  s.quiver!.stock = 0;
+  go(s, {}, calmMs + restMs * 0.9);
+  assert.ok(stock() > 0.85 && stock() < 0.95, `${stock()}`);
+  earn(s, 1e6, { coat: 'simple', sheet });
+  assert.equal(stock(), 3);
 });
 
 test('enduits : chacun son effet', () => {
@@ -313,7 +314,6 @@ test('enduits : chacun son effet', () => {
     return { damage, hits, dose };
   };
   const plain = fire('simple');
-  assert.ok(fire('puissance').damage > 1.15 * plain.damage);
   assert.ok(fire('perforant').hits === 3 && fire('perforant').damage > 1.5 * plain.damage);
   const s = createSlayer(BOW, 0, 0);
   s.quiver!.coat = 'perforant';

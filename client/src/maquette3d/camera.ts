@@ -4,7 +4,8 @@ import * as THREE from 'three';
 import { angleDiff } from '../../../shared/src/math.ts';
 
 const TILT = { min: -62, max: 78 }; // degrés : 78 presque à la verticale, 0 à l'horizontale, négatif vers le ciel
-const VIEW = { min: 14, max: 84 }; // largeur de sol visible à hauteur du chasseur (m)
+const VIEW = 20; // largeur de sol visible à hauteur du chasseur (m) : fixe et proche, pour que les monstres paraissent énormes
+const WIDE = 42; // « Vue fixe, la souris vise » : le curseur doit pouvoir désigner un monstre au loin
 const TURN = 0.0028; // radians par pixel de souris
 const SOFT = { turn: 45, follow: 80, lean: 260, zoom: 120, track: 240, stage: 110 }; // temps d'amorti (ms)
 const FOV = 45;
@@ -18,7 +19,7 @@ export class View {
   readonly camera = new THREE.PerspectiveCamera(FOV, 1.5, 0.25, 1100);
   /** Autour de quoi calculer les ombres. */
   readonly focus = new THREE.Vector3();
-  readonly goal = { yaw: 0, tilt: 24, view: 42 };
+  readonly goal = { yaw: 0, tilt: 14, view: VIEW };
   readonly now = { ...this.goal };
   private readonly anchor = new THREE.Vector3(); // le chasseur, suivi en douceur
   private readonly lean = new THREE.Vector3(); // vue fixe : décalage vers le monstre
@@ -42,8 +43,8 @@ export class View {
     this.goal.yaw -= cap(dx) * TURN * speed;
     this.goal.tilt = Math.max(TILT.min, Math.min(TILT.max, this.goal.tilt + THREE.MathUtils.radToDeg(cap(dy) * TURN * speed) * 0.7));
   }
-  zoom(way: number): void { this.scale(1.1 ** way); }
-  scale(times: number): void { this.goal.view = Math.max(VIEW.min, Math.min(VIEW.max, this.goal.view * times)); }
+  /** La souris vise au lieu de tourner la vue : il faut voir plus large. */
+  widen(wide: boolean): void { this.goal.view = wide ? WIDE : VIEW; }
   /** Au doigt : se remet en douceur face à cet angle (de shared/), à `slack` radians près. */
   track(angle: number, slack: number, ms: number): void {
     const off = angleDiff(angle, this.ahead);

@@ -43,7 +43,8 @@ try {
   if (shots) await page.screenshot({ path: `${shots}-ciel.png` });
   await turn(0, 200); await turn(0, 100);
   await page.mouse.wheel(0, 300);
-  await page.waitForFunction((v) => window.maquette3d.view.goal.view > v, d.view, { timeout: 2000 }).then(() => check('molette : la vue recule', true), () => check('molette : la vue recule', false));
+  await page.waitForTimeout(200);
+  check('molette : le recul reste fixe, et proche', (await look()).view === d.view && d.view <= 24, `${d.view} m`);
 
   // Avancer et frapper vont droit devant.
   const moved = await page.evaluate(async () => {
