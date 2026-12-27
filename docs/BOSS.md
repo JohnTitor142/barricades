@@ -816,7 +816,7 @@ Idée : un mur qui riposte. Chaque coup arrêté se rend ; les dégâts sont dan
 - Défaut ancien : le Scorpion reste long à la lance (7 min 40 ; il était déjà le plus long avant).
 - Cinq animations de plus dans `lance.py`, deux leçons de plus (Revers, Perce-rempart). `PROTOCOL` 23.
 
-### Arc, refonte (en ligne le 27/12/2026 ; carquois et enduits le même jour ; retouches demandées après essai : PAS ENCORE en ligne)
+### Arc, refonte (en ligne le 27/12/2026 ; carquois et enduits le même jour ; retouches demandées après essai, mises en ligne le même jour, en attente d’avis)
 Idée : rester mobile et garder sa distance. Réglages : `content/bow.ts` ; règles : `slayer.ts` (`steady`, `feedSweet`) et `arrows.ts` (`Beacon`, `plant`, `seek`, `burn`, `plough`).
 - **Roulade** : elle coupe le tir qu'on bande, et rien n'en reste (la « corde tendue » de la première version, qui gardait la charge, a été retirée à la demande de l'utilisateur, avec le tir déjà à moitié bandé après une roulade).
   Rouler À TRAVERS une attaque rend 25 d'endurance, 8 % de jauge et 25 % de la barre de traçante (`steady`).
