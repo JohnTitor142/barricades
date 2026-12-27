@@ -34,8 +34,10 @@ export interface BossAttack {
   shoots?: { muzzle: number; volleys: Volley[] };
   /** Il fonce droit devant de `from` à `to`, puis dérape `skid` ms. Vitesse réglée pour finir `past` m après sa cible, entre `min` et `max` m/s. */
   rush?: { from: number; to: number; skid: number; past: number; min: number; max: number };
+  /** Si sa ruée finit dans le mur, il s'y assomme : cette attaque-là, sans danger, prend la suite. C'est au chasseur de l'y attirer. */
+  crash?: string;
   /** Il peut recommencer aussitôt, `max` fois de suite, si sa cible est encore à plus de `beyond` m. */
-  again?: { max: number; beyond: number; chance: number };
+  again?: { max: number; beyond: number; chance: number; angry?: boolean; part?: string }; // angry : en rage seulement ; part : plus jamais une fois cette partie cassée
   /** Fréquence par rapport aux autres attaques possibles au même moment (1 par défaut). */
   weight?: number;
   /** S'il enchaîne sur un autre coup, il coupe son geste à cet instant, sans se remettre. */
@@ -94,6 +96,8 @@ export interface BossSheet {
   wound?: WoundRules; // absent : on ne peut pas lui ouvrir de plaie
   /** Ses suites de coups, même calme : `max` coups d'affilée au plus, [calme, en rage]. Le dernier laisse toujours son ouverture. Remplace `rage.chains`. */
   combos?: { max: [number, number]; after: Record<string, Link[]> };
+  /** Il voit qu'on boit : libre de ses gestes, il se jette sur qui boit à plus de `beyond` m avec cette attaque. Un seul tirage par potion ; l'annonce de l'attaque reste entière. */
+  greed?: { attack: string; beyond: number; chance: number };
   pauseMs?: number; // pause entre deux attaques (1200 par défaut)
   run?: number; // m/s : au plus vite, pour rejoindre une cible lointaine (6,5 par défaut)
   gait?: Gait; // absent : il pivote d'un bloc, à la vitesse `turn`

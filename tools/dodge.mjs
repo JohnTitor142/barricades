@@ -61,12 +61,14 @@ CASES[foe] ??= BOSSES[foe].attacks.flatMap((a) => {
     const reach = a.shoots.muzzle * BOSSES[foe].size;
     return (v.kind === 'drop' ? [8, 20] : [reach + 4, reach + 12, reach + 24].map(Math.round)).map((d) => ({ id: a.id, label: `tir ${i + 1}, ${d} m`, x: 0, z: d, shot: before + Math.ceil((v.fan ?? 1) / 2), fan: Math.floor((v.fan ?? 1) / 2), signal: v.kind === 'drop' ? v.at : v.at - 350, until: v.at + (v.kind === 'drop' ? 1450 : ((d - reach) / BALL.speed) * 1000 + 160), auto: a.id }));
   });
-  return shots.concat(a.active.flatMap(([from, to], pass) => { // une attaque peut frapper ET tirer
+  // Une toupie qui avance : ses coups à la file, une roulade pour chacun.
+  const row = a.rush && a.active.length > 1 ? [6, 10].map((d) => ({ id: a.id, label: `ses ${a.active.length} coups de suite, ${d} m`, x: 0, z: d, series: a.active.map(([from]) => from), until: a.active.at(-1)[1] + 100 })) : [];
+  return shots.concat(row, a.active.flatMap(([from, to], pass) => { // une attaque peut frapper ET tirer
     // Le signal : il a fini de viser pour ce coup, et le geste se reconnaît (450 ms avant, au plus tard).
     let aim = 0;
     for (let ms = pass ? a.active[pass - 1][1] : 0; ms < from; ms += 10) if (a.aims(ms)) aim = ms + 10;
     const signal = Math.max(aim, a.flight?.lock ?? 0, a.rush ? a.rush.from - 350 : from - 450);
-    return (a.rush ? [12, 20, 30].map((d) => [0, d]) : a.flight ? [[0, 3], [0, 15], [0, 25]] : spots([3, 6, 9, 12, 16])).map(([x, z]) => ({ id: a.id, label: `coup ${pass + 1}, place (${x}, ${z})`, x, z, pass, signal, until: a.rush ? Math.min(to + 40, signal + 3500) : Math.min(to, from + 1500) + 40, auto: `${a.id} ${pass + 1}` }));
+    return (a.rush && a.active.length === 1 ? [12, 20, 30].map((d) => [0, d]) : a.flight ? [[0, 3], [0, 15], [0, 25]] : spots([3, 6, 9, 12, 16])).map(([x, z]) => ({ id: a.id, label: `coup ${pass + 1}, place (${x}, ${z})`, x, z, pass, signal, until: a.rush ? Math.min(to + 40, signal + 3500) : Math.min(to, from + 1500) + 40, auto: `${a.id} ${pass + 1}` }));
   }));
 });
 const cases = CASES[foe].filter((c) => !only || `${c.id} ${c.label}`.includes(only));

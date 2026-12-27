@@ -2,10 +2,11 @@
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { ARENA, bodyRadius, createBoss, moveBoss, tickAttack, tickShots } from '../src/boss.ts';
+import { ARENA, beginAttack, bodyRadius, createBoss, moveBoss, tickAttack, tickShots } from '../src/boss.ts';
 import { ARMS } from '../src/content/arsenal.ts';
-import { BOSSES } from '../src/content/bosses.ts';
+import { type BossAttack, BOSSES } from '../src/content/bosses.ts';
 import { MATERIALS, gemOf } from '../src/content/materials.ts';
+import { MINOTAURE } from '../src/content/monstres/minotaure.ts';
 import { MONSTRES } from '../src/content/monstres/index.ts';
 
 const ASSETS = new URL('../../client/src/maquette3d/assets/', import.meta.url);
@@ -34,7 +35,7 @@ test('monstres : des faiblesses à exploiter, des parties à casser, des points 
 test('monstres : chaque attaque prévient, et laisse le temps de frapper après', () => {
   for (const { sheet } of MONSTRES) for (const a of sheet.attacks) {
     const what = `${sheet.id}/${a.id}`;
-    if (a.id === sheet.rage?.cry) continue;
+    if (!a.damage) continue; // un cri, un recul : rien à éviter
     const starts = a.active.length ? a.active.map(([from]) => from) : a.shoots!.volleys.map((v) => v.at);
     assert.ok(starts[0] >= 750, `${what} : le premier coup part trop tôt`);
     if (!a.flight) starts.forEach((from, i) => { // il ne vise plus : on sait où le coup va tomber
@@ -51,19 +52,22 @@ test('monstres : chaque attaque prévient, et laisse le temps de frapper après'
 test('monstres : en trois minutes de combat, chacun se sert de toutes ses attaques et reste dans l’arène', () => {
   for (const { sheet } of MONSTRES) {
     const used = new Set<string>();
-    for (const seed of [1, 2]) {
+    for (const seed of [1, 2, 3]) { // le troisième chasseur ne le suit pas : une ruée le laisse dans son dos
+      const stay = { x: 9, y: 9 };
       const b = createBoss(sheet, seed);
       for (let t = 0; t < 90_000; t += 1000 / 60) {
         if (t > 45_000) b.hp = Math.min(b.hp, 0.4 * b.full);
         const [a, d] = [t / 4000, 12 + 11 * Math.sin(t / 2600)]; // il tourne autour, tantôt près, tantôt loin
-        const prey = [{ id: 1, x: Math.max(-40, Math.min(40, b.x + Math.sin(a) * d)), y: Math.max(-40, Math.min(40, b.y + Math.cos(a) * d)), alive: true }];
+        if (seed === 3 && t % 9000 < 17) Object.assign(stay, { x: b.x * 0.5 + 14 * Math.sin(t), y: b.y * 0.5 + 14 * Math.cos(t) });
+        const prey = seed === 3 ? [{ id: 1, ...stay, alive: true }] : [{ id: 1, x: Math.max(-40, Math.min(40, b.x + Math.sin(a) * d)), y: Math.max(-40, Math.min(40, b.y + Math.cos(a) * d)), alive: true }];
         moveBoss(b, prey, 1000 / 60);
         if (b.attack) { used.add(b.attack.id); tickAttack(b, 1000 / 60, prey); }
         tickShots(b, 1000 / 60);
         assert.ok(Math.hypot(b.x, b.y) <= ARENA + 1 && Number.isFinite(b.facing), sheet.id);
       }
     }
-    assert.deepEqual(sheet.attacks.map((a) => a.id).filter((id) => !used.has(id)), [], `${sheet.id} : attaques jamais lancées`);
+    const wrecks = sheet.attacks.map((a) => a.crash); // il faut l'attirer dans le mur : test à part
+    assert.deepEqual(sheet.attacks.map((a) => a.id).filter((id) => !used.has(id) && !wrecks.includes(id)), [], `${sheet.id} : attaques jamais lancées`);
   }
 });
 
@@ -88,4 +92,64 @@ test('collé à lui, on n’est jamais tranquille : tous attaquent encore, où q
       Object.assign(p, { x: b.x + ((p.x - b.x) / d) * bodyRadius(b), y: b.y + ((p.y - b.y) / d) * bodyRadius(b) });
     }
   }
+});
+
+test('Minotaure : attiré dans le mur, il s’y assomme ; ailleurs ou de biais, non', () => {
+  const ms = 1000 / 60;
+  const ram = (x: number, y: number, facing: number, prey: { x: number; y: number }) => {
+    const b = createBoss(MINOTAURE.sheet, 4);
+    Object.assign(b, { x, y, facing });
+    beginAttack(b, 'charge');
+    const seen = new Set<string>();
+    let open = 0;
+    for (let t = 0; t < 9000 && (b.attack || !t); t += ms) {
+      const p = [{ id: 1, ...prey, alive: true }];
+      moveBoss(b, p, ms, false);
+      if (b.attack) { seen.add(b.attack.id); if (b.attack.id === 'coince') open += ms; }
+      tickAttack(b, ms, p);
+    }
+    assert.ok(Math.hypot(b.x, b.y) < ARENA);
+    return [seen.has('coince'), open] as const;
+  };
+  const [stuck, open] = ram(0, ARENA - 24, 0, { x: 0, y: ARENA - 2 });
+  assert.ok(stuck && open > 3000);
+  assert.equal(ram(0, -10, 0, { x: 0, y: 10 })[0], false);
+  assert.equal(ram(-14, ARENA - 9, Math.PI / 2, { x: 8, y: ARENA - 9 })[0], false); // presque parallèle au mur
+});
+
+test('Minotaure : qui boit loin de lui l’attire, une fois par potion, et jamais de près', () => {
+  const ms = 1000 / 60;
+  const answered = (d: number, drinks: boolean): number => {
+    let n = 0;
+    for (let seed = 1; seed <= 200; seed++) {
+      const b = createBoss(MINOTAURE.sheet, seed);
+      b.cooldown = 1e9; // sans la potion, il ne ferait rien
+      for (let t = 0; t < 1500 && !b.attack; t += ms) moveBoss(b, [{ id: 1, x: b.x, y: b.y + d, alive: true, drinks }], ms);
+      if (b.attack) { assert.equal((b.attack as BossAttack).id, 'charge'); n++; }
+    }
+    return n / 200;
+  };
+  const share = answered(16, true);
+  assert.ok(share > 0.5 && share < 0.8, `${share}`);
+  assert.equal(answered(16, false), 0);
+  assert.equal(answered(8, true), 0);
+});
+
+test('Minotaure : au calme deux coups au plus, en rage jusqu’à quatre ; hache fendue, plus de tourbillon', () => {
+  const ms = 1000 / 60;
+  const longest = (angry: boolean): number => {
+    const b = createBoss(MINOTAURE.sheet, 7);
+    let best = 0;
+    for (let t = 0; t < 180_000; t += ms) {
+      b.wear['hache'] = 1;
+      Object.assign(b, angry ? { rage: true, mood: 1e9, bouts: 3 } : {});
+      const p = [{ id: 1, x: 7 * Math.sin(t / 3000), y: 7 * Math.cos(t / 3000), alive: true }];
+      moveBoss(b, p, ms);
+      if (b.attack) { best = Math.max(best, b.step + 1); assert.ok(!['tourbillon', 'gerbe'].includes(b.attack.id)); }
+      tickAttack(b, ms, p);
+    }
+    return best;
+  };
+  assert.equal(longest(false), 2);
+  assert.equal(longest(true), 4);
 });

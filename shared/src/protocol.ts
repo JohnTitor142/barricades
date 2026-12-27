@@ -8,7 +8,7 @@ import type { Ailment } from './content/elements.ts';
 import { type Steed, type SteedView, packSteed, unpackSteed, validSteed } from './steed.ts';
 import type { Hunter, Own } from './tally.ts';
 
-export const PROTOCOL = 25;
+export const PROTOCOL = 26;
 
 /** Ce que les autres voient de mon chasseur, en tableau pour rester court (30 fois par seconde). */
 export type Pose = [x: number, y: number, facing: number, hp: number, stamina: number, drawn: number, action: number, t: number, move: string,
@@ -29,6 +29,7 @@ export function unpack(s: Slayer, p: Pose): { mx: number; my: number; sprint: bo
   if (s.quiver) s.quiver.coat = COAT_IDS[coat];
   return { mx, my, sprint: Boolean(sprint) };
 }
+export const isDrinking = (p: Pose): boolean => ACTIONS[p[6]] === 'drink';
 export const isDown = (p: Pose): boolean => ACTIONS[p[6]] === 'dead';
 export function validPose(p: unknown): p is Pose {
   return Array.isArray(p) && p.length === POSE + 5 && validSteed(p.slice(POSE)) && p.every((v, i) => (i === 8 ? typeof v === 'string' && v.length < 16 : Number.isFinite(v))) && p[6] in ACTIONS && p[22] in COAT_IDS

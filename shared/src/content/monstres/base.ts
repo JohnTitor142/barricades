@@ -21,6 +21,8 @@ export function attack(id: string, total: number, damage: number, active: [numbe
   const aiming = (ms: number) => ms < spans[0] || spans.some((from, i) => i % 2 === 1 && ms >= from && ms < spans[i + 1]);
   return { id, total, damage, active, aims: aiming, range: (distance, angle, random) => distance >= d[0] && distance < d[1] && angle >= a[0] && angle <= a[1] && (often === 1 || random() < often), ...extra };
 }
+/** Jamais de lui-même : seulement à la suite d'un autre coup. */
+export const NEVER: When = { d: [Infinity, Infinity] };
 /** Le cri de rage : tous durent autant et hurlent au même instant (820 ms), voir tools/blender/bete.py. */
 export const CRY: BossAttack = attack('rage', 2600, 0, [], 500, { d: [Infinity, Infinity] });
 /** Rage et fatigue : le même rythme pour tous. */

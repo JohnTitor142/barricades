@@ -112,82 +112,147 @@ with place(HEAD):
 
 FER = [tuple(W['R']-D*2.3), tuple(W['R']), tuple(C), tuple(C+D*0.9)]   # repères de la hache pour le jeu : pommeau, poing, fers, pointe
 
-class Taureau(Beast):
-    def pose(self, ms=0.0, **p): p['sway'] = 0; super().pose(ms, **p)   # la hache ne flotte pas
-
-b = Taureau('minotaure', BODY, NECK, (HEAD@V((0,0,0)), HEAD@V((0,-1.25,-0.2))), (HEAD@V((0,-0.35,-0.3)), HEAD@V((0,-1.15,-0.5))), TAIL, LEGS, ARMS, low=0.7, walk_ms=1150, lift=0.6, topple=4, gait={'foot_L': 0.0, 'foot_R': 0.5},
-    chains={'fer': FER}, hang={'fer': 'hand_R'})
-REST = {n: V(a[2]) for n, a in ARMS.items()}
-
 # ------------------------------------------------------------ tenir la hache : où est le poing droit, vers où va le manche, où regarde le fer
 def frame_of(d, e):
     d = d.normalized(); e = (e - d*d.dot(e)).normalized(); return Matrix((d, e, d.cross(e))).transposed()
 M0 = frame_of(D, E)
-def grip(P, d, e, both=True):
-    P, d = V(P), V(d).normalized(); q = (frame_of(d, V(e)) @ M0.transposed()).to_quaternion(); eu = q.to_euler('YXZ')
-    turn = (math.degrees(eu.x), math.degrees(eu.z), math.degrees(eu.y)); out = {'hand_R': (*(P - REST['hand_R']), *turn)}
-    if both: out['hand_L'] = (*(P - d*GRIP - REST['hand_L']), *turn)
+HANDS = {n: V(a[2]) for n, a in ARMS.items()}
+
+class Taureau(Beast):
+    """Deux paramètres de plus. axe : poing droit, sens du manche, sens du fer (9 nombres), hold : 1 = la main gauche tient aussi le manche, sinon elle va en `fist`.
+    Tout est donné par rapport au SOL, quel que soit le buste : c'est ici qu'on revient dans le repère du poitrail, auquel les bras sont attachés."""
+    def pose(self, ms=0.0, **p):
+        p['sway'] = 0  # la hache ne flotte pas
+        axe, hold, fist, spin = p.pop('axe', None), p.pop('hold', 0.0), p.pop('fist', None), p.pop('knuckle', 0.0)
+        if axe:
+            g = lambda k: p.get(k, 0.0); M = Matrix(); half = -0.5*g('yaw') + 0.5*g('twist')
+            for n, off, pitch, yaw, roll in (('hips', p.get('hips', (0,0,0)), g('pitch'), g('yaw'), g('roll')), ('spine', (0,0,0), 0.4*g('chest'), half, 0), ('chest', (0,0,0), 0.6*g('chest'), half, 0)):
+                q = Quaternion((0,0,1), math.radians(yaw)) @ Quaternion((1,0,0), math.radians(pitch)) @ Quaternion((0,1,0), math.radians(roll)); h = V(self.rig.bones[n][0])
+                M = M @ Matrix.Translation(h + V(off)) @ q.to_matrix().to_4x4() @ Matrix.Translation(-h)
+            back = M.inverted(); R = back.to_quaternion(); P, d = V(axe[:3]), V(axe[3:6]).normalized(); q = (frame_of(d, V(axe[6:9])) @ M0.transposed()).to_quaternion()
+            def put(n, at, turn): e = (R @ turn).to_euler('YXZ'); p[n] = (*(back @ at - HANDS[n]), math.degrees(e.x), math.degrees(e.z), math.degrees(e.y))
+            put('hand_R', P, q); free = V(fist) if fist else P - d*GRIP
+            put('hand_L', free.lerp(P - d*GRIP, hold), Quaternion((1,0,0), math.radians(spin)).slerp(q, hold))
+        super().pose(ms, **p)
+
+b = Taureau('minotaure', BODY, NECK, (HEAD@V((0,0,0)), HEAD@V((0,-1.25,-0.2))), (HEAD@V((0,-0.35,-0.3)), HEAD@V((0,-1.15,-0.5))), TAIL, LEGS, ARMS, low=0.7, walk_ms=1150, lift=0.6, topple=4, gait={'foot_L': 0.0, 'foot_R': 0.5},
+    chains={'fer': FER}, hang={'fer': 'hand_R'})
+
+# ------------------------------------------------------------ les poses : on passe de l'une à l'autre
+def tween(keys, ms):
+    """[(ms, pose)…] : chaque nombre de la pose est adouci d'une clé à la suivante ; absent = 0."""
+    names = {n for _, p in keys for n in p}; out = {}
+    for n in names:
+        like = next(p[n] for _, p in keys if n in p); wide = max(len(p[n]) for _, p in keys if n in p) if hasattr(like, '__len__') else 0
+        out[n] = track([(t, (list(p.get(n, ())) + [0]*wide)[:wide] if wide else p.get(n, 0.0)) for t, p in keys], ms)
     return out
-HOLD = (*W['R'], *D, *E)
-def held(keys, ms):
-    """Une suite de tenues [(ms, (poing, manche, fer))], adoucie."""
-    v = track(keys, ms); return grip(v[0:3], v[3:6], v[6:9])
-def stance(k):  # jambes écartées pour encaisser
-    return b.both('foot', 0.3*k, 0, 0)
-def walk(ms):  # pas lourd : les épaules roulent, la hache bat
-    s = wave(ms, 1150, 0.1); c = wave(ms, 575)
-    return add(dict(twist=9*s, chest=8+4*c, neck=-8, head=6, hips=(0.12*s,0,-0.1*abs(c)), roll=4*s), grip((-1.3+0.12*s,-1.35-0.25*s,2.85+0.12*c), D, E))
-def idle(ms):  # il souffle fort et remue la tête
-    w = wave(ms, 3000); snort = bump(ms, 1900, 2050, 2250, 2500)
-    return add(dict(chest=2+4*w, hips=(0,0,-0.06*w), neck=-6*snort, head=14*snort, head_yaw=9*wave(ms,3000,0.3), head_roll=7*snort*wave(ms,200), gape=12*snort, foot_R=(0, 0.35*snort, 0.3*max(0, wave(ms,250))*snort)), grip((-1.3,-1.35,2.85+0.12*w), D, E))
-SLUMP = add(dict(pitch=-2, chest=2, hips=(0,0.3,0), neck=30, head=10, head_roll=-12), grip((-1.6,-1.8,1.9), (-0.98,-0.15,-0.05), (0,-1,0.2)), stance(1.2))
-DEAD = dict(pitch=8, roll=24, chest=6, neck=4, hips=(0.55,0.2,-0.15), head_roll=34, head_yaw=20)
-b.basics(idle=idle, walk=walk, slump=SLUMP, dead=DEAD)
-def reel(ms):  # il chancelle, la hache pend
-    hit, sag, shake = bump(ms,0,130,330,700), bump(ms,250,500,1100,1400), bump(ms,600,760,1050,1300)
-    return add(dict(pitch=-8*hit+10*sag, hips=(0.2*hit, 0.35*bump(ms,0,150,600,1100), -0.35*sag), roll=8*hit, chest=-8*hit+12*sag, head=-25*hit+20*sag, neck_yaw=30*hit+16*wave(ms,300)*shake, head_roll=28*hit, gape=30*bump(ms,0,130,500,800), foot_L=(0,0.55*bump(ms,0,200,900,1300),0.35*bump(ms,0,100,150,330))),
-        grip((-1.3-0.4*bump(ms,0,200,900,1400), -1.35+0.3*bump(ms,0,150,500,900), 2.85-0.6*bump(ms,200,500,1100,1400)), D, E))
-bpy.data.actions.remove(bpy.data.actions['reel']); b.clip('reel', 1400, reel)
-# ------------------------------------------------------------ 1. la hache abattue de très haut
-UP = (-0.45,-0.55,5.35, 0.08,0.62,0.78, 0,0.78,-0.62)
-def chop(ms, a):
-    t, e = a['active'][0]
-    pose = held([(0,HOLD), (t*0.45,UP), (t-230,(-0.45,-0.35,5.45, 0.05,0.85,0.5, 0,0.5,-0.85)), (t-90,(-0.45,-1.2,5.2, 0,-0.2,0.98, 0,-0.98,-0.2)), (t+30,(-0.4,-2.2,3.25, 0,-0.93,-0.36, 0,0.36,-0.93)), (e+750,(-0.4,-2.2,3.25, 0,-0.93,-0.36, 0,0.36,-0.93)), (e+1300,(-1.1,-1.8,2.6, -0.8,-0.4,0.4, 0.4,0.1,0.9)), (a['end'],HOLD)], ms)
-    up = bump(ms, t*0.15, t*0.55, t-180, t-40); down = track([(t-110,0),(t+30,1),(e+750,1),(e+1250,0)], ms); tug = bump(ms, e+250, e+450, e+500, e+750)
-    return add(pose, dict(pitch=-9*up+17*down, chest=-14*up+20*down-6*tug, hips=(0,0.25*up-0.3*down, 0.15*up-0.45*down+0.15*tug), neck=10*up-6*down, head=-10*up+12*down, gape=24*up+34*down, tail=18*up, foot_L=(0,-0.6*down,0.5*bump(ms,t-400,t-220,t-160,t))), stance(down))
-b.play('hache', chop)
-# ------------------------------------------------------------ 2. fauche : à plat d'un côté à l'autre, puis le revers
-def flat(angle, z=2.7, out=1.5, cy=-0.55, lead=1):
+def but(pose, **k): return {**pose, **k}
+def flat(angle, z=1.5, out=1.6, cy=-1.0, lead=1, dip=-0.04):
     """La hache à plat, pointée vers `angle` (degrés, 0 = devant, > 0 = à sa gauche)."""
-    a = math.radians(angle); d = (math.sin(a), -math.cos(a), -0.12)
-    return (math.sin(a)*out*0.7, cy - math.cos(a)*out*0.75, z, *d, math.cos(a)*lead, math.sin(a)*lead, 0)
-def reap(ms, a):
-    (t1, e1), (t2, e2) = a['active']
-    pose = held([(0,HOLD), (t1*0.55,flat(-105,3.1)), (t1-40,flat(-110,3.0)), ((t1+e1)/2,flat(0,2.2,2.1)), (e1+80,flat(80,2.4)), (t2-330,flat(95,3.0,lead=-1)), (t2-40,flat(100,2.9,lead=-1)), ((t2+e2)/2,flat(0,2.2,2.1,lead=-1)), (e2+90,flat(-85,2.4,lead=-1)), (e2+600,flat(-95,2.2,lead=-1)), (a['end'],HOLD)], ms)
-    tw = track([(0,0),(t1*0.55,-42),(t1-40,-46),(e1+90,34),(t2-300,42),(t2-40,44),(e2+90,-36),(e2+600,-36),(a['end'],0)], ms); low = bump(ms, t1-200, t1, e2, e2+700)
-    return add(pose, dict(twist=tw, neck_yaw=-tw*0.5, chest=12*low, hips=(0,-0.25*low,-0.3*low), gape=30*bump(ms,t1-80,t1,e2,e2+300), head=8*low, foot_L=(0,-0.45*bump(ms,t1-300,t1,e2,e2+600),0.35*bump(ms,t1-300,t1-160,t1-140,t1)), foot_R=(0,-0.4*bump(ms,t2-300,t2,e2,e2+600),0.35*bump(ms,t2-300,t2-160,t2-140,t2))), stance(low*0.8))
+    a = math.radians(angle); return (math.sin(a)*out, cy - math.cos(a)*out, z, math.sin(a), -math.cos(a), dip, math.cos(a)*lead, math.sin(a)*lead, 0)
+def feet(l=(0.3,-0.35,0), r=(-0.3,0.4,0)): return dict(foot_L=l, foot_R=r)
+
+TRAIL = (-2.15,-0.75,1.5, -0.3,0.93,-0.2, 0.85,0.3,0.42)                       # elle traîne derrière lui
+KNUCKLE = (1.75,-1.85,0.42)                                                     # le poing gauche au sol
+STOOP = dict(pitch=27, chest=30, neck=30, head=4, hips=(0,0.45,-0.3), gape=3, tail=14, axe=TRAIL, hold=0.0, fist=KNUCKLE, knuckle=60, **feet())   # au repos : voûté, les cornes à hauteur d'épée
+UP = dict(pitch=-9, chest=-15, neck=8, head=-8, hips=(0,0.25,0.12), gape=24, tail=22, axe=(-0.42,-0.1,5.35, 0,0.6,0.8, 0,0.8,-0.6), hold=1.0, fist=(0.3,-0.6,4), **feet())   # dressé, hache au ciel
+OVER = dict(pitch=6, chest=4, neck=0, head=0, hips=(0,-0.1,0), gape=34, axe=(-0.4,-1.7,4.4, 0,-0.45,0.9, 0,0.9,0.45), hold=1.0, fist=(0.3,-1,3.5), **feet((0.3,-0.7,0.1)))
+STUCK = dict(pitch=31, chest=34, neck=16, head=16, hips=(0,-0.1,-0.5), gape=30, tail=10, axe=(-0.35,-2.75,1.55, 0,-0.94,-0.33, 0,-0.33,0.94), hold=1.0, fist=(0,-1.2,2), **feet((0.35,-0.95,0)))   # plantée devant lui
+def tug(ms, *times): return sum(bump(ms, t, t+130, t+170, t+380) for t in times)
+
+# ------------------------------------------------------------ ce qu'il fait sans attaquer
+def idle(ms):  # il souffle fort et remue la tête, prêt à partir
+    w = wave(ms, 1500); snort = bump(ms, 1900, 2050, 2250, 2500)
+    return add(STOOP, dict(chest=2.5*w, hips=(0,0,0.05*w), neck=-5*snort, head=12*snort, head_yaw=8*wave(ms,3000,0.3), head_roll=6*snort*wave(ms,200), gape=12*snort, foot_R=(0, 0.4*snort, 0.3*max(0, wave(ms,250))*snort)))
+def walk(ms):  # il avance sur trois appuis, la hache racle
+    s, c = wave(ms, 1150, 0.1), wave(ms, 575); u = (ms/1150 + 0.5) % 1; k = u*2 if u < 0.5 else 2-2*u
+    return add(but(STOOP, **feet((0.3,0,0), (-0.3,0.1,0))), dict(twist=7*s, chest=3*c, neck=-3, head=3*c, hips=(0.1*s,0,0.06*c), roll=5*s, fist=(0, 0.9-1.8*(k*k*(3-2*k)), 0.55*math.sin(math.pi*(u-0.5)*2) if u > 0.5 else 0), axe=(0,-0.25*s,0.1*c, 0,0,0, 0,0,0)))
+b.basics(idle=idle, walk=walk, dead=dict(pitch=8, roll=24, chest=6, neck=4, hips=(0.55,0.2,-0.15), head_roll=34, head_yaw=20))
+for name, left in (('turn_L', True), ('turn_R', False)):
+    spin = b.pivot(left); b.clip(name, b.sheet['gait']['jerkMs'], lambda ms, f=spin, s=1 if left else -1: add({k: v for k, v in STOOP.items() if k not in ('foot_L', 'foot_R')}, f(ms), dict(twist=10*s*math.sin(math.pi*ms/b.sheet['gait']['jerkMs']))))
+HIT = but(STOOP, pitch=8, chest=6, neck=20, head=-14, neck_yaw=26, head_roll=26, roll=9, hips=(0.2,0.7,-0.1), gape=30, axe=(-2.3,-0.5,1.9, -0.5,0.8,-0.2, 0.85,0.45,0.3), fist=(1.9,-1.2,1.7), **feet((0.3,0.3,0)))
+KNEEL = but(STOOP, pitch=30, chest=34, neck=8, head=22, head_roll=-12, hips=(0,0.3,-0.95), gape=16, tail=-10, fist=(1.6,-2.0,0.4), axe=(-1.8,-1.9,0.75, -0.75,-0.6,-0.12, 0.6,-0.75,0.1), **feet((0.4,-0.1,0),(-0.4,0.5,0)))
+def reel(ms): return add(tween([(0,STOOP), (130,HIT), (360,HIT), (800,but(KNEEL, hips=(0,0.6,-0.6))), (1080,but(KNEEL, hips=(0,0.6,-0.6))), (1400,STOOP)], ms), dict(neck_yaw=14*wave(ms,300)*bump(ms,600,760,1050,1300)))
+b.clip('reel', 1400, reel)
+def stun(ms):
+    loop = bump(ms, 900, 1000, 3000, 3100); w = wave(ms, 1000)*loop
+    return add(tween([(0,STOOP), (260,but(HIT, pitch=-4)), (460,but(HIT, pitch=-6)), (840,KNEEL), (3050,KNEEL), (3900,STOOP)], ms), dict(chest=2.5*w, gape=6*w, neck_yaw=9*wave(ms,2000)*loop, head_roll=8*wave(ms,2000,0.25)*loop))
+b.clip('stun', 4000, stun)
+def fury(ms, a):  # il se ramasse, se dresse d'un coup et hurle à 820 ms, la hache au ciel
+    HOWL = but(UP, pitch=-13, chest=-14, neck=22, head=-30, gape=44, hold=0.0, axe=(-2.6,-0.5,4.9, -0.45,0.1,0.88, 0.88,0,0.45), fist=(2.9,-0.7,3.0), hips=(0,0.3,0.12)); on = bump(ms, 700, 840, 1800, 2050)
+    return add(tween([(0,STOOP), (420,but(STOOP, pitch=36, neck=14, hips=(0,0.8,-0.6))), (560,but(STOOP, pitch=36, neck=14, hips=(0,0.8,-0.6))), (820,HOWL), (1850,HOWL), (2450,STOOP), (a['end'],STOOP)], ms), dict(chest=1.0*wave(ms,90)*on, head=2*wave(ms,90)*on, neck_yaw=20*wave(ms,1040,0.68)*on))
+b.play('rage', fury)
+
+# ------------------------------------------------------------ ses attaques (les temps viennent de la fiche)
+def pommel(ms, a):  # un coup de manche, sec
+    t, e = a['active'][0]
+    COIL = but(STOOP, pitch=20, chest=22, twist=-26, neck_yaw=16, hips=(0,0.85,-0.3), axe=(-1.9,0.45,2.3, -0.2,0.97,0.12, 0.9,0.2,0.3)); JAB = but(STOOP, pitch=30, chest=30, twist=24, neck_yaw=-10, hips=(0,-0.75,-0.4), gape=26, axe=(-1.25,-3.0,1.75, -0.22,0.96,0.16, 0.9,0.2,0.3), **feet((0.3,-0.4,0),(-0.3,-0.9,0)))
+    return tween([(0,STOOP), (t*0.55,COIL), (t-90,COIL), (t+20,JAB), (e+260,JAB), (a['end']-250,STOOP), (a['end'],STOOP)], ms)
+b.play('manche', pommel)
+SWING = dict(pitch=20, chest=24, neck=24, head=4, gape=12, tail=20, hold=1.0, fist=(0.3,-1.5,2))
+def side(k, **more): return but({**SWING, **feet((0.35,-0.5 if k > 0 else -0.1,0), (-0.35,0.4 if k > 0 else -0.4,0))}, twist=38*k, neck_yaw=-20*k, hips=(0.15*k,0.25,-0.35), **more)
+def reap(ms, a):  # de sa droite à sa gauche, à plat
+    t, e = a['active'][0]; m = (t+e)/2; low = dict(pitch=26, chest=28)
+    return tween([(0,STOOP), (t*0.55,side(-1, axe=flat(-112,2.3))), (t-70,side(-1.1, axe=flat(-118,2.2))), (t,side(-0.7, axe=flat(-72,1.35), gape=30, **low)), (m,side(0, axe=flat(0,1.1,1.9), gape=34, **low)), (e,side(0.7, axe=flat(72,1.3), gape=30, **low)), (e+140,side(1, axe=flat(108,1.7), **low)), (e+620,side(1, axe=flat(112,1.6), **low)), (a['end']-350,but(STOOP, axe=(-1.7,-1.9,1.5, -0.95,-0.25,-0.1, 0.25,-0.95,0.2), hold=0)), (a['end'],STOOP)], ms)
 b.play('fauche', reap)
-# ------------------------------------------------------------ 3. le grand tour : la hache tendue, un tour complet
+def back(ms, a):  # le retour, de sa gauche à sa droite ; il remonte d'abord la lame
+    t, e = a['active'][0]; m = (t+e)/2; low = dict(pitch=26, chest=28)
+    return tween([(0,side(1, axe=flat(108,1.7), **low)), (t*0.55,side(1.2, axe=flat(118,2.6))), (t-70,side(1.2, axe=flat(120,2.6))), (t,side(0.7, axe=flat(72,1.45), gape=30, **low)), (m,side(0, axe=flat(0,1.1,1.9), gape=34, **low)), (e,side(-0.7, axe=flat(-72,1.3), gape=30, **low)), (e+140,side(-1, axe=flat(-105,1.6), **low)), (e+600,side(-1, axe=flat(-112,1.5), **low)), (a['end']-250,STOOP), (a['end'],STOOP)], ms)
+b.play('revers', back)
+def chop(ms, a, held=False):
+    """La hache monte haut, puis fend le sol. held : il la retient, se cambre encore et souffle, avant de l'abattre."""
+    t, e = a['active'][0]; top = 560; MORE = but(UP, pitch=-15, chest=-20, head=-2, hips=(0,0.5,0.2), axe=(-0.42,0.15,5.4, 0,0.85,0.52, 0,0.52,-0.85))
+    keys = [(0,STOOP), (260,but(STOOP, pitch=34, hold=1.0, hips=(0,0.6,-0.5), axe=(-0.9,-1.9,1.6, -0.75,-0.6,0.2, 0.6,-0.75,0.1))), (top,UP)] + ([(1000,UP), (1250,MORE), (t-170,MORE)] if held else [(t-210,UP), (t-150,UP)])
+    keys += [(t-65,OVER), (t+20,STUCK), (e+700,STUCK), (e+1050,but(STUCK, axe=(-0.9,-2.3,1.9, -0.6,-0.75,0.1, 0.75,-0.6,0.1), hold=0.4)), (a['end'],STOOP)]
+    pull = tug(ms, e+230, e+480); puff = wave(ms,200)*bump(ms,1100,1250,t-250,t-170) if held else 0
+    return add(tween(keys, ms), dict(chest=-6*pull+1.5*puff, hips=(0,0.12*pull,0.1*pull), head=-8*pull, gape=8*puff))
+b.play('hache', chop)
+b.play('retenue', lambda ms, a: chop(ms, a, True))
+def gore(ms, a):  # les cornes ramassent au ras du sol et remontent
+    t, e = a['active'][0]
+    DIG = but(STOOP, pitch=36, chest=36, neck=2, head=34, hips=(0,0.95,-0.6)); HOOK = but(STOOP, pitch=30, chest=26, neck=14, head=24, hips=(0,-0.95,-0.45), gape=10, **feet((0.3,-1.0,0),(-0.3,0.3,0))); TOSS = but(STOOP, pitch=-2, chest=-8, neck=40, head=-42, hips=(0,-0.7,0.15), gape=36, fist=(2.1,-1.1,2.2), **feet((0.3,-1.0,0),(-0.3,0.3,0)))
+    return add(tween([(0,STOOP), (t*0.5,DIG), (t-110,DIG), (t,HOOK), (e+20,but(TOSS, pitch=6, chest=0, head=-20)), (e+130,TOSS), (e+320,TOSS), (a['end']-450,STOOP), (a['end'],STOOP)], ms), dict(head_yaw=6*wave(ms,240)*bump(ms,150,300,t-200,t-100)))
+b.play('cornes', gore)
+def kick(ms, a):  # en appui sur les poings, les deux sabots partent en arrière (le jeu le fait reculer)
+    t, e = a['active'][0]
+    LEAN = but(STOOP, pitch=38, chest=20, neck=30, neck_yaw=38, hips=(0,-0.3,-0.55), **feet((0.1,-0.5,0),(-0.1,-0.4,0))); OUT = but(STOOP, pitch=52, chest=4, neck=36, head=-4, gape=30, hips=(0,-0.1,0.25), tail=50, axe=(-1.75,-2.2,0.55, -0.75,-0.6,0.0, 0.6,-0.75,0.2), fist=(1.55,-2.4,0.4), foot_L=(-0.15,1.95,0.75,-55), foot_R=(0.15,1.95,0.75,-55))
+    return tween([(0,STOOP), (t*0.5,LEAN), (t-190,LEAN), (t-10,OUT), (e+60,OUT), (e+330,but(STOOP, pitch=34, hips=(0,0.3,-0.6))), (a['end']-450,STOOP), (a['end'],STOOP)], ms)
+b.play('ruade', kick)
+REEL_ = but(STOOP, pitch=28, chest=32, neck=10, head=18, hips=(0,0.2,-0.6), gape=20, axe=(-1.5,-2.2,2.3, -0.1,-0.35,-0.92, 1,0,0), **feet((0.5,-0.4,0),(-0.4,0.3,0)))   # il s'appuie sur sa hache
 def whirl(ms, a):
-    t, e = a['active'][0]; s0, s1 = t-260, e+270; go = clamp((ms-s0)/(s1-s0))
-    pose = held([(0,HOLD), (s0-420,flat(-120,3.3,1.4)), (s0,flat(-130,3.2,1.4)), (s0+160,flat(-90,2.3,2.1)), (s1-80,flat(-85,2.3,2.1)), (s1+420,flat(-60,1.9,1.7)), (a['end'],HOLD)], ms)
-    wind_ = bump(ms, 0, s0-300, s0-60, s0+120); run = bump(ms, s0-60, s0+120, s1-60, s1+240); dizzy = bump(ms, s1, s1+200, s1+600, a['end'])
-    return add(pose, dict(root=-30*wind_+360*go if ms < s1 else 0, twist=-34*wind_+22*run, chest=10*wind_+6*run+12*dizzy, hips=(0,0.1*run,-0.45*wind_-0.3*run-0.2*dizzy), neck=-10*wind_, head=10*wind_+8*dizzy*wave(ms,600), gape=30*run,
-        foot_L=(0,0,0.45*max(0,wave(ms,260))*run), foot_R=(0,0,0.45*max(0,wave(ms,260,0.5))*run), tail=30*run, tail_yaw=-40*run), stance(wind_+run*0.6))
+    t, e = a['active'][0]; s0, s1 = t-240, e+240; go = clamp((ms-s0)/(s1-s0)); run = bump(ms, s0-60, s0+120, s1-60, s1+240); wind_ = bump(ms, 0, s0-300, s0-60, s0+120)
+    pose = tween([(0,STOOP), (s0-380,side(-1, axe=flat(-122,2.4,1.4))), (s0,side(-1.1, axe=flat(-128,2.3,1.4))), (s0+140,side(-0.4, axe=flat(-88,1.3,1.8))), (s1-60,side(-0.4, axe=flat(-85,1.3,1.8))), (s1+380,REEL_), (a['end']-400,REEL_), (a['end'],STOOP)], ms)
+    return add(pose, dict(root=-26*wind_+360*go if ms < s1 else 0, gape=24*run, foot_L=(0,0,0.45*max(0,wave(ms,260))*run), foot_R=(0,0,0.45*max(0,wave(ms,260,0.5))*run)))
 b.play('tournoiement', whirl)
-# ------------------------------------------------------------ 4. charge : cornes basses, puis il reste plié, à bout de souffle
-def bull(ms, a):
-    r = a['rush']; t0, t1 = r['from'], r['to']; end = a['end']
-    low = track([(0,0),(t0*0.5,1),(t1+100,1),(t1+450,0.2),(end,0)], ms); tired = track([(t1+150,0),(t1+600,1),(end-500,1),(end,0)], ms); pant = wave(ms, 430)*tired
-    pose = held([(0,HOLD), (t0*0.5,(-1.7,-0.5,2.5, -0.5,0.8,0.3, 0,-0.3,0.9)), (t1,(-1.75,-0.45,2.55, -0.5,0.8,0.32, 0,-0.3,0.9)), (t1+650,(-0.9,-2.1,2.55, -0.12,-0.45,-0.88, 1,0,0)), (end-550,(-0.9,-2.1,2.55, -0.12,-0.45,-0.88, 1,0,0)), (end,HOLD)], ms)
-    return add(pose, dict(pitch=24*low+10*tired, chest=16*low+16*tired+4*pant, neck=-42*low-14*tired, head=26*low+18*tired, head_yaw=5*wave(ms,380)*bump(ms,0,200,t0-100,t0), hips=(0,-0.2*low, -0.2*tired+0.08*pant), gape=10*low+tired*(26+14*pant), tail=30*low-20*tired), stance(tired))
-b.charge('charge', stoop=0, gallop=0.85, beat=340, extra=bull)
-# ------------------------------------------------------------ 5. bond : la hache levée, il retombe en fendant le sol
-def pounce(ms, a):
-    t0, t1 = a['flight']['from'], a['flight']['to']
-    pose = held([(0,HOLD), (t0*0.7,(-1.6,-0.7,2.3, -0.9,0.3,0.3, 0.3,0,0.95)), (t0+350,UP), (t1-260,UP), (t1-110,(-0.45,-1.2,5.2, 0,-0.2,0.98, 0,-0.98,-0.2)), (t1+30,(-0.4,-2.2,3.25, 0,-0.93,-0.36, 0,0.36,-0.93)), (t1+700,(-0.4,-2.2,3.25, 0,-0.93,-0.36, 0,0.36,-0.93)), (a['end'],HOLD)], ms)
-    air = bump(ms, t0, t0+260, t1-120, t1); land = track([(t1-90,0),(t1+40,1),(t1+650,1),(a['end'],0)], ms)
-    return add(pose, dict(pitch=-10*air+14*land, chest=-12*air+18*land, neck=8*air, gape=30*air+30*land, foot_L=(0,-0.5*air,0.6*air), foot_R=(0,0.35*air,0.8*air)), stance(land))
-b.leap('bond', height=4.5, crouch=0.6, tuck=0, nose=0, extra=pounce)
-bpy.data.actions.remove(bpy.data.actions['rage']); b.roar('rage', extra=lambda ms, a: held([(0,HOLD), (500,(-1.4,-1.5,2.2, -0.8,-0.3,0.5, 0.5,0,0.85)), (850,(-2.3,-0.9,4.6, -0.55,0.1,0.83, 0.83,0,0.55)), (1900,(-2.3,-0.9,4.6, -0.55,0.1,0.83, 0.83,0,0.55)), (a['end'],HOLD)], ms))
-b.finish(('head','fer_2','foot_L'))
+def gyre(ms, a):  # trois tours en avançant ; puis la tête lui tourne
+    hits = [(x+y)/2 for x, y in a['active']]; lap = hits[1]-hits[0]; s0 = hits[0]-0.5*lap; s1 = s0+3*lap; go = (ms-s0)/lap; end = a['end']
+    run = bump(ms, s0-60, s0+120, s1-80, s1+200); wind_ = bump(ms, 0, 500, s0-60, s0+120); dizzy = bump(ms, s1+150, s1+450, end-600, end)
+    pose = tween([(0,STOOP), (430,side(-1.1, axe=flat(-125,3.0,1.4), pitch=2, chest=4)), (s0,side(-1.2, axe=flat(-132,2.9,1.4), pitch=2, chest=4)), (s0+150,side(-0.4, axe=flat(-88,1.35,1.9))), (s1-60,side(-0.4, axe=flat(-85,1.35,1.9))), (s1+420,REEL_), (end-600,REEL_), (end,STOOP)], ms)
+    return add(pose, dict(root=-34*wind_+360*go if s0 <= ms < s1 else -34*wind_ if ms < s0 else 0, gape=26*run, hips=(0.4*wave(ms,1200)*dizzy, 0.15*wave(ms,1200,0.25)*dizzy, 0), roll=7*wave(ms,1200,0.1)*dizzy, neck_yaw=16*wave(ms,900)*dizzy, head_roll=14*wave(ms,900,0.25)*dizzy,
+        foot_L=(0,0,0.45*max(0,wave(ms,240))*run), foot_R=(0,0,0.45*max(0,wave(ms,240,0.5))*run)))
+b.play('tourbillon', gyre)
+RAM = but(STOOP, pitch=34, chest=30, neck=20, head=34, hips=(0,0.1,-0.35), tail=30, fist=(1.7,-0.9,1.5), axe=(-2.15,-0.3,1.9, -0.3,0.94,-0.1, 0.85,0.3,0.4), **feet((0.2,0,0),(-0.2,0,0)))
+def bull(ms, a):  # cornes basses, puis plié en deux, à bout de souffle
+    r = a['rush']; t0, t1 = r['from'], r['to']; end = a['end']; done = bump(ms, t1+400, t1+650, end-500, end-100); pant = wave(ms, 430)*done
+    return add(tween([(0,STOOP), (t0*0.5,but(RAM, hips=(0,0.6,-0.45))), (t0-50,but(RAM, hips=(0,0.75,-0.5))), (t0+80,RAM), (t1+80,RAM), (t1+500,REEL_), (end-600,REEL_), (end,STOOP)], ms), dict(chest=4*pant, hips=(0,0,0.07*pant), gape=14*pant, head_yaw=6*wave(ms,300)*bump(ms,0,200,t0-150,t0)))
+b.charge('charge', stoop=0, gallop=1.05, beat=300, extra=bull)
+def jammed(ms, a):  # les cornes dans le mur : il pousse des quatre fers, s'arrache enfin
+    IN = but(RAM, pitch=38, chest=32, neck=16, head=30, hips=(0,-0.35,-0.45), fist=(1.7,-2.5,1.4), axe=(-2.0,-1.0,0.8, -0.5,0.85,-0.12, 0.85,0.5,0.1), **feet((0.4,-0.2,0),(-0.4,0.7,0))); OUT = but(HIT, neck_yaw=0, hips=(0,1.0,-0.2))
+    pull = tug(ms, 650, 1150, 1650, 2050, 2350); shock = bump(ms, 0, 60, 90, 420)
+    return add(tween([(0,RAM), (70,IN), (2600,IN), (2780,OUT), (2980,OUT), (3300,STOOP), (a['end'],STOOP)], ms), dict(hips=(0,0.3*pull-0.3*shock,0.12*pull), chest=-7*pull+10*shock, roll=5*wave(ms,380)*pull, tail=30*pull, tail_yaw=30*wave(ms,500)*bump(ms,200,400,2400,2600), foot_R=(0,0.4*wave(ms,250)*pull,0.25*pull)))
+b.play('coince', jammed)
+def drop(ms, a):  # la hache levée, il retombe en fendant le sol
+    t0, t1 = a['flight']['from'], a['flight']['to']; air = bump(ms, t0, t0+260, t1-120, t1)
+    return add(tween([(0,STOOP), (t0*0.7,but(STOOP, pitch=32, hips=(0,0.4,-0.6))), (t0,but(STOOP, pitch=32, hips=(0,0.4,-0.6))), (t0+320,UP), (t1-200,UP), (t1-75,OVER), (t1+25,STUCK), (t1+750,STUCK), (t1+1150,but(STUCK, axe=(-0.9,-2.3,1.9, -0.6,-0.75,0.1, 0.75,-0.6,0.1), hold=0.4)), (a['end'],STOOP)], ms), dict(foot_L=(0,-0.4*air,0.6*air), foot_R=(0,0.2*air,0.8*air)), times(dict(pitch=-7, chest=-8, neck=16, head=-6), track([(t1-40,0),(t1+60,1),(t1+420,0.85),(a['end'],0)], ms)))
+b.leap('bond', height=4.5, crouch=0.15, tuck=0, nose=0, extra=drop)
+def scoop(ms, a):  # le fer racle le sol de l'arrière vers l'avant et soulève les pierres
+    t = a['shoots']['volleys'][0]['at']
+    BACK = but(STOOP, pitch=16, chest=20, twist=-34, neck_yaw=22, hips=(0,0.7,-0.35), axe=(-2.2,0.5,2.2, -0.35,0.9,0.25, 0,-0.3,0.95)); LOW = but(STOOP, pitch=32, chest=34, twist=0, hips=(0,-0.2,-0.5), gape=26, axe=(-1.9,-1.6,1.6, -0.1,-0.55,-0.8, 0,-0.8,0.55)); HIGH = but(STOOP, pitch=4, chest=4, twist=26, neck_yaw=-14, hips=(0,-0.5,-0.05), gape=34, axe=(-1.5,-2.5,3.5, 0.05,-0.6,0.8, 0,0.8,0.6), **feet((0.3,-0.9,0)))
+    return tween([(0,STOOP), (t*0.5,BACK), (t-190,BACK), (t-40,LOW), (t+90,HIGH), (t+350,HIGH), (t+900,STOOP), (a['end'],STOOP)], ms)
+b.play('gerbe', scoop)
+def hop(ms, a):  # un bond en arrière, et il est déjà ramassé pour repartir
+    f, t = a['leap']['from'], a['leap']['to']; air = bump(ms, f, f+90, t-90, t); LOW = but(STOOP, pitch=36, hips=(0,-0.2,-0.6))
+    return add(tween([(0,STOOP), (f-20,LOW), (f+100,but(STOOP, pitch=12, chest=20, fist=(1.7,-1.6,1.3))), (t-60,but(STOOP, pitch=12, chest=20, fist=(1.7,-1.6,1.3))), (t+60,but(STOOP, pitch=34, hips=(0,0.7,-0.6))), (a['end'],STOOP)], ms), dict(up=0.8*math.sin(math.pi*clamp((ms-f)/(t-f))), foot_L=(0,-0.5*air,0.3*air), foot_R=(0,-0.4*air,0.4*air)))
+b.play('recul', hop)
+b.rig.show('idle', 0); print('repos : tête', b.rig.where('head'), b.rig.where('head', True))
+b.finish(('head','fer_2','fer_3','foot_L'))

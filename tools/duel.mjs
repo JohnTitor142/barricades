@@ -224,6 +224,8 @@ try {
           const { seq } = plan(Math.max(0, near - 200 - wait), h.move);
           const first = h.stamina > 32 ? seq[0] : seq[0] && { side: 'left', level: Math.min(1, seq[0].level) };
           if (first && open && wait < 100) { goal = first.level; Object.assign(input, first.side === 'right' ? { right: true } : { left: true, leftHeld: goal > 0 }); }
+        } else if (!w.guard && !bow && rush !== null && m.sim.attack.rush.max > 10) { // une ruée se quitte de côté : rouler vers lui le laisse sous ses sabots
+          if (rush < 330 && rush > -300 && h.action !== 'roll') Object.assign(input, { roll: true, mx: -to.z / len, my: to.x / len });
         } else if (!w.guard && !bow && danger < press && danger > 40 && h.action !== 'roll') Object.assign(input, { roll: true, mx: to.x / len, my: to.z / len });
         else if (busy && (s.phase === 'windup' || s.phase === 'charge')) input.leftHeld = goal > 0 && h.charge * T < at[goal] + T;
         else if (w.id === 'lames' && open && !busy && h.action !== 'roll' && to.gap > 2.4 && to.gap < 5 && danger > 900) input.right = true; // bond
