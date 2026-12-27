@@ -29,6 +29,7 @@ const loreOf = (foe) => { const sheet = BOSSES[foe]; return {
   first: Math.min(...sheet.attacks.flatMap((a) => (a.active.length ? [a.active[0][0]] : []))), // premier impact le plus rapide de ce monstre
   spin: Object.fromEntries(sheet.attacks.filter((a) => a.spin).map((a) => [a.id, a.spin])), // la queue fait le tour : elle n'arrive pas partout en même temps
   rush: Object.fromEntries(sheet.attacks.filter((a) => a.rush && a.active[0][0] < a.rush.from + 60).map((a) => [a.id, a.rush.from])),
+  direct: Object.fromEntries(sheet.attacks.filter((a) => a.shoots && a.active.length).map((a) => [a.id, a.active])), // il frappe lui-même, en plus de ce qu'il lance
   falls: sheet.attacks.filter((a) => a.shoots?.volleys.some((v) => v.kind === 'drop')).map((a) => a.id),
   mouth: Math.max(0, ...sheet.attacks.map((a) => (a.shoots?.muzzle ?? 0) * sheet.size)), // la gueule, en mètres devant le centre
   nose: { vouivre: 10, behemoth: 14 }[foe] ?? 3.6 * sheet.size, // l'avant de ce qui blesse quand il fonce
@@ -146,7 +147,8 @@ try {
         const { reel } = m.sim;
         if (reel) reeling += T;
         const melee = s.stun > 0 ? s.stun + 1200 + FIRST : reel ? reel.ms - reel.t + Math.max(0, s.cooldown) + FIRST : (s.shoots ? undefined : s.active?.map(([a]) => a - s.time).find((x) => x > -60)) ?? after;
-        const danger = Math.min(melee, ...flights, ...next);
+        const struck = (w.id === 'arc' && lore.direct[s.attack]?.map(([a]) => a - s.time).find((x) => x > -60)) || Infinity; // de loin, ce choc-là compte autant que les projectiles
+        const danger = Math.min(melee, struck, ...flights, ...next);
         if (s.attack !== swept.id || s.time < swept.time) swept = { id: s.attack, time: s.time, facing: m.sim.facing };
         swept.time = s.time;
         const spin = lore.spin[s.attack];
@@ -204,10 +206,11 @@ try {
         if (clashing > 0 && !flights.some((x) => x < 160) && (!s.attack || (until !== null && until > -40))) Object.assign(input, { left: !busy, leftHeld: until === null ? h.charge * T < 1800 : until > 130, aim: Math.atan2(boss.z - pos.z, boss.x - pos.x) });
         else if (w.guard && (((h.riposte > 0 || h.reply > 0) && (h.action === 'guard' || h.action === 'idle')) || h.move === 'counter' || h.move === 'counter2')) Object.assign(input, { left: true, rightHeld: h.action === 'guard', aim: Math.atan2(boss.z - pos.z, boss.x - pos.x) }); // droit sur le monstre : la gueule qu'il vient de parer est peut-être déjà derrière lui
         else if (shield) Object.assign(input, { rightHeld: true, aim: Math.atan2(boss.z - pos.z, boss.x - pos.x) });
-        else if (bow && near < (rush === null ? press : 175) && near > (rush === null ? -60 : -400) && h.action !== 'roll') Object.assign(input, { roll: true, mx: bow.side[0], my: bow.side[1] });
+        else if (bow && near < (rush === null ? press : 175) && near > (rush === null ? -60 : -400) && h.action !== 'roll') { const ball = Math.min(...flights) < 175; Object.assign(input, { roll: true, mx: ball ? Math.cos(bow.aim) : bow.side[0], my: ball ? Math.sin(bow.aim) : bow.side[1], leftHeld: true }); } // une gerbe se traverse de face : de côté, on roule dans la boule voisine
+        else if (bow && h.action === 'roll') { input.leftHeld = true; goal = Math.max(goal, 2); } // bouton tenu : il rebande en se relevant
         else if (w.fury && !modest && h.fury && to.gap < NEAR + 0.6 && open && near > STORM + 100 && h.move !== w.fury.enter && Math.min(h.meter * w.fury.ms, (1000 * h.stamina) / w.fury.drain) < 3500 && h.action !== 'roll' && h.action !== 'hurt' && (!busy || s.phase !== 'windup')) input.burst = true;
         else if (w.fury && !modest && !h.fury && h.meter >= 1 && h.stamina > 70 && to.gap < NEAR + 1 && near > 700 && h.action !== 'roll' && h.action !== 'hurt' && (!busy || s.phase !== 'windup')) input.burst = true;
-        else if (!modest && w.ultimate && h.meter >= 1 && to.gap < NEAR + 0.6 && open && near > TOP + 100 && h.action !== 'roll' && h.action !== 'hurt' && (!busy || (s.phase !== 'windup' && s.phase !== 'charge'))) input.burst = true;
+        else if (!modest && w.ultimate && h.meter >= 1 && (bow ? bow.flat < 20 : to.gap < NEAR + 0.6) && open && near > TOP + 100 && h.action !== 'roll' && h.action !== 'hurt' && (!busy || (s.phase !== 'windup' && s.phase !== 'charge'))) input.burst = true;
         else if ((bow ? bow.sore : best?.sore && best.gap < NEAR + 0.6) && open && near > BURST + 200 && h.action !== 'roll' && h.action !== 'hurt' && (!busy || (s.phase !== 'windup' && s.phase !== 'charge'))) input.burst = true;
         else if (bow && !busy) {
           const { seq } = plan(Math.max(0, near - 200), h.drawn ? 'sorti' : 'rangé');
@@ -219,7 +222,7 @@ try {
           const first = h.stamina > 32 ? seq[0] : seq[0] && { side: 'left', level: Math.min(1, seq[0].level) };
           if (first && open && wait < 100) { goal = first.level; Object.assign(input, first.side === 'right' ? { right: true } : { left: true, leftHeld: goal > 0 }); }
         } else if (!w.guard && !bow && danger < press && danger > 40 && h.action !== 'roll') Object.assign(input, { roll: true, mx: to.x / len, my: to.z / len });
-        else if (busy && (s.phase === 'windup' || s.phase === 'charge')) input.leftHeld = goal > 0 && h.charge * T < at[goal] + T && !(bow && near < 260);
+        else if (busy && (s.phase === 'windup' || s.phase === 'charge')) input.leftHeld = goal > 0 && h.charge * T < at[goal] + T;
         else if (w.id === 'lames' && open && !busy && h.action !== 'roll' && to.gap > 2.4 && to.gap < 5 && danger > 900) input.right = true; // bond
         else if (to.gap > NEAR) Object.assign(input, { mx: to.x / len, my: to.z / len, sprint: to.gap > 9 });
         else if (open) {

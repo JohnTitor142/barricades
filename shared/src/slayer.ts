@@ -36,6 +36,8 @@ export const noInput = (aim = 0): SlayerInput => ({ mx: 0, my: 0, aim, roll: fal
 type Strike = 'left' | 'right' | 'burst' | 'ultimate';
 type Press = 'roll' | 'carve' | Strike | Slot | Flask;
 
+const KEEP_MS = 700; // après une roulade, la corde garde ce temps-là ce qu'elle avait de tension
+
 export interface Slayer {
   weapon: Weapon;
   kit: Kit; // ce que donne son équipement
@@ -65,6 +67,8 @@ export interface Slayer {
   fury: boolean; // en furie : la jauge est le temps qui reste
   lull: number; // ticks avant que la fureur retombe
   slice: boolean; // sa roulade traverse une attaque : ses lames tranchent
+  /** À l'arc. draws : ce tir, interrompu par une roulade, reprend si le bouton est resté tenu ; had : sa charge d'alors ; charge : ce qu'il en garde ; left : ticks pour en profiter, une fois debout. */
+  kept: { draws: string | null; had: number; charge: number; left: number } | null;
   primed: number; // ticks de charge déjà acquises par le coup suivant (charge d'épaule, duel de force)
   clashed: boolean; // ce coup a gagné un duel de force : la suite peut partir aussitôt
   duel: Duel | null; // il tient le monstre au bout de sa lame
@@ -85,7 +89,7 @@ export interface Slayer {
 
 export function createSlayer(weapon: Weapon, x: number, y: number, facing = 0, kit: Kit = kitOf(LEATHER)): Slayer {
   return { weapon, kit, x, y, facing, pitch: 0, hp: SLAYER.hp, stamina: kit.stamina, staminaWait: 0, drawn: false, action: 'idle', t: 0, move: null, charge: 0,
-    after: '', struck: [], dirX: 1, dirY: 0, grace: 0, guardRest: 0, parried: false, slide: 0, riposte: 0, reply: 0, meter: 0, fury: false, lull: 0, slice: false, primed: 0, clashed: false, duel: null, settled: null, shell: 0,
+    after: '', struck: [], dirX: 1, dirY: 0, grace: 0, guardRest: 0, parried: false, slide: 0, riposte: 0, reply: 0, meter: 0, fury: false, lull: 0, slice: false, kept: null, primed: 0, clashed: false, duel: null, settled: null, shell: 0,
     rest: { casque: 0, plastron: 0, bottes: 0 }, flasks: { petite: POTIONS.petite.count, grande: POTIONS.grande.count }, thirst: null, knife: false, grazed: false, rolls: 0, calm: 0, tired: false, fling: 0, steed: null, buffer: null };
 }
 
@@ -189,7 +193,8 @@ function start(s: Slayer, id: string, aim: number): void {
   if (id === s.weapon.fury?.enter) s.fury = true;
   if (id === s.weapon.fury?.finale) settleDown(s);
   leaveGuard(s);
-  const primed = inDodge(s) && s.weapon.moves[id].charges ? ticks(s.weapon.dodge.primed ?? 0) : gained;
+  const primed = s.weapon.moves[id].charges && (s.kept || inDodge(s)) ? Math.max(inDodge(s) ? ticks(s.weapon.dodge.primed ?? 0) : 0, s.kept?.charge ?? 0) : gained;
+  s.kept = null;
   Object.assign(s, { action: 'attack', move: id, t: 0, charge: primed, struck: [], drawn: true, clashed: false });
 }
 
@@ -251,7 +256,9 @@ const inDodge = (s: Slayer): boolean => s.action === 'roll' || s.action === 'vau
 /** Fin de roulade ou de bond : il peut déjà enchaîner. À bout de souffle, non. */
 const dodged = (s: Slayer): boolean => (s.action === 'roll' ? s.stamina > 0 && msOf(s.t) >= dodgeOf(s).chain + (s.tired ? TIRED.slowMs : 0) : s.action === 'vault' && msOf(s.t) >= VAULT.chainMs);
 const canGuard = (s: Slayer): boolean => canLeave(s) || dodged(s);
-const canLeave = (s: Slayer): boolean => free(s) || Boolean(moveOf(s)?.cancel && slayerPhase(s) === 'windup');
+const canLeave = (s: Slayer): boolean => free(s) || Boolean(moveOf(s)?.cancel && slayerPhase(s) === 'windup') || drawing(s);
+/** Il bande son arc : une roulade peut l'interrompre. */
+const drawing = (s: Slayer): boolean => Boolean(moveOf(s)?.arrows && moveOf(s)!.cancel && (slayerPhase(s) === 'windup' || slayerPhase(s) === 'charge'));
 const canRoll = (s: Slayer): boolean => s.stamina > 0 && (canLeave(s) || s.action === 'drink' || s.action === 'carve' || s.action === 'mount'); // on peut toujours fuir : la potion est perdue, le morceau reste
 /** Ce que donnerait la prochaine roulade : 0 entière, 1 moins protégée, 2 faux pas. */
 export const weariness = (s: Slayer): number => Math.min(2, s.rolls);
@@ -347,6 +354,7 @@ function consume(s: Slayer, input: SlayerInput): void {
     spend(s, dodgeOf(s).stamina);
     leaveGuard(s);
     const worn = weariness(s);
+    if (worn > 1) s.kept = null; else if (drawing(s)) s.kept = { draws: s.move, had: s.charge, charge: 0, left: ticks(KEEP_MS) };
     Object.assign(s, { action: worn > 1 ? 'stumble' : 'roll', t: 0, move: null, charge: 0, struck: [], slice: false, grazed: false, tired: worn === 1, rolls: s.rolls + 1, calm: ticks(TIRED.restMs) });
   } else if (press === 'petite' || press === 'grande') {
     if (!canDrink(s, press)) return;
@@ -417,6 +425,10 @@ export function stepSlayer(s: Slayer, input: SlayerInput): void {
   else if (!s.fury && s.action !== 'roll' && s.action !== 'stumble' && s.action !== 'guard') s.stamina = Math.min(s.kit.stamina, s.stamina + SLAYER.staminaRegen * s.kit.recover * DT);
 
   consume(s, input);
+  if (s.kept && !inDodge(s)) {
+    if (s.action !== 'idle' || --s.kept.left < 0) s.kept = null;
+  }
+  if (s.kept?.draws && input.leftHeld && !s.buffer && (s.action === 'idle' || dodged(s))) start(s, s.kept.draws, input.aim); // resté tenu : il rebande aussitôt
   rage(s);
   const seated = s.action === 'mount';
   stepSteed(s);
@@ -562,6 +574,8 @@ export function feed(s: Slayer, preshot = false): void {
   if (fury && m && !s.fury && s.move !== fury.finale) { s.meter = Math.min(1, s.meter + fury.fill); s.lull = ticks(fury.waitMs); }
   if (m?.charges) fillMeter(s, ((s.weapon.ultimate?.fill?.[level] ?? 0) + (preshot && level ? s.weapon.ultimate?.preshot ?? 0 : 0)) * m.hits[Math.max(0, currentHit(s))].power);
 }
+/** Une de ses flèches touche à la bonne distance : la jauge monte. `share` : part du tir qu'elle représente. */
+export function feedSweet(s: Slayer, level: number, share: number): void { fillMeter(s, (s.weapon.ultimate?.sweet?.[level] ?? 0) * share); }
 function fillMeter(s: Slayer, share: number): void { if (s.weapon.ultimate) s.meter = Math.min(1, s.meter + share); }
 
 /** Il vient de lâcher une charge vers `away` + 180° : si l'attaque arrive maintenant, les deux coups se heurtent. */
@@ -653,7 +667,12 @@ export function grazeSlayer(s: Slayer): boolean {
   if (s.grazed || !rolledThrough(s)) return false;
   s.grazed = true;
   s.rolls--;
-  const { fury, slice } = s.weapon;
+  const { fury, slice, steady } = s.weapon;
+  if (steady) {
+    s.kept = { draws: s.kept?.draws ?? null, had: 0, charge: Math.max(s.kept?.had ?? 0, ticks(steady.prime)), left: ticks(KEEP_MS) };
+    s.stamina = Math.min(s.kit.stamina, s.stamina + steady.stamina);
+    fillMeter(s, steady.meter);
+  }
   if (fury && s.fury) { s.meter = Math.min(1, s.meter + fury.extend); s.stamina = Math.min(s.kit.stamina, s.stamina + fury.dodge.stamina); }
   else if (fury) { s.meter = Math.min(1, s.meter + fury.graze); s.lull = ticks(fury.waitMs); }
   return s.slice = Boolean(slice);

@@ -113,4 +113,8 @@ keyed('pierce', 1500, [(0, READY | LOW | dict(yaw=0)), (90, REACH | dict(hips=(0
 FIRM = dict(hips=(0,0.1,-0.3), foot_L=(0.02,-0.48,0), foot_R=(-0.14,0.44,0), heel_R=0)
 keyed('rupture', 1500, [(0, READY | LOW | dict(yaw=0)), (110, REACH | dict(hips=(0,0.06,-0.2))), (190, dict(gripB=(0.2,-0.66,-0.1), hand_R=(-0.08,-0.46,-0.06))), (205, dict(grab_R=1, heldA=1, draw=0.1, nock=(-0.02,-0.1,0.02))), (380, AIM | FIRM | dict(draw=0.9)), (500, dict(draw=1, nock=(-0.07,0.05,0.03), chest=-4)),
     (512, dict(draw=0, heldA=0, grab_R=0, hand_R=(-0.34,0.2,0.02))), (590, dict(chest=-16, hips=(0,0.22,-0.24), gripB=(0.12,-0.82,0.08), azB=-8, elB=94)), (750, {}), (1050, dict(chest=4, hips=(0,0.06,-0.2), elB=74)), (1500, READY | LOW | dict(yaw=0, head=0))], flow=20, wind=18)
+# balise : fente avant, l'arc levé vers le ciel puis abaissé sur la cible ; le trait part, il reste bras ouverts
+LUNGE = dict(hips=(0,-0.1,-0.26), foot_L=(0.04,-0.62,0), foot_R=(-0.12,0.42,0), heel_R=24)
+keyed('beacon', 1500, [(0, READY | LOW | dict(yaw=0)), (110, REACH | dict(chest=-10, head=-14)), (200, dict(gripB=(0.2,-0.5,0.36), elB=60, hand_R=(-0.06,-0.34,0.3))), (215, dict(grab_R=1, heldA=1, draw=0.1, nock=(-0.02,-0.02,0.24))), (330, AIM | dict(gripB=(0.12,-0.66,0.42), elB=56, chest=-14, draw=0.8, nock=(-0.03,0.02,0.16))), (500, AIM | LUNGE | dict(draw=1, nock=(-0.07,0.05,0.03), head=0)),
+    (512, dict(draw=0, heldA=0, grab_R=0, hand_R=(-0.34,0.2,0.1))), (600, dict(chest=-14, gripB=(0.16,-0.84,0.16), azB=-14, elB=98, hand_R=(-0.54,0.3,0.24))), (750, {}), (1050, dict(chest=4, hips=(0,0.02,-0.2), elB=74)), (1500, READY | LOW | dict(yaw=0, head=0))], flow=26, wind=20)
 hero.export(sys.argv[1])

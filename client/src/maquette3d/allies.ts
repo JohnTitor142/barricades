@@ -21,7 +21,8 @@ export interface Ally {
 interface Stage {
   scene: THREE.Scene; hud: HTMLElement; sound: Sound;
   weapon: (id: string) => Weapon;
-  loosed: (arrows: Arrow[]) => void; // il vient de tirer
+  loosed: (arrows: Arrow[], id: number) => void; // il vient de tirer
+  beacon: (id: number) => boolean; // sa balise est plantée
   copy: (look: Look) => { root: THREE.Object3D; animations: THREE.AnimationClip[] };
 }
 
@@ -100,8 +101,8 @@ export class Allies {
       hero.pos.z += (goal.y - hero.pos.z) * k;
       hero.mimic(ally.move.mx, ally.move.my, ally.move.sprint);
       ally.listen();
-      const { arrows, done } = relay(hero.h, ally.shot);
-      if (arrows.length) this.stage.loosed(arrows);
+      const { arrows, done } = relay(hero.h, ally.shot, this.stage.beacon(ally.id));
+      if (arrows.length) this.stage.loosed(arrows, ally.id);
       ally.shot = done;
     }
   }

@@ -53,7 +53,8 @@ const play = (page, kind, whole) => page.evaluate(async ({ kind, whole }) => {
         if (h.action === 'idle' && !s.attack && s.cooldown < 900) input.left = true;
         input.leftHeld = !s.attack ? h.charge < 100 : until > 130;
       } else if (now.id.startsWith('lance')) { input.rightHeld = until < 150; if (h.riposte > 0 || h.move?.startsWith('counter')) input.left = true; }
-      else if (until < 120 && until > 40 && h.action !== 'roll') Object.assign(input, { roll: true, mx: -input.aim ? Math.cos(input.aim) : 1, my: Math.sin(input.aim) });
+      else if (now.id === 'arc-tendue' && !(until < 120 && until > 40)) { input.leftHeld = h.action === 'roll' || Boolean(s.attack && !h.grazed); if (s.attack && h.action === 'idle' && !h.kept) input.left = true; }
+      else if (until < 120 && until > 40 && h.action !== 'roll') Object.assign(input, { roll: true, leftHeld: now.id === 'arc-tendue', mx: -input.aim ? Math.cos(input.aim) : 1, my: Math.sin(input.aim) });
     } else if (now.id === 'depece') {
       const piece = m.debris.find((d) => d.skin);
       if (piece) { const { x, z } = piece.piece.position; go(x - pos.x, z - pos.z, 1); if (m.meatNear() && h.action !== 'carve' && !h.knife) Object.assign(input, { burst: true, mx: 0, my: 0 }); }
@@ -67,7 +68,7 @@ const play = (page, kind, whole) => page.evaluate(async ({ kind, whole }) => {
       }
       if (best) {
         input.aim = Math.atan2(best.z, best.x);
-        if (kind === 'arc') { input.pitch = Math.atan2(best.y - 1.5, Math.hypot(best.x, best.z)); if (best.gap > 16) go(best.x, best.z, 0); else if (best.gap < 8) go(-best.x, -best.z, 0); }
+        if (kind === 'arc') { input.pitch = Math.atan2(best.y - 1.5, Math.hypot(best.x, best.z)); if (best.gap > 16) go(best.x, best.z, 0); else if (best.gap < 8) go(...(Math.hypot(...fromBoss) < 7 ? fromBoss : [-best.x, -best.z]), 0, true); } // sous son ventre, il s'écarte du corps : fuir la tête le ferait tourner en rond
         // Pour la queue, il fait le tour au lieu de buter contre son corps.
         const front = Math.abs(m.stage.gap.angle) < 2.2; // de face, son corps arrête les flèches
         const round = kind === 'arc' ? want === 'queue' && front : best.gap > (reach ?? 99) && Math.hypot(...fromBoss) < 6 * sim.size && want === 'queue';
@@ -82,7 +83,7 @@ const play = (page, kind, whole) => page.evaluate(async ({ kind, whole }) => {
         if (deep) { input.leftHeld = s.level < 3; if (there && !busy) input.left = true; else if (busy && s.level >= 3) input.leftHeld = false; }
         else if (now.id === 'epee-suite') { input.leftHeld = h.move === 'true' && s.level < 2; if (there && (!busy || phase === 'recovery')) input.left = true; }
         else if (now.id === 'epee-epaule') { input.leftHeld = true; if (there && !busy) input.left = true; else if (phase === 'charge') input.right = true; }
-        else if (now.id === 'rupture' || now.id === 'epee-ultime' || now.id === 'lance-ultime' || now.id === 'lames-tempete' || (now.id === 'lames-furie' && !h.fury)) { if (there && !busy) input.burst = true; }
+        else if (now.id === 'rupture' || now.id === 'epee-ultime' || now.id === 'lance-ultime' || (now.id === 'arc-balise' && !m.arrows.beacon()) || now.id === 'lames-tempete' || (now.id === 'lames-furie' && !h.fury)) { if (there && !busy) input.burst = true; }
         else if (now.id === 'lames-danse' || now.id === 'arc-perce') { if (!there) { /* il approche */ } else if (!busy) input.left = true; else if (h.move !== 'dance' && h.move !== 'pierce') input.right = true; }
         else if (there && (!busy || phase === 'recovery')) input.left = true;
       } else input.aim = Math.atan2(-fromBoss[1], -fromBoss[0]);

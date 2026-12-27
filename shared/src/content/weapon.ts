@@ -48,6 +48,9 @@ export interface ArrowSheet {
   far: number;
   pierce: number; // touches possibles en traversant
   bursts?: boolean; // voir Move
+  /** Flèche-balise : plantée dans une partie, elle attire les flèches suivantes pendant `ms`, puis éclate. Chaque flèche qui touche entre-temps lui ajoute
+   *  `share` de ses dégâts ; à `cap` fois ses propres dégâts, elle éclate aussitôt. */
+  marks?: { ms: number; share: number; cap: number };
 }
 
 export interface Move {
@@ -64,7 +67,7 @@ export interface Move {
   charges?: boolean;
   stamina?: number;
   armor?: boolean; // encaisse sans broncher pendant la préparation et la frappe
-  cancel?: boolean; // une roulade ou la garde peut interrompre la préparation
+  cancel?: boolean; // une roulade ou la garde peut interrompre la préparation ; à l'arc, la roulade interrompt aussi la charge
   walk?: number; // m/s : on marche en préparant et en chargeant
   arrows?: ArrowSheet; // tire au lieu de trancher
   bursts?: boolean; // Rupture : fait éclater une plaie ouverte (wound.ts). Ailleurs, un coup lent et moyen
@@ -95,8 +98,8 @@ export interface Weapon {
    *  Aucun dégât, il recule ; au dernier niveau, il est renversé. Le coup suivant part aussitôt, déjà chargé de `prime` ms. */
   clash?: { level: number; ms: number; half: number; prime: number };
   /** Coup ultime (même touche que la Rupture), jauge pleine. `fill` : part de jauge par charge réussie, selon son niveau ; `preshot` : en plus, si elle était préparée avant l'ouverture ; `clash` : par duel de force ;
-   *  `block`, `perfect` : par coup bloqué, et par garde parfaite. */
-  ultimate?: { move: string; fill?: number[]; preshot?: number; clash?: number; block?: number; perfect?: number };
+   *  `block`, `perfect` : par coup bloqué, et par garde parfaite ; `sweet` : par tir qui touche à la bonne distance, selon sa charge. */
+  ultimate?: { move: string; fill?: number[]; preshot?: number; clash?: number; block?: number; perfect?: number; sweet?: number[] };
   heavy?: boolean; // l'affichage appuie ses coups : lame qui prend son élan, long arrêt à l'impact, poussière
   /** Clic droit tenu : bloque de face. Levée moins de `perfectMs` avant l'impact : garde parfaite, gratuite, qui repousse le monstre et ouvre une riposte.
    *  `restMs` : repos avant une autre garde parfaite, contre le martèlement ; aucun après une garde parfaite réussie, on les enchaîne à volonté. */
@@ -107,6 +110,8 @@ export interface Weapon {
     poke: string; counter: string; counterMs: number;
     reply: string; replyMs: number; // riposte plus courte, après un coup simplement bloqué
   };
+  /** Esquive parfaite à l'arc : rouler À TRAVERS une attaque garde la charge en cours (au moins `prime` ms), rend de l'endurance et remplit la jauge. */
+  steady?: { prime: number; stamina: number; meter: number };
   /** Rouler À TRAVERS une attaque : les lames tranchent ce qui passe à moins de `reach` m, une fois par roulade. */
   slice?: { damage: number; reach: number };
   /** Furie : frapper remplit la jauge, qui retombe si on s'arrête. Pleine, la touche du coup ultime la déclenche : d'autres coups, une autre roulade, et

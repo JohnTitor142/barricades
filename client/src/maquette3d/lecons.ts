@@ -20,6 +20,7 @@ export interface Stage {
   readonly tally: Tally;
   readonly blocks: number; // coups arrêtés par la garde, parfaite ou non
   readonly carved: number; // morceaux dépecés
+  readonly beacon: boolean; // sa balise est plantée
   readonly tail: boolean; // une queue tranchée est par terre
   readonly struck: readonly { move: string; level: number; part: string }[]; // tous les coups portés
   attack(id: string): void;
@@ -85,8 +86,18 @@ const OWN: Record<Kind, Lesson[]> = {
     { id: 'arc-tir', title: 'Viser', say: ['Vise la tête et tire (clic gauche). La bonne distance : 9 à 19 m, le viseur te le dit.', 'Glisse depuis le gros bouton pour viser la tête, puis lâche. La bonne distance : 9 à 19 m, le viseur te le dit.'], goal: 2, count: (s) => hit(s, (x) => x.part === 'tête') },
     { id: 'arc-bande', title: 'Bander l’arc', say: ['Tiens le clic gauche jusqu’au rouge, puis relâche : cinq fois plus fort. Tu peux marcher en visant.', 'Tiens le gros bouton jusqu’au rouge, puis lâche : cinq fois plus fort. Tu peux marcher en visant.'], goal: 1, count: (s) => hit(s, (x) => x.level === 3) },
     { id: 'arc-perce', title: 'Le trait perforant', say: ['Pendant un enchaînement (juste après un tir), clic droit : le trait traverse tout le corps.', 'Pendant un enchaînement (juste après un tir), petit bouton : le trait traverse tout le corps.'], goal: 1, count: (s) => hit(s, (x) => x.move === 'pierce') },
+    { id: 'arc-tendue', title: 'La corde tendue', say: [`${near}Tiens le clic gauche, et quand la gueule plonge, roule SANS le lâcher : ta corde reste tendue. Relâche une fois debout.`, `${near}Tiens le gros bouton, et quand la gueule plonge, roule SANS le lâcher : ta corde reste tendue. Relâche une fois debout.`], goal: 1, count: tautShots, foe: 'bite', cue: { before: 420, say: ['Roule !', 'Roule !'] } },
+    { id: 'arc-balise', title: 'La balise', say: ['Tirer à bonne distance remplit la barre orange. La voilà pleine : F (ou clic molette) plante une balise. Tire ensuite où tu veux : tes flèches la rejoignent, puis elle éclate.', 'Tirer à bonne distance remplit la barre orange. La voilà pleine : le bouton Rupture devient « Balise ». Tire ensuite où tu veux : tes flèches la rejoignent, puis elle éclate.'], goal: 1, count: (s) => hit(s, (x) => x.move === 'beacon' && x.level === 3), each: (s) => { if (s.h.action !== 'attack' && !s.beacon) s.h.meter = 1; } },
   ],
 };
+let taut = 0;
+let kept = -1; // coups portés quand il a traversé l'attaque en bandant, ou -1
+/** Tirs bien bandés, partis juste après une esquive parfaite faite en bandant. */
+function tautShots(s: Stage): number {
+  if (s.h.action === 'roll' && s.h.grazed && s.h.kept?.draws) kept = s.struck.length;
+  else if (kept >= 0 && s.struck.length > kept) { if (s.struck.at(-1)!.level >= 2) taut++; kept = -1; }
+  return taut;
+}
 let swung = '';
 let swings = 0;
 /** Fois où il a lancé ce coup depuis le début de la leçon. */

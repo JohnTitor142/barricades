@@ -137,7 +137,7 @@ export function heroSounds(sound: Sound, hero: Chasseur, volume = 1): () => void
     if (hit >= 0 && (hit !== before.hit || h.move !== before.move)) {
       const [name, skip] = SWING[hero.weapon.id];
       if (h.move === hero.weapon.tackle?.move) say('epaule');
-      else if (moveOf(h)?.arrows?.pierce! > 1) say('corde_lourde');
+      else if (moveOf(h)?.arrows?.pierce! > 1 || moveOf(h)?.arrows?.marks) say('corde_lourde');
       else if (h.move === 'counter3' || moveOf(h)?.pierces) say(name, { skip, rate: 0.78, gain: 1.4 });
       else say(name, { skip, rate: level ? 1 - 0.06 * level : 1, gain: 1 + 0.2 * level });
     }

@@ -208,6 +208,27 @@ async function flames(a, b, code) {
   const [na, nb] = await Promise.all([a, b].map((p) => p.evaluate(() => window.loosed)));
   check('A tire à l’arc : B voit toutes les flèches, le monstre perd les mêmes points chez les deux', na > 3 && na === nb && ha < before && ha === hb, `${na} flèches parties, ${nb} vues, ${before} puis ${ha} et ${hb} PV`);
   const burned = await Promise.all([a, b].map((p) => p.evaluate(() => window.maquette3d.state().burned.length)));
+  // A plante sa balise puis tire : B voit la balise, et l'éclat coûte les mêmes points chez les deux.
+  await a.evaluate(() => {
+    const m = window.maquette3d;
+    m.hero.h.meter = 1;
+    window.each = () => {
+      const h = m.hero.h; h.hp = 100; h.grace = 30;
+      const d = m.parts().find((p) => p.name === 'tête').discs[0];
+      const [x, z] = [d.x - m.hero.pos.x, d.z - m.hero.pos.z];
+      const free = h.action !== 'attack';
+      m.play({ aim: Math.atan2(z, x), pitch: Math.atan2(d.y - 1.5, Math.hypot(x, z)), burst: free && h.meter >= 1, left: free && Boolean(m.arrows.beacon()), leftHeld: false });
+    };
+  });
+  const lit = (page, mine) => page.waitForFunction((mine) => { const m = window.maquette3d; const x = m.arrows.beacon(mine ? 0 : m.allies[0].id); return x && x.stored > 0; }, mine, { timeout: 6000, polling: 16 }).then(() => true, () => false);
+  const planted = await Promise.all([lit(a, true), lit(b, false)]);
+  await a.evaluate(() => { window.each = () => { window.maquette3d.hero.h.hp = 100; }; window.maquette3d.play({}); });
+  await sleep(600 + 2 * lag);
+  const whole = await a.evaluate(() => window.maquette3d.state().hp);
+  await Promise.all([[a, true], [b, false]].map(([p, mine]) => p.evaluate((mine) => { const m = window.maquette3d; const x = m.arrows.beacon(mine ? 0 : m.allies[0].id); if (x) x.left = 100; }, mine)));
+  await sleep(700 + 3 * lag);
+  const spent = await Promise.all([a, b].map((p) => p.evaluate(() => { const m = window.maquette3d; return { hp: m.state().hp, gone: !m.arrows.beacon(0) && !m.arrows.beacon(m.allies[0].id) }; })));
+  check('balise de A : B la voit se charger, elle éclate, mêmes points perdus chez les deux', planted.every(Boolean) && spent.every((x) => x.gone) && spent[0].hp === spent[1].hp && whole - spent[0].hp > 50, `${planted.join(' et ')}, ${whole} puis ${spent.map((x) => x.hp).join(' et ')} PV`);
   check('qui reste planté est touché, l’un comme l’autre', burned.every((n) => n > 0), `${burned.join(' et ')} fois`);
   if (shots) await a.screenshot({ path: `${shots}-feu.png` });
 

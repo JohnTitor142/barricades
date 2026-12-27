@@ -9,6 +9,8 @@ const HAND = 0.6; // elle part à cette distance de l'épaule (m)
 const FADE = 14; // au-delà de la bonne distance, elle faiblit sur autant de mètres
 const DEPTH = 1.5; // un trait perforant blesse tous les 1,5 m de chair traversée
 
+const GERB = { wide: 1.3, up: 0.3, speed: 0.6 }; // vers une balise : largeur de la gerbe et montée (radians), et vitesse, pour qu'on voie la courbe
+
 export interface Ball { x: number; y: number; h: number; r: number }
 export interface Arrow {
   x: number; y: number; h: number; // h : hauteur
@@ -19,28 +21,32 @@ export interface Arrow {
   left: number; // touches restantes
   wait: number; // pas de nouvelle touche avant d'avoir parcouru tant de mètres
   level: number;
+  seeks: boolean; // une balise l'attend : elle part en gerbe, puis courbe sa course
 }
 
 /** Les flèches de la frappe en cours. */
-export function loose(s: Slayer): Arrow[] {
+export function loose(s: Slayer, seeks = false): Arrow[] {
   const shot = nock(s);
   if (!shot) return [];
   const { sheet, damage } = shot;
+  if (seeks && sheet.marks) seeks = false; // la balise elle-même va tout droit
   return Array.from({ length: sheet.count }, (_, i) => {
-    const a = s.facing + (i - (sheet.count - 1) / 2) * sheet.fan;
-    const flat = Math.cos(s.pitch);
-    const [dx, dy, dh] = [Math.cos(a) * flat, Math.sin(a) * flat, Math.sin(s.pitch)];
+    const off = i - (sheet.count - 1) / 2;
+    const a = s.facing + (seeks ? GERB.wide * (sheet.count > 1 ? off / (sheet.count - 1) : 0.25) : off * sheet.fan);
+    const pitch = s.pitch + (seeks ? GERB.up : 0);
+    const flat = Math.cos(pitch);
+    const [dx, dy, dh] = [Math.cos(a) * flat, Math.sin(a) * flat, Math.sin(pitch)];
     return { x: s.x + dx * HAND, y: s.y + dy * HAND, h: SHOULDER + dh * HAND, dx, dy, dh, // dans l'axe : elle passe par ce qu'il vise, même à la verticale
-      gone: HAND, damage, sheet, left: sheet.pierce, wait: 0, level: chargeLevel(s) };
+      gone: HAND, damage, sheet, left: sheet.pierce, wait: 0, level: chargeLevel(s), seeks };
   });
 }
 
 /** Tir d'un allié, vu par ses poses : elles arrivent espacées et peuvent sauter la frappe entière. Part une fois par tir, même en retard. */
-export function relay(s: Slayer, done: boolean): { arrows: Arrow[]; done: boolean } {
+export function relay(s: Slayer, done: boolean, seeks = false): { arrows: Arrow[]; done: boolean } {
   const m = s.action === 'attack' && s.move ? s.weapon.moves[s.move] : null;
   const begin = m ? ticks(m.windup) : 0;
   if (!m?.arrows || s.t <= begin) return { arrows: [], done: false }; // pas encore lâché : le prochain tir comptera
-  return { arrows: done ? [] : loose({ ...s, t: begin + 1 }), done: true };
+  return { arrows: done ? [] : loose({ ...s, t: begin + 1 }, seeks), done: true };
 }
 
 /** Ce que vaut une flèche après tant de mètres. */
@@ -69,9 +75,48 @@ export function firstBall(from: { x: number; y: number; h: number }, way: { dx: 
   return best;
 }
 
+/** Une flèche-balise plantée : où, et ce qu'elle a accumulé. ox, oy, oh : sa place sur la boule, dans le repère du monstre (longueur 1). */
+export interface Beacon { part: string; disc: number; ox: number; oy: number; oh: number; left: number; stored: number; base: number; sheet: ArrowSheet }
+
+/** Elle vient de se planter à (x, y, h) dans cette boule. facing : cap du monstre. */
+export function plant(a: Arrow, part: string, disc: number, at: { x: number; y: number; h: number }, b: Ball, facing: number): Beacon {
+  const [x, y, h] = [at.x - b.x, at.y - b.y, at.h - b.h];
+  const l = Math.hypot(x, y, h) || 1;
+  const [c, s] = [Math.cos(facing), Math.sin(facing)];
+  return { part, disc, ox: (x * c + y * s) / l, oy: (y * c - x * s) / l, oh: h / l, left: a.sheet.marks!.ms, stored: 0, base: a.damage, sheet: a.sheet };
+}
+/** Où elle est, le monstre ayant bougé. */
+export function beaconAt(m: Beacon, b: Ball, facing: number): { x: number; y: number; h: number } {
+  const [c, s] = [Math.cos(facing), Math.sin(facing)];
+  return { x: b.x + (m.ox * c - m.oy * s) * b.r, y: b.y + (m.ox * s + m.oy * c) * b.r, h: b.h + m.oh * b.r };
+}
+/** Une flèche du même archer touche pendant qu'elle est plantée. */
+export function charge(m: Beacon, damage: number): void {
+  const { share, cap } = m.sheet.marks!;
+  m.stored = Math.min(cap * m.base, m.stored + share * damage);
+}
+export const brimming = (m: Beacon): number => m.stored / (m.sheet.marks!.cap * m.base);
+/** Le temps passe. Rend les dégâts de l'éclat quand elle éclate, sinon null. */
+export function burn(m: Beacon, ms: number): number | null {
+  m.left -= ms;
+  return m.left <= 0 || brimming(m) >= 1 ? Math.round(m.base + m.stored) : null;
+}
+
+/** Elle tourne vers la balise : doucement de loin, puis juste assez pour ne pas la manquer. */
+export function seek(a: Arrow, to: { x: number; y: number; h: number }, ms: number): void {
+  const [x, y, h] = [to.x - a.x, to.y - a.y, to.h - a.h];
+  const l = Math.hypot(x, y, h);
+  if (l < 1e-6) return;
+  const step = (a.sheet.speed * GERB.speed * ms) / 1000;
+  const k = Math.min(1, (2.5 * step) / l);
+  const [dx, dy, dh] = [a.dx + (x / l - a.dx) * k, a.dy + (y / l - a.dy) * k, a.dh + (h / l - a.dh) * k];
+  const n = Math.hypot(dx, dy, dh) || 1;
+  Object.assign(a, { dx: dx / n, dy: dy / n, dh: dh / n });
+}
+
 /** Avance d'un pas. Rend les boules touchées, et si elle est finie (plantée, au sol ou trop loin). */
 export function flyArrow(a: Arrow, ms: number, balls: Ball[]): { struck: { i: number; damage: number; gone: number; x: number; y: number; h: number }[]; over: boolean } {
-  let reach = Math.min((a.sheet.speed * ms) / 1000, a.sheet.range - a.gone); // jamais plus loin que sa portée
+  let reach = Math.min((a.sheet.speed * (a.seeks ? GERB.speed : 1) * ms) / 1000, a.sheet.range - a.gone); // jamais plus loin que sa portée
   const struck = [];
   const go = (d: number) => { a.x += a.dx * d; a.y += a.dy * d; a.h += a.dh * d; a.gone += d; reach -= d; };
   while (a.left > 0) {

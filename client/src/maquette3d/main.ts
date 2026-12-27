@@ -10,7 +10,7 @@ import { type Look, wear } from './armes.ts';
 import { BOW } from '../../../shared/src/content/bow.ts';
 import { DEG, SLAYER } from '../../../shared/src/content/weapon.ts';
 import { ROAR, SLOTS, SPELLS, type Slot } from '../../../shared/src/content/spells.ts';
-import { type SlayerInput, airborne, blade, canCast, carves, chargeLevel, currentHit, feed, grazeSlayer, hurtSlayer, moveOf, noInput, options, riding, roars, canDrink, slayerInvincible, slayerPhase, sweep, weariness, winDuel } from '../../../shared/src/slayer.ts';
+import { type SlayerInput, airborne, blade, canCast, carves, chargeLevel, currentHit, feed, feedSweet, grazeSlayer, hurtSlayer, moveOf, noInput, options, riding, roars, canDrink, slayerInvincible, slayerPhase, sweep, weariness, winDuel } from '../../../shared/src/slayer.ts';
 import { angleDiff, clamp, msOf, ticks } from '../../../shared/src/math.ts';
 import { DUEL } from '../../../shared/src/content/duel.ts';
 import { ARENA, type Boss, beginAttack, beginDuel, bodyRadius, clipTime, createBoss, enrage, flying as isFlying, hearRoar, helpless, hurtBoss, isBroken, moveBoss, paced, parry, pauseOf, repels, rushing, safeDistance, settleDuel, tickAttack, tickShots, toughness, twist } from '../../../shared/src/boss.ts';
@@ -48,7 +48,7 @@ import { stable } from './cheval.ts';
 import { STEED } from '../../../shared/src/content/steed.ts';
 import { mountTavern } from './taverne.ts';
 import { type Lieu, Satchel } from './sac.ts';
-import { Arrows, type Struck } from './fleches.ts';
+import { Arrows, ME, type Popped, type Struck } from './fleches.ts';
 import { Allies, TEAM_COLORS } from './allies.ts';
 import { type Link, connect } from './reseau.ts';
 import { hits as shapeHits } from '../../../shared/src/shapes.ts';
@@ -722,7 +722,16 @@ async function start(): Promise<void> {
   /** Attaque traversée en roulant : ce que l'arme y gagne. */
   function graze(): void {
     const filled = hero.h.meter;
-    if (!grazeSlayer(hero.h)) return;
+    const fresh = !hero.h.grazed;
+    const cuts = grazeSlayer(hero.h);
+    if (hero.weapon.steady && fresh && hero.h.grazed) {
+      pulseAge = 0;
+      popup('CORDE TENDUE', hero.pos.clone().setY(2.8), 'pre');
+      sound.play('elan', { rate: 1.3, gain: 0.6 });
+      volumes.sparks(hero.pos.clone().setY(1.3), 10, 6, 0.09, 0x8fe6ff, 380);
+      brim(filled);
+    }
+    if (!cuts) return;
     feats++;
     pulseAge = 0;
     popup('ROULADE TRANCHANTE', hero.pos.clone().setY(2.8), 'pre');
@@ -734,7 +743,7 @@ async function start(): Promise<void> {
   function brim(before: number): void {
     const { h, weapon } = hero;
     if (before >= 1 || h.meter < 1 || h.fury) return;
-    popup(weapon.fury ? 'FUREUR PLEINE' : `${ultimateName()} PRÊT`, hero.pos.clone().setY(3.4), 'perfect');
+    popup(weapon.fury ? 'FUREUR PLEINE' : `${ultimateName()} ${weapon === BOW ? 'PRÊTE' : 'PRÊT'}`, hero.pos.clone().setY(3.4), 'perfect');
     sound.play('elan');
   }
 
@@ -792,21 +801,47 @@ async function start(): Promise<void> {
     const hit = currentHit(h);
     if (hit >= 0 && moveOf(h)?.arrows && !h.struck.includes(hit)) {
       h.struck.push(hit);
-      arrows.add(looseArrows(h), true);
+      arrows.add(looseArrows(h, Boolean(arrows.beacon())));
     }
     if (!arrows.flying) return;
     const { balls, owners } = over ? { balls: [], owners: [] } : targets();
-    arrows.step(ms, balls, ({ i, damage, gone, at, arrow }: Struck) => {
+    arrows.step(ms, balls, owners.map((o) => o.name), boss.sim.facing, ({ i, damage, gone, at, arrow }: Struck) => {
       if (over) return; // la flèche précédente l'a achevé
-      if (arrow.sheet.sweet > 1 && sweetSpot(arrow.sheet, gone)) feats++;
+      if (arrow.sheet.sweet > 1 && sweetSpot(arrow.sheet, gone)) {
+        feats++;
+        const filled = h.meter;
+        if (!arrow.sheet.marks) feedSweet(h, arrow.level, 1 / arrow.sheet.count);
+        brim(filled);
+      }
+      if (arrow.sheet.marks) {
+        popup('BALISE PLANTÉE', at.clone().setY(at.y + 1.6), 'pre');
+        sound.play('parfaite', { at, rate: 1.35, gain: 0.7 });
+        volumes.sparks(at, 14, 7, 0.1, 0x8fe6ff, 420);
+      }
       const dealt = wound(owners[i], damage, at, Boolean(arrow.sheet.bursts), arrow.level);
       impacts.hit(at, hero.pos, dealt, owners[i].factor > 1);
       if (dealt >= 80) shake = Math.max(shake, 90);
-    });
+    }, (p) => blast(p, owners[p.i]));
+  }
+
+  /** Une balise éclate, la mienne ou celle d'un allié (ses dégâts arrivent alors par le serveur). */
+  function blast({ who, damage, at, full: load }: Popped, part: Part): void {
+    if (over) return;
+    const mine = who === ME;
+    shocks.play('duel', at, (mine ? 0.7 : 0.5) + 0.5 * load);
+    effects.play('critique', at, { above: true, size: 1 + 0.6 * load });
+    volumes.sparks(at, mine ? 34 : 16, 14, 0.14, 0x8fe6ff, 620);
+    sound.play('rupture', { at, rate: 1.2, gain: mine ? 1 : 0.6 });
+    if (!mine) return;
+    popup('ÉCLAT !', at.clone().setY(at.y + 2.4), 'perfect');
+    const dealt = wound(part, damage, at, false, 3, 'beacon');
+    impacts.hit(at, hero.pos, dealt, part.factor > 1);
+    shake = Math.max(shake, 200 + 160 * load);
+    boss.bump(boss.pos.x - hero.pos.x, boss.pos.z - hero.pos.z, 0.2 + 0.25 * load);
   }
 
   /** Une partie du monstre prend un coup de lame ou une flèche. Rend les dégâts, point faible compris. */
-  function wound(part: Part, raw: number, at: THREE.Vector3, bursts: boolean, draw?: number): number {
+  function wound(part: Part, raw: number, at: THREE.Vector3, bursts: boolean, draw?: number, name = hero.h.move ?? ''): number {
     const h = hero.h;
     const gash = woundFactor(boss.sim.wounds, part.name, boss.sim.sheet.wound, bursts);
     const burst = bursts && gash > 1;
@@ -818,7 +853,7 @@ async function start(): Promise<void> {
     const seen = Math.round(damage * wakeFactor(boss.sim.ailing)); // endormi : le serveur, ou hurtBoss, double le coup
     const back = !head && behind();
     if (!online()) count(tally, boss.sim, part.name, burst, () => { hurtBoss(boss.sim, damage, 0, { part: part.name, back, burst, charge, sure: draw !== undefined }); }); // à plusieurs, c'est le serveur qui compte
-    struck.push({ ms: msOf(h.charge), attack: dazed ? 'étourdi' : attack?.id ?? null, time, damage, part: part.name, burst, move: h.move ?? '', level: draw ?? chargeLevel(h) });
+    struck.push({ ms: msOf(h.charge), attack: dazed ? 'étourdi' : attack?.id ?? null, time, damage, part: part.name, burst, move: name, level: draw ?? chargeLevel(h) });
     glow = 90;
     impact(at, seen, part.factor > 1 ? 'weak' : '', gash > 1, armed);
     link?.send({ t: 'hit', damage, part: part.name, back, x: at.x, y: at.z, h: at.y, burst });
@@ -1345,6 +1380,7 @@ async function start(): Promise<void> {
   const stage: Stage = {
     get h() { return hero.h; }, get sim() { return boss.sim; }, get tally() { return tally; }, get blocks() { return blocks; }, get carved() { return carved; }, struck,
     get tail() { return debris.some((d) => d.skin); },
+    get beacon() { return Boolean(arrows.beacon()); },
     get gap() { return { distance: Math.hypot(hero.pos.x - boss.sim.x, hero.pos.z - boss.sim.y), angle: aside(boss.sim, hero.pos.x, hero.pos.z) }; },
     get speed() { return (1000 * Math.hypot(hero.pos.x - hero.was.x, hero.pos.z - hero.was.z)) / TICK; },
     attack: (id) => begin(boss.foe.attacks.find((a) => a.id === id)!),
@@ -1953,7 +1989,8 @@ async function start(): Promise<void> {
   const allies = new Allies({
     scene, hud: $('hud'), sound,
     weapon: (id) => WEAPONS[ARMS[id].kind],
-    loosed: (shot: Arrow[]) => arrows.add(shot, false),
+    loosed: (shot: Arrow[], id: number) => arrows.add(shot, id),
+    beacon: (id: number) => Boolean(arrows.beacon(id)),
     copy: (look) => {
       const copy = dressed(look);
       addGhost(copy.root);
@@ -2384,11 +2421,11 @@ async function start(): Promise<void> {
     else if (w.guard) row('way-right', Boolean(right?.ready), 'Garde (maintenir)', m?.cancel ? 'coupe l’estoc · au dernier moment : garde parfaite' : 'au dernier moment : garde parfaite');
     else row('way-right', false, '…', '');
     const gash = boss.sim.wounds.open;
-    if (ultimate?.move && !gashNear()) row('way-burst', ultimate.ready, name(ultimate.move), h.fury ? 'finit la furie : ton plus gros coup !' : w.fury ? 'fureur pleine : plus rapide, l’endurance fond' : 'jauge pleine : ton plus gros coup !', true);
+    if (ultimate?.move && !gashNear()) row('way-burst', ultimate.ready, name(ultimate.move), h.fury ? 'finit la furie : ton plus gros coup !' : w.fury ? 'fureur pleine : plus rapide, l’endurance fond' : w === BOW ? 'jauge pleine : tes flèches la rejoindront' : 'jauge pleine : ton plus gros coup !', true);
     else row('way-burst', Boolean(burst?.ready), 'Rupture', gash ? 'frappe la plaie : elle éclate !' : 'garde-la pour une plaie ouverte', Boolean(gash));
     const worn = weariness(h);
     if (touch.on) showPad(charging);
-    row('way-roll', roll, ['Roulade', 'Roulade fatiguée', 'Faux pas'][worn], ['traverser une attaque ne fatigue pas' + (w.slice ? ' et tranche le monstre' : ''), 'moins protégée : attends 1 s', 'aucune protection : attends 1 s'][worn], worn === 2);
+    row('way-roll', roll, ['Roulade', 'Roulade fatiguée', 'Faux pas'][worn], [w.steady ? 'à travers une attaque : ta corde reste tendue' : 'traverser une attaque ne fatigue pas' + (w.slice ? ' et tranche le monstre' : ''), 'moins protégée : attends 1 s', 'aucune protection : attends 1 s'][worn], worn === 2);
   }
 
   /** Les boutons du pouce droit : le nom du prochain coup, allumé quand il peut partir, et la charge en anneau. */
@@ -2477,8 +2514,9 @@ async function start(): Promise<void> {
     el.classList.toggle('lost', lost);
     el.style.color = metres === null ? '#f1e3c4' : lost ? '#ff6a55' : good ? '#ffcf4a' : '#d9d2c4';
     const ring = el.querySelector('i')!;
-    const wide = slayerPhase(h) === 'charge' || h.charge ? 40 - 8 * level : 44;
-    Object.assign(ring.style, { width: `${wide}px`, height: `${wide}px`, borderColor: level && !lost ? `#${LEVEL_COLORS[level].toString(16).padStart(6, '0')}` : el.style.color });
+    const taut = h.kept?.charge ? chargeLevel({ ...h, charge: h.kept.charge }) : level; // en roulant, la tension gardée se voit encore
+    const wide = slayerPhase(h) === 'charge' || h.charge || taut ? 40 - 8 * taut : 44;
+    Object.assign(ring.style, { width: `${wide}px`, height: `${wide}px`, borderColor: taut && !lost ? `#${LEVEL_COLORS[taut].toString(16).padStart(6, '0')}` : el.style.color });
     const text = metres === null ? '' : `${Math.round(metres)} m${good ? '' : lost ? ' · hors de portée' : metres < sheet!.best[0] ? ' · trop près' : ' · loin, moins fort'}`;
     const span = el.querySelector('span')!;
     if (span.textContent !== text) span.textContent = text;
@@ -2513,6 +2551,8 @@ async function start(): Promise<void> {
     if (h.riposte > 0) return 'Garde parfaite : riposte, trois fois !';
     if (h.reply > 0) return 'Coup bloqué : rends-le !';
     if (boss.sim.wounds.open && !over) return touch.on ? 'Plaie ouverte : Rupture pour la faire éclater' : 'Plaie ouverte : F pour la faire éclater';
+    const beacon = arrows.beacon();
+    if (beacon && !over) return `Tes flèches rejoignent la balise · ${Math.ceil(beacon.left / 1000)} s`;
     if (h.clashed && h.action === 'attack') return 'Il cède : enchaîne, ta charge est prête !';
     const { fury, ultimate, moves } = hero.weapon;
     const press = (id: string) => (touch.on ? `Bouton « ${moves[id].name.split(' de ')[0]} »` : `F : ${moves[id].name}`);
@@ -2586,7 +2626,7 @@ async function start(): Promise<void> {
     fire.draw(boss.sim.shots.filter((s) => !burned.has(s.id) || s.kind === 'drop'), attack?.jet && window(time) >= 0 ? burning : [],
       heat === undefined ? 0.45 * ember : Math.max(0.45 * ember, 1 - Math.max(0, heat - time) / 380), jaw, performance.now(), gashSpots, flameOf, attack?.flame ?? 'feu');
     gashes.draw(gashSpots, gash.left, gash.sore, boss.sim.sheet.wound?.openMs ?? 1, performance.now());
-    arrows.draw();
+    arrows.draw(camera.quaternion);
     showReticle();
     const shown = $('zones').checked ? burning : [];
     zones.forEach((mesh, i) => {

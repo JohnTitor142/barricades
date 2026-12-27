@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { type Arrow, arrowPower, flyArrow, loose, outOfRange, relay } from '../src/arrows.ts';
+import { type Arrow, arrowPower, beaconAt, brimming, burn, charge, flyArrow, loose, outOfRange, plant, relay, seek } from '../src/arrows.ts';
 import { ARENA, beginAttack, createBoss, moveBoss, rushing, tickAttack } from '../src/boss.ts';
 import { VOUIVRE } from '../src/content/bosses.ts';
 import { BOW } from '../src/content/bow.ts';
 import { ticks } from '../src/math.ts';
-import { type Slayer, type SlayerInput, blade, chargeLevel, createSlayer, noInput, slayerPhase, stepSlayer, sweep } from '../src/slayer.ts';
+import { type Slayer, type SlayerInput, blade, chargeLevel, createSlayer, feedSweet, grazeSlayer, noInput, options, slayerPhase, stepSlayer, sweep } from '../src/slayer.ts';
 
 const TICK = 1000 / 60;
 const go = (s: Slayer, input: Partial<SlayerInput> = {}, ms = TICK) => { for (let i = 0; i < ticks(ms); i++) stepSlayer(s, { ...noInput(), ...input }); };
@@ -168,4 +168,84 @@ test('arc : le viseur « hors de portée » dit vrai, au centimètre', () => {
     assert.equal(land(a, d) > 0, reached, `${d} m`);
     assert.equal(outOfRange(a.sheet, d), !reached);
   }
+});
+
+const draw = (s: Slayer, ms: number) => { go(s, { left: true, leftHeld: true }); while (slayerPhase(s) !== 'charge') go(s, { leftHeld: true }); go(s, { leftHeld: true }, ms); };
+
+test('arc : une roulade coupe le tir qu’on bande ; bouton resté tenu, il rebande aussitôt', () => {
+  const s = createSlayer(BOW, 0, 0);
+  draw(s, 1300);
+  assert.equal(chargeLevel(s), 3);
+  go(s, { roll: true, mx: 1, leftHeld: true });
+  assert.equal(s.action, 'roll');
+  go(s, { leftHeld: true }, BOW.dodge.chain + 50);
+  assert.deepEqual([s.action, s.move, chargeLevel(s)], ['attack', 'shot', 1], 'sans rien traverser, il repart à moitié bandé');
+  const t = createSlayer(BOW, 0, 0);
+  draw(t, 1300);
+  go(t, { roll: true, mx: 1 });
+  go(t, {}, 600);
+  assert.equal(t.action, 'idle', 'bouton lâché : rien ne part tout seul');
+});
+
+test('arc : l’esquive parfaite garde la charge, rend l’endurance et remplit la jauge', () => {
+  const s = createSlayer(BOW, 0, 0);
+  draw(s, 1300);
+  go(s, { roll: true, mx: 1, leftHeld: true });
+  go(s, { leftHeld: true }, 100);
+  const before = s.stamina;
+  grazeSlayer(s);
+  assert.ok(s.stamina > before + 15 && s.meter > 0.1);
+  go(s, { leftHeld: true }, BOW.dodge.chain);
+  assert.deepEqual([s.action, chargeLevel(s)], ['attack', 3]);
+  // Sans rien bander avant : le tir suivant part au niveau 2, même une fois debout. Trop tard, il ne reste rien.
+  for (const [wait, level] of [[500, 2], [1500, 0]]) {
+    const t = createSlayer(BOW, 0, 0);
+    go(t, { roll: true, mx: 1 });
+    go(t, {}, 100);
+    grazeSlayer(t);
+    go(t, {}, wait);
+    go(t, { left: true });
+    assert.deepEqual([t.action, chargeLevel(t)], ['attack', level], `${wait} ms`);
+  }
+});
+
+test('flèche-balise : F jauge pleine, les suivantes courbent leur course et la rejoignent, puis elle éclate', () => {
+  const s = createSlayer(BOW, 0, 0);
+  s.drawn = true;
+  assert.equal(options(s).ultimate, null);
+  for (let i = 0; i < 9; i++) feedSweet(s, 3, 1);
+  assert.equal(s.meter, 1);
+  const [beacon] = shoot(s, { ultimate: true });
+  assert.deepEqual([s.move, s.meter], ['beacon', 0]);
+  const ball = { x: 14, y: 0, h: 1.5, r: 1 };
+  let hit;
+  while (!hit) hit = flyArrow(beacon, TICK, [ball]).struck[0];
+  const mark = plant(beacon, 'tête', 0, hit, ball, 0);
+  // Le monstre se tourne et s'éloigne : elle le suit.
+  const moved = { x: 10, y: 9, h: 3, r: 1 };
+  const at = beaconAt(mark, moved, Math.PI / 2);
+  assert.ok(Math.abs(Math.hypot(at.x - 10, at.y - 9, at.h - 3) - 1) < 1e-6 && at.y < 8.1);
+  // Toutes les flèches d'une salve tirée à côté la rejoignent.
+  const t = createSlayer(BOW, 0, 0);
+  go(t, { right: true });
+  let flock: Arrow[] = [];
+  while (!flock.length) { go(t); flock = loose(t, true); }
+  assert.equal(flock.length, 5);
+  let landed = 0;
+  let widest = 0;
+  for (const a of flock) for (let i = 0; i < 90; i++) {
+    seek(a, at, TICK);
+    const r = flyArrow(a, TICK, [moved]);
+    widest = Math.max(widest, Math.abs(Math.atan2(a.y, a.x) - Math.atan2(at.y, at.x)));
+    if (r.struck.length) { landed++; charge(mark, r.struck[0].damage); }
+    if (r.over) break;
+  }
+  assert.equal(landed, 5);
+  assert.ok(widest > 0.3, 'on voit la courbe');
+  assert.ok(mark.stored > 0);
+  assert.equal(burn(mark, 1000), null);
+  assert.equal(burn(mark, 9000), Math.round(mark.base + mark.stored), 'au bout de son temps, elle éclate');
+  charge(mark, 1e6);
+  assert.equal(brimming(mark), 1);
+  assert.equal(burn({ ...mark, left: 5000 }, TICK), Math.round(7 * mark.base), 'pleine, elle éclate aussitôt');
 });
