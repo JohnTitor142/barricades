@@ -8,7 +8,7 @@ import type { Ailment } from './content/elements.ts';
 import { type Steed, type SteedView, packSteed, unpackSteed, validSteed } from './steed.ts';
 import type { Hunter, Own } from './tally.ts';
 
-export const PROTOCOL = 28;
+export const PROTOCOL = 29;
 
 /** Ce que les autres voient de mon chasseur, en tableau pour rester court (30 fois par seconde). */
 export type Pose = [x: number, y: number, facing: number, hp: number, stamina: number, drawn: number, action: number, t: number, move: string,
@@ -33,6 +33,8 @@ export const isDrinking = (p: Pose): boolean => ACTIONS[p[6]] === 'drink';
 /** Il vient de prendre un coup, ou de le bloquer. */
 export const isStruck = (s: Pick<Slayer, 'action' | 'slide'>): boolean => ['hurt', 'felled', 'dead'].includes(s.action) || s.slide > 0;
 export const wasStruck = (p: Pose): boolean => isStruck({ action: ACTIONS[p[6]], slide: p[12] });
+/** Un petit coup le fait broncher en ce moment : ni garde, ni chute. */
+export const isReeling = (p: Pose): boolean => ACTIONS[p[6]] === 'hurt';
 export const isDown = (p: Pose): boolean => ACTIONS[p[6]] === 'dead';
 export function validPose(p: unknown): p is Pose {
   return Array.isArray(p) && p.length === POSE + 5 && validSteed(p.slice(POSE)) && p.every((v, i) => (i === 8 ? typeof v === 'string' && v.length < 16 : Number.isFinite(v))) && p[6] in ACTIONS && p[22] in COAT_IDS

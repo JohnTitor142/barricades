@@ -48,6 +48,14 @@ export interface BossAttack {
   hops?: { spans: [number, number][]; reach: number; max: number };
   /** Si aucun chasseur n'a été touché par le dernier coup à l'instant `at`, cette attaque-là, sans danger, prend la suite. */
   plants?: { at: number; to: string };
+  /** Qui prend ce coup est ramené à cette distance (m) de son centre, au lieu d'être repoussé. Il sait qu'il l'a eu : voir `Link.caught`. Une garde l'empêche. */
+  grabs?: number;
+  /** Il enfle de `from` à `to` : lui infliger cette part de ses points de vie de départ le crève, et l'attaque `into`, sans danger, prend la suite. `weak` : une fois cette partie cassée, la moitié suffit. */
+  swell?: { from: number; to: number; share: number; into: string; weak?: string };
+  /** Ses braises (`drop`) laissent une nappe là où elles tombent. */
+  spill?: boolean;
+  /** Une fois cette partie cassée, cette attaque ne laisse plus de nappe. */
+  dry?: string;
   /** Les nappes qu'il laisse au sol (shots.ts) : à quel instant, à quelle distance (m), de quel côté (radians, > 0 = à sa gauche). */
   pools?: { at: number; d: number; a: number }[];
   /** Il ne la tente qu'à partir de ce nombre de rages : le combat change d'acte. */
@@ -91,7 +99,7 @@ export interface Rage {
   chains: Record<string, { to: string; chance: number }>; // après ce coup, l'autre part aussitôt
 }
 /** Un coup qui peut en suivre un autre : si sa cible est à cette distance `d` (m) et à cet angle `a` (0 = devant, π = derrière). */
-export interface Link { to: string; chance: number; angry?: number; d: [number, number]; a?: [number, number] } // angry : chances en rage
+export interface Link { to: string; chance: number; angry?: number; d: [number, number]; a?: [number, number]; caught?: boolean } // angry : chances en rage ; caught : seulement s'il vient d'attraper quelqu'un (`grabs`)
 export interface BossSheet {
   id: string;
   rank: number; // de 1 à 4 : le niveau de compte qui l'ouvre est dans rank.ts ; ses armes sont du niveau rank + 1

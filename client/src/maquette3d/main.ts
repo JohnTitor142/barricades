@@ -1064,7 +1064,7 @@ async function start(): Promise<void> {
   let tapped = 0; // ms : la barre tressaute à chaque appui
 
   /** Le chasseur est touché : dégâts et recul viennent de shared/. body : par son corps, qu'une garde parfaite repousse. */
-  function hurt(by: { damage: number; push?: number; fells?: number }, body = false): void {
+  function hurt(by: { damage: number; push?: number; fells?: number; grabs?: number }, body = false): void {
     const away = Math.atan2(hero.pos.z - boss.pos.z, hero.pos.x - boss.pos.x);
     const training = $('training').checked;
     const hp = hero.h.hp;
@@ -1111,6 +1111,10 @@ async function start(): Promise<void> {
     const recoil = outcome === 'hurt' || outcome === 'broken' ? (SLAYER.hurtPush * SLAYER.hurtMs) / 2000 : 0; // déjà donné par shared/
     const pushed = (by.push ?? 0) * { clash: 0, armor: 0, perfect: 0, guard: 0.35, broken: 1, hurt: 1, dead: 1 }[outcome] - recoil;
     if (hero.h.action === 'felled') pushes = []; // sa chute, elle aussi dans shared/, l'emporte assez loin
+    else if (by.grabs && recoil) { // la langue le ramène ; ce qu'il recule en bronchant est compensé
+      const pull = Math.max(0, Math.hypot(hero.pos.x - boss.pos.x, hero.pos.z - boss.pos.z) - by.grabs) + recoil;
+      shove(-Math.cos(away) * pull, -Math.sin(away) * pull, PUSH_MS);
+    }
     else if (pushed > 0) shove(Math.cos(away) * pushed, Math.sin(away) * pushed, PUSH_MS);
     fallen();
   }
@@ -2318,7 +2322,7 @@ async function start(): Promise<void> {
   };
   try { $('pseudo').value = localStorage.getItem('pseudo') ?? ''; } catch { /* stockage interdit */ }
 
-  const prey = () => [{ id: 0, x: hero.pos.x, y: hero.pos.z, alive: hero.h.action !== 'dead', drinks: hero.h.action === 'drink', struck: isStruck(hero.h) }];
+  const prey = () => [{ id: 0, x: hero.pos.x, y: hero.pos.z, alive: hero.h.action !== 'dead', drinks: hero.h.action === 'drink', struck: isStruck(hero.h), reeling: hero.h.action === 'hurt' }];
   /** Un pas de 1/60 s au plus : à 500°/s, la queue sauterait par-dessus le chasseur avec des pas plus longs. */
   function step(ms: number): void {
     const dt = ms / 1000;

@@ -4,7 +4,7 @@ import { DUEL } from './content/duel.ts';
 import { type BossAttack, type BossSheet, type Gait, LENGTH, type Link, type Volley } from './content/bosses.ts';
 import { SLAYER } from './content/weapon.ts';
 import { ROAR } from './content/spells.ts';
-import { type Shot, shotOver } from './shots.ts';
+import { DROP, type Shot, shotOver } from './shots.ts';
 import { type Stagger, type StaggerRules, createStagger, hitStagger, needed, staggerRules, stunned, tickStagger, topple } from './stagger.ts';
 import { type Wounds, bruise, createWounds, tickWounds } from './wound.ts';
 import { type Ailing, type Charge, afflict, ailmentNeed, blastDamage, createAiling, flareUp, tickAiling, wakeFactor } from './ailments.ts';
@@ -21,7 +21,7 @@ const ASIDE = 0.7; // au-delà de cet angle, sa cible n'est plus devant lui
 const STRAY = 0.3; // chances de changer de cible au hasard après une attaque
 
 /** Un chasseur vu par le monstre. `y` = profondeur (z dans l'affichage 3D). */
-export interface Prey { id: number; x: number; y: number; alive: boolean; drinks?: boolean; struck?: boolean } // drinks : il boit une potion ; struck : il vient de prendre un coup, ou de le bloquer
+export interface Prey { id: number; x: number; y: number; alive: boolean; drinks?: boolean; struck?: boolean; reeling?: boolean } // drinks : il boit une potion ; struck : il vient de prendre un coup, ou de le bloquer ; reeling : un coup le fait broncher en ce moment
 
 /** Il chancelle depuis `t`, sur `ms`, et recule de (dx, dy) mètres en tout. */
 export interface Reel { t: number; ms: number; dx: number; dy: number }
@@ -57,6 +57,7 @@ export interface Boss {
   dash: number; // vitesse de la ruée (m/s)
   repeats: number; // ruées déjà enchaînées
   scored: boolean; // son dernier coup a touché quelqu'un
+  swollen: number; // dégâts reçus pendant qu'il enfle (`swell`)
   noticed: number[]; // ceux qu'il a déjà vus boire cette potion-là
   eager: string | null; // attaque qu'il va relancer dès qu'il fait face
   pivot: Pivot | null; // à-coup en cours
@@ -81,7 +82,7 @@ export function createBoss(sheet: BossSheet, seed: number, players = 1, hpScale 
   const hp = Math.round(sheet.hp * LENGTH * hpScale);
   return { sheet, x: 0, y: -4, facing: 0, hp, attack: null, serial: 0, time: 0, near: 0, cooldown: FIRST_MS + (players - 1) * 500,
     lastTwo: [], walking: 0, target: 0, threat: {}, size: sheet.size, seed, stagger: createStagger(), rules: staggerRules(hp),
-    full: hp, wear: Object.fromEntries(sheet.parts.map((p) => [p.id, 0])), shots: [], shotId: 0, dash: 0, repeats: 0, scored: false, noticed: [], eager: null, pivot: null, still: sheet.gait?.lookMs ?? 0, held: 0, rage: false, tired: false, mood: 0, bouts: 0, step: 0, keep: 1, duel: null, duels: 0, wounds: createWounds(), ailing: createAiling(), reel: null };
+    full: hp, wear: Object.fromEntries(sheet.parts.map((p) => [p.id, 0])), shots: [], shotId: 0, dash: 0, repeats: 0, scored: false, swollen: 0, noticed: [], eager: null, pivot: null, still: sheet.gait?.lookMs ?? 0, held: 0, rage: false, tired: false, mood: 0, bouts: 0, step: 0, keep: 1, duel: null, duels: 0, wounds: createWounds(), ailing: createAiling(), reel: null };
 }
 
 /** Avancée (0 à 1) d'un geste de `ms`, doux au départ et à l'arrivée. */
@@ -146,7 +147,7 @@ export function beginAttack(b: Boss, id: string, chained = false): void {
     : b.rage && !chained ? rage!.chains[id] : undefined; // sans suites à lui, deux coups au plus, et en rage
   if (id === rage?.cry) enrage(b);
   b.keep = chain && nextRandom(b) < chain.chance ? 0 : b.rage ? rage!.calm : 1;
-  Object.assign(b, { attack: paced(attack, b.keep), time: 0, scored: false, walking: 0, serial: b.serial + 1, pivot: null, held: b.facing, reel: null, duel: null });
+  Object.assign(b, { attack: paced(attack, b.keep), time: 0, scored: false, swollen: 0, walking: 0, serial: b.serial + 1, pivot: null, held: b.facing, reel: null, duel: null });
 }
 const odds = (b: Boss, x: Link): number => (b.rage ? x.angry ?? x.chance : x.chance);
 /** Le coup qui suit celui-ci, s'il y en a un à portée de sa cible. */
@@ -154,7 +155,7 @@ function follow(b: Boss, id: string, distance: number, angle: number): BossAttac
   const named = (to: string) => b.sheet.attacks.find((x) => x.id === to)!;
   const links = b.sheet.combos?.after[id];
   if (!links) { const next = named(b.sheet.rage!.chains[id].to); return canUse(b, next, distance) && next.range(distance, angle, () => 0) ? next : undefined; }
-  const able = links.filter(({ to, d, a = [0, Math.PI] }) => distance >= d[0] && distance < d[1] && angle >= a[0] && angle <= a[1] && canUse(b, named(to), distance));
+  const able = links.filter(({ to, d, a = [0, Math.PI], caught }) => (!caught || b.scored) && distance >= d[0] && distance < d[1] && angle >= a[0] && angle <= a[1] && canUse(b, named(to), distance));
   let pick = nextRandom(b) * able.reduce((sum, x) => sum + odds(b, x), 0);
   const link = able.find((x) => (pick -= odds(b, x)) < 0);
   return link && named(link.to);
@@ -222,6 +223,20 @@ function flare(b: Boss, part: string): Ailment | null {
   }
   return kind;
 }
+/** Part de ses points de vie de départ qu'il faut encore pour le crever, 0 à 1 ; null : il n'enfle pas. */
+export function swelling(b: Boss): number | null {
+  const s = b.attack?.swell;
+  if (!s || b.time < s.from || b.time >= s.to) return null;
+  return Math.min(1, b.swollen / (s.share * b.full * (s.weak && isBroken(b, s.weak) ? 0.5 : 1)));
+}
+/** Frappé pendant qu'il enfle : vrai s'il crève. */
+function deflates(b: Boss, damage: number): boolean {
+  if (swelling(b) === null) return false;
+  b.swollen += damage;
+  if (swelling(b)! < 1) return false;
+  beginAttack(b, b.attack!.swell!.into);
+  return true;
+}
 /** Vrai si ce coup coupe son attaque : étourdi, partie cassée ou plaie éclatée. */
 export function hurtBoss(b: Boss, damage: number, by: number, hit: Blow = { part: 'corps', back: false }): boolean {
   damage *= wakeFactor(b.ailing);
@@ -242,7 +257,10 @@ export function hurtBoss(b: Boss, damage: number, by: number, hit: Blow = { part
   const air = flying(b); // en vol, il ne peut pas tomber
   const down = helpless(b);
   if (!hitStagger(b.stagger, damage, { back: hit.back, head: hit.part === 'tête' && !air }, b.rules)) {
-    if (!breaks || air || down) return (burst || woke) && recoil(b, burst ? wound!.reelMs : WAKE_MS); // réveillé en sursaut
+    if (!breaks || air || down) {
+      if (deflates(b, damage)) return true;
+      return (burst || woke) && recoil(b, burst ? wound!.reelMs : WAKE_MS); // réveillé en sursaut
+    }
     topple(b.stagger, BREAK_MS);
   }
   b.ailing.held = null; // il s'écroule : plus rien ne le tient debout
@@ -280,9 +298,19 @@ function launch(b: Boss, from: BossAttack, volley: Volley, prey: Prey[]): void {
     drop(p.x + Math.sin(a) * d, p.y + Math.cos(a) * d);
   }
 }
+/** Une nappe au sol, dans l'arène. */
+function puddle(b: Boss, from: string, x: number, y: number): void {
+  const k = Math.min(1, (ARENA - 1) / (Math.hypot(x, y) || 1));
+  b.shots.push({ id: ++b.shotId, from, kind: 'pool', x: b.x, y: b.y, tx: x * k, ty: y * k, age: 0 });
+}
 /** Fait avancer ce qui est en l'air. */
 export function tickShots(b: Boss, ms: number): void {
-  for (const s of b.shots) s.age += ms;
+  for (const s of [...b.shots]) {
+    s.age += ms;
+    if (s.kind !== 'drop' || s.age < DROP.fallMs || s.age - ms >= DROP.fallMs) continue;
+    const from = b.sheet.attacks.find((a) => a.id === s.from);
+    if (from?.spill && !(from.dry && isBroken(b, from.dry))) puddle(b, from.id, s.tx, s.ty);
+  }
   b.shots = b.shots.filter((s) => !shotOver(s));
 }
 
@@ -493,12 +521,12 @@ export function tickAttack(b: Boss, ms: number, prey: Prey[] = []): boolean {
   }
   if (b.attack.active.some(([, to]) => before < to && b.time >= to)) b.held = b.facing; // il se replace entre deux morsures
   for (const v of b.attack.shoots?.volleys ?? []) if (before < v.at && b.time >= v.at) launch(b, b.attack, v, prey);
-  for (const { at, d, a } of b.attack.pools ?? []) if (before < at && b.time >= at) {
-    const [px, py] = [b.x + Math.sin(b.facing + a) * d, b.y + Math.cos(b.facing + a) * d];
-    const k = Math.min(1, (ARENA - 1) / (Math.hypot(px, py) || 1));
-    b.shots.push({ id: ++b.shotId, from: b.attack.id, kind: 'pool', x: b.x, y: b.y, tx: px * k, ty: py * k, age: 0 });
+  const { plants, grabs, dry } = b.attack;
+  for (const { at, d, a } of b.attack.pools ?? []) if (before < at && b.time >= at && !(dry && isBroken(b, dry))) puddle(b, b.attack.id, b.x + Math.sin(b.facing + a) * d, b.y + Math.cos(b.facing + a) * d);
+  if (grabs && b.time >= b.attack.active.at(-1)![0]) { // il s'en prend à celui qu'il a attrapé
+    const caught = prey.find((p) => p.alive && p.reeling);
+    if (caught && !b.scored) Object.assign(b, { scored: true, target: caught.id });
   }
-  const { plants } = b.attack;
   if (plants && b.time >= b.attack.active.at(-1)![0] && before < plants.at) {
     b.scored ||= prey.some((p) => p.struck || !p.alive);
     if (b.time >= plants.at && !b.scored) { beginAttack(b, plants.to); return true; }

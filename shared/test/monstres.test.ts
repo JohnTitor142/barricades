@@ -2,11 +2,12 @@
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { ARENA, type Boss, type Prey, beginAttack, bodyRadius, createBoss, moveBoss, tickAttack, tickShots } from '../src/boss.ts';
+import { ARENA, type Boss, type Prey, beginAttack, bodyRadius, createBoss, hurtBoss, moveBoss, tickAttack, tickShots } from '../src/boss.ts';
 import { ARMS } from '../src/content/arsenal.ts';
 import { type BossAttack, BOSSES } from '../src/content/bosses.ts';
 import { MATERIALS, gemOf } from '../src/content/materials.ts';
 import { COCATRIX } from '../src/content/monstres/cocatrix.ts';
+import { CRAPAUD } from '../src/content/monstres/crapaud.ts';
 import { MINOTAURE } from '../src/content/monstres/minotaure.ts';
 import { MONSTRES } from '../src/content/monstres/index.ts';
 import { WEAPONS } from '../src/content/weapons.ts';
@@ -72,7 +73,7 @@ test('monstres : en trois minutes de combat, chacun se sert de toutes ses attaqu
         assert.ok(Math.hypot(b.x, b.y) <= ARENA + 1 && Number.isFinite(b.facing), sheet.id);
       }
     }
-    const wrecks = sheet.attacks.map((a) => a.crash); // il faut l'attirer dans le mur : test à part
+    const wrecks = sheet.attacks.flatMap((a) => [a.crash, a.swell?.into]); // il faut l'attirer dans le mur, ou le crever : tests à part
     assert.deepEqual(sheet.attacks.map((a) => a.id).filter((id) => !used.has(id) && !wrecks.includes(id)), [], `${sheet.id} : attaques jamais lancées`);
   }
 });
@@ -238,6 +239,89 @@ test('Cocatrix : au calme deux coups au plus (le pas de côté n’en est pas un
         best = Math.max(best, b.step + 1);
       }
       tickAttack(b, ms, p);
+    }
+    assert.equal(best, angry ? 4 : 2);
+  }
+});
+
+/** Une attaque du Crapaud menée jusqu'au bout, suite comprise ; rend les attaques vues. */
+function toad(id: string, p: Prey, each: (b: Boss) => void = () => {}): { b: Boss; seen: string[] } {
+  const ms = 1000 / 60;
+  const b = createBoss(CRAPAUD.sheet, 4);
+  Object.assign(b, { x: 0, y: 0, facing: 0, target: p.id });
+  beginAttack(b, id);
+  const seen: string[] = [];
+  for (let t = 0; t < 12_000 && b.attack; t += ms) {
+    if (seen.at(-1) !== b.attack.id) seen.push(b.attack.id);
+    moveBoss(b, [p], ms, false);
+    tickAttack(b, ms, [p]);
+    tickShots(b, ms);
+    each(b);
+  }
+  return { b, seen };
+}
+
+test('Crapaud : sa langue n’enchaîne sur une goulée que s’il a attrapé quelqu’un, et il se tourne vers lui', () => {
+  const p: Prey = { id: 1, x: 0, y: 12, alive: true };
+  assert.deepEqual(toad('langue', p).seen, ['langue'], 'manqué : il laisse son ouverture');
+  assert.deepEqual(toad('langue', p, (b) => { p.struck = b.time > 1150 && b.time < 1400; }).seen, ['langue'], 'bloqué : pas attrapé');
+  const caught = toad('langue', { ...p, struck: false }, () => {}).seen;
+  assert.equal(caught.length, 1);
+  const prey: Prey = { id: 1, x: 0, y: 12, alive: true };
+  const { seen } = toad('langue', prey, (b) => { if (b.attack?.id === 'langue' && b.time > 1150) Object.assign(prey, { reeling: b.time < 1500, y: 6.8 }); });
+  assert.ok(['gobe', 'retenue'].includes(seen[1]), seen.join());
+});
+
+test('Crapaud : assez frappé pendant qu’il enfle, il crève ; deux fois plus vite pustules crevées, jamais trop tard', () => {
+  const p: Prey = { id: 1, x: 0, y: 7, alive: true };
+  const need = CRAPAUD.sheet.attacks.find((a) => a.id === 'gonfle')!.swell!.share;
+  const popped = (share: number, at: number, dos = 0): boolean => {
+    let done = false;
+    const { b, seen } = toad('gonfle', p, (x) => {
+      if (done || x.attack?.id !== 'gonfle' || x.time < at) return;
+      done = true;
+      x.wear['dos'] = dos;
+      hurtBoss(x, share * x.full, 1);
+    });
+    assert.equal(b.shots.some((s) => s.kind === 'pool'), !seen.includes('creve') && !dos);
+    return seen.includes('creve');
+  };
+  assert.equal(popped(need * 1.05, 1500), true);
+  assert.equal(popped(need * 0.9, 1500), false);
+  assert.equal(popped(need * 0.6, 1500, 1), true);
+  assert.equal(popped(need * 1.05, 2450), false, 'le nuage est déjà parti');
+  assert.equal(popped(need * 1.05, 100), false, 'il n’enfle pas encore');
+});
+
+test('Crapaud : ses crachats en cloche laissent une nappe où ils tombent, sauf pustules crevées', () => {
+  const spilled = (dos: number): number => {
+    const ids = new Set<number>();
+    toad('crachat', { id: 1, x: 0, y: 20, alive: true }, (b) => { b.wear['dos'] = dos; for (const s of b.shots) if (s.kind === 'pool') ids.add(s.id); });
+    return ids.size;
+  };
+  assert.equal(spilled(0), 3);
+  assert.equal(spilled(1), 0);
+});
+
+test('Crapaud : au calme deux coups au plus, en rage jusqu’à quatre ; couronne arrachée, plus de feinte', () => {
+  const ms = 1000 / 60;
+  for (const angry of [false, true]) {
+    let best = 0;
+    for (const seed of [7, 8, 9]) {
+      const b = createBoss(CRAPAUD.sheet, seed);
+      for (let t = 0, last = 0; t < 180_000; t += ms) {
+        b.wear['tête'] = 1;
+        Object.assign(b, angry ? { rage: true, mood: 1e9, bouts: 3 } : {});
+        const p = [{ id: 1, x: b.x + 7 * Math.sin(t / 3000), y: b.y + 7 * Math.cos(t / 3000), alive: true, reeling: true }];
+        moveBoss(b, p, ms);
+        if (b.attack && b.serial !== last) {
+          last = b.serial;
+          assert.notEqual(b.attack.id, 'retenue');
+          best = Math.max(best, b.step + 1);
+        }
+        tickAttack(b, ms, p);
+        tickShots(b, ms);
+      }
     }
     assert.equal(best, angry ? 4 : 2);
   }

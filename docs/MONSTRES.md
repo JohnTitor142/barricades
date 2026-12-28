@@ -24,6 +24,8 @@ Trois fichiers au nom du monstre, deux lignes d'index, un modèle fabriqué par 
 - **Suites de coups** (`combos`, `flow` de chaque attaque), `leap` (bond sans cible, en avant ou en arrière), `after: 1` (attaque réservée à l'après première rage), `pauseMs`, `run` : la Vouivre est le modèle, voir « Revue des monstres » dans BOSS.md.
 - Gestes du Cocatrix, utilisables par tous : `hops` (petits bonds vers la cible, mesurés à chaque départ), `leap.aside` (pas de côté, à droite puis à gauche), `pools` (nappes laissées au sol ; réglages communs dans `POOL`, `shots.ts`),
   `plants: { at, to }` (si le dernier coup n'a touché personne à cet instant, l'attaque `to` la remplace ; `to` a `range: NEVER` et 0 dégât). Une attaque à 0 dégât ne compte pas dans la longueur d'une suite.
+- Gestes du Crapaud, utilisables par tous : `grabs` (le coup ramène sa cible à cette distance ; une suite `caught: true` ne part que s'il l'a eue), `swell: { from, to, share, into, weak }` (il enfle : assez frappé, `into` prend la suite),
+  `spill` (ses `drop` laissent une nappe), `dry` (plus de nappes une fois cette partie cassée).
 - `crash` (ruée dans le mur), `greed` (il charge qui boit), `NEVER` (attaque en suite seulement) : le Minotaure est le modèle, surtout pour un monstre armé et debout.
 - `rank` : de 1 à 4, le niveau de ses armes moins un (testé) ; c'est lui qui dit à quel niveau de compte il s'ouvre (`rank.ts`).
 - Faiblesses : exactement un élément à 3, au moins un à 0 (le sien), une altération à 3. `hp` : le robot doit gagner en 2 min 15 environ avec l'équipement du rang d'avant (`duel.mjs <id> epee 300 rang`), soit 6500 à 12 000, `size` = 1 à 2,2 × `BOSS_SIZE`. `stopAt` : la distance où sa première attaque de face touche. `girth` : rayon du corps (unité du modèle).
