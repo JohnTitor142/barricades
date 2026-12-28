@@ -731,7 +731,7 @@ Demandé le 26/12/2026 : un cheval pour aller plus vite au bourg et au combat, e
 
 ## REVUE DES MONSTRES, UN PAR UN
 Demandé le 26/12/2026 : des monstres couchés sur l'horizontale (on peut frapper partout), plus rapides, qui enchaînent ; une annonce d'environ 1 s convient, mais la frappe doit être foudroyante.
-La Vouivre est le MODÈLE des autres : posture, temps et suites sont à reprendre pour les suivants (ordre décidé le 27/12 : par rang ; Minotaure et Cocatrix faits, puis Crapaud ; Béhémoth à la fin).
+La Vouivre est le MODÈLE des autres : posture, temps et suites sont à reprendre pour les suivants (ordre décidé le 27/12 : par rang ; Minotaure, Cocatrix et Crapaud faits, puis le rang 2 ; Béhémoth à la fin).
 
 ### La Vouivre (EN LIGNE le 26/12/2026, EN ATTENTE d'avis)
 - **Ce qu'on reprend de Monster Hunter** (les idées, pas les chiffres : aucune page lue ne donne de durées) : corps horizontal, tête accessible mais dangereuse ; annonce claire puis coup très court ; charges répétées avec une
@@ -771,6 +771,19 @@ Idée : un coq de combat. Au repos le cou est bas, tendu vers toi, la tête à h
 - `FIRST_FOE` est maintenant écrit en dur (Minotaure) : les points de vie ne décident plus du premier monstre proposé.
 - `PROTOCOL` 28 (nappes). La règle « plus de la moitié des attaques met à terre » ne compte plus que les attaques qui blessent.
 - Outils corrigés : le robot attend la queue d'une volte au bon moment et quitte les ruées de côté à l'arc aussi ; `dodge.mjs` rend ses points de vie au monstre à chaque essai.
+
+### Le Crapaud (fait le 28/12/2026, PAS ENCORE EN LIGNE)
+Idée : un glouton à l'affût. Tassé, presque immobile, il te suit des yeux puis explose d'un coup ; il t'attire à lui.
+- 12 attaques (5 avant) : coup de tête, gifle palmée (deux pattes), goulée, goulée retenue (même départ, 0,7 s plus tard), ruade, coup de langue, langue balayée,
+  saut de côté (sans dégâts), ventre gonflé, plat ventre, crachats (trois boules, puis en cloche), trois bonds (après la première rage).
+- **La langue attrape** (`grabs`) : touché, on est ramené à 6,6 m de son centre sans tomber, et il enchaîne une goulée (`Link.caught`). Une garde empêche la prise ; une roulade évite la goulée qui suit.
+- **Le ventre se crève** (`swell`) : 2 s pour lui prendre 0,8 % de ses points de vie de départ (la moitié pustules crevées) ; il reste alors à plat 3,2 s, sans nuage. En coop, les dégâts de tous s'ajoutent.
+- **Nappes** : le nuage en laisse cinq, partout sauf devant sa gueule ; chaque crachat en cloche (`spill`) en laisse une où il tombe.
+- Suites : 2 coups au plus au calme, 4 en rage. Couronne arrachée : plus de goulée retenue. Pustules crevées : plus aucune nappe (`dry`).
+- Mesures : 16,1 coups/min au calme et 20,6 en rage (avant 12,9 et 16,1, même simulation) ; dégâts 14 à 34 ; 97 cas d'esquive sur 97 aux quatre armes, 117 ms de marge au moins ;
+  robot `rang` : 4 min 07 en moyenne (3 min 05 à lance, jusqu'à 5 min 02 à l'épée), 16 victoires sur 16. Points de vie 10 700 (11 600).
+- Le robot ne cherche pas à crever le ventre : il y arrive de 0 à 6 fois par combat. La ruade est rare, il se retourne le plus souvent.
+- `PROTOCOL` 29.
 
 ## CARNET DE CHASSE (EN LIGNE le 26/12/2026, EN ATTENTE d'avis)
 Demandé : dans le jeu, tout ce que fait chaque monstre, illustré, ouvert une fois qu'on l'a vaincu ; et de quoi voir lesquels demandent le plus de travail.

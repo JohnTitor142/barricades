@@ -102,9 +102,9 @@ tube('langue', TONG, [0.3,0.22,0.2,0.22], TONGUE, TONGUE, 0.14, 0.04, 8, 0.7)
 follow(['tongue_6']); flesh('bout', [[(TONG[-1],(0.42,0.34,0.24))]], TONGUE, 0.06, 140, rough=0.01)
 
 class Toad(Beast):
-    """puff : 1 = flancs et dos gonflés ; sac : 1 = poche de la gorge pleine ; lick : longueur de langue sortie (unités)."""
+    """puff : 1 = flancs et dos gonflés ; sac : 1 = poche de la gorge pleine ; lick : longueur de langue sortie (unités) ; aim : de quel côté elle part (degrés, > 0 = sa gauche)."""
     def pose(self, ms=0.0, **p):
-        puff, sac, lick, drop = p.pop('puff', 0), p.pop('sac', 0), p.pop('lick', 0), p.pop('drop', 0)
+        puff, sac, lick, drop, aim = p.pop('puff', 0), p.pop('sac', 0), p.pop('lick', 0), p.pop('drop', 0), math.radians(p.pop('aim', 0))
         super().pose(ms, **p); r = self.rig
         for n in (*SACS, 'tongue'):
             for b in self.links[n]: r.turn(b); r.move(b, (0,0,0))
@@ -113,43 +113,114 @@ class Toad(Beast):
         for i, b in enumerate(bones): r.turn(b, 0, 0, 0)
         if lick or drop:  # la langue vise droit devant et vers le sol, quelle que soit l'ouverture de la mâchoire
             bpy.context.view_layer.update(); start = r.pb[bones[0]].head.copy(); tip = r.pb[bones[-1]].tail.copy(); q = r.pb['jaw'].matrix.to_quaternion() @ r.rest['jaw'].inverted()
-            goal = V((0, tip.y - lick, mix(tip.z, 0.75, drop))); step = ((goal - start) - (tip - start)) / n
+            goal = V((tip.x + lick*math.sin(aim), tip.y - lick*math.cos(aim), mix(tip.z, 0.75, drop))); step = ((goal - start) - (tip - start)) / n
             for b in bones: r.move(b, q.inverted() @ step)
 
 b = Toad('crapaud', BODY, (), HEAD, JAW, (), LEGS, chains=CHAINS, hang=HANG, low=0.62, walk_ms=1100, lift=0.55, topple=6, gait={n: 0.0 for n in LEGS})
+
+# ------------------------------------------------------------ sa posture : tassé à l'affût, le menton presque au sol ; il se dresse pour prévenir
+def paws(out=0.0, forth=0.0, up=0.0, tip=0.0): return b.both('hand', out, forth, up, tip)
+def hinds(out=0.0, forth=0.0, up=0.0, tip=0.0): return b.both('foot', out, forth, up, tip)
+SQUAT = dict(hips=(0,0.15,-0.32), pitch=3, head=2, gape=3, **paws(0.12,-0.1), **hinds(0.15))
+own = set()
+until = {'reel': (130,1050), 'stun': (300,3300), 'death': (300,3000), 'rage': (420,2100), 'langue': (450,2000), 'gonfle': (500,3500), 'plat': (500,3100), 'crachat': (400,2400)}
+plain = b.clip
+def clip(name, ms, pose, every=2):
+    """Les gestes écrits debout partent de la posture tassée et y reviennent."""
+    def low(t):
+        if name in own: return pose(t)
+        k = 1.0
+        if name in until: a, z = until[name]; k = track([(0,1),(a,0),(z,0),(ms,1)], t) if z < ms and name != 'death' else track([(0,1),(a,0)], t)
+        return add(times(SQUAT, k), pose(t))
+    plain(name, ms, low, every)
+b.clip = clip
 
 # marche par petits bonds : les quatre pattes partent ensemble, le corps suit
 hop = lambda u: math.sin(math.pi*clamp((u-0.5)*2))
 def walking(ms):
     u = (ms/b.walk_ms) % 1; h = hop(u); land = max(0, math.sin(math.pi*clamp(u/0.22)))
-    return dict(up=0.75*h, tilt=-9*math.sin(2*math.pi*clamp((u-0.5)*2)), hips=(0,0,-0.22*land), sac=0.25*max(0, wave(ms, b.walk_ms/2)), puff=-0.05*h+0.08*land, gape=2*land)
-def idle(ms): return dict(sac=0.45*max(0, wave(ms, 750))**2, puff=0.05+0.06*wave(ms, 1500))
+    return dict(up=0.75*h, tilt=-9*math.sin(2*math.pi*clamp((u-0.5)*2)), hips=(0,0,-0.12*land), sac=0.25*max(0, wave(ms, b.walk_ms/2)), puff=-0.05*h+0.08*land, gape=2*land)
+# à l'arrêt, rien ne bouge que la gorge et les yeux ; de temps en temps il se lèche
+def idle(ms): return dict(sac=0.45*max(0, wave(ms, 750))**2, puff=0.05+0.06*wave(ms, 1500), lick=0.7*bump(ms,2050,2130,2200,2320), gape=9*bump(ms,2000,2100,2220,2350))
 b.basics(idle=idle, walk=walking, stride=0.75, slump=dict(puff=-0.12, lick=1.4, drop=1.0, gape=14, neck=0, head=4, head_roll=-16), dead=dict(puff=-0.1, lick=0.6))
-bpy.data.actions.remove(bpy.data.actions['rage']); b.roar('rage', extra=lambda ms, a: dict(puff=0.45*bump(ms, 500, 820, 1800, 2300), sac=0.9*bump(ms, 200, 600, 780, 860)))
+b.roar('rage', extra=lambda ms, a: dict(puff=0.45*bump(ms, 500, 820, 1800, 2300), sac=0.9*bump(ms, 200, 600, 780, 860)))
 
+# ------------------------------------------------------------ ses attaques (les temps viennent de la fiche)
+own |= {'tete','gifle','gobe','retenue','ruade','balaie','saut','bonds','creve'}
+def butt(ms, a):  # il se tasse, puis le front part
+    t, e = a['active'][0]
+    LOAD = dict(hips=(0,0.75,-0.55), pitch=-5, chest=-4, head=-10, gape=2, sac=0.7, **paws(0.15,0.1), **hinds(0.2))
+    HIT = dict(hips=(0,-0.95,-0.1), pitch=9, chest=4, head=16, gape=0, puff=0.12, **paws(0.2,-0.75), **hinds(0.1,0.35))
+    fly = math.sin(math.pi*clamp((ms-a['hops']['spans'][0][0])/210))
+    return add(tween([(0,SQUAT), (t*0.5,LOAD), (t-190,LOAD), (t+10,HIT), (e+150,HIT), (e+420,SQUAT), (a['end'],SQUAT)], ms), dict(up=0.3*fly))
+b.play('tete', butt)
+def slap(ms, a):  # une patte levée loin sur le côté, qui fauche ; puis l'autre
+    keys, prev = [(0,SQUAT)], 0
+    for i, (t, e) in enumerate(a['active']):
+        n, o, s = ('hand_R','hand_L',-1) if i == 0 else ('hand_L','hand_R',1)
+        UP = dict(hips=(-0.3*s,0.35,0.05), pitch=-9, roll=-9*s, twist=17*s, head=-6, head_yaw=10*s, gape=8, sac=0.4, **{n: (1.55*s,0.35,1.9,-25,30*s), o: (-0.35*s,-0.3,0)}, **hinds(0.2))
+        CUT = dict(hips=(0.25*s,-0.7,-0.45), pitch=7, roll=5*s, twist=-22*s, head=6, head_yaw=-14*s, gape=14, **{n: (-2.1*s,-2.0,0.35,0,-50*s), o: (-0.35*s,-0.3,0)}, **hinds(0.2,0.2))
+        MID = but(UP, hips=(0,-0.2,-0.2), twist=4*s, **{n: (1.35*s,-1.35,0.75,-10,10*s)})
+        keys += [(t-(430 if i == 0 else 330),UP), (t-90,UP), (t+15,MID), (e,CUT), (e+(90 if i == 0 else 260),CUT)]; prev = e
+    return tween(keys+[(prev+620,SQUAT), (a['end'],SQUAT)], ms)
+b.play('gifle', slap)
+REAR = dict(hips=(0,0.65,0.3), pitch=-15, chest=-8, head=-32, gape=56, puff=0.15, **paws(0.5,0,0.55), **hinds(0.15))   # dressé, gueule béante
+GULP = dict(hips=(0,-1.5,-0.5), pitch=9, chest=4, head=4, gape=2, **paws(0.2,-0.75), **hinds(0.1,0.5))            # le nez au sol
 def gulp(ms, a):  # il recule la tête, ouvre tout, et avale le terrain devant lui
-    t = a['active'][0][0]; back = track([(0,0),(t-420,1),(t-160,1),(t,0),(a['end'],0)], ms); out = track([(t-160,0),(t+10,1),(t+450,1),(a['end'],0)], ms)
-    return add(dict(hips=(0, 0.6*back-1.5*out, 0.25*back-0.45*out), pitch=-14*back+9*out, chest=-8*back+4*out, head=-30*back*(1-out)-22*bump(ms, t-160, t-90, t-40, t+40)+4*out, gape=track([(0,3),(t-430,4),(t-150,56),(t-70,58),(t+20,2),(a['end'],3)], ms), sac=0.8*bump(ms, t, t+200, t+700, t+1200), puff=0.15*back), b.keep(0.9*out), b.both('hand', 0.5*back, -0.5*out, 0.5*back*(1-out)))
+    t, e = a['active'][0]
+    return add(tween([(0,SQUAT), (580,REAR), (t-160,REAR), (t+10,GULP), (a['end']-650,GULP), (a['end'],SQUAT)], ms), dict(sac=0.8*bump(ms, t, t+200, t+500, t+900)))
 b.play('gobe', gulp)
+def hold(ms, a):  # le même départ ; il reste dressé, se penche sur toi, bave, puis plonge
+    t, e = a['active'][0]; WAIT = but(REAR, hips=(0,0.85,0.45), pitch=-20, head=-36, gape=62, puff=0.35, **paws(0.75,-0.2,0.95)); on = bump(ms, 900, 1000, t-260, t-170)
+    return add(tween([(0,SQUAT), (580,REAR), (820,REAR), (1000,WAIT), (t-170,WAIT), (t+10,GULP), (a['end']-650,GULP), (a['end'],SQUAT)], ms), dict(roll=4*wave(ms,420)*on, gape=4*wave(ms,210)*on, head_roll=5*wave(ms,420,0.2)*on, sac=0.9*bump(ms, t, t+200, t+600, t+1000)))
+b.play('retenue', hold)
+def buck(ms, a):  # il bascule sur les mains, et les cuisses se détendent vers l'arrière
+    t, e = a['active'][0]
+    LOAD = dict(hips=(0,0.1,-0.5), pitch=5, head=-4, head_yaw=26, gape=6, sac=0.6, **paws(0.25,-0.35), **hinds(0.1,-0.35))
+    KICK = dict(hips=(0,-0.55,0.95), pitch=21, chest=2, head=-14, head_yaw=10, gape=24, **paws(0.3,-0.35), **hinds(0.0,3.0,1.15,55))
+    return tween([(0,SQUAT), (t*0.55,LOAD), (t-150,LOAD), (t+15,KICK), (e+90,KICK), (e+420,SQUAT), (a['end'],SQUAT)], ms)
+b.play('ruade', buck)
 def tongue(ms, a):  # gorge pleine, tête en arrière, puis la langue claque loin devant et revient
     t0, t1 = a['active'][0]; back = track([(0,0),(t0-450,1),(t0-110,1),(t0,0),(a['end'],0)], ms); out = track([(t0-70,0),(t0+50,1),(t1,0.97),(t1+330,0),(a['end'],0)], ms)
     low = track([(t0-70,0),(t0+50,1),(t1+300,1),(a['end'],0)], ms)
     return dict(hips=(0, 0.55*back-0.7*low, -0.3*back-0.3*low), pitch=-9*back+8*low, head=-18*back-18*out, gape=track([(0,3),(t0-420,8),(t0-100,30),(t1+200,30),(t1+400,4),(a['end'],3)], ms), sac=1.1*bump(ms, 150, t0-450, t0-150, t0), lick=7.6*out-0.3*back, drop=out, puff=0.1*back)
 b.play('langue', tongue)
-def swell(ms, a):  # il enfle jusqu'à doubler, tremble, puis se vide d'un coup
-    t = a['active'][0][0]; big = track([(100,0),(t-500,0.8),(t-100,1.15),(t,1.25),(t+110,-0.3),(t+600,-0.2),(a['end'],0)], ms); shake = wave(ms, 110)*bump(ms, t-700, t-300, t-80, t); out = bump(ms, t-40, t+90, t+600, t+1100)
-    return add(dict(up=0.35*max(0,big), puff=big+0.06*shake, sac=0.9*max(0,big)+0.3*out, pitch=-12*max(0,big)+7*out, roll=3*shake, head=-12*max(0,big)-10*out, gape=4+24*out, hips=(0,0,0)), b.both('hand', 0.45*max(0,big)), b.both('foot', 0.3*max(0,big)))
+def lash(ms, a):  # la tête tournée d'un côté, la langue pend, puis fauche jusqu'à l'autre
+    t, e = a['active'][0]; side = track([(0,0),(t*0.6,1),(t-60,1.06),(t,1),(e,-1),(e+120,-1.05),(a['end']-300,0)], ms); out = track([(t-330,0.12),(t-10,1),(e,1),(e+300,0),(a['end'],0)], ms); hang = bump(ms, 300, 620, e+100, e+450)
+    return add(SQUAT, dict(hips=(-0.35*side,0.2*bump(ms,200,600,t-100,t)-0.4*bump(ms,t,e,e+300,a['end']),-0.05*hang), twist=16*side, yaw=8*side, roll=-5*side, head_yaw=22*side, head=-12*hang, gape=26*hang, lick=5.4*out*(ms > 280), aim=62*side, drop=hang, sac=0.8*bump(ms,150,600,t-150,t)))
+b.play('balaie', lash)
+def skip(ms, a):  # un bond de côté, les yeux sur toi
+    f, g = a['leap']['from'], a['leap']['to']; u = clamp((ms-f)/(g-f)); h = math.sin(math.pi*u); load = bump(ms, 0, f*0.7, f*0.8, f+50); land = bump(ms, g-30, g+50, g+90, g+330)
+    return add(SQUAT, dict(up=1.5*h, hips=(0,0,-0.3*load-0.25*land), pitch=-5*h, head=-5*h, sac=0.8*land, puff=0.12*h), paws(0.35*h,0.2*h,0.35*h), hinds(0.1*h,0.7*h,0.3*h,25*h))
+b.play('saut', skip)
+def swell(ms, a):  # il enfle jusqu'à doubler, tremble de plus en plus, puis se vide d'un coup
+    t = a['active'][0][0]; big = track([(150,0),(700,0.45),(1000,0.4),(1450,0.85),(1700,0.8),(t-150,1.2),(t,1.25),(t+110,-0.3),(t+600,-0.2),(a['end'],0)], ms); shake = wave(ms, 110)*track([(700,0),(t-60,1),(t,0)], ms); out = bump(ms, t-40, t+90, t+600, t+1100)
+    return add(dict(up=0.35*max(0,big), puff=big+0.06*shake, sac=0.9*max(0,big)+0.3*out, pitch=-6*max(0,big)+7*out, roll=3*shake, head=-4*max(0,big)-10*out, gape=4+24*out), paws(0.45*max(0,big)), hinds(0.3*max(0,big)))
 b.play('gonfle', swell)
+def popped(ms, a):  # il se vide en sifflant, zigzague et s'affale, la langue dehors
+    end = a['end']; BIG = dict(up=0.4, puff=1.1, sac=0.9, pitch=-6, head=-6, gape=8, **paws(0.45), **hinds(0.3)); JOLT = dict(up=0.9, puff=0.2, sac=0, pitch=-14, head=-30, gape=50, **paws(0.6,0,0.5), **hinds(0.2))
+    FLAT = dict(hips=(0,-0.2,-0.75), puff=-0.32, pitch=5, head=8, head_roll=-14, gape=16, lick=1.6, drop=1.0, **paws(0.75,-0.45), **hinds(0.5,0.4)); loop = bump(ms, 700, 900, end-700, end-450)
+    return add(tween([(0,BIG), (90,JOLT), (330,JOLT), (620,FLAT), (end-520,FLAT), (end-60,SQUAT), (end,SQUAT)], ms), dict(roll=9*wave(ms,170)*bump(ms,40,120,300,560), head_yaw=7*wave(ms,900)*loop, puff=0.07*wave(ms,700)*loop, hips=(0,0,0.05*wave(ms,700)*loop)))
+b.play('creve', popped)
 def flop(ms, a):  # tassé comme un ressort, il saute très haut et retombe à plat ventre, pattes écartées
     t0, lock, t1 = a['flight']['from'], a['flight']['lock'], a['flight']['to']; end = a['end']
     down = bump(ms, 0, t0*0.7, t0-90, t0+60); air = bump(ms, t0, t0+220, t1-60, t1+30); flat = track([(t1-30,0),(t1+70,1),(t1+700,1),(end,0)], ms)
     rise = clamp((ms-t0)/(0.45*(lock-t0))); fall = clamp((ms-lock)/(t1-lock)); z = 7*(1-(1-rise)**2)*(1-fall**2.2) if t0 < ms < t1 else 0
     spread = max(air*fall, flat)
     return add(dict(up=z, hips=(0, 0.25*down, -0.6*down-0.8*flat), tilt=-30*air*(1-fall)+12*air*fall, pitch=-6*down, head=-10*down-8*flat, gape=6+30*air+8*flat, puff=0.3*air+0.45*bump(ms, t1, t1+90, t1+120, t1+400)-0.1*down, sac=0.6*down),
-        b.both('hand', 0.9*spread, -0.5*spread, 0.9*air), {f'foot_{n}': (s*(0.7*spread+0.2*air*(1-fall)), 1.6*air*(1-fall)+0.3*flat, 0.4*air*(1-fall)+0.6*air*fall, 40*air*(1-fall)) for s, n in ((1,'L'),(-1,'R'))})
+        paws(0.9*spread, -0.5*spread, 0.9*air), hinds(0.7*spread+0.2*air*(1-fall), 1.6*air*(1-fall)+0.3*flat, 0.4*air*(1-fall)+0.6*air*fall, 40*air*(1-fall)))
 b.play('plat', flop)
-def spitting(ms, a):
-    vs = [v['at'] for v in a['shoots']['volleys']]; full = max(bump(ms, t-650, t-200, t-80, t+20) for t in vs); out = max(bump(ms, t-90, t, t+120, t+320) for t in vs)
-    return dict(sac=1.3*full, puff=0.2*full-0.12*out, hips=(0, 0.3*full-0.45*out, -0.15*out), pitch=-10*full+8*out, head=-10*full-6*out, gape=4+48*out+3*full)
+def stomps(ms, a):  # trois écrasements : ramassé, en l'air, à plat
+    pose, end = SQUAT, a['end']
+    for i, ((f, g), (t, e)) in enumerate(zip(a['hops']['spans'], a['active'])):
+        u = clamp((ms-f)/(t-f)); h = math.sin(math.pi*u**0.85) if f < ms < t else 0; last = i == 2
+        load = bump(ms, max(0, f-(500 if i == 0 else 220)), f-70, f-60, f+60); land = track([(t-40,0),(t+30,1),(e+(700 if last else 120),1),(end-400 if last else e+300,0)], ms)
+        pose = add(pose, dict(up=2.7*h, hips=(0,0.2*load,-0.35*load-0.4*land), tilt=(-16+30*u)*h, head=-10*load-6*land, gape=26*h+8*land, sac=0.7*load, puff=0.2*h+0.35*bump(ms,t,t+70,t+100,t+300)), paws(0.7*land+0.3*h,-0.3*land,0.6*h), hinds(0.5*land,0.8*h+0.2*land,0.4*h,28*h))
+    tired = bump(ms, 3300, 3600, end-500, end)
+    return add(pose, dict(gape=12*tired, lick=0.9*tired, drop=0.7*tired, puff=0.09*wave(ms,420)*tired))
+b.play('bonds', stomps)
+def spitting(ms, a):  # trois boules droit devant ; puis il lève la gueule et crache en cloche
+    t, u = [v['at'] for v in a['shoots']['volleys']]; full = max(bump(ms, x-650, x-200, x-80, x+20) for x in (t, u)); out = max(bump(ms, x-90, x, x+120, x+320) for x in (t, u)); sky = bump(ms, t+300, u-200, u+150, u+600)
+    return dict(sac=1.3*full, puff=0.2*full-0.12*out, hips=(0, 0.3*full-0.45*out*(1-sky), -0.15*out), pitch=-10*full+8*out*(1-sky)-10*sky, head=-10*full-6*out-26*sky, gape=4+48*out+3*full)
 b.play('crachat', spitting)
-b.finish(('head','jaw','tongue_6'))
+b.finish(('head','jaw','tongue_6','hand_R','hand_L','foot_L'))
