@@ -22,12 +22,12 @@ export function addLoot(bag: Bag, loot: Bag): Bag {
   return sum;
 }
 
-/** Ce qu'on gagne maintenant : les parties cassées pas encore payées, et le trophée s'il est mort. `paid` retient ce qui est payé. */
-export function claim(sheet: BossSheet, broken: (part: string) => boolean, dead: boolean, paid: Set<string>): Bag {
+/** Ce qu'on gagne maintenant : les parties cassées pas encore payées, et le trophée s'il est mort ou capturé. `paid` retient ce qui est payé. */
+export function claim(sheet: BossSheet, broken: (part: string) => boolean, won: boolean, paid: Set<string>): Bag {
   let loot: Bag = {};
   const pay = (key: string, gives: Bag) => { if (!paid.has(key)) { paid.add(key); loot = addLoot(loot, gives); } };
   for (const p of sheet.parts) if (broken(p.id)) pay(p.id, p.gives);
-  if (dead) pay('trophée', sheet.trophy);
+  if (won) pay('trophée', sheet.trophy);
   return loot;
 }
 
@@ -51,6 +51,8 @@ export function carve(sheet: BossSheet, cut: Cut, roll: number, sure = false): s
   const rest = (roll - CARVE.gem - CARVE.main) / (1 - CARVE.gem - CARVE.main - (sheet.keeps ? CARVE.kept : 0));
   return rest < 0 ? main : others[Math.min(others.length - 1, Math.floor(rest * others.length))];
 }
+/** Capturé : tout ce que donnerait le couteau, d'un coup. rolls : un tirage par morceau ; sure : la gemme est due. */
+export const haul = (sheet: BossSheet, rolls: number[], sure = false): string[] => rolls.map((roll, i) => carve(sheet, 'corps', roll, sure && !i));
 /** La viande que donne chaque coup de couteau, sur le corps comme sur la queue. */
 export function fleshOf(foe: string): Bag { const id = FLESH[foe]; return id ? { [id]: 1 } : {}; }
 /** La gemme est due : assez de victoires d'affilée sans elle, celle-ci comprise (record l'a déjà comptée). */

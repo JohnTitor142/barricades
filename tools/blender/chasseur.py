@@ -60,9 +60,9 @@ with place(BACK):
 
 hero = Hero(BONES, IK, {'sword': ('', BACK, {'R': 0.14, 'L': -0.14})}, {'sword': (2.5, 0.12)}, grip=(-0.06,-0.4,-0.52), az=12, el=32, edge=0)
 pose, clip, keyed, SHEATHED = hero.pose, hero.clip, hero.keyed, hero.sheathed
-hero.travel(); hero.carving(); hero.spells()
-clip('guard', 2400, lambda t: pose(t, hips=(0,0.02,-0.1+0.015*wave(t,2400)), chest=9+2*wave(t,2400), twist=-14, el=34+2*wave(t,2400,0.1), wind=5), 4)
-clip('carry', 700, lambda t: hero.run(t, 700, 0.42, 0.2, 13, 7, grip=(-0.12,-0.34,-0.54+0.03*wave(t,350)), az=8, el=36+4*wave(t,350), flow=30, wind=8))
+hero.travel(); hero.carving(); hero.gear(); hero.spells()
+clip('guard', 2400, lambda t: pose(t, hips=(0,0.06,-0.24+0.025*wave(t,2400)), chest=16+4*wave(t,2400), head=-8, twist=-26, yaw=-12, foot_L=(0.08,-0.36,0), foot_R=(-0.12,0.32,0), el=34+2*wave(t,2400,0.1), wind=5), 4)
+clip('carry', 700, lambda t: hero.run(t, 700, 0.52, 0.3, 24, 9, 0.09, grip=(-0.26,-0.3,-0.14+0.05*wave(t,350)), az=6, el=152+7*wave(t,350,0.15), flow=30, wind=10))  # la lame sur l'épaule : elle rebondit à chaque pas
 keyed('sheathe', 450, [(0, dict(el=34, chest=9)), (140, dict(grip=(-0.2,-0.12,0.3), el=130, chest=2)), (300, dict(held=0, grab_L=0)), (330, dict(grab_R=1)), (450, dict(grab_R=0, chest=0))], wind=6, flow=20)
 
 hero.rolls(500, dict(grip=(-0.2,-0.3,-0.4), az=-90, el=0, grab_L=0, hand_L=(0.3,-0.3,-0.4)))

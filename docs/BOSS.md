@@ -425,8 +425,8 @@ Ordre retenu, un pas testable à la fois :
 4. **FAIT (Vouivre)** : blessure ouverte, voir la section « Blessure ouverte et Rupture ». Le Béhémoth n'en a pas.
 5. **FAIT** : garde parfaite récompensée, voir la section « Garde parfaite ». Le compteur qui la rendait plus rare est REFUSÉ.
 6. **Coups d'arme qui désaxent (offset)** : réservés à certaines armes.
-7. **Piège qui immobilise** : avec immunités par monstre.
-8. **Capture** : jauge de capture avant la victoire. Coût élevé, plus tard.
+7. **Piège qui immobilise** : FAIT, voir « Pièges et capture ».
+8. **Capture** : FAITE, même endroit.
 
 Un seul recul du monstre : celui de la garde parfaite, demandé exprès. Les coups ordinaires ne le poussent pas.
 
@@ -888,7 +888,7 @@ Idée : rester mobile et garder sa distance. Réglages : `content/bow.ts` ; règ
 - Coop : `PROTOCOL` 26 (la pose porte l'enduit, un coup porte sa dose ; le serveur n'accepte une dose que d'un arc, et la borne). Trois leçons propres : traçante, enduit, baliste. Animations `tracer`, `ballista`, `reload` dans `arc.py`.
 - `tactile.mjs` coupe l'ambiance et les décors, comme `coop.mjs` : sans carte graphique, un appui n'aboutissait pas toujours, sur `main` aussi.
 
-### Mouvements du chasseur (mis en ligne le 28/12/2026, en attente d'avis)
+### Mouvements du chasseur (coups : en ligne le 28/12/2026, « beaucoup mieux »)
 Demande : des gestes « abusés », où tout le corps sert au coup. Règle retenue : trois poses reconnaissables à l'arrêt, **anticipation, exécution, récupération**. Aucune règle ne change (temps, dégâts, portées) : seuls les clips changent.
 - **Grande épée, charge** : palier 1, lame derrière la tête ; palier 2, il l'abaisse derrière lui et se ramasse ; palier 3, roulé en boule, pointe au ras du sol. Entaille : elle décrit tout le cercle. Entaille puissante chargée et balayage :
   l'élan lui fait faire un tour. Vraie entaille chargée : un tour en l'air. Brise-montagne : saut périlleux avec la lame.
@@ -896,3 +896,15 @@ Demande : des gestes « abusés », où tout le corps sert au coup. Règle reten
 - **Lames** : genou levé puis grande fente à chaque entaille, bond en vrille. **Lance** : tout le corps passe dans la pointe, l'Empalement part d'un tour et soulève.
 - **Technique** : `<coup>_charge` (joué bouton tenu), `<coup>_full` (frappe des paliers 2 et 3), `_walk` (sans les jambes), choisis par `gesture()` dans `chasseur.ts`. `flowing()` (`hero.py`) garde l'élan d'une pose à l'autre : avant, le geste s'arrêtait à chaque clé.
 - **Contrôles** : `node tools/gestes.mjs <arme> sortie.png [coups]` (planche des poses) ; `node tools/allonge.mjs` mesure aussi les coups chargés : pointe et portée d'accord à 15 cm près, sauf la Furie des lames (31 cm trop courte, 38 avant).
+- **Corps** (28/12/2026, sur la branche) : course à grandes foulées avec un temps en l'air, buste et hanches opposés ; épée sur l'épaule en courant ; il penche dans ses virages, plonge au départ et se cabre à l'arrêt (`sway`, `chasseur.ts`).
+  Roulade : il plonge bras devant, se met en boule, se relève accroupi. Coup reçu : cambré, un pied décollé, puis plié en deux. Mort : cambré, à genoux, puis face contre terre (1,6 s). Lance : clips `block_hit` (il glisse, écu dans l'épaule) et `parry` (il chasse le coup).
+  Planche : `node tools/gestes.mjs <arme> sortie.png corps`.
+
+### Pièges et capture (28/12/2026, sur la branche, en attente d'avis)
+Demande de JL : pas de bombes de dégâts ; un piège qui immobilise, un piège qui électrocute, une capture à la fumigène. Cueillette à cheval : plus tard, si on la fait.
+- **Sacoche**, refaite à chaque chasse : 1 fosse (touche 3), 1 piège électrique (4), 3 fumigènes (5) ; au téléphone, trois cases sous les potions. L'arme se range d'abord. Interrompu avant la pose, on garde l'objet.
+- **Fosse** : 2,1 s à poser, tient 7 s, il s'enfonce (sa tête et son dos descendent). **Électrique** : 1,05 s à poser, tient 4,5 s, remplit 30 % de la jauge d'étourdissement. Le même piège le reprend 30 % moins longtemps, jusqu'à 40 % du temps.
+- En l'air, en plein bond, à terre ou en duel, il ne le déclenche pas ; en ruée, si. Tenu, il ne s'écroule pas : l'étourdissement attend la sortie. Aucune immunité par monstre pour l'instant.
+- **Capture** : sous 25 % de ses points de vie (trait vert sur sa barre), tenu par un piège, et enfumé. La fumée dure 12 s sur lui : l'ordre est libre. Récompense : le trophée et 4 tirages au dépeçage d'un coup (3 au couteau), la gemme due comprise.
+- **Fichiers** : valeurs `content/traps.ts`, règles `gear.ts` (état dans `Boss` : `traps`, `smokes`, `drugged`, `caught`), gestes `slayer.ts` (`trap`, `throw`), image `pieges.ts`. `Ailing.held` porte aussi `fosse` et `foudre`.
+- **Coop** : `PROTOCOL` 30 (messages `trap` et `smoke`, pièges dans `world`, `caught` dans `end`). Contrôles : `node tools/pieges.mjs`, `node tools/coop.mjs 100 - piege`, `shared/test/gear.test.ts`.

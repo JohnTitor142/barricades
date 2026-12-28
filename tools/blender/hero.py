@@ -142,7 +142,15 @@ def stride(t, period, reach, lift):
         y = -reach + 2*reach*u*2 if u < 0.5 else reach*math.cos(math.pi*(u-0.5)*2); z = 0 if u < 0.5 else lift*math.sin(math.pi*(u-0.5)*2)
         out[f'foot_{n}'] = (0, y, z); out[f'heel_{n}'] = 38*max(0, y/reach) if u < 0.75 else -10
     return out
-def swing_arms(t, period): return dict(hand_R=(-0.36,-0.12+0.34*-wave(t,period),-0.42+0.1*abs(wave(t,period))), hand_L=(0.36,-0.12+0.34*wave(t,period),-0.42+0.1*abs(wave(t,period))))
+def gallop(t, period, reach, lift):
+    """Foulée de course : appui court, longue poussée derrière, le talon remonte vers la cuisse. Entre deux appuis, il ne touche plus le sol."""
+    out = {}
+    for n, shift in (('L', 0), ('R', 0.5)):
+        u = (t/period + shift) % 1; v = (u-0.38)/0.62; s = v*v*(3-2*v)
+        out[f'foot_{n}'] = (0, -0.75*reach + 1.75*reach*u/0.38, 0) if u < 0.38 else (0, reach - 1.75*reach*s, lift*math.sin(math.pi*v**0.7))
+        out[f'heel_{n}'] = -12 + 60*(u/0.38)**2 if u < 0.38 else 48 + 40*math.sin(math.pi*v)*(1-v) - 60*s
+    return out
+def swing_arms(t, period): return dict(hand_R=(-0.34+0.12*wave(t,period),-0.08-0.46*wave(t,period),-0.38+0.22*max(0,wave(t,period))), hand_L=(0.34+0.12*wave(t,period),-0.08+0.46*wave(t,period),-0.38+0.22*max(0,-wave(t,period))))
 def mirror(d):
     """La même pose, gauche et droite échangées."""
     out = {}
@@ -218,15 +226,16 @@ class Hero:
         lines = {n: flowing([(a, k[n]) for a, k in full]) for n in names}
         self.clip(name, ms, lambda t: self.pose(t, **{**always, **{n: line(t) for n, line in lines.items()}}), every)
 
-    def run(self, t, period, reach, lift, lean, sway, **k):
-        a = wave(t, period); self.pose(t, **{**stride(t, period, reach, lift), 'hips': (0,0,-0.1+0.07*abs(wave(t, period, 0.1))), 'chest': lean, 'pitch': 5, 'twist': sway*a, 'yaw': -sway*0.5*a, **k})
+    def run(self, t, period, reach, lift, lean, sway, bob=0.08, **k):
+        """Tout le tronc court : les épaules tournent à l'inverse des hanches, il s'enfonce sur l'appui et décolle entre deux."""
+        a = wave(t, period); up = math.cos(4*math.pi*(t/period - 0.44)); self.pose(t, **{**gallop(t, period, reach, lift), 'hips': (0.03*a,0,-0.17+bob*up), 'root': (0,0,max(0, up)*bob*0.6), 'chest': lean + 4*up, 'pitch': 8, 'head': -8, 'twist': sway*a, 'yaw': -sway*0.6*a, 'roll': 4*a, **k})
 
     def travel(self):
         """Repos et courses, arme rangée : les mêmes pour tous."""
         feet = dict(foot_L=(0.02,-0.06,0), foot_R=(-0.02,0.06,0)); low = dict(hand_R=(-0.44,-0.06,-0.64), hand_L=(0.44,-0.06,-0.64))
-        self.clip('idle', 2400, lambda t: self.pose(t, **self.sheathed, **feet, **low, hips=(0,0,-0.02+0.012*wave(t,2400)), chest=2*wave(t,2400), wind=5), 4)
-        self.clip('run', 560, lambda t: self.run(t, 560, 0.46, 0.3, 16, 16, **self.sheathed, **swing_arms(t, 560), flow=34, wind=11))
-        self.clip('sprint', 440, lambda t: self.run(t, 440, 0.55, 0.38, 30, 20, **self.sheathed, **swing_arms(t, 440), flow=46, wind=14))
+        self.clip('idle', 2400, lambda t: self.pose(t, **self.sheathed, **feet, **low, hips=(0,0,-0.02+0.012*wave(t,2400)), chest=3+3*wave(t,2400), twist=4*wave(t,4800/2,0.2), wind=6), 4)
+        self.clip('run', 560, lambda t: self.run(t, 560, 0.62, 0.46, 22, 26, **self.sheathed, **swing_arms(t, 560), flow=34, wind=11))
+        self.clip('sprint', 440, lambda t: self.run(t, 440, 0.78, 0.56, 40, 32, 0.1, **self.sheathed, **swing_arms(t, 440), flow=46, wind=14))
 
     def carving(self):
         """Dépecer, arme rangée : un genou à terre, trois coups de couteau, puis il arrache le morceau. Temps : CARVE de shared/src/content/harvest.ts. Le couteau est dans chasseur.ts."""
@@ -237,15 +246,29 @@ class Hero:
             (2200, dict(chest=2, pitch=0, head=0, hips=(0,0,-0.02), foot_L=(0.02,-0.06,0), foot_R=(-0.02,0.06,0), heel_R=0, hand_R=(-0.44,-0.06,-0.64), hand_L=(0.44,-0.06,-0.64)))]
         self.keyed('carve', 2200, keys, **self.sheathed, flow=14, wind=7)
 
+    def gear(self):
+        """Pièges et fumigène, arme rangée. Temps : TRAPS (le clip est étiré) et SMOKE de shared/src/content/traps.ts."""
+        rest = dict(chest=2, pitch=0, head=0, twist=0, yaw=0, hips=(0,0,-0.02), foot_L=(0.02,-0.06,0), foot_R=(-0.02,0.06,0), heel_R=0, heel_L=0, hand_R=(-0.44,-0.06,-0.64), hand_L=(0.44,-0.06,-0.64))
+        knee = dict(hips=(0,-0.1,-0.62), chest=44, pitch=24, head=-14, foot_L=(0.14,-0.4,0), foot_R=(-0.12,0.54,0), heel_R=62)
+        # il lève l'engin à bout de bras, l'abat au sol de tout son poids, le verrouille d'un tour, et l'arme d'un coup de poing
+        self.keyed('trap', 1000, [(0, rest), (150, dict(hips=(0,0.06,-0.04), chest=-22, head=-20, hand_R=(-0.2,-0.3,0.66), hand_L=(0.2,-0.3,0.66), foot_L=(0.08,-0.3,0), foot_R=(-0.1,0.26,0), heel_R=30)),
+            (290, knee | dict(hand_R=(-0.2,-0.7,-0.6), hand_L=(0.2,-0.7,-0.6))), (430, dict(twist=26, hand_R=(-0.1,-0.82,-0.56), hand_L=(0.22,-0.46,-0.58))), (560, dict(twist=-24, hand_R=(-0.26,-0.46,-0.58), hand_L=(0.06,-0.82,-0.56))),
+            (690, dict(twist=20, chest=26, hand_R=(-0.44,0.0,0.24), hand_L=(0.2,-0.66,-0.6))), (790, dict(twist=-16, chest=50, hand_R=(-0.06,-0.74,-0.62))), (1000, rest)], **self.sheathed, flow=16, wind=10)
+        # il arme son bras loin derrière, jambe avant levée, puis lance par-dessus l'épaule et son corps suit
+        self.keyed('throw', 700, [(0, rest), (190, dict(hips=(0,0.22,-0.16), chest=-26, twist=-46, yaw=-24, head=-6, foot_L=(0.06,-0.5,0.34), foot_R=(-0.12,0.24,0), hand_R=(-0.56,0.5,0.2), hand_L=(0.3,-0.66,0.1))),
+            (330, dict(hips=(0,-0.24,-0.24), chest=26, twist=40, yaw=20, foot_L=(0.12,-0.56,0), foot_R=(-0.12,0.44,0.02), heel_R=50, hand_R=(-0.16,-0.8,0.24), hand_L=(0.5,0.1,-0.3))),
+            (450, dict(hips=(0,-0.26,-0.36), chest=46, twist=52, hand_R=(0.2,-0.6,-0.5), hand_L=(0.6,0.3,-0.2))), (700, rest)], **self.sheathed, flow=22, wind=14)
+
     def rolls(self, ms, drawn):
         """Roulade arme rangée, puis arme sortie (`drawn` = comment il la tient)."""
         rig = self.rig; q = ms/500
         def f(t, held):
-            t /= q; k = track([(0,0),(60,0.06),(330,0.86),(420,1)], t); tuck = track([(0,0),(80,1),(300,1),(430,0)], t); a = math.radians(360*k); h = 0.52  # il tourne autour de son ventre, pas de ses pieds
-            full = lambda lift: self.pose(t, tumble=360*k, root=(0, h*math.sin(a), h - h*math.cos(a) + lift), hips=(0,0,-0.18*tuck), chest=52*tuck, pitch=14*tuck, head=26*tuck,
-                foot_L=(0.02,-0.12*tuck,0.42*tuck), foot_R=(-0.02,-0.02*tuck,0.36*tuck), flow=20, wind=14, **held)
+            t /= q; k = track([(0,0),(70,0.1),(330,0.88),(410,1)], t); tuck = track([(0,0),(60,0),(170,1),(310,1),(420,0)], t); air = track([(0,0),(80,0.34),(200,0),(500,0)], t)  # il plonge bras devant, se met en boule en touchant le sol
+            crouch = track([(0,0),(40,0.8),(90,0),(330,0),(420,1),(500,0.35)], t); a = math.radians(360*k); h = 0.52  # il tourne autour de son ventre, pas de ses pieds
+            full = lambda lift: self.pose(t, tumble=360*k, root=(0, h*math.sin(a), h - h*math.cos(a) + lift), hips=(0,0,-0.18*tuck-0.46*crouch), chest=52*tuck+30*crouch, pitch=14*tuck, head=26*tuck-18*crouch,
+                foot_L=(0.02+0.1*crouch,-0.12*tuck-0.42*crouch,0.42*tuck), foot_R=(-0.02-0.12*crouch,0.4*air-0.02*tuck+0.34*crouch,0.36*tuck+0.3*air), heel_R=60*air+24*crouch, flow=30, wind=14, **held)
             full(0); low = min(min(rig.pb[b].head.z - r, rig.pb[b].tail.z - r) for b, r in (('head',0.2), ('chest',0.2), ('hips',0.2), ('foot_L',0.06), ('foot_R',0.06), ('shin_L',0.1)))
-            full(-low if tuck > 0 else 0)  # posé au ras du sol, quel que soit le côté qui touche
+            full(air + (-low if tuck > 0 else 0))  # posé au ras du sol, quel que soit le côté qui touche
         for name, held in (('roll', {**self.sheathed, 'hand_R': (-0.26,-0.32,-0.42), 'hand_L': (0.26,-0.32,-0.42)}), ('roll_drawn', drawn)): self.clip(name, ms, lambda t: f(t, held))
         self.downs(drawn)
 
@@ -263,20 +286,20 @@ class Hero:
         for end, held in (('', {**self.sheathed, 'hand_R': (-0.5,-0.2,-0.3), 'hand_L': (0.5,-0.2,-0.3)}), ('_drawn', drawn)):
             free = {} if end else dict(hand_R=(-0.62,-0.3,-0.1), hand_L=(0.62,-0.3,-0.1)); flat = {} if end else dict(hand_R=(-0.66,0.05,-0.3), hand_L=(0.62,0.05,-0.36)); push = {} if end else dict(hand_R=(-0.4,0.3,-0.55), hand_L=(0.4,0.3,-0.55)); near = {} if end else dict(hand_R=(-0.3,-0.36,-0.5), hand_L=(0.3,-0.36,-0.5))
             # soulevé par le choc, plié en deux, il retombe sur le dos, rebondit, reste sonné, puis se redresse par l'avant
-            fell = [(0, dict(tumble=0, chest=10, pitch=0, head=0, hips=(0,0,0), foot_L=(0.06,-0.2,0), foot_R=(-0.06,0.2,0))), (90, dict(tumble=-18, chest=42, head=18, foot_L=(0.1,-0.5,0.5), foot_R=(-0.1,-0.34,0.36)) | free),
-                (270, dict(tumble=-62, chest=26, head=-10, foot_L=(0.14,-0.34,0.42), foot_R=(-0.14,-0.16,0.26))), (450, dict(tumble=-88, chest=-6, head=-14, foot_L=(0.1,-0.24,0.4), foot_R=(-0.12,-0.06,0.2))),
-                (540, dict(tumble=-84, chest=10, head=10, foot_L=(0.12,-0.1,0.22), foot_R=(-0.12,0,0.06)) | flat), (640, dict(tumble=-89, chest=-3, head=-6)), (1060, dict(chest=-1, head=2)),
+            fell = [(0, dict(tumble=0, chest=10, pitch=0, head=0, hips=(0,0,0), foot_L=(0.06,-0.2,0), foot_R=(-0.06,0.2,0))), (90, dict(tumble=-22, chest=60, head=30, twist=36, foot_L=(0.12,-0.7,0.62), foot_R=(-0.12,-0.5,0.4)) | free),
+                (270, dict(tumble=-66, chest=-20, head=-26, twist=-24, foot_L=(0.2,-0.4,0.5), foot_R=(-0.2,0.1,0.16))), (450, dict(tumble=-92, chest=-14, head=-22, twist=0, foot_L=(0.1,-0.24,0.4), foot_R=(-0.12,-0.06,0.2))),
+                (540, dict(tumble=-80, chest=28, head=22, foot_L=(0.16,-0.3,0.46), foot_R=(-0.16,-0.1,0.24)) | flat), (640, dict(tumble=-89, chest=-3, head=-6)), (700, dict(foot_L=(0.12,-0.1,0.06), foot_R=(-0.12,0,0.04))), (1060, dict(chest=-1, head=2)),
                 (1240, dict(tumble=-50, chest=48, head=12, foot_L=(0.1,-0.34,0.62), foot_R=(-0.1,-0.2,0.6)) | push), (1400, dict(tumble=-8, chest=50, pitch=8, head=-8, hips=(0,0,-0.52), foot_L=(0.1,-0.3,0.02), foot_R=(-0.1,0.16,0.02)) | near),
-                (1600, dict(tumble=0, chest=6, pitch=0, head=0, hips=(0,0,-0.06), foot_L=(0.06,-0.2,0), foot_R=(-0.06,0.2,0)))]
-            self.clip('felled'+end, 1600, lambda t: self.grounded(t, fell, [(0,0), (200,0.95), (450,0), (540,0.12), (640,0), (1600,0)], flow=-26 if t < 450 else 8, wind=14, **held))
+                (1600, dict(tumble=0, chest=6, pitch=0, head=0, hips=(0,0,-0.06), foot_L=(0.06,-0.2,0), foot_R=(-0.06,0.2,0)))]; fell[0][1]['twist'] = 0
+            self.clip('felled'+end, 1600, lambda t: self.grounded(t, fell, [(0,0), (200,1.15), (450,0), (540,0.24), (640,0), (1600,0)], flow=-26 if t < 450 else 8, wind=14, **held))
             # il part pour rouler, ses jambes ne suivent pas : un genou et une main à terre
             down = {} if end else dict(hand_R=(-0.3,-0.62,-0.62), hand_L=(0.36,-0.5,-0.66))
-            trip = [(0, dict(chest=14, pitch=4, head=0, hips=(0,0,-0.1), foot_L=(0.06,-0.24,0), foot_R=(-0.06,0.3,0), heel_R=20, heel_L=0, roll=0)), (120, dict(chest=36, pitch=26, hips=(0,-0.14,-0.3), foot_L=(0.02,0.1,0.14), foot_R=(-0.1,0.5,0.1), heel_R=50, roll=8)),
-                (300, dict(chest=46, pitch=34, head=-20, hips=(0,-0.1,-0.6), foot_L=(0.12,-0.36,0), foot_R=(-0.1,0.56,0), heel_R=62, roll=-7) | down), (380, dict(hips=(0,-0.1,-0.66))), (560, dict(chest=42, hips=(0,-0.08,-0.58), head=-10)),
+            trip = [(0, dict(chest=14, pitch=4, head=0, hips=(0,0,-0.1), foot_L=(0.06,-0.24,0), foot_R=(-0.06,0.3,0), heel_R=20, heel_L=0, roll=0)), (120, dict(chest=44, pitch=36, head=-24, hips=(0,-0.24,-0.22), foot_L=(0.02,0.2,0.24), foot_R=(-0.1,0.6,0.2), heel_R=60, roll=16) | ({} if end else dict(hand_R=(-0.7,-0.3,0.1), hand_L=(0.7,-0.1,0.2)))),
+                (300, dict(chest=46, pitch=34, head=-20, hips=(0,-0.1,-0.6), foot_L=(0.12,-0.36,0), foot_R=(-0.1,0.56,0), heel_R=62, roll=-12) | down), (380, dict(hips=(0,-0.1,-0.7), chest=54, head=10)), (560, dict(chest=42, hips=(0,-0.08,-0.58), head=-10)),
                 (850, dict(chest=12, pitch=2, head=0, hips=(0,0,-0.1), foot_L=(0.06,-0.2,0), foot_R=(-0.06,0.2,0), heel_R=0, roll=0) | near)]
             self.keyed('stumble'+end, 850, trip, flow=24, wind=20, **held)
             knees = {} if end else dict(hand_R=(-0.27,-0.42,-0.6), hand_L=(0.27,-0.42,-0.6))
-            self.clip('winded'+end, 1000, lambda t: self.pose(t, **{**held, **knees}, chest=36+7*wave(t,500), pitch=6, head=-6-6*wave(t,500,0.1), hips=(0,0.02,-0.16+0.02*wave(t,500)), foot_L=(0.1,-0.16,0), foot_R=(-0.1,0.14,0), wind=6), 4)
+            self.clip('winded'+end, 1000, lambda t: self.pose(t, **{**held, **knees}, chest=46+13*wave(t,500), pitch=8, head=-8-12*wave(t,500,0.1), hips=(0,0.06,-0.26+0.04*wave(t,500)), foot_L=(0.14,-0.2,0), foot_R=(-0.14,0.18,0), wind=6), 4)
 
     def spells(self):
         """Sorts, arme rangée puis sortie : le cri (casque), le bond (bottes). Temps : shared/src/content/spells.ts."""
@@ -291,10 +314,15 @@ class Hero:
     def falls(self, drawn, swords):
         """Touché (arme rangée, puis sortie : `drawn` = tenue, `swords` = 3 réglages de l'arme à 0, 70 et 350 ms) et mort."""
         for name, keep, (a, b, c) in (('hurt', self.sheathed, ({}, {}, {})), ('hurt_drawn', drawn, swords)):
-            self.keyed(name, 350, [(0, dict(chest=0) | a), (70, dict(chest=-30, head=-18, hips=(0,0.14,-0.08), twist=22) | b), (180, dict(chest=-22)), (350, dict(chest=4, head=0, hips=(0,0,-0.06), twist=0) | c)],
-                flow=-30, wind=12, **{**dict(hand_R=(-0.6,-0.2,-0.2), hand_L=(0.6,-0.2,-0.2)), **keep})
-        self.keyed('dead', 900, [(0, dict(chest=-20)), (250, dict(chest=-26, hips=(0,0.1,-0.35), tumble=-18, root=(0,0.05,0))), (560, dict(tumble=-86, root=(0,0.5,0.2), hips=(0,0,-0.1), chest=-4)), (640, dict(root=(0,0.5,0.26))), (720, dict(root=(0,0.5,0.2))), (900, {})],
-            **self.sheathed, hand_R=(-0.62,0.02,-0.2), hand_L=(0.62,0.02,-0.3), flow=10)
+            self.keyed(name, 350, [(0, dict(chest=0, pitch=0, root=(0,0,0)) | a), (60, dict(chest=-44, pitch=-12, head=-30, hips=(0,0.26,-0.1), twist=44, yaw=20, tip=10, root=(0,0,0.12), foot_L=(0.1,-0.4,0.26), foot_R=(-0.1,0.3,0), heel_L=-24) | b),
+                (170, dict(chest=-16, hips=(0,0.3,-0.36), root=(0,0,0), foot_L=(0.12,-0.3,0.06), foot_R=(-0.14,0.56,0), heel_R=30)), (240, dict(chest=34, pitch=6, head=-14, twist=10, yaw=0, tip=0, hips=(0,0.12,-0.46), foot_L=(0.12,-0.36,0), heel_L=0)), (350, dict(chest=12, pitch=0, head=0, hips=(0,0.02,-0.18), twist=0, foot_L=(0.06,-0.24,0), foot_R=(-0.08,0.24,0), heel_R=0) | c)],
+                flow=-46, wind=16, **{**dict(hand_R=(-0.6,-0.2,-0.2), hand_L=(0.6,-0.2,-0.2)), **keep})
+        # le coup de trop : cambré, bras ouverts, il chancelle, tombe à genoux, reste là un instant, puis s'effondre face contre terre
+        end = [(0, dict(tumble=0, chest=-10, pitch=0, head=-10, hips=(0,0,0), twist=0, roll=0, foot_L=(0.06,-0.2,0), foot_R=(-0.06,0.2,0), heel_R=0, heel_L=0, hand_R=(-0.44,-0.06,-0.5), hand_L=(0.44,-0.06,-0.5))),
+            (110, dict(chest=-44, pitch=-10, head=-34, hips=(0,0.2,-0.06), twist=30, foot_L=(0.1,-0.4,0.12), hand_R=(-0.7,-0.1,0.2), hand_L=(0.7,0,0.1))), (380, dict(chest=-26, head=-26, hips=(0,0.1,-0.2), twist=-14, roll=8, foot_L=(0.12,-0.1,0), foot_R=(-0.12,0.3,0), heel_R=30)),
+            (620, dict(chest=18, pitch=0, head=14, hips=(0,0,-0.68), twist=0, roll=0, foot_L=(0.12,0.5,0), foot_R=(-0.12,0.56,0), heel_L=80, heel_R=80, hand_R=(-0.42,-0.1,-0.62), hand_L=(0.42,-0.1,-0.62))), (720, dict(chest=36, head=26)), (980, dict(chest=22, head=16, roll=-5)),
+            (1240, dict(tumble=82, chest=-4, head=-10, roll=0, hips=(0,0,-0.1), foot_L=(0.12,0.04,0.02), foot_R=(-0.12,0.06,0.06), heel_L=60, heel_R=60, hand_R=(-0.6,-0.1,0.2), hand_L=(0.56,-0.06,-0.2))), (1330, dict(tumble=80, chest=4)), (1420, dict(tumble=86, chest=-2, head=-4)), (1600, {})]
+        self.clip('dead', 1600, lambda t: self.grounded(t, end, [(0,0), (1240,0), (1330,0.07), (1420,0), (1600,0)], flow=-30 if t < 300 else 6, wind=12, **self.sheathed))
 
     def export(self, path):
         print('mains loin de la poignée (m) :', {n: round(x, 2) for n, x in self.gaps.items() if x > 0.05} or 'aucune')

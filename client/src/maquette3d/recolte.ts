@@ -12,6 +12,7 @@ export class Harvest {
   cuts = CARVE.body; // fois où je peux encore dépecer le corps
   votes: number[] = [];
   voted = false;
+  haul = 0; // capturé : morceaux reçus d'un coup, rien à dépecer
   private age = 0;
   private held = 0;
   private idle = 0;
@@ -32,7 +33,7 @@ export class Harvest {
     const text = (id: string, s: string) => { if (find(id).textContent !== s) find(id).textContent = s; };
     const s = Math.ceil(this.left / 1000);
     text('harvest-time', `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`);
-    text('harvest-left', !this.ready ? 'Il tombe…' : this.cuts || tail ? `À dépecer : ${[this.cuts ? `le corps ×${this.cuts}` : '', tail ? 'la queue' : ''].filter(Boolean).join(', ')}` : 'Tu as tout pris');
+    text('harvest-left', this.haul && !tail ? `Capturé : ${this.haul} morceaux d’un coup` : !this.ready ? 'Il tombe…' : this.cuts || tail ? `À dépecer : ${[this.cuts ? `le corps ×${this.cuts}` : '', tail ? 'la queue' : ''].filter(Boolean).join(', ')}` : 'Tu as tout pris');
     const count = team > 1 ? ` · ${this.votes.length}/${team}` : '';
     text('harvest-done', this.voted ? `En attente des autres${count}` : `${touch ? 'Terminer (tenir)' : 'Tiens G pour terminer'}${count}`);
     find('harvest-done').style.setProperty('--held', String(this.held / HARVEST.voteMs));

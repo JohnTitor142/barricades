@@ -52,10 +52,10 @@ for n, stow in (('R', STOW_R), ('L', STOW_L)):
 READY = dict(gripR=(-0.34,-0.32,-0.46), azR=26, elR=16, edgeR=0, gripL=(0.36,-0.24,-0.42), azL=-34, elL=24, edgeL=0)
 hero = Hero(BONES, IK, {'blade_R': ('R', STOW_R, {'R': 0}), 'blade_L': ('L', STOW_L, {'L': 0})}, {'blade_R': (1.55, 0.08), 'blade_L': (1.55, 0.08)}, **READY)
 pose, clip, keyed = hero.pose, hero.clip, hero.keyed
-hero.travel(); hero.carving(); hero.spells()
-LOW = dict(hips=(0,0.02,-0.16), chest=16, twist=-10, foot_L=(0.08,-0.24,0), foot_R=(-0.08,0.24,0), heel_R=16)
-clip('guard', 1500, lambda t: pose(t, **LOW | dict(hips=(0,0.02,-0.16+0.02*wave(t,1500)), elR=16+4*wave(t,1500), elL=24-4*wave(t,1500)), flow=6, wind=9), 4)
-clip('carry', 520, lambda t: hero.run(t, 520, 0.48, 0.28, 24, 10, gripR=(-0.42,0.0,-0.44), azR=-150, elR=-4, gripL=(0.42,0.0,-0.44), azL=150, elL=-4, flow=30, wind=12))  # lames en arrière
+hero.travel(); hero.carving(); hero.gear(); hero.spells()
+LOW = dict(hips=(0,0.04,-0.3), chest=24, head=-10, twist=-18, foot_L=(0.1,-0.36,0), foot_R=(-0.12,0.34,0), heel_R=24)
+clip('guard', 1500, lambda t: pose(t, **LOW | dict(hips=(0,0.04,-0.3+0.03*wave(t,750)), elR=16+4*wave(t,1500), elL=24-4*wave(t,1500)), flow=6, wind=9), 4)
+clip('carry', 520, lambda t: hero.run(t, 520, 0.68, 0.46, 40, 18, 0.07, gripR=(-0.42,0.0,-0.44), azR=-150, elR=-4, gripL=(0.42,0.0,-0.44), azL=150, elL=-4, flow=30, wind=12))  # lames en arrière
 keyed('sheathe', 250, [(0, READY | dict(chest=14)), (110, dict(gripR=(-0.4,0,-0.5), gripL=(0.4,0,-0.5), elR=60, elL=60)), (200, dict(heldR=0, heldL=0)), (250, dict(grab_R=0, grab_L=0, chest=4))], wind=6)
 OUT = dict(gripR=(-0.34,-0.2,-0.42), azR=-90, elR=0, gripL=(0.34,-0.2,-0.42), azL=90, elL=0)
 hero.rolls(400, OUT); hero.falls({}, (READY, dict(azR=-60, azL=60), READY))

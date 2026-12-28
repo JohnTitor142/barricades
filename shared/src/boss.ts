@@ -9,6 +9,8 @@ import { type Stagger, type StaggerRules, createStagger, hitStagger, needed, sta
 import { type Wounds, bruise, createWounds, tickWounds } from './wound.ts';
 import { type Ailing, type Charge, afflict, ailmentNeed, blastDamage, createAiling, flareUp, tickAiling, wakeFactor } from './ailments.ts';
 import { type Ailment, isElement } from './content/elements.ts';
+import type { SetTrap, Smoke } from './gear.ts';
+import type { TrapKind } from './content/traps.ts';
 import { angleDiff, clamp, nextRandom, turnToward } from './math.ts';
 
 // Rayon de l'arène : la traverser en sprintant prend 20 secondes.
@@ -66,6 +68,12 @@ export interface Boss {
   held: number; // orientation autour de laquelle il corrige sa visée
   wounds: Wounds;
   ailing: Ailing;
+  traps: SetTrap[]; // au sol, voir gear.ts
+  trapId: number;
+  smokes: Smoke[]; // fumigènes en l'air
+  drugged: number; // ms : il a respiré la fumée
+  caughtBy: Record<TrapKind, number>; // combien de fois chaque piège l'a pris
+  caught: boolean; // capturé : la chasse est gagnée
   duel: { by: number; left: number } | null; // il pousse contre la lame de ce chasseur ; left : ms avant de renoncer, si on ne lui dit rien
   duels: number; // duels de force déjà perdus
   reel: Reel | null; // il chancelle : garde parfaite ou plaie éclatée
@@ -83,7 +91,7 @@ export function createBoss(sheet: BossSheet, seed: number, players = 1, hpScale 
   const hp = Math.round(sheet.hp * LENGTH * hpScale);
   return { sheet, x: 0, y: -4, facing: 0, hp, attack: null, serial: 0, time: 0, near: 0, cooldown: FIRST_MS + (players - 1) * 500,
     lastTwo: [], walking: 0, target: 0, threat: {}, size: sheet.size, seed, stagger: createStagger(), rules: staggerRules(hp),
-    full: hp, wear: Object.fromEntries(sheet.parts.map((p) => [p.id, 0])), shots: [], shotId: 0, dash: 0, repeats: 0, scored: false, swollen: 0, noticed: [], eager: null, pivot: null, still: sheet.gait?.lookMs ?? 0, held: 0, rage: false, tired: false, mood: 0, bouts: 0, step: 0, keep: 1, duel: null, duels: 0, wounds: createWounds(), ailing: createAiling(), reel: null };
+    full: hp, wear: Object.fromEntries(sheet.parts.map((p) => [p.id, 0])), shots: [], shotId: 0, dash: 0, repeats: 0, scored: false, swollen: 0, noticed: [], eager: null, pivot: null, still: sheet.gait?.lookMs ?? 0, held: 0, rage: false, tired: false, mood: 0, bouts: 0, step: 0, keep: 1, traps: [], trapId: 0, smokes: [], drugged: 0, caughtBy: { fosse: 0, foudre: 0 }, caught: false, duel: null, duels: 0, wounds: createWounds(), ailing: createAiling(), reel: null };
 }
 
 /** Avancée (0 à 1) d'un geste de `ms`, doux au départ et à l'arrivée. */
@@ -181,7 +189,7 @@ function recoil(b: Boss, ms: number, dx = 0, dy = 0): boolean {
   return true;
 }
 /** Remplit sa jauge d'étourdissement d'autant, sans dépasser le plein. */
-function fill(b: Boss, share: number): void {
+export function fill(b: Boss, share: number): void {
   const full = needed(b.stagger, b.rules);
   b.stagger.buildup = Math.max(b.stagger.buildup, Math.min(full, b.stagger.buildup + share * full));
 }
@@ -258,7 +266,8 @@ export function hurtBoss(b: Boss, damage: number, by: number, hit: Blow = { part
   if (!b.hp) return false;
   const air = flying(b); // en vol, il ne peut pas tomber
   const down = helpless(b);
-  if (!hitStagger(b.stagger, damage, { back: hit.back, head: hit.part === 'tête' && !air }, b.rules)) {
+  const pinned = b.ailing.held?.kind === 'fosse' || b.ailing.held?.kind === 'foudre'; // un piège le tient debout : l'étourdissement attendra
+  if (!hitStagger(b.stagger, damage, { back: hit.back, head: hit.part === 'tête' && !air && !pinned }, b.rules)) {
     if (!breaks || air || down) {
       if (deflates(b, damage)) return true;
       return (burst || woke) && recoil(b, burst ? wound!.reelMs : WAKE_MS); // réveillé en sursaut

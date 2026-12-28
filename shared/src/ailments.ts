@@ -2,13 +2,16 @@
 // Les coups remplissent une jauge par altération. Pleine, l'altération se déclenche, et la suivante demandera davantage.
 // Paralysie et sommeil attendent qu'il ait les pattes au sol. Branché dans boss.ts (hurtBoss, moveBoss).
 import { AILMENT_CHANCE, AILMENT_RULES, AILMENT_STARS, type Ailment, BLAST_SHARE, ELEMENT_DRAW, ELEMENT_HEAD, ELEMENT_ZONE, type Element, PARALYSIS_MS, POISON, POISON_EVERY, SLEEP, type Stars } from './content/elements.ts';
+import type { TrapKind } from './content/traps.ts';
 
+/** Ce qui peut l'immobiliser : une altération, ou un piège (gear.ts). */
+export type Hold = 'paralysie' | 'sommeil' | TrapKind;
 /** Ce que porte une arme : l'une ou l'autre, avec le chiffre de sa fiche. */
 export interface Charge { kind: Element | Ailment; value: number }
 export interface Ailing {
   gauges: Partial<Record<Ailment, number>>; // accumulation, dans l'unité des règles
   times: Partial<Record<Ailment, number>>; // combien de fois déjà
-  held: { kind: 'paralysie' | 'sommeil'; left: number; whole: number } | null; // ce qui l'immobilise
+  held: { kind: Hold; left: number; whole: number } | null; // ce qui l'immobilise
   poison: number; // ms restantes
   bite: number; // part de ses points de vie de départ perdue à chaque morsure
   tick: number; // ms avant la prochaine morsure du poison
@@ -66,7 +69,7 @@ export function tickAiling(a: Ailing, ms: number, full: number): number {
 export const wakeFactor = (a: Ailing): number => (a.held?.kind === 'sommeil' ? SLEEP.wake : 1);
 
 /** Ce que voit une page qui suit le serveur. gauges : de 0 à 1. */
-export interface AilingView { gauges: [Ailment, number][]; held: ['paralysie' | 'sommeil', number, number] | 0; poison: number; flare: [number, Ailment | '', string] }
+export interface AilingView { gauges: [Ailment, number][]; held: [Hold, number, number] | 0; poison: number; flare: [number, Ailment | '', string] }
 export function ailingView(a: Ailing, frail: (kind: Ailment) => Stars, scale: number): AilingView {
   const gauges = (Object.keys(a.gauges) as Ailment[]).filter((k) => a.gauges[k]! > 0).map((k): [Ailment, number] => [k, Math.min(1, Math.round((100 * a.gauges[k]!) / ailmentNeed(a, k, frail(k), scale)) / 100)]);
   return { gauges, held: a.held ? [a.held.kind, Math.round(a.held.left), a.held.whole] : 0, poison: Math.round(a.poison), flare: [a.flare.n, a.flare.kind, a.flare.part] };

@@ -121,7 +121,7 @@ async function phone([name, { defaultBrowserType, ...device }]) {
   await shot('combat');
   check('affichage : cibles', !(await targets('#hud')).length, (await targets('#hud')).join(', '));
   const crossing = await page.evaluate(() => {
-    const boxes = ['#vitals', '#boss-bar', '#flasks', '#pad-menu', '#pad-track', '#trainer', ...['left', 'right', 'roll', 'burst'].map((p) => `[data-press=${p}]`)].map((q) => [q, document.querySelector(q).getBoundingClientRect()]);
+    const boxes = ['#vitals', '#boss-bar', '#flasks', '#tools', '#steed', '#pad-menu', '#pad-track', '#trainer', ...['left', 'right', 'roll', 'burst'].map((p) => `[data-press=${p}]`)].map((q) => [q, document.querySelector(q).getBoundingClientRect()]);
     const round = (q) => q.startsWith('[data-press');
     return boxes.flatMap(([a, p], i) => boxes.slice(i + 1).filter(([b, q]) => (round(a) && round(b) ? Math.hypot(p.x + p.width / 2 - q.x - q.width / 2, p.y + p.height / 2 - q.y - q.height / 2) < (p.width + q.width) / 2 : p.x < q.right && q.x < p.right && p.y < q.bottom && q.y < p.bottom)).map(([b]) => `${a} et ${b}`));
   });
@@ -283,6 +283,13 @@ async function phone([name, { defaultBrowserType, ...device }]) {
   await page.evaluate(() => { window.maquette3d.hero.h.hp = 30; });
   await touch(1, ...await middle('#flasks .spell:nth-child(1)')); await run(3); a = await see(); await lift(1);
   check('potion', a.action === 'drink' || a.action === 'sheathe', a.action);
+  for (const [i, tool] of [[1, 'fosse'], [2, 'foudre'], [3, 'fumi']]) {
+    await page.evaluate(() => { const m = window.maquette3d; m.place(0, 20, 0, 0, 0); });
+    await touch(1, ...await middle(`#tools .spell:nth-child(${i})`)); await run(3);
+    const using = await page.evaluate(() => window.maquette3d.hero.h.tool);
+    await lift(1);
+    check(`sacoche : ${tool}`, using === tool, using);
+  }
 
   // ---- La récolte : le bouton Rupture dépèce, « Terminer » se tient ----
   await run(200); await menu();

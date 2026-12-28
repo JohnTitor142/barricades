@@ -104,10 +104,10 @@ Coût estimé pour notre base (`shared/` pur, 60 ticks/s, un test par règle).
 | 5 | Blessure ouverte après frappes répétées sur une zone | Compteur par zone, fenêtre de punition | moyen |
 | 6 | Contre-attaque sur garde parfaite avec compteur de gardes | Fait, sans compteur : la répétition est récompensée, pas punie (`docs/BOSS.md`) | moyen |
 | 7 | Offset attack réservée à certaines armes | Tag par attaque (`offset: true`) | moyen |
-| 8 | Piège qui immobilise brièvement, immunités par boss | Objet + état `held` + exceptions par boss | moyen |
+| 8 | FAIT (fosse et piège électrique, sans immunité, voir BOSS.md) : piège qui immobilise brièvement | Objet + état `held` + exceptions par boss | moyen |
 | 9 | KO après stun critique, ouverture longue | Nouvel état `down` avec durée | moyen |
 | 10 | Chaque bombe ajoute du stun | Dégâts non-PV : `stun` par coup | faible |
-| 11 | Capture (filet) | Jauge de capture avant victoire | élevé |
+| 11 | FAIT (piège puis fumigène, voir BOSS.md) : capture | Jauge de capture avant victoire | élevé |
 | 12 | Affûtage qui baisse et se répare | Multiplicateur de dégâts par arme | faible, mais demande un outil |
 
 **Ma recommandation pour le Stayer** : commencer par 1 et 2 (jauge de stun + armure réelle). Ce sont les deux

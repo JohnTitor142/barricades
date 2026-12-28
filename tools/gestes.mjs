@@ -1,5 +1,6 @@
 // Planche des gestes d'une arme, dans le vrai jeu : une ligne par coup, de la préparation à la récupération. Un coup qui se charge a une
 // ligne par palier (0 à 3) : on y lit la pose tenue bouton enfoncé, puis la frappe qui en part.
+// « corps » à la place des coups : courses, arrêt, roulades, coup reçu, garde.
 // node tools/gestes.mjs <epee|lames|lance|arc> <sortie.png> [coup,coup…] [angle de vue en degrés : 90 = de profil] [largeur visible en m] [paliers, ex. 0,3]
 import { createRequire } from 'node:module';
 import { createServer } from 'vite';
@@ -36,6 +37,34 @@ try {
       m.view.camera.fov = 45;
     };
     const { weapon } = m.hero;
+    if (some === 'corps') {
+      const input = (more) => ({ mx: 0, my: 0, leftHeld: false, ...more });
+      const scenes = [
+        ['course', false, input({ my: -1 }), {}, 560], ['sprint', false, input({ my: -1, sprint: true }), {}, 440], ['repos', true, input({}), {}, 1500], ['arme sortie', true, input({ my: -1 }), {}, 720],
+        ['roulade', false, input({}), { action: 'roll', dirX: 0, dirY: -1 }, 500], ['roulade armée', true, input({}), { action: 'roll', dirX: 0, dirY: -1 }, 500], ['touché', true, input({}), { action: 'hurt', dirX: 0, dirY: 1 }, 350], ['touché, arme rangée', false, input({}), { action: 'hurt', dirX: 0, dirY: 1 }, 350],
+        ...[true, false].flatMap((out) => [['à terre', out, input({}), { action: 'felled', dirX: 0, dirY: 1 }, 1600], ['faux pas', out, input({}), { action: 'stumble', dirX: 0, dirY: -1 }, 850], ['essoufflé', out, input({}), { action: 'winded' }, 1000]]),
+        ['mort', false, input({}), { action: 'dead', hp: 0, dirX: 0, dirY: 1 }, 1600],
+        ...(weapon.guard ? [['garde', true, input({ rightHeld: true }), {}, 400], ['coup bloqué', true, input({ rightHeld: true }), { action: 'guard', t: 30, slide: 11, dirX: 0, dirY: 1 }, 420], ['garde parfaite', true, input({ rightHeld: true }), { action: 'guard', t: 30, parried: true, riposte: 60 }, 360]] : []),
+      ];
+      for (const [name, drawn, keys, state, ms] of scenes) {
+        m.place(0, 0, 0, -30, 0);
+        m.play({ ...keys, aim: -Math.PI / 2 });
+        Object.assign(m.hero.h, { drawn, facing: -Math.PI / 2 });
+        for (let i = 0; i < 50; i++) { Object.assign(m.sim, { x: 0, y: -60 }); m.step(1000 / 60); } // lancé, ou en place
+        Object.assign(m.hero.h, { t: 0, stamina: 100, ...state });
+        const shots = [];
+        for (let i = 0, k = 0; k < 8; i++) {
+          m.step(1000 / 60);
+          if ((i * 1000) / 60 < (k * ms) / 8) continue;
+          k++;
+          aim();
+          m.advance(1);
+          shots.push([`${name} · ${Math.round((i * 1000) / 60)} ms`, canvas.toDataURL('image/jpeg', 0.9)]);
+        }
+        rows.push(shots);
+      }
+      return rows;
+    }
     for (const [name, move] of Object.entries(weapon.moves)) {
       if (some && !some.split(',').includes(name)) continue;
       for (const level of move.charges ? levels : [0]) {

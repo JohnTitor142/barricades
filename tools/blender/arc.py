@@ -85,10 +85,10 @@ class Archer(Hero):
 READY = dict(gripB=(0.38,-0.34,-0.42), azB=20, elB=62, edgeB=0, grab_R=0, hand_R=(-0.36,-0.16,-0.5), draw=0, heldA=0)
 hero = Archer(BONES, IK, {'bow': ('B', STOW_B, {'L': 0}), 'string': ('S', STOW_S, {'R': 0}), 'arrow': ('A', STOW_A, {})}, {}, **{'nock': (0,0,0), 'gripS': (0,0,0), 'azS': 0, 'elS': 0, 'edgeS': 0, 'gripA': (0,0,0), 'azA': 0, 'elA': 0, 'edgeA': 0} | READY)
 pose, clip, keyed = hero.pose, hero.clip, hero.keyed
-hero.travel(); hero.carving(); hero.spells()
-LOW = dict(hips=(0,0.02,-0.12), chest=8, twist=-24, foot_L=(0.06,-0.26,0), foot_R=(-0.1,0.22,0), heel_R=10)
-clip('guard', 1500, lambda t: pose(t, **LOW | dict(hips=(0,0.02,-0.12+0.02*wave(t,1500)), elB=62+3*wave(t,1500)), flow=6, wind=9), 4)
-clip('carry', 520, lambda t: hero.run(t, 520, 0.46, 0.28, 16, 10, gripB=(0.44,-0.16,-0.42), azB=40, elB=30, hand_R=(-0.36,-0.12+0.3*-wave(t,520),-0.44), flow=30, wind=12))
+hero.travel(); hero.carving(); hero.gear(); hero.spells()
+LOW = dict(hips=(0,0.06,-0.24), chest=14, twist=-34, foot_L=(0.06,-0.38,0), foot_R=(-0.12,0.32,0), heel_R=16)
+clip('guard', 1500, lambda t: pose(t, **LOW | dict(hips=(0,0.06,-0.24+0.025*wave(t,1500)), elB=62+3*wave(t,1500)), flow=6, wind=9), 4)
+clip('carry', 520, lambda t: hero.run(t, 520, 0.62, 0.42, 26, 18, 0.05, gripB=(0.44,-0.16,-0.42), azB=40, elB=30, hand_R=(-0.36,-0.12+0.3*-wave(t,520),-0.44), flow=30, wind=12))
 keyed('sheathe', 350, [(0, READY | dict(chest=10)), (150, dict(gripB=(0.4,0,-0.2), azB=60, elB=70)), (290, dict(heldB=0)), (350, dict(grab_L=0, chest=4))], wind=6)
 hero.rolls(420, dict(gripB=(0.42,-0.16,-0.36), azB=80, elB=10)); hero.falls({}, (READY, dict(azB=60), READY))
 
@@ -98,7 +98,7 @@ SIDE = dict(hips=(0,0.1,-0.26), chest=-4, pitch=0, roll=0, twist=-64, yaw=-24, f
 REACH = dict(gripB=(0.3,-0.56,-0.18), azB=4, elB=78, hand_R=(-0.3,0.16,0.26), grab_R=0, twist=-40, chest=14, hips=(0,0.04,-0.32))
 AIM = SIDE | dict(gripB=(0.12,-0.84,0.0), azB=0, elB=84, edgeB=0, nock=(-0.03,-0.02,0.03))
 LOOSE = dict(draw=0, heldA=0, grab_R=0, hand_R=(-0.22,0.1,0.02)); HOME = READY | LOW | dict(yaw=0, head=0, pitch=0, heel_L=0, root=(0,0,0))
-WALK = dict(hips=(0,0,-0.1), yaw=0, pitch=5, roll=0, root=(0,0,0), shake=0)  # hanches de la marche : l'arc et les mains doivent tomber juste au-dessus des jambes de `carry`
+WALK = dict(hips=(0,0,-0.17), yaw=0, pitch=8, roll=0, root=(0,0,0), shake=0)  # hanches de la marche : l'arc et les mains doivent tomber juste au-dessus des jambes de `carry`
 def tir(name, ms, keys, walk=False, **k):
     keyed(name, ms, keys, **k)
     if walk: keyed(name+'_walk', ms, [(t, {n: v for n, v in p.items() if n not in WALK}) for t, p in keys], **k, **WALK)
