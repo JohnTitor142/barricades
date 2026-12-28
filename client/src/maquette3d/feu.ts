@@ -1,7 +1,7 @@
 // Le feu (et l'eau, la foudre, le venin… : flammes.ts) : boules, braises qui retombent, jet. Tout est dessiné avec des boules de couleur, en un seul ordre
 // d'affichage. Chaque flamme se déduit de l'âge du projectile : rien à synchroniser, et ce qu'on voit est ce qui brûle.
 import * as THREE from 'three';
-import { DROP, POOL, type Shot, shotAt } from '../../../shared/src/shots.ts';
+import { BOLT, DROP, POOL, type Shot, shotAt } from '../../../shared/src/shots.ts';
 import { type Flame, flameColor, flameHue } from './flammes.ts';
 import type { Disc } from './foes.ts';
 
@@ -49,9 +49,10 @@ export class Fire {
     }
     let shade = 0;
     for (const s of shots) {
-      this.flame = kinds(s.from);
+      this.flame = s.kind === 'bolt' ? 'foudre' : kinds(s.from);
       const hue = flameHue(this.flame);
       if (s.kind === 'pool') { shade = this.pool(s, shade, hue); continue; }
+      if (s.kind === 'bolt') { shade = this.bolt(s, shade, hue); continue; }
       if (!this.from.has(s.id)) {
         if (this.from.size > 200) this.from.clear();
         this.from.set(s.id, s.age < 120 ? throat.y : MOUTH[s.kind]);
@@ -100,6 +101,29 @@ export class Fire {
     this.puffs.instanceMatrix.needsUpdate = true;
     this.puffs.instanceColor!.needsUpdate = true;
     for (; shade < this.shadows.length; shade++) this.shadows[shade].visible = false;
+  }
+  /** L'éclair en retard : son cercle exact se remplit et crépite ; plein, la foudre tombe droit dessus. */
+  private bolt(s: Shot, shade: number, hue: number): number {
+    const k = s.age / BOLT.waitMs;
+    const { r } = BOLT;
+    shade = this.shadow(shade, s.tx, s.ty, r, k < 1 ? 0x141a3c : 0xffffff, k < 1 ? 0.55 : 0.8);
+    if (k < 1) {
+      shade = this.shadow(shade, s.tx, s.ty, r * k, hue, 0.3 + 0.35 * k);
+      for (let i = 0; i < 20; i++) { // le bord
+        const a = (i / 20) * 2 * Math.PI + s.age / 900;
+        this.puff(s.tx + Math.cos(a) * r, 0.08, s.ty + Math.sin(a) * r, 0.1 + 0.07 * k, i % 2 ? 0.2 : 0.5);
+      }
+      const beat = Math.floor(s.age / 60);
+      for (let i = 0; i < 7; i++) { // des étincelles qui grimpent, de plus en plus haut
+        const [a, d] = [noise(s.id + i * 13 + beat) * 6.28, r * Math.sqrt(noise(s.id + i * 5 + beat * 3))];
+        this.puff(s.tx + Math.cos(a) * d, 0.1 + (0.4 + 1.6 * k) * noise(i + beat), s.ty + Math.sin(a) * d, 0.08 + 0.1 * k, 0.1);
+      }
+    } else for (let i = 0; i < 72; i++) { // la foudre : un trait brisé, du ciel au sol
+      const [leg, u] = [Math.floor(i / 8), (i % 8) / 8];
+      const bend = (n: number, k: number) => (n ? 2.2 * (noise(s.id * k + n) - 0.5) : 0);
+      this.puff(s.tx + bend(leg, 7) * (1 - u) + bend(leg + 1, 7) * u, i * 0.2, s.ty + bend(leg, 3) * (1 - u) + bend(leg + 1, 3) * u, 0.24, i % 8 ? 0 : 0.2);
+    }
+    return shade;
   }
   /** Une nappe : son bord exact, un fond qui pâlit quand elle s'en va, et des bulles qui montent et crèvent. */
   private pool(s: Shot, shade: number, hue: number): number {

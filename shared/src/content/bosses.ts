@@ -45,7 +45,10 @@ export interface BossAttack {
   /** Il bondit de `by` mètres devant lui (négatif : en arrière) entre `from` et `to`. `aside` : de côté, une fois à gauche, une fois à droite. */
   leap?: { from: number; to: number; by: number; aside?: boolean };
   /** De petits bonds vers sa cible, un par période : il se pose à `reach` m d'elle (de centre à centre), sans dépasser `max` m/s. */
-  hops?: { spans: [number, number][]; reach: number; max: number };
+  /** `reach` négatif et `through` : il traverse sa cible et la dépasse d'autant. `turn` : entre deux bonds il se retourne à cette vitesse (rad/s), aussi loin qu'il faut. */
+  hops?: { spans: [number, number][]; reach: number; max: number; through?: boolean; turn?: number };
+  /** Il rôde de `from` à `to` : il tourne autour de sa cible à `speed` m/s, entre ces deux distances (m), une fois par la gauche, une fois par la droite. */
+  prowl?: { from: number; to: number; keep: [number, number]; speed: number };
   /** Si aucun chasseur n'a été touché par le dernier coup à l'instant `at`, cette attaque-là, sans danger, prend la suite. */
   plants?: { at: number; to: string };
   /** Qui prend ce coup est ramené à cette distance (m) de son centre, au lieu d'être repoussé. Il sait qu'il l'a eu : voir `Link.caught`. Une garde l'empêche. */
@@ -54,10 +57,12 @@ export interface BossAttack {
   swell?: { from: number; to: number; share: number; into: string; weak?: string };
   /** Ses braises (`drop`) laissent une nappe là où elles tombent. */
   spill?: boolean;
-  /** Une fois cette partie cassée, cette attaque ne laisse plus de nappe. */
+  /** Une fois cette partie cassée, cette attaque ne laisse plus ni nappe ni éclair. */
   dry?: string;
   /** Les nappes qu'il laisse au sol (shots.ts) : à quel instant, à quelle distance (m), de quel côté (radians, > 0 = à sa gauche). */
   pools?: { at: number; d: number; a: number }[];
+  /** Les éclairs en retard (shots.ts) : où il marque le sol, comme `pools`. */
+  bolts?: { at: number; d: number; a: number }[];
   /** Il ne la tente qu'à partir de ce nombre de rages : le combat change d'acte. */
   after?: number;
   /** En l'air de `from` à `to` : il survole sa cible jusqu'à `lock`, à `speed` m/s ; `ahead` = où il tombe devant lui (modèle). */

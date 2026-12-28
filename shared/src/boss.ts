@@ -29,6 +29,7 @@ const PARRY_FILL = 0.15; // part de la jauge d'étourdissement que remplit une g
 const DUEL_TURN = 7; // rad/s
 const PARRY_EXTRA = 1100; // une garde parfaite ouvre au moins d'autant (ms) plus longtemps que le repos de l'attaque
 const CRASH = 0.6; // de biais (plus de 53°), il glisse le long du mur au lieu de s'y assommer
+const PROFILE = 1; // rad : quand il rôde, son corps s'écarte d'autant de sa cible
 const REEL_SLIDE = 380; // ms pendant lesquelles il glisse en arrière
 
 export interface Boss {
@@ -125,7 +126,8 @@ export function clipTime(attack: BossAttack, time: number): number {
 
 export const flying = (b: Boss): boolean => Boolean(b.attack?.flight && b.time >= b.attack.flight.from && b.time < b.attack.flight.to);
 /** Il fonce : son corps ne repousse plus, il passe. */
-export const rushing = (b: Boss): boolean => Boolean(b.attack?.rush && b.time >= b.attack.rush.from && b.time < b.attack.rush.to + b.attack.rush.skid) || leaping(b);
+export const rushing = (b: Boss): boolean => Boolean(b.attack?.rush && b.time >= b.attack.rush.from && b.time < b.attack.rush.to + b.attack.rush.skid) || leaping(b)
+  || Boolean(b.attack?.hops?.through && b.attack.hops.spans.some(([from, to]) => b.time >= from && b.time < to));
 /** Il bondit d'un appui à l'autre. */
 export const leaping = (b: Boss): boolean => Boolean(b.attack?.leap && b.time >= b.attack.leap.from && b.time < b.attack.leap.to);
 /** Numéro du passage qui touche en ce moment, ou -1. */
@@ -298,10 +300,10 @@ function launch(b: Boss, from: BossAttack, volley: Volley, prey: Prey[]): void {
     drop(p.x + Math.sin(a) * d, p.y + Math.cos(a) * d);
   }
 }
-/** Une nappe au sol, dans l'arène. */
-function puddle(b: Boss, from: string, x: number, y: number): void {
+/** Une nappe au sol, ou la marque d'un éclair, dans l'arène. */
+function lay(b: Boss, kind: 'pool' | 'bolt', from: string, x: number, y: number): void {
   const k = Math.min(1, (ARENA - 1) / (Math.hypot(x, y) || 1));
-  b.shots.push({ id: ++b.shotId, from, kind: 'pool', x: b.x, y: b.y, tx: x * k, ty: y * k, age: 0 });
+  b.shots.push({ id: ++b.shotId, from, kind, x: b.x, y: b.y, tx: x * k, ty: y * k, age: 0 });
 }
 /** Fait avancer ce qui est en l'air. */
 export function tickShots(b: Boss, ms: number): void {
@@ -309,7 +311,7 @@ export function tickShots(b: Boss, ms: number): void {
     s.age += ms;
     if (s.kind !== 'drop' || s.age < DROP.fallMs || s.age - ms >= DROP.fallMs) continue;
     const from = b.sheet.attacks.find((a) => a.id === s.from);
-    if (from?.spill && !(from.dry && isBroken(b, from.dry))) puddle(b, from.id, s.tx, s.ty);
+    if (from?.spill && !(from.dry && isBroken(b, from.dry))) lay(b, 'pool', from.id, s.tx, s.ty);
   }
   b.shots = b.shots.filter((s) => !shotOver(s));
 }
@@ -401,7 +403,20 @@ export function moveBoss(b: Boss, prey: Prey[], ms: number, auto = true): void {
       if (b.time - ms < hop[0]) b.dash = clamp((distance - a.hops!.reach) / ((hop[1] - hop[0]) / 1000), 0, a.hops!.max); // il mesure son bond en partant
       b.x += Math.sin(b.facing) * b.dash * dt;
       b.y += Math.cos(b.facing) * b.dash * dt;
+      if (a.hops!.through) b.walking = b.dash;
       hem(b);
+    }
+    if (a.prowl && target && b.time >= a.prowl.from && b.time < a.prowl.to) { // le corps presque de profil, la tête sur sa cible
+      const { from, to, keep: [near, far], speed } = a.prowl;
+      const side = b.serial % 2 ? 1 : -1;
+      const drift = clamp((distance - (near + far) / 2) / ((far - near) / 2), -1, 1); // trop loin, il se rapproche en tournant ; trop près, l'inverse
+      const way = want + side * (Math.PI / 2 - 0.7 * drift);
+      const pace = speed * Math.min(1, (b.time - from) / 200, (to - b.time) / 200) * dt;
+      b.x += Math.sin(way) * pace;
+      b.y += Math.cos(way) * pace;
+      hem(b);
+      b.facing = turnToward(b.facing, want + side * PROFILE, 1.375 * b.sheet.turn * dt);
+      return;
     }
     if (a.rush && rushing(b)) {
       const { to, skid } = a.rush;
@@ -425,9 +440,10 @@ export function moveBoss(b: Boss, prey: Prey[], ms: number, auto = true): void {
       b.dash = clamp((distance + past) / ((to - from + skid / 2) / 1000), min, max);
     }
     const flight = flying(b) ? a.flight : undefined;
-    const cap = flight ? undefined : b.sheet.gait?.aim; // au sol, il ne peut pas suivre plus loin sans bouger les pattes
+    const quick = a.hops?.turn;
+    const cap = flight || a.prowl || quick ? undefined : b.sheet.gait?.aim; // au sol, il ne peut pas suivre plus loin sans bouger les pattes
     const aim = cap ? b.held + clamp(angleDiff(want, b.held), -cap, cap) : want;
-    if (!flight || distance > 4) b.facing = turnToward(b.facing, aim, 1.375 * b.sheet.turn * dt); // presque à la verticale : il ne pivote plus
+    if (!flight || distance > 4) b.facing = turnToward(b.facing, aim, (quick ?? 1.375 * b.sheet.turn) * dt); // presque à la verticale : il ne pivote plus
     if (flight && b.time < flight.lock) {
       const gx = seen.x - Math.sin(b.facing) * flight.ahead * b.size - b.x;
       const gy = seen.y - Math.cos(b.facing) * flight.ahead * b.size - b.y;
@@ -522,7 +538,7 @@ export function tickAttack(b: Boss, ms: number, prey: Prey[] = []): boolean {
   if (b.attack.active.some(([, to]) => before < to && b.time >= to)) b.held = b.facing; // il se replace entre deux morsures
   for (const v of b.attack.shoots?.volleys ?? []) if (before < v.at && b.time >= v.at) launch(b, b.attack, v, prey);
   const { plants, grabs, dry } = b.attack;
-  for (const { at, d, a } of b.attack.pools ?? []) if (before < at && b.time >= at && !(dry && isBroken(b, dry))) puddle(b, b.attack.id, b.x + Math.sin(b.facing + a) * d, b.y + Math.cos(b.facing + a) * d);
+  for (const kind of ['pool', 'bolt'] as const) for (const { at, d, a } of b.attack[`${kind}s`] ?? []) if (before < at && b.time >= at && !(dry && isBroken(b, dry))) lay(b, kind, b.attack.id, b.x + Math.sin(b.facing + a) * d, b.y + Math.cos(b.facing + a) * d);
   if (grabs && b.time >= b.attack.active.at(-1)![0]) { // il s'en prend à celui qu'il a attrapé
     const caught = prey.find((p) => p.alive && p.reeling);
     if (caught && !b.scored) Object.assign(b, { scored: true, target: caught.id });

@@ -731,7 +731,7 @@ Demandé le 26/12/2026 : un cheval pour aller plus vite au bourg et au combat, e
 
 ## REVUE DES MONSTRES, UN PAR UN
 Demandé le 26/12/2026 : des monstres couchés sur l'horizontale (on peut frapper partout), plus rapides, qui enchaînent ; une annonce d'environ 1 s convient, mais la frappe doit être foudroyante.
-La Vouivre est le MODÈLE des autres : posture, temps et suites sont à reprendre pour les suivants (ordre décidé le 27/12 : par rang ; Minotaure, Cocatrix et Crapaud faits, puis le rang 2 ; Béhémoth à la fin).
+La Vouivre est le MODÈLE des autres : posture, temps et suites sont à reprendre pour les suivants (ordre décidé le 27/12 : par rang ; Minotaure, Cocatrix, Crapaud et Tigre faits, puis le reste du rang 2 ; Béhémoth à la fin).
 
 ### La Vouivre (EN LIGNE le 26/12/2026, EN ATTENTE d'avis)
 - **Ce qu'on reprend de Monster Hunter** (les idées, pas les chiffres : aucune page lue ne donne de durées) : corps horizontal, tête accessible mais dangereuse ; annonce claire puis coup très court ; charges répétées avec une
@@ -784,6 +784,18 @@ Idée : un glouton à l'affût. Tassé, presque immobile, il te suit des yeux pu
   robot `rang` : 4 min 07 en moyenne (3 min 05 à lance, jusqu'à 5 min 02 à l'épée), 16 victoires sur 16. Points de vie 10 700 (11 600).
 - Le robot ne cherche pas à crever le ventre : il y arrive de 0 à 6 fois par combat. La ruade est rare, il se retourne le plus souvent.
 - `PROTOCOL` 29.
+
+### Le Tigre-foudre (codé le 28/12/2026 sur la branche, pas encore en ligne)
+Idée : le chasseur, c'est lui. Il rampe, la tête plus basse que les épaules, rôde, puis tout part d'un coup.
+- 12 attaques (5 avant) : coup de patte, double griffe, sabres, sabres retenus (même départ, 0,7 s plus tard), pas de côté, fouet de queue (il se retourne en fauchant), saut arrière et rôdeur (sans dégâts),
+  ruée éclair (22 à 70 m/s), bond foudroyant, crinière d'orage (rare), chasse à l'orage (trois ruées croisées, après la première rage).
+- **L'éclair en retard** (`bolts`) : sabres, pas de côté, bond et ruées marquent le sol ; 1 s après, la foudre y tombe (14 dégâts, on bronche sans tomber). On en sort en marchant, arme lourde sortie.
+- **Le rôdeur** (`prowl` + `swell`) : 1,5 s à tourner autour de sa cible, entre 8 et 13 m, d'un côté puis de l'autre. Lui prendre 0,8 % de ses points de vie de départ le fait trébucher (2,7 s ouvert). En coop, les dégâts de tous s'ajoutent.
+- Suites : 2 coups au plus au calme, 4 en rage. Sabres brisés : plus de sabres retenus. Queue tranchée : plus d'éclair en retard, fouet seulement de très près.
+- Mesures : 17,6 et 22,9 coups/min au calme et en rage (avant 15,4 et 18,3, même simulation) ; dégâts 14 à 32 ; tous les cas d'esquive réussis aux quatre armes, éclairs compris, 117 ms de marge au moins ;
+  robot `rang` : 3 min 42 en moyenne (avant 3 min 54), 16 victoires sur 16 ; lance 2 min 23, lames 3 min 35, arc 3 min 50, épée 5 min 02 (avant 3 min 35 à l'épée : c'est l'arme qui souffre le plus de sa vitesse). Points de vie 7 200 (9 100).
+- À l'épée, le robot ne fait presque jamais trébucher le rôdeur : il faut courir vers lui dès qu'il part. L'arc y arrive 3 fois par combat.
+- `PROTOCOL` 31.
 
 ## CARNET DE CHASSE (EN LIGNE le 26/12/2026, EN ATTENTE d'avis)
 Demandé : dans le jeu, tout ce que fait chaque monstre, illustré, ouvert une fois qu'on l'a vaincu ; et de quoi voir lesquels demandent le plus de travail.

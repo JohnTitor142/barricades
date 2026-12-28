@@ -140,6 +140,7 @@ try {
         // Dans combien de ms ce projectile est-il sur lui, s'il ne bouge pas ?
         const arrival = (x) => {
           if (x.kind === 'pool') return Infinity; // une nappe ne s'esquive pas : on en sort
+          if (x.kind === 'bolt') return Math.hypot(pos.x - x.tx, pos.z - x.ty) < 2.8 ? 1000 - x.age : Infinity;
           if (x.kind === 'drop') return Math.hypot(pos.x - x.tx, pos.z - x.ty) < 2.8 ? 1300 - x.age : Infinity;
           const [dx, dz] = [pos.x - x.now.x, pos.z - x.now.y];
           const along = dx * x.tx + dz * x.ty;

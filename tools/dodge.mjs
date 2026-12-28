@@ -5,7 +5,7 @@
 import { createRequire } from 'node:module';
 import { createServer } from 'vite';
 import { BITES, BOSSES } from '../shared/src/content/bosses.ts';
-import { BALL } from '../shared/src/shots.ts';
+import { BALL, BOLT } from '../shared/src/shots.ts';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
 const REACTION = 250;
@@ -63,12 +63,14 @@ CASES[foe] ??= BOSSES[foe].attacks.flatMap((a) => {
   });
   // Une toupie qui avance : ses coups à la file, une roulade pour chacun.
   const row = (a.rush || a.hops) && a.active.length > 1 ? [6, 10].map((d) => ({ id: a.id, label: `ses ${a.active.length} coups de suite, ${d} m`, x: 0, z: d, series: a.active.map(([from]) => from), until: a.active.at(-1)[1] + 100 })) : [];
-  return shots.concat(row, a.active.flatMap(([from, to], pass) => { // une attaque peut frapper ET tirer
+  // L'éclair en retard : le signal est la marque au sol. Le coup qui la laisse ne compte pas : il est mesuré à part.
+  const bolts = (a.bolts ?? []).flatMap(({ at }, i) => spots([2, 5, 8, 12]).map(([x, z]) => ({ id: a.id, label: `éclair ${i + 1}, place (${x}, ${z})`, x, z, shot: i + 1, alone: true, spared: at + 200, signal: at, until: at + BOLT.waitMs + BOLT.burnMs + 20, auto: `${a.id} éclair` }))); // une seule de ses marques à portée suffit
+  return shots.concat(bolts, row, a.active.flatMap(([from, to], pass) => { // une attaque peut frapper ET tirer
     // Le signal : il a fini de viser pour ce coup, et le geste se reconnaît (450 ms avant, au plus tard).
     let aim = 0;
     for (let ms = pass ? a.active[pass - 1][1] : 0; ms < from; ms += 10) if (a.aims(ms)) aim = ms + 10;
     const signal = Math.max(aim, a.flight?.lock ?? 0, a.rush ? a.rush.from - 350 : from - 450);
-    return (a.rush && a.active.length === 1 ? [12, 20, 30].map((d) => [0, d]) : a.flight ? [[0, 3], [0, 15], [0, 25]] : spots([3, 6, 9, 12, 16])).map(([x, z]) => ({ id: a.id, label: `coup ${pass + 1}, place (${x}, ${z})`, x, z, pass, signal, until: a.rush ? Math.min(to + 40, signal + 3500) : Math.min(to, from + 1500) + 40, auto: `${a.id} ${pass + 1}` }));
+    return (a.rush && a.active.length === 1 ? [10, 12, 20, 30].map((d) => [0, d]) : a.flight ? [[0, 3], [0, 15], [0, 25]] : spots([3, 6, 9, 12, 16])).map(([x, z]) => ({ id: a.id, label: `coup ${pass + 1}, place (${x}, ${z})`, x, z, pass, signal, until: a.rush ? Math.min(to + 40, signal + 3500) : Math.min(to, from + 1500) + 40, auto: `${a.id} ${pass + 1}` }));
   }));
 });
 const cases = CASES[foe].filter((c) => !only || `${c.id} ${c.label}`.includes(only));
@@ -102,9 +104,10 @@ try {
         for (let t = 0; t < c.until + tick; t += tick) {
           if (press !== null && t >= press && t < press + tick) m.play({ roll: true, mx: dx, my: dz });
           else if (press !== null && t >= press + tick) m.play({});
-          if (c.pass && t < c.signal) m.hero.h.grace = 2; // les coups d'avant le renverseraient, et il serait intouchable pour celui qu'on mesure
+          if ((c.pass && t < c.signal) || t < c.spared) m.hero.h.grace = 2; // les coups d'avant le renverseraient, et il serait intouchable pour celui qu'on mesure
           m.step(tick);
-          if (c.shot) m.sim.shots = m.sim.shots.filter((s) => s.id >= base + c.shot - (c.fan ?? 0)); // sans les précédents : touché, on est intouchable un instant
+          if (!c.shot) m.sim.shots = m.sim.shots.filter((s) => s.kind !== 'bolt'); // la foudre du coup d'avant le rendrait intouchable
+          if (c.shot) m.sim.shots = m.sim.shots.filter((s) => (c.alone ? s.id === base + c.shot : s.id >= base + c.shot - (c.fan ?? 0))); // sans les précédents : touché, on est intouchable un instant
         }
         return c.shot ? m.state().burned.includes(base + c.shot) : m.state().touched.includes(c.pass);
       };
@@ -171,8 +174,9 @@ try {
         const windows = Object.entries({ 'vers lui': [-ux, -uz], 'en arrière': [ux, uz], 'à gauche': [-uz, ux], 'à droite': [uz, -ux] }).map(([name, [dx, dz]]) => {
           let len = 0;
           let best = [0, 0];
-          for (let t = c.signal + reaction; t <= c.until; t += tick) {
-            len = run(c, t, dx, dz) ? 0 : len + tick;
+          const step = c.alone ? 5 * tick : tick; // une seconde pour quitter la marque : inutile d'essayer chaque image
+          for (let t = c.signal + reaction; t <= c.until; t += step) {
+            len = run(c, t, dx, dz) ? 0 : len + step;
             if (len > best[0]) best = [len, t];
           }
           return `${name} ${Math.round(best[0])}`;

@@ -8,7 +8,7 @@ import type { Ailment } from './content/elements.ts';
 import { type Steed, type SteedView, packSteed, unpackSteed, validSteed } from './steed.ts';
 import type { Hunter, Own } from './tally.ts';
 
-export const PROTOCOL = 29;
+export const PROTOCOL = 31;
 
 /** Ce que les autres voient de mon chasseur, en tableau pour rester court (30 fois par seconde). */
 export type Pose = [x: number, y: number, facing: number, hp: number, stamina: number, drawn: number, action: number, t: number, move: string,
@@ -67,7 +67,7 @@ export type ToServer =
   | { t: 'ping'; at: number };
 /** Un projectile, en tableau lui aussi ; age à l'heure `clock`. */
 export type PackedShot = [id: number, from: string, kind: number, x: number, y: number, tx: number, ty: number, age: number];
-const KINDS: Shot['kind'][] = ['ball', 'drop', 'pool'];
+const KINDS: Shot['kind'][] = ['ball', 'drop', 'pool', 'bolt'];
 export const packShot = (s: Shot): PackedShot => [s.id, s.from, KINDS.indexOf(s.kind), round(s.x), round(s.y), Math.round(s.tx * 1e4) / 1e4, Math.round(s.ty * 1e4) / 1e4, Math.round(s.age)];
 export const unpackShot = ([id, from, kind, x, y, tx, ty, age]: PackedShot, late: number): Shot => ({ id, from, kind: KINDS[kind], x, y, tx, ty, age: age + late });
 

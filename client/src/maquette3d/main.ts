@@ -20,7 +20,7 @@ import { type Ailment, auraOf, isElement } from '../../../shared/src/content/ele
 import { showAilments, showFlare, wisps } from './alterations.ts';
 import { COOP, bodyPush, shoveOf, shoveTaken } from '../../../shared/src/coop.ts';
 import { type Member, type ToClient, type World, isStruck, pack, unpackShot } from '../../../shared/src/protocol.ts';
-import { DROP, POOL, shotAt, shotOver } from '../../../shared/src/shots.ts';
+import { BOLT, DROP, POOL, shotAt, shotOver } from '../../../shared/src/shots.ts';
 import { gauge, needed, stunned } from '../../../shared/src/stagger.ts';
 import { LEATHER, type Worn, kitOf } from '../../../shared/src/content/armor.ts';
 import { type Cut, carve, fleshOf, claim, gemsOf, lucky, owed, wear as equip } from '../../../shared/src/loot.ts';
@@ -166,7 +166,7 @@ class Actor {
     const { attack, facing } = this.sim;
     const spinning = angleDiff(facing, this.heading) / dt;
     this.heading = facing;
-    const calm = !attack && !this.sim.reel && !helpless(this.sim) && this.sim.hp > 0;
+    const calm = (!attack || Boolean(attack.prowl)) && !this.sim.reel && !helpless(this.sim) && this.sim.hp > 0;
     const look = calm ? clamp(target, -1.25, 1.25) : 0;
     this.look += (look - this.look) * (1 - Math.exp(-dt / (calm ? 0.16 : 0.07)));
     this.trail += ((calm ? clamp(-0.4 * spinning, -0.75, 0.75) : 0) - this.trail) * (1 - Math.exp(-dt / (calm ? 0.22 : 0.07)));
@@ -1154,9 +1154,9 @@ async function start(): Promise<void> {
     for (const s of sim.shots) {
       if (s.kind === 'pool') continue;
       const p = shotAt(s);
-      if (s.kind === 'drop' && s.age >= DROP.fallMs && !landed.has(s.id)) {
+      if ((s.kind === 'drop' || s.kind === 'bolt') && s.age >= (s.kind === 'drop' ? DROP.fallMs : BOLT.waitMs) && !landed.has(s.id)) {
         landed.add(s.id);
-        volumes.blast({ x: p.x, z: p.y }, DROP.r, true, flameOf(s.from));
+        volumes.blast({ x: p.x, z: p.y }, p.r, true, s.kind === 'bolt' ? 'foudre' : flameOf(s.from));
         sound.play('feu_choc', { at: { x: p.x, z: p.y } });
         if (Math.hypot(p.x - hero.pos.x, p.y - hero.pos.z) < 9) shake = Math.max(shake, 120);
       }
@@ -1171,7 +1171,8 @@ async function start(): Promise<void> {
       burned.add(s.id);
       if (attack?.id === s.from) touched.add(1000 + s.id);
       if (s.kind === 'ball') { volumes.blast({ x: hero.pos.x, y: 1.2, z: hero.pos.z }, 1.5, false, flameOf(s.from)); sound.play('feu_choc', { at: hero.pos }); }
-      hurt(sim.sheet.attacks.find((a) => a.id === s.from)!);
+      const from = sim.sheet.attacks.find((a) => a.id === s.from)!;
+      hurt(s.kind === 'bolt' ? { ...from, damage: BOLT.damage, fells: undefined, push: undefined, grabs: undefined } : from); // la foudre ne fait que broncher
     }
   }
 
@@ -2753,7 +2754,7 @@ async function start(): Promise<void> {
     showAilments($('ailments'), over === 'won' ? null : ailingView(boss.sim.ailing, (kind: Ailment) => boss.sim.sheet.frail[kind], toughness(boss.sim)));
     const heat = attack?.heats?.find((t) => time < t + 60);
     const jaw = boss.foe.model.scene.getObjectByName('jaw')!.localToWorld(new THREE.Vector3(0, 1.3, 0));
-    fire.draw(boss.sim.shots.filter((s) => !burned.has(s.id) || s.kind === 'drop'), attack?.jet && window(time) >= 0 ? burning : [],
+    fire.draw(boss.sim.shots.filter((s) => !burned.has(s.id) || s.kind !== 'ball'), attack?.jet && window(time) >= 0 ? burning : [],
       heat === undefined ? 0.45 * ember : Math.max(0.45 * ember, 1 - Math.max(0, heat - time) / 380), jaw, performance.now(), gashSpots, flameOf, attack?.flame ?? 'feu');
     gashes.draw(gashSpots, gash.left, gash.sore, boss.sim.sheet.wound?.openMs ?? 1, performance.now());
     arrows.draw(camera.quaternion);

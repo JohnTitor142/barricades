@@ -2,18 +2,19 @@
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { ARENA, type Boss, type Prey, beginAttack, bodyRadius, createBoss, hurtBoss, moveBoss, tickAttack, tickShots } from '../src/boss.ts';
+import { ARENA, type Boss, type Prey, beginAttack, bodyRadius, createBoss, hurtBoss, moveBoss, rushing, tickAttack, tickShots } from '../src/boss.ts';
 import { ARMS } from '../src/content/arsenal.ts';
 import { type BossAttack, BOSSES } from '../src/content/bosses.ts';
 import { MATERIALS, gemOf } from '../src/content/materials.ts';
 import { COCATRIX } from '../src/content/monstres/cocatrix.ts';
 import { CRAPAUD } from '../src/content/monstres/crapaud.ts';
 import { MINOTAURE } from '../src/content/monstres/minotaure.ts';
+import { TIGRE } from '../src/content/monstres/tigre.ts';
 import { MONSTRES } from '../src/content/monstres/index.ts';
 import { WEAPONS } from '../src/content/weapons.ts';
 import { angleDiff } from '../src/math.ts';
 import { packShot, unpackShot } from '../src/protocol.ts';
-import { POOL, type Shot, shotAt } from '../src/shots.ts';
+import { BOLT, POOL, type Shot, shotAt } from '../src/shots.ts';
 import { corrode, createSlayer } from '../src/slayer.ts';
 
 const ASSETS = new URL('../../client/src/maquette3d/assets/', import.meta.url);
@@ -317,6 +318,105 @@ test('Crapaud : au calme deux coups au plus, en rage jusqu’à quatre ; couronn
         if (b.attack && b.serial !== last) {
           last = b.serial;
           assert.notEqual(b.attack.id, 'retenue');
+          best = Math.max(best, b.step + 1);
+        }
+        tickAttack(b, ms, p);
+        tickShots(b, ms);
+      }
+    }
+    assert.equal(best, angry ? 4 : 2);
+  }
+});
+
+/** Une attaque du Tigre menée jusqu'au bout, sans la suivante. */
+function tiger(id: string, p: Prey, each: (b: Boss) => void = () => {}, serial = 0): { b: Boss; seen: string[] } {
+  const ms = 1000 / 60;
+  const b = createBoss(TIGRE.sheet, 4);
+  Object.assign(b, { x: 0, y: 0, facing: 0, target: p.id, serial });
+  beginAttack(b, id);
+  b.keep = 1;
+  const seen: string[] = [];
+  for (let t = 0; t < 9000 && (b.attack || b.shots.length); t += ms) {
+    if (b.attack && seen.at(-1) !== b.attack.id) seen.push(b.attack.id);
+    moveBoss(b, [p], ms, false);
+    tickAttack(b, ms, [p]);
+    tickShots(b, ms);
+    each(b);
+  }
+  return { b, seen };
+}
+
+test('Tigre : l’éclair en retard tombe 1 s après, là où il a frappé ; queue tranchée, plus jamais', () => {
+  for (const a of TIGRE.sheet.attacks.filter((x) => x.bolts)) for (const cut of [0, 1]) {
+    const marks = new Map<number, { x: number; y: number; live: number }>();
+    tiger(a.id, { id: 1, x: 0, y: 12, alive: true }, (b) => {
+      b.wear['queue'] = cut;
+      for (const s of b.shots) {
+        const at = shotAt(s);
+        const mark = marks.get(s.id) ?? { x: at.x, y: at.y, live: Infinity };
+        assert.deepEqual([at.x, at.y, at.r], [mark.x, mark.y, BOLT.r], 'son cercle ne bouge pas');
+        if (at.live) mark.live = Math.min(mark.live, s.age);
+        marks.set(s.id, mark);
+      }
+    });
+    assert.equal(marks.size, cut ? 0 : a.bolts!.length, a.id);
+    for (const { live } of marks.values()) assert.ok(live >= BOLT.waitMs && live < BOLT.waitMs + 20);
+  }
+  assert.ok((BOLT.waitMs - 250) * 0.0042 > BOLT.r + 0.3, 'arme lourde sortie, on en sort en marchant');
+  const shot: Shot = { id: 3, from: 'sabres', kind: 'bolt', x: 1, y: 2, tx: 3, ty: 4, age: 700 };
+  assert.deepEqual(unpackShot(JSON.parse(JSON.stringify(packShot(shot))), 100), { ...shot, age: 800 });
+});
+
+test('Tigre : il rôde autour de sa cible sans s’en approcher, d’un côté puis de l’autre, et finit de face', () => {
+  const p: Prey = { id: 1, x: 0, y: 12, alive: true };
+  const sides = [0, 1].map((serial) => {
+    const { b } = tiger('rodeur', p, (x) => { const d = Math.hypot(x.x - p.x, x.y - p.y); assert.ok(d > 7.5 && d < 13.5, `${d}`); }, serial);
+    assert.ok(Math.abs(angleDiff(Math.atan2(p.x - b.x, p.y - b.y), b.facing)) < 0.3, 'de face');
+    return angleDiff(Math.atan2(b.x - p.x, b.y - p.y), Math.PI);
+  });
+  assert.ok(Math.abs(sides[0]) > 0.6 && Math.abs(sides[1]) > 0.6 && sides[0] * sides[1] < 0, sides.join());
+});
+
+test('Tigre : assez frappé pendant qu’il rôde, il trébuche et reste ouvert deux secondes', () => {
+  const need = TIGRE.sheet.attacks.find((a) => a.id === 'rodeur')!.swell!.share;
+  const falls = (share: number, at: number): boolean => {
+    let done = false;
+    return tiger('rodeur', { id: 1, x: 0, y: 12, alive: true }, (b) => { if (!done && b.time >= at) { done = true; hurtBoss(b, share * b.full, 1); } }).seen.includes('trebuche');
+  };
+  assert.equal(falls(need * 1.05, 900), true);
+  assert.equal(falls(need * 0.9, 900), false);
+  assert.equal(falls(need * 1.05, 2000), false, 'il attaque déjà');
+  assert.ok(TIGRE.sheet.attacks.find((a) => a.id === 'trebuche')!.total >= 2000);
+});
+
+test('Tigre : trois ruées croisées, il traverse sa cible à chaque fois sans que son corps la repousse', () => {
+  const p: Prey = { id: 1, x: 0, y: 15, alive: true };
+  const spans = TIGRE.sheet.attacks.find((a) => a.id === 'orage')!.hops!.spans;
+  const past: number[] = [];
+  let from: { x: number; y: number } | null = null;
+  tiger('orage', p, (b) => {
+    const now = b.attack && spans.some(([a, z]) => b.time >= a && b.time < z);
+    if (now) { assert.equal(rushing(b), true); from ??= { x: b.x - p.x, y: b.y - p.y }; }
+    else if (from) { past.push((from.x * (b.x - p.x) + from.y * (b.y - p.y)) / Math.hypot(from.x, from.y)); from = null; }
+  });
+  assert.equal(past.length, 3);
+  for (const d of past) assert.ok(d < -4, `il s’arrête à ${d} m`);
+});
+
+test('Tigre : au calme deux coups au plus, en rage jusqu’à quatre ; sabres brisés, plus de feinte', () => {
+  const ms = 1000 / 60;
+  for (const angry of [false, true]) {
+    let best = 0;
+    for (const seed of [7, 8, 9]) {
+      const b = createBoss(TIGRE.sheet, seed);
+      for (let t = 0, last = 0; t < 180_000; t += ms) {
+        b.wear['tête'] = 1;
+        Object.assign(b, angry ? { rage: true, mood: 1e9, bouts: 3 } : {});
+        const p = [{ id: 1, x: 7 * Math.sin(t / 3000), y: 7 * Math.cos(t / 3000), alive: true }];
+        moveBoss(b, p, ms);
+        if (b.attack && b.serial !== last) {
+          last = b.serial;
+          assert.notEqual(b.attack.id, 'retenus');
           best = Math.max(best, b.step + 1);
         }
         tickAttack(b, ms, p);
