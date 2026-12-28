@@ -78,13 +78,16 @@ READY = LEVEL | SHIELD
 hero = Hero(BONES, IK, {'lance': ('', STOW, {'R': 0}), 'shield': ('S', STOW_S, {'L': -0.03})}, {'lance': (3.35, 0.08)}, **READY)
 pose, clip, keyed = hero.pose, hero.clip, hero.keyed
 hero.travel(); hero.carving(); hero.spells()
-FEET = dict(foot_L=(0.08,-0.26,0), foot_R=(-0.1,0.26,0), heel_L=0, heel_R=0); STANCE = FEET | dict(roll=0, root=(0,0,0), hips=(0,0.02,-0.12), chest=8, pitch=0, twist=-16, yaw=-8, head=0)
-clip('guard', 2400, lambda t: pose(t, **STANCE | dict(hips=(0,0.02,-0.12+0.015*wave(t,2400)), el=8+2*wave(t,2400,0.1)), wind=6), 4)
-clip('carry', 720, lambda t: hero.run(t, 720, 0.42, 0.18, 12, 6, grip=(-0.38,-0.02,-0.48+0.03*wave(t,360)), el=16+3*wave(t,360), flow=14, wind=8))
+FEET = dict(foot_L=(0.1,-0.36,0), foot_R=(-0.12,0.32,0), heel_L=0, heel_R=0); STANCE = FEET | dict(roll=0, root=(0,0,0), hips=(0,0.06,-0.24), chest=14, pitch=0, twist=-16, yaw=-8, head=0)
+clip('guard', 2400, lambda t: pose(t, **STANCE | dict(hips=(0,0.06,-0.24+0.025*wave(t,2400)), el=8+2*wave(t,2400,0.1)), wind=6), 4)
+clip('carry', 720, lambda t: hero.run(t, 720, 0.5, 0.28, 22, 9, grip=(-0.38,-0.02,-0.48+0.03*wave(t,360)), el=16+3*wave(t,360), flow=14, wind=8))
 # en garde : ramassé derrière l'écu, la lance posée sur son bord
-WALL = dict(gripS=(0.1,-0.5,-0.42), azS=0, elS=4, grip=(-0.42,0.06,-0.2), az=6, el=14, hips=(0,0.06,-0.28), chest=20, pitch=0, twist=-6, yaw=-4, head=4, foot_L=(0.08,-0.3,0), foot_R=(-0.12,0.34,0), heel_L=0, heel_R=14)
-clip('block', 1200, lambda t: pose(t, **WALL | dict(hips=(0,0.06,-0.28+0.012*wave(t,1200))), wind=5), 4)
-clip('block_walk', 760, lambda t: pose(t, **WALL | stride(t, 760, 0.24, 0.1) | dict(hips=(0,0.02,-0.26+0.03*abs(wave(t,760)))), wind=7))
+WALL = dict(gripS=(0.1,-0.5,-0.42), azS=0, elS=4, grip=(-0.42,0.06,-0.2), az=6, el=14, hips=(0,0.08,-0.44), chest=32, pitch=4, twist=-12, yaw=-8, head=-6, root=(0,0,0), foot_L=(0.1,-0.42,0), foot_R=(-0.16,0.48,0), heel_L=0, heel_R=26)
+clip('block', 1200, lambda t: pose(t, **WALL | dict(hips=(0,0.08,-0.44+0.02*wave(t,1200))), wind=5), 4)
+clip('block_walk', 760, lambda t: pose(t, **WALL | stride(t, 760, 0.24, 0.1) | dict(hips=(0,0.04,-0.4+0.05*abs(wave(t,760)))), wind=7))
+# coup bloqué : l'écu lui rentre dans l'épaule, il glisse campé sur ses talons ; garde parfaite : il chasse le coup vers le haut, tout le corps derrière l'écu
+keyed('block_hit', 420, [(0, WALL), (50, dict(gripS=(0.12,-0.26,-0.32), elS=20, azS=-10, hips=(0,0.3,-0.5), chest=44, twist=16, head=12, foot_L=(0.1,-0.5,0.08), heel_L=-20, heel_R=0)), (190, dict(hips=(0,0.26,-0.56), foot_L=(0.1,-0.46,0))), (420, WALL)], flow=-34, wind=14)
+keyed('parry', 360, [(0, WALL), (40, dict(hips=(0,0.12,-0.52), chest=40)), (110, dict(gripS=(0.2,-0.62,0.16), elS=46, azS=30, hips=(0,-0.2,-0.12), chest=-14, pitch=6, twist=30, yaw=14, head=0, foot_L=(0.1,-0.6,0), heel_R=50)), (190, {}), (360, WALL)], flow=30, wind=14)
 keyed('sheathe', 500, [(0, READY | STANCE), (180, dict(grip=(-0.3,0.0,0.2), el=70, gripS=(0.4,-0.1,-0.2), azS=80)), (400, dict(held=0, heldS=0)), (430, {}), (500, dict(grab_R=0, grab_L=0, chest=2, twist=0, yaw=0))], wind=6)
 hero.rolls(440, dict(grip=(-0.32,-0.2,-0.4), az=-90, el=0, gripS=(0.1,-0.46,-0.3), azS=0)); hero.falls({}, (READY, dict(el=30, azS=70), READY))
 

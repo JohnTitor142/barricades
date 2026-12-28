@@ -122,7 +122,7 @@ export class Chasseur {
     for (const name of ['winded', 'winded_drawn']) { this.actions.set(`${name}_legs`, only(name, true)); this.actions.set(name, only(name, false)); }
     for (const clip of clips) if (clip.name.endsWith('_walk') && clip.name !== 'block_walk') this.actions.set(clip.name, only(clip.name, false)); // il tire en marchant
     for (const [id, m] of Object.entries(weapon.moves)) if (m.walk) this.get(`${id}_walk`);
-    for (const name of ['idle', 'guard', 'run', 'sprint', 'carry', 'roll', 'roll_drawn', 'hurt', 'hurt_drawn', 'dead', 'cast', 'cast_drawn', 'vault', 'vault_drawn', 'stumble', 'stumble_drawn', 'winded', 'winded_drawn', 'felled', 'felled_drawn', ...(weapon.guard ? ['block', 'block_walk', 'carve'] : [])]) this.get(name);
+    for (const name of ['idle', 'guard', 'run', 'sprint', 'carry', 'roll', 'roll_drawn', 'hurt', 'hurt_drawn', 'dead', 'cast', 'cast_drawn', 'vault', 'vault_drawn', 'stumble', 'stumble_drawn', 'winded', 'winded_drawn', 'felled', 'felled_drawn', ...(weapon.guard ? ['block', 'block_walk', 'block_hit', 'parry', 'carve'] : [])]) this.get(name);
     for (const [id, m] of Object.entries(weapon.moves)) { // un clip dont la durée ne colle pas serait joué de travers
       for (const name of [id, `${id}_full`, `${id}_walk`, `${id}_full_walk`]) {
         if (name !== id && !this.actions.has(name)) continue;
@@ -215,10 +215,20 @@ export class Chasseur {
     const walking = (h.action === 'idle' || h.action === 'sheathe' || h.action === 'drink' || h.action === 'winded') && this.moving;
     const angle = h.steed && (on || h.action === 'mount') ? h.steed.facing : walking ? Math.atan2(my, mx) : h.action === 'hurt' || h.action === 'felled' || h.action === 'dead' ? Math.atan2(-h.dirY, -h.dirX) : h.facing;
     const gap = Math.PI / 2 - angle - this.facing;
-    this.facing += Math.max(-0.35, Math.min(0.35, Math.atan2(Math.sin(gap), Math.cos(gap))));
+    const turned = Math.max(-0.35, Math.min(0.35, Math.atan2(Math.sin(gap), Math.cos(gap))));
+    this.facing += turned;
+    const { sway } = this;
+    const pace = walking || (h.action === 'idle' && this.moving) ? (h.drawn ? 0.7 : sprint ? 1.3 : 1) : 0;
+    const push = h.action === 'idle' ? pace - sway.pace : 0; // il démarre ou il s'arrête
+    sway.pace += (pace - sway.pace) * 0.12;
+    Object.assign(sway, { wasSide: sway.side, wasFront: sway.front });
+    sway.side += ((pace ? Math.max(-0.3, Math.min(0.3, -turned * 2.6 * pace)) : 0) - sway.side) * 0.16;
+    sway.front += (0.24 * push - sway.front) * 0.3;
     this.animate(sprint);
   }
 
+  private jolt = { name: '', left: 0, slide: 0, riposte: 0 }; // le choc d'un coup bloqué ou d'une garde parfaite, joué par-dessus la garde
+  private sway = { side: 0, front: 0, wasSide: 0, wasFront: 0, pace: 0 }; // il penche dans ses virages, plonge au départ, se cabre à l'arrêt (radians)
   private coiled = false; // déjà ramassé pendant la préparation (charge gardée d'un coup à l'autre) : il ne se redresse pas pour se tasser de nouveau
   /** Le clip du coup en cours : bouton tenu, il se tasse palier après palier ; chargé, la frappe part de cette pose. En marchant, sans les jambes. */
   private gesture(): string {
@@ -234,11 +244,17 @@ export class Chasseur {
   private animate(sprint: boolean): void {
     const h = this.h;
     const suffix = h.drawn ? '_drawn' : '';
+    const { jolt } = this;
+    const shock = this.weapon.guard && h.action === 'guard' ? (h.riposte > jolt.riposte ? 'parry' : h.slide > jolt.slide ? 'block_hit' : '') : '';
+    if (shock) Object.assign(jolt, { name: shock, left: ticks(this.get(shock).getClip().duration * 1000) });
+    else jolt.left = h.action === 'guard' ? Math.max(0, jolt.left - 1) : 0;
+    Object.assign(jolt, { slide: h.slide, riposte: h.riposte });
     const name = h.action === 'attack' ? this.gesture() : ['roll', 'hurt', 'cast', 'vault', 'stumble', 'winded', 'felled'].includes(h.action) ? h.action + suffix
-      : h.action === 'guard' ? (this.moving ? 'block_walk' : 'block') : h.action !== 'idle' && h.action !== 'mount' ? h.action
+      : h.action === 'guard' ? (jolt.left ? jolt.name : this.moving ? 'block_walk' : 'block') : h.action !== 'idle' && h.action !== 'mount' ? h.action
       : this.moving ? (h.drawn ? 'carry' : sprint ? 'sprint' : 'run') : h.drawn ? 'guard' : 'idle';
     const next = this.get(name);
     const fade = h.action === 'attack' || h.action === 'hurt' || h.action === 'felled' || h.action === 'guard' ? 0.07 : 0.13;
+    if (shock && next === this.action) next.reset().play(); // encore un coup : le choc repart du début
     if (next !== this.action) {
       next.reset().setEffectiveWeight(1).play();
       if (this.action) next.crossFadeFrom(this.action, fade, false);
@@ -378,7 +394,9 @@ export class Chasseur {
   place(): void {
     blend(this.root.position, this.was, this.pos);
     this.root.position.y = this.rise.before + (this.rise.now - this.rise.before) * between.k;
-    this.root.rotation.y = this.facing;
+    const { sway } = this;
+    const mix = (a: number, b: number) => a + (b - a) * between.k;
+    this.root.rotation.set(mix(sway.wasFront, sway.front), this.facing, mix(sway.wasSide, sway.side), 'YXZ');
     const seat = this.seat.before + (this.seat.now - this.seat.before) * between.k;
     this.horse?.place(riding(this.h) ? this.root : null);
     if (seat) this.root.position.y += SADDLE * seat + (this.h.action === 'mount' ? 0.55 * Math.sin(Math.PI * seat) : 0) + (this.horse?.bob ?? 0) * seat;
