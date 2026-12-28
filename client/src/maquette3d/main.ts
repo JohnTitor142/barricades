@@ -11,10 +11,10 @@ import { BOW } from '../../../shared/src/content/bow.ts';
 import { DEG, SLAYER } from '../../../shared/src/content/weapon.ts';
 import { COATS, COAT_IDS, type Coat, coated, fromQuiver } from '../../../shared/src/content/coats.ts';
 import { ROAR, SLOTS, SPELLS, type Slot } from '../../../shared/src/content/spells.ts';
-import { canUse, lays, lobs, type SlayerInput, airborne, blade, canCast, carves, chargeLevel, corrode, currentHit, feed, feedSweet, grazeSlayer, hurtSlayer, moveOf, noInput, options, riding, roars, canDrink, slayerInvincible, slayerPhase, sweep, weariness, winDuel, canLoad, dry, earn, nextCoat } from '../../../shared/src/slayer.ts';
+import { canUse, lays, lobs, petrify, type SlayerInput, airborne, blade, canCast, carves, chargeLevel, corrode, currentHit, feed, feedSweet, grazeSlayer, hurtSlayer, moveOf, noInput, options, riding, roars, canDrink, slayerInvincible, slayerPhase, sweep, weariness, winDuel, canLoad, dry, earn, nextCoat } from '../../../shared/src/slayer.ts';
 import { angleDiff, clamp, msOf, ticks } from '../../../shared/src/math.ts';
 import { DUEL } from '../../../shared/src/content/duel.ts';
-import { ARENA, type Boss, beginAttack, beginDuel, bodyRadius, clipTime, createBoss, enrage, flying as isFlying, hearRoar, helpless, hurtBoss, isBroken, moveBoss, paced, parry, pauseOf, repels, rushing, safeDistance, settleDuel, tickAttack, tickShots, toughness, twist } from '../../../shared/src/boss.ts';
+import { ARENA, type Boss, beginAttack, beginDuel, bodyRadius, clipTime, createBoss, damageOf, enrage, flying as isFlying, gazed, hearRoar, helpless, hurtBoss, isBroken, moveBoss, paced, parry, pauseOf, repels, rushing, safeDistance, settleDuel, tickAttack, tickShots, toughness, twist } from '../../../shared/src/boss.ts';
 import { CAPTURE, SMOKE, TOOLS, TRAP, TRAPS, type Tool, fullGear, toolName } from '../../../shared/src/content/traps.ts';
 import { setTrap, smokeSpot, throwSmoke, tickGear, trapped } from '../../../shared/src/gear.ts';
 import { type Ailing, ailingView, ailmentNeed, elementDamage, wakeFactor } from '../../../shared/src/ailments.ts';
@@ -22,7 +22,7 @@ import { type Ailment, auraOf, isElement } from '../../../shared/src/content/ele
 import { showAilments, showFlare, wisps } from './alterations.ts';
 import { COOP, bodyPush, shoveOf, shoveTaken } from '../../../shared/src/coop.ts';
 import { type Member, type ToClient, type World, isStruck, pack, unpackShot } from '../../../shared/src/protocol.ts';
-import { BOLT, DROP, POOL, shotAt, shotOver } from '../../../shared/src/shots.ts';
+import { BOLT, DROP, POOL, aroundBlocks, planted, shotAt, shotOver } from '../../../shared/src/shots.ts';
 import { gauge, needed, stunned } from '../../../shared/src/stagger.ts';
 import { LEATHER, type Worn, kitOf } from '../../../shared/src/content/armor.ts';
 import { type Cut, carve, haul, fleshOf, claim, gemsOf, lucky, owed, wear as equip } from '../../../shared/src/loot.ts';
@@ -63,6 +63,7 @@ import { type WoundView, seenWounds, woundFactor, woundView } from '../../../sha
 import { createSound, heroSounds } from './sons.ts';
 import { Effects } from './effets.ts';
 import { icon } from './icones.ts';
+import { Blocks } from './blocs.ts';
 import { Gear, type Prisoner } from './pieges.ts';
 import { sign } from './signatures.ts';
 import { Trails } from './traine.ts';
@@ -527,6 +528,7 @@ async function start(): Promise<void> {
   const effects = new Effects(scene);
   const volumes = new Volumes(scene);
   const gear = new Gear(scene, volumes);
+  const boulders = new Blocks(scene, volumes);
   const impacts = new Impacts(volumes);
   const trails = new Trails(scene);
   let debris: { piece: THREE.Group; v: THREE.Vector3; spin: THREE.Vector3; floor: number; skin?: THREE.Vector3[] }[] = []; // morceaux tombés du monstre ; skin : il peut encore être dépecé
@@ -541,6 +543,7 @@ async function start(): Promise<void> {
   let gemmed = false; // sa gemme est déjà tombée dans cette chasse
   let skinned: THREE.Vector3 | null = null; // ce qu'il est en train de dépecer
   let burned = new Set<number>(); // projectiles qui m'ont touché
+  let gazedAt = -1; // l'attaque dont le regard est déjà parti
   const landed = new Set<number>(); // braises déjà tombées
   let dazed = false;
 
@@ -1102,7 +1105,7 @@ async function start(): Promise<void> {
     const hp = hero.h.hp;
     if (training) hero.h.hp = SLAYER.hp; // l'endurance, elle, compte aussi à l'entraînement
     const filled = hero.h.meter;
-    const { outcome, lost } = hurtSlayer(hero.h, by.damage, away, by.fells, body && repels(boss.sim) && !boss.sim.duel, boss.sim.duels);
+    const { outcome, lost } = hurtSlayer(hero.h, damageOf(boss.sim, by), away, by.fells, body && repels(boss.sim) && !boss.sim.duel, boss.sim.duels);
     brim(filled);
     if (training) hero.h.hp = hp;
     if (outcome === 'clash') { lock(); return; }
@@ -1180,9 +1183,21 @@ async function start(): Promise<void> {
   }
 
   /** Projectiles en l'air : touchent-ils ? Celui qui m'a brûlé s'arrête sur moi. */
+  /** Son regard part : qui le regardait est à moitié pétrifié. Chaque page juge pour son propre chasseur. */
+  function stare(): void {
+    if (!attack?.gaze || time < attack.gaze.at || gazedAt === boss.sim.serial) return;
+    gazedAt = boss.sim.serial;
+    if (over || hero.h.action === 'dead' || !gazed(boss.sim, { x: hero.pos.x, y: hero.pos.z, facing: hero.h.facing })) return;
+    if (slayerInvincible(hero.h)) { graze(); return; }
+    petrify(hero.h);
+    popup('PÉTRIFIÉ ! Roule pour casser la pierre', hero.pos.clone().setY(2.9), 'hurt');
+    volumes.rocks({ x: hero.pos.x, z: hero.pos.z }, 16, { speed: 4, r: 0.12, spread: 0.7, color: 0x9a9282 });
+    sound.play('ecailles', { at: hero.pos, rate: 0.6 });
+  }
   function burn(ms: number): void {
     const { sim } = boss;
     corroding(ms);
+    stare();
     for (const s of sim.shots) {
       if (s.kind === 'pool') continue;
       const p = shotAt(s);
@@ -1202,7 +1217,7 @@ async function start(): Promise<void> {
       }
       burned.add(s.id);
       if (attack?.id === s.from) touched.add(1000 + s.id);
-      if (s.kind === 'ball') { volumes.blast({ x: hero.pos.x, y: 1.2, z: hero.pos.z }, 1.5, false, flameOf(s.from)); sound.play('feu_choc', { at: hero.pos }); }
+      if (s.kind === 'ball' || s.kind === 'block') { volumes.blast({ x: hero.pos.x, y: 1.2, z: hero.pos.z }, 1.5, false, flameOf(s.from)); sound.play('feu_choc', { at: hero.pos }); }
       const from = sim.sheet.attacks.find((a) => a.id === s.from)!;
       hurt(s.kind === 'bolt' ? { ...from, damage: BOLT.damage, fells: undefined, push: undefined, grabs: undefined } : from); // la foudre ne fait que broncher
     }
@@ -1413,7 +1428,7 @@ async function start(): Promise<void> {
     flared = 0;
     sprung = '';
     frail = false;
-    gear.clear();
+    gear.clear(); boulders.clear();
     chain = 0;
     cut = -1;
     shocks.clear();
@@ -2456,6 +2471,8 @@ async function start(): Promise<void> {
     }
     hero.pos.clampLength(0, ARENA - 0.8);
     const { sim } = boss;
+    const clear = aroundBlocks(sim.shots, { x: hero.pos.x, y: hero.pos.z }, HERO_RADIUS);
+    hero.pos.set(clear.x, 0, clear.y);
     sim.size = size();
     const toHero = hero.pos.clone().sub(boss.pos).setY(0);
     const distance = toHero.length();
@@ -2499,6 +2516,9 @@ async function start(): Promise<void> {
 
     boss.sink(dt);
     const held = trapped(sim) && !over ? sim.ailing.held!.kind as Prisoner['kind'] : null;
+    const { set, burst: shattered } = boulders.step(ms, over ? [] : sim.shots);
+    for (const at of set) sound.play('feu_choc', { at, rate: 0.7 });
+    for (const at of shattered) { sound.play('ecrasement', { at, rate: 1.1 }); if (at.distanceTo(hero.pos) < 12) shake = Math.max(shake, 160); }
     for (const at of gear.step(ms, over ? [] : sim.traps, held && { kind: held, x: sim.x, z: sim.y, r: 1.25 * bodyRadius(sim), size: sim.size })) sound.play('souffle', { at, rate: 1.5, gain: 0.7 });
     burn(ms);
     if (attack && sim.attack && !paused && !sim.duel) {
@@ -2852,10 +2872,11 @@ async function start(): Promise<void> {
     showAilments($('ailments'), over === 'won' ? null : ailingView(boss.sim.ailing, (kind: Ailment) => boss.sim.sheet.frail[kind], toughness(boss.sim)));
     const heat = attack?.heats?.find((t) => time < t + 60);
     const jaw = boss.foe.model.scene.getObjectByName('jaw')!.localToWorld(new THREE.Vector3(0, 1.3, 0));
-    fire.draw(boss.sim.shots.filter((s) => !burned.has(s.id) || s.kind !== 'ball'), attack?.jet && window(time) >= 0 ? burning : [],
+    fire.draw(boss.sim.shots.filter((s) => !burned.has(s.id) || (s.kind !== 'ball' && s.kind !== 'block')), attack?.jet && window(time) >= 0 ? burning : [],
       heat === undefined ? 0.45 * ember : Math.max(0.45 * ember, 1 - Math.max(0, heat - time) / 380), jaw, performance.now(), gashSpots, flameOf, attack?.flame ?? 'feu');
     gashes.draw(gashSpots, gash.left, gash.sore, boss.sim.sheet.wound?.openMs ?? 1, performance.now());
     arrows.draw(camera.quaternion);
+    boulders.unveil(camera.position, hero.root.position);
     showReticle();
     showQuiver();
     showWheel();
@@ -3064,7 +3085,7 @@ async function start(): Promise<void> {
     effects, volumes, impacts, get freeze() { return freeze; }, trails, targets, arrows, bowSight, get bag() { return vault.save.bag; }, vault,
     /** Essaie une armure sans la fabriquer, jusqu'au prochain choix. */
     equip(worn: Partial<Worn>) { hero.kit = kitOf({ ...LEATHER, ...worn }); hero.h.kit = hero.kit; }, get debris() { return debris; },
-    state: () => ({ halted, ailing: boss.sim.ailing, hp: boss.sim.hp, lives, over, active: attack && beats(attack), shoots: Boolean(attack?.shoots), shots: boss.sim.shots.map((s) => ({ ...s, now: shotAt(s) })), stun: boss.sim.stagger.left, stuns: boss.sim.stagger.stuns, gauge: gauge(boss.sim.stagger, boss.sim.rules), wear: { ...boss.sim.wear }, shown: [...boss.shown], burned: [...burned], total: attack?.total, pause: attack?.id === 'fury' || boss.sim.keep ? pauseOf(boss.sim) : 0, rage: boss.sim.rage, hero: hero.h.hp, action: hero.h.action, attack: attack?.id, time, touched: [...touched], hits, dodges, blocks, feats, cooldown: boss.sim.cooldown, phase: slayerPhase(hero.h), level }),
+    state: () => ({ halted, ailing: boss.sim.ailing, hp: boss.sim.hp, lives, over, active: attack && beats(attack), shoots: Boolean(attack?.shoots), shots: boss.sim.shots.map((s) => ({ ...s, now: shotAt(s), planted: planted(s) })), gaze: attack?.gaze?.at, stone: hero.h.stone, stun: boss.sim.stagger.left, stuns: boss.sim.stagger.stuns, gauge: gauge(boss.sim.stagger, boss.sim.rules), wear: { ...boss.sim.wear }, shown: [...boss.shown], burned: [...burned], total: attack?.total, pause: attack?.id === 'fury' || boss.sim.keep ? pauseOf(boss.sim) : 0, rage: boss.sim.rage, hero: hero.h.hp, action: hero.h.action, attack: attack?.id, time, touched: [...touched], hits, dodges, blocks, feats, cooldown: boss.sim.cooldown, phase: slayerPhase(hero.h), level }),
   } });
 }
 

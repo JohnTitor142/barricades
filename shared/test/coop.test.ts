@@ -34,7 +34,7 @@ test('monstre : il s’approche, attaque, se repose, et reste dans l’arène', 
       tickAttack(b, T, prey);
       assert.ok(Number.isFinite(b.x + b.y + b.facing) && Math.hypot(b.x, b.y) < ARENA + 5);
     }
-    const burst = sheet.attacks.map((a) => a.swell?.into); // il faut le crever : test à part
+    const burst = sheet.attacks.flatMap((a) => [a.smash, a.swell?.into]); // il faut l'attirer dans un bloc, ou le crever : tests à part
     assert.deepEqual([...seen].sort(), sheet.attacks.map((a) => a.id).filter((id) => !burst.includes(id)).sort(), `${sheet.id} doit se servir de toutes ses attaques`);
   }
 });

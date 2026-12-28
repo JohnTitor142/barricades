@@ -731,7 +731,7 @@ Demandé le 26/12/2026 : un cheval pour aller plus vite au bourg et au combat, e
 
 ## REVUE DES MONSTRES, UN PAR UN
 Demandé le 26/12/2026 : des monstres couchés sur l'horizontale (on peut frapper partout), plus rapides, qui enchaînent ; une annonce d'environ 1 s convient, mais la frappe doit être foudroyante.
-La Vouivre est le MODÈLE des autres : posture, temps et suites sont à reprendre pour les suivants (ordre décidé le 27/12 : par rang ; Minotaure, Cocatrix, Crapaud et Tigre faits, puis le reste du rang 2 ; Béhémoth à la fin).
+La Vouivre est le MODÈLE des autres : posture, temps et suites sont à reprendre pour les suivants (ordre décidé le 27/12 : par rang ; Minotaure, Cocatrix, Crapaud, Tigre et Basilic faits, puis le reste du rang 2 ; Béhémoth à la fin).
 
 ### La Vouivre (EN LIGNE le 26/12/2026, EN ATTENTE d'avis)
 - **Ce qu'on reprend de Monster Hunter** (les idées, pas les chiffres : aucune page lue ne donne de durées) : corps horizontal, tête accessible mais dangereuse ; annonce claire puis coup très court ; charges répétées avec une
@@ -796,6 +796,21 @@ Idée : le chasseur, c'est lui. Il rampe, la tête plus basse que les épaules, 
   robot `rang` : 3 min 42 en moyenne (avant 3 min 54), 16 victoires sur 16 ; lance 2 min 23, lames 3 min 35, arc 3 min 50, épée 5 min 02 (avant 3 min 35 à l'épée : c'est l'arme qui souffre le plus de sa vitesse). Points de vie 7 200 (9 100).
 - À l'épée, le robot ne fait presque jamais trébucher le rôdeur : il faut courir vers lui dès qu'il part. L'arc y arrive 3 fois par combat.
 - `PROTOCOL` 31.
+
+### Le Basilic (codé le 28/12/2026, sur la branche, mise en ligne à valider)
+Idée : le gardien de pierre. Long, lourd, patient ; il change le terrain, et ce terrain sert aussi au chasseur.
+- 12 attaques (5 avant) : coup de croc, happée, double happée, happée retenue (même départ, 0,7 s plus tard), piétinement (flancs), balayage de queue (il se retourne en fauchant), tonneau (rare), volte (sans dégâts),
+  crachat pétrifiant, ruée ondulante, regard de pierre, avalanche (après la première rage).
+- **Les blocs** (`blocks`, `BLOCK` dans `shots.ts`) : chaque crachat en plante deux, 5 m derrière sa cible ; quatre au plus, le plus vieux s'effrite. Ils arrêtent ses tirs et son regard, et bloquent les chasseurs (pas leurs flèches).
+  Il écrase ceux sur lesquels il marche ; s'il en heurte un en pleine ruée (`smash`), le bloc éclate et il est sonné 3 s. Entre la caméra et le chasseur, un bloc devient transparent.
+- **Le regard** (`gaze`, 1,6 s) : qui le regarde à cet instant, à moins de 25 m et sans bloc entre eux, marche deux fois moins vite pendant 3 s (`STONE`, `slayer.ts`) ; chaque roulade en retire 1 s. Aucun dégât. Chaque page juge pour son chasseur.
+- Couronne brisée : le regard ne porte plus qu'à 10 m, plus de happée retenue. Épines brisées : tonneau à 60 % de ses dégâts (`softer`), avalanche d'une seule vague (`whole`).
+- Suites : 2 coups au plus au calme, 4 en rage.
+- **Crachat corrigé pour l'arc** : il part droit devant sa gueule (`straight`), sa visée s'arrête 320 à 350 ms avant, l'éventail est plus ouvert (0,3 rad). Avant, le robot à l'arc perdait 4 combats sur 4 ; maintenant il en gagne 4 sur 4.
+- Mesures : 16,3 et 22,1 coups/min au calme et en rage (avant 13,5 et 16,9) ; dégâts 16 à 32 ; tous les cas d'esquive réussis aux quatre armes, 100 ms de marge au moins (le regard n'y est pas : ses règles ont leurs tests) ;
+  robot `rang` : 4 min 10 en moyenne, 16 victoires sur 16 (épée 3 min 48, lames 3 min 44, lance 4 min 21, arc 4 min 47). Points de vie 8 200 (10 500).
+- Le robot sait tourner le dos au regard, pas se servir des blocs. Piétinement, balayage et volte sortent surtout contre qui passe sur ses flancs ou dans son dos.
+- `PROTOCOL` 32.
 
 ## CARNET DE CHASSE (EN LIGNE le 26/12/2026, EN ATTENTE d'avis)
 Demandé : dans le jeu, tout ce que fait chaque monstre, illustré, ouvert une fois qu'on l'a vaincu ; et de quoi voir lesquels demandent le plus de travail.

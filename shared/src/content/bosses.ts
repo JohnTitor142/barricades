@@ -63,6 +63,12 @@ export interface BossAttack {
   pools?: { at: number; d: number; a: number }[];
   /** Les éclairs en retard (shots.ts) : où il marque le sol, comme `pools`. */
   bolts?: { at: number; d: number; a: number }[];
+  /** Son regard part à l'instant `at` : qui le regarde à moins de `reach` m, sans bloc entre eux, est à moitié pétrifié. Une fois cette partie cassée, il ne porte plus qu'à `within` m. */
+  gaze?: { at: number; reach: number; broken?: { part: string; within: number } };
+  /** Si sa ruée rencontre un bloc de pierre, le bloc éclate et cette attaque-là, sans danger, prend la suite. */
+  smash?: string;
+  /** Une fois cette partie cassée, ses dégâts sont multipliés par `by`. */
+  softer?: { part: string; by: number };
   /** Il ne la tente qu'à partir de ce nombre de rages : le combat change d'acte. */
   after?: number;
   /** En l'air de `from` à `to` : il survole sa cible jusqu'à `lock`, à `speed` m/s ; `ahead` = où il tombe devant lui (modèle). */
@@ -72,7 +78,11 @@ export interface BossAttack {
 export interface Volley {
   at: number;
   kind: 'ball' | 'drop'; // boule qui file droit, ou braise qui retombe
+  blocks?: 'middle' | 'side'; // ball : celle-ci laisse un bloc de pierre là où elle finit (`side` : à gauche ou à droite de l'éventail, tour à tour)
+  whole?: string; // pas lancée une fois cette partie cassée
   fan?: number; // ball : combien, en éventail (1 par défaut)
+  spread?: number; // angle entre deux boules de l'éventail (rad, 0,2 par défaut)
+  straight?: boolean; // ball : droit devant sa gueule, là où il visait, et non sur sa cible à l'instant du tir
   extra?: number; // drop : une sur chaque joueur, plus celles-ci au hasard autour d'eux
 }
 /** Partie cassable. */

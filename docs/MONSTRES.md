@@ -29,6 +29,8 @@ Trois fichiers au nom du monstre, deux lignes d'index, un modèle fabriqué par 
 - Gestes du Tigre, utilisables par tous : `bolts` (l'éclair en retard : comme `pools`, mais la foudre tombe 1 s après sur la marque ; réglages dans `BOLT`, `shots.ts` ; coupé par `dry`),
   `prowl: { from, to, keep, speed }` (il tourne autour de sa cible, le corps de profil, la tête tournée vers elle par le jeu ; avec `swell`, assez frappé, il trébuche),
   `hops.through`, `hops.turn` et `reach` négatif (il traverse sa cible, se retourne et recommence). `tools/dodge.mjs` mesure aussi les éclairs.
+- Gestes du Basilic, utilisables par tous : `blocks` sur une salve de boules (elle laisse un bloc de pierre), `smash` (l'attaque qui suit s'il heurte un bloc en pleine ruée), `gaze` (un regard à éviter de dos ou caché), `straight` et `spread` (salve droit devant, éventail réglable),
+  `whole` (salve perdue une fois cette partie cassée), `softer` (dégâts réduits une fois cette partie cassée). Volte sans dégâts : `hops` sans période, avec `turn`.
 - `crash` (ruée dans le mur), `greed` (il charge qui boit), `NEVER` (attaque en suite seulement) : le Minotaure est le modèle, surtout pour un monstre armé et debout.
 - `rank` : de 1 à 4, le niveau de ses armes moins un (testé) ; c'est lui qui dit à quel niveau de compte il s'ouvre (`rank.ts`).
 - Faiblesses : exactement un élément à 3, au moins un à 0 (le sien), une altération à 3. `hp` : le robot doit gagner en 2 min 15 environ avec l'équipement du rang d'avant (`duel.mjs <id> epee 300 rang`), soit 6500 à 12 000, `size` = 1 à 2,2 × `BOSS_SIZE`. `stopAt` : la distance où sa première attaque de face touche. `girth` : rayon du corps (unité du modèle).

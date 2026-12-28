@@ -10,24 +10,24 @@ import type { Smoke } from './gear.ts';
 import type { TrapKind } from './content/traps.ts';
 import type { Hunter, Own } from './tally.ts';
 
-export const PROTOCOL = 31;
+export const PROTOCOL = 32;
 
 /** Ce que les autres voient de mon chasseur, en tableau pour rester court (30 fois par seconde). */
 export type Pose = [x: number, y: number, facing: number, hp: number, stamina: number, drawn: number, action: number, t: number, move: string,
-  charge: number, fury: number, riposte: number, slide: number, dirX: number, dirY: number, mx: number, my: number, sprint: number, lifting: number, shell: number, pitch: number, push: number, coat: number, ...steed: SteedView]; // push : duel de force ; coat : enduit de ses flèches
-const POSE = 23; // avant la monture
+  charge: number, fury: number, riposte: number, slide: number, dirX: number, dirY: number, mx: number, my: number, sprint: number, lifting: number, shell: number, pitch: number, push: number, coat: number, stone: number, ...steed: SteedView]; // stone : pétrifié ; push : duel de force ; coat : enduit de ses flèches
+const POSE = 24; // avant la monture
 const ACTIONS: Slayer['action'][] = ['idle', 'roll', 'attack', 'guard', 'sheathe', 'hurt', 'dead', 'cast', 'vault', 'drink', 'stumble', 'winded', 'felled', 'carve', 'mount', 'duel', 'reload', 'trap', 'throw'];
 const round = (v: number) => Math.round(v * 100) / 100;
 
 /** lifting : identifiant de l'allié que je relève, 0 sinon. */
 export function pack(s: Slayer, mx: number, my: number, sprint: boolean, lifting: number): Pose {
   return [round(s.x), round(s.y), round(s.facing), s.hp, Math.round(s.stamina), Number(s.drawn), ACTIONS.indexOf(s.action), s.t, s.move ?? '',
-    s.charge, Number(s.fury), s.riposte, s.slide, round(s.dirX), round(s.dirY), round(mx), round(my), Number(sprint), lifting, s.shell, round(s.pitch), round(s.duel?.push ?? 0), COAT_IDS.indexOf(s.quiver?.coat ?? 'simple'), ...packSteed(s.steed)];
+    s.charge, Number(s.fury), s.riposte, s.slide, round(s.dirX), round(s.dirY), round(mx), round(my), Number(sprint), lifting, s.shell, round(s.pitch), round(s.duel?.push ?? 0), COAT_IDS.indexOf(s.quiver?.coat ?? 'simple'), s.stone, ...packSteed(s.steed)];
 }
 export function unpack(s: Slayer, p: Pose): { mx: number; my: number; sprint: boolean } {
-  const [x, y, facing, hp, stamina, drawn, action, t, move, charge, fury, riposte, slide, dirX, dirY, mx, my, sprint, , shell, pitch, push, coat, ...steed] = p;
+  const [x, y, facing, hp, stamina, drawn, action, t, move, charge, fury, riposte, slide, dirX, dirY, mx, my, sprint, , shell, pitch, push, coat, stone, ...steed] = p;
   const known = move in s.weapon.moves; // un coup d'une autre arme (changement en cours de route) est ignoré
-  Object.assign(s, { x, y, facing, hp, stamina, drawn: Boolean(drawn), action: ACTIONS[action] === 'attack' && !known ? 'idle' : ACTIONS[action], t, move: known ? move : null, charge, fury: Boolean(fury), riposte, slide, dirX, dirY, shell, pitch, duel: ACTIONS[action] === 'duel' ? { push } : null, steed: unpackSteed(steed) });
+  Object.assign(s, { x, y, facing, hp, stamina, drawn: Boolean(drawn), action: ACTIONS[action] === 'attack' && !known ? 'idle' : ACTIONS[action], t, move: known ? move : null, charge, fury: Boolean(fury), riposte, slide, dirX, dirY, shell, stone, pitch, duel: ACTIONS[action] === 'duel' ? { push } : null, steed: unpackSteed(steed) });
   if (s.quiver) s.quiver.coat = COAT_IDS[coat];
   return { mx, my, sprint: Boolean(sprint) };
 }
@@ -71,7 +71,7 @@ export type ToServer =
   | { t: 'ping'; at: number };
 /** Un projectile, en tableau lui aussi ; age à l'heure `clock`. */
 export type PackedShot = [id: number, from: string, kind: number, x: number, y: number, tx: number, ty: number, age: number];
-const KINDS: Shot['kind'][] = ['ball', 'drop', 'pool', 'bolt'];
+const KINDS: Shot['kind'][] = ['ball', 'drop', 'pool', 'bolt', 'block'];
 export const packShot = (s: Shot): PackedShot => [s.id, s.from, KINDS.indexOf(s.kind), round(s.x), round(s.y), Math.round(s.tx * 1e4) / 1e4, Math.round(s.ty * 1e4) / 1e4, Math.round(s.age)];
 export const unpackShot = ([id, from, kind, x, y, tx, ty, age]: PackedShot, late: number): Shot => ({ id, from, kind: KINDS[kind], x, y, tx, ty, age: age + late });
 

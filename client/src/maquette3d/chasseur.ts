@@ -35,6 +35,8 @@ function marks(m: Move): { rule: number[]; clip: number[] } {
 const WING = new THREE.ShapeGeometry(new THREE.Shape([[0, 0.1], [1.2, 0.75], [2.1, 0.95], [2.5, 0], [1.95, -0.15], [1.7, -0.8], [1.15, -0.45], [0.75, -1], [0.35, -0.5], [0, -0.7]].map(([x, y]) => new THREE.Vector2(x, y))));
 const MEMBRANE = toon(0xc23a2c);
 MEMBRANE.side = THREE.DoubleSide;
+const CRUST = new THREE.DodecahedronGeometry(0.15, 0);
+const CRUST_LOOK = toon(0x9a9282);
 const SCALE_SHELL = new THREE.IcosahedronGeometry(1.45, 1);
 
 /** Une fiole : verre rouge ou doré, bouchon de liège. */
@@ -76,6 +78,7 @@ export class Chasseur {
   private action: THREE.AnimationAction | null = null;
   private readonly wings = [1, -1].map((side) => { const w = new THREE.Mesh(WING, MEMBRANE.clone()); w.scale.x = side; w.position.set(0.1 * side, 1.55, -0.28); w.castShadow = true; w.renderOrder = 2; return w; });
   private readonly shell = new THREE.Group();
+  private readonly crust = new THREE.Group();
   private under: THREE.AnimationAction | null = null; // jambes jouées à part, sous un geste du haut du corps
   private readonly tilted: { bone: THREE.Object3D; at: THREE.Vector3; turn: THREE.Quaternion }[]; // le buste et l'arc, avec leur place avant de se pencher
   private bent = 0; // l'archer se penche vers ce qu'il vise en hauteur (radians)
@@ -138,7 +141,15 @@ export class Chasseur {
     this.shell.add(new THREE.Mesh(SCALE_SHELL, new THREE.MeshBasicMaterial({ color: 0x7fe3a8, transparent: true, opacity: 0.2, depthWrite: false })),
       new THREE.LineSegments(new THREE.EdgesGeometry(SCALE_SHELL), new THREE.LineBasicMaterial({ color: 0xc9ffd9, transparent: true, opacity: 0.4, depthWrite: false })));
     this.shell.position.y = 1.2;
-    root.add(this.shell, ...this.wings);
+    for (let i = 0; i < 12; i++) { // la pierre qui le prend, des bottes à la taille
+      const chip = new THREE.Mesh(CRUST, CRUST_LOOK);
+      const [a, y] = [i * 2.4, 0.12 + i * 0.085];
+      chip.position.set(Math.cos(a) * 0.3, y, Math.sin(a) * 0.26);
+      chip.rotation.set(i, i * 2, 0);
+      chip.scale.setScalar(0.9 + 0.4 * ((i * 7) % 3) / 2);
+      this.crust.add(chip);
+    }
+    root.add(this.shell, this.crust, ...this.wings);
   }
 
   /** Son modèle vient de changer d'arme (armes.ts) : ce sont d'autres matières qui brillent et qui chauffent. */
@@ -416,6 +427,8 @@ export class Chasseur {
     }
     this.shell.visible = h.shell > 40 || Math.floor(h.shell / 5) % 2 === 1; // clignote à la fin
     this.shell.rotation.y = this.tick / 50;
+    this.crust.visible = h.stone > 0;
+    this.crust.children.forEach((chip, i) => { chip.visible = i < 12 * Math.min(1, h.stone / 90); }); // elle s'effrite de haut en bas
     const level = this.heat;
     const heat = new THREE.Color(LEVEL_COLORS[level]);
     for (const rune of this.runes) {

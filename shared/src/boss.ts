@@ -4,7 +4,7 @@ import { DUEL } from './content/duel.ts';
 import { type BossAttack, type BossSheet, type Gait, LENGTH, type Link, type Volley } from './content/bosses.ts';
 import { SLAYER } from './content/weapon.ts';
 import { ROAR } from './content/spells.ts';
-import { DROP, type Shot, shotOver } from './shots.ts';
+import { BLOCK, DROP, type Shot, hidden, planted, shotAt, shotOver } from './shots.ts';
 import { type Stagger, type StaggerRules, createStagger, hitStagger, needed, staggerRules, stunned, tickStagger, topple } from './stagger.ts';
 import { type Wounds, bruise, createWounds, tickWounds } from './wound.ts';
 import { type Ailing, type Charge, afflict, ailmentNeed, blastDamage, createAiling, flareUp, tickAiling, wakeFactor } from './ailments.ts';
@@ -32,6 +32,7 @@ const DUEL_TURN = 7; // rad/s
 const PARRY_EXTRA = 1100; // une garde parfaite ouvre au moins d'autant (ms) plus longtemps que le repos de l'attaque
 const CRASH = 0.6; // de biais (plus de 53°), il glisse le long du mur au lieu de s'y assommer
 const PROFILE = 1; // rad : quand il rôde, son corps s'écarte d'autant de sa cible
+const GAZE = { half: 1.4, eyes: 1.4 }; // rad : de part et d'autre de sa tête, et du regard du chasseur
 const REEL_SLIDE = 380; // ms pendant lesquelles il glisse en arrière
 
 export interface Boss {
@@ -297,8 +298,16 @@ function launch(b: Boss, from: BossAttack, volley: Volley, prey: Prey[]): void {
   if (volley.kind === 'ball') {
     const fan = volley.fan ?? 1;
     const at = alive[fan > 1 ? 0 : from.shoots!.volleys.indexOf(volley) % alive.length];
-    const angle = b.facing + clamp(angleDiff(Math.atan2(at.x - x, at.y - y), b.facing), -1, 1); // il ne crache pas derrière lui
-    for (let i = 0; i < fan; i++) { const a = angle + (i - (fan - 1) / 2) * 0.2; add('ball', Math.sin(a), Math.cos(a)); }
+    const angle = volley.straight ? b.facing : b.facing + clamp(angleDiff(Math.atan2(at.x - x, at.y - y), b.facing), -1, 1); // il ne crache pas derrière lui
+    const stone = !volley.blocks ? -1 : volley.blocks === 'middle' ? (fan - 1) / 2 : b.serial % 2 ? 0 : fan - 1;
+    for (let i = 0; i < fan; i++) {
+      const a = angle + (i - (fan - 1) / 2) * (volley.spread ?? 0.2);
+      if (i !== stone) { add('ball', Math.sin(a), Math.cos(a)); continue; }
+      const far = Math.max(4, Math.hypot(at.x - x, at.y - y)) + BLOCK.past;
+      const [px, py] = [x + Math.sin(a) * far, y + Math.cos(a) * far];
+      const k = Math.min(1, (ARENA - 2) / (Math.hypot(px, py) || 1));
+      add('block', px * k, py * k);
+    }
     return;
   }
   const drop = (px: number, py: number) => { const k = Math.min(1, (ARENA - 1) / (Math.hypot(px, py) || 1)); add('drop', px * k, py * k); };
@@ -323,7 +332,47 @@ export function tickShots(b: Boss, ms: number): void {
     if (from?.spill && !(from.dry && isBroken(b, from.dry))) lay(b, 'pool', from.id, s.tx, s.ty);
   }
   b.shots = b.shots.filter((s) => !shotOver(s));
+  if (b.shots.some((s) => s.kind === 'block')) tickBlocks(b);
 }
+/** Les blocs arrêtent ses tirs ; il écrase ceux sur lesquels il marche, et s'assomme sur celui qu'il heurte en pleine ruée. */
+function tickBlocks(b: Boss): void {
+  const up = b.shots.filter(planted);
+  const near = (s: Shot, x: number, y: number, r: number) => Math.hypot(s.tx - x, s.ty - y) < r;
+  const gone = new Set<Shot>(up.slice(0, -BLOCK.max));
+  for (const s of b.shots) {
+    if ((s.kind !== 'ball' && s.kind !== 'block') || planted(s)) continue;
+    const at = shotAt(s);
+    if (up.some((o) => near(o, at.x, at.y, BLOCK.r + 0.3))) gone.add(s);
+  }
+  up.forEach((s, i) => { if (up.slice(i + 1).some((o) => near(s, o.tx, o.ty, 2 * BLOCK.r))) gone.add(s); }); // un bloc tombé sur un autre le remplace
+  const smash = rushing(b) && b.hp > 0 && !helpless(b) && !b.reel ? b.attack?.smash : undefined;
+  const [fx, fy] = [Math.sin(b.facing), Math.cos(b.facing)];
+  for (const s of up) {
+    const [dx, dy] = [s.tx - b.x, s.ty - b.y];
+    const ahead = dx * fx + dy * fy;
+    if (smash && ahead > 0 && ahead < 3 * b.size + BLOCK.r && Math.abs(dx * fy - dy * fx) < BLOCK.r + 1) {
+      gone.add(s);
+      Object.assign(b, { eager: null, repeats: 0 });
+      beginAttack(b, smash);
+      break;
+    }
+    if (near(s, b.x, b.y, bodyRadius(b) + 0.4 * BLOCK.r)) gone.add(s);
+  }
+  if (gone.size) b.shots = b.shots.filter((s) => !gone.has(s));
+}
+/** Son regard porte-t-il sur ce chasseur ? `facing` : son cap, comme les chasseurs. De dos, de côté ou derrière un bloc, il ne risque rien. */
+export function gazed(b: Boss, p: { x: number; y: number; facing: number }): boolean {
+  const g = b.attack?.gaze;
+  if (!g) return false;
+  const [dx, dy] = [p.x - b.x, p.y - b.y];
+  const reach = g.broken && isBroken(b, g.broken.part) ? g.broken.within : g.reach;
+  if (Math.hypot(dx, dy) > reach || Math.abs(angleDiff(Math.atan2(dx, dy), b.facing)) > GAZE.half) return false;
+  if (Math.abs(angleDiff(Math.atan2(-dy, -dx), p.facing)) > GAZE.eyes) return false;
+  const nose = 2.5 * b.size;
+  return !hidden(b.shots, b.x + Math.sin(b.facing) * nose, b.y + Math.cos(b.facing) * nose, p.x, p.y);
+}
+/** Dégâts de cette attaque, moindres une fois certaine partie cassée. */
+export const damageOf = (b: Boss, a: Pick<BossAttack, 'damage' | 'softer'>): number => (a.softer && isBroken(b, a.softer.part) ? Math.round(a.damage * a.softer.by) : a.damage);
 
 /** Il s'en prend plutôt à qui est près et à qui frappe fort, avec un peu de hasard pour que chacun y passe. */
 function pickTarget(b: Boss, prey: Prey[]): void {
@@ -545,7 +594,7 @@ export function tickAttack(b: Boss, ms: number, prey: Prey[] = []): boolean {
     b.facing += turn;
   }
   if (b.attack.active.some(([, to]) => before < to && b.time >= to)) b.held = b.facing; // il se replace entre deux morsures
-  for (const v of b.attack.shoots?.volleys ?? []) if (before < v.at && b.time >= v.at) launch(b, b.attack, v, prey);
+  for (const v of b.attack.shoots?.volleys ?? []) if (before < v.at && b.time >= v.at && !(v.whole && isBroken(b, v.whole))) launch(b, b.attack, v, prey);
   const { plants, grabs, dry } = b.attack;
   for (const kind of ['pool', 'bolt'] as const) for (const { at, d, a } of b.attack[`${kind}s`] ?? []) if (before < at && b.time >= at && !(dry && isBroken(b, dry))) lay(b, kind, b.attack.id, b.x + Math.sin(b.facing + a) * d, b.y + Math.cos(b.facing + a) * d);
   if (grabs && b.time >= b.attack.active.at(-1)![0]) { // il s'en prend à celui qu'il a attrapé

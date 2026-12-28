@@ -82,17 +82,43 @@ def slither(ms, period, k=1.0):  # il marche en ondulant : la croupe d'un côté
 b.basics(idle=lambda ms: {'neck_yaw': 16*wave(ms,3000), 'head_roll': 7*wave(ms,3000,0.3), 'neck': 6*wave(ms,1500,0.2), 'tail_yaw': 14*wave(ms,3000,0.4), 'sway': 4+22*bump(ms,1800,1950,2300,2500)},
     walk=lambda ms: add(slither(ms, 1100), {'sway': 8}), slump={'tail': 14, 'neck': 30, 'head': -6}, dead={'neck': 6, 'roll': 12})
 
-def snap(ms, a):  # la tête part très loin sur sa gauche, puis fauche de côté en claquant
-    t, e = a['active'][0]; end = a['end']
-    arm = track([(0,0),(t-330,1),(t-60,1.08),(t+20,0),(end,0)], ms); cut = track([(t-60,0),(t+60,0.5),(e,1),(e+350,0.95),(end,0)], ms); go = bump(ms, t-100, t+30, e+200, e+700)
-    return add(dict(hips=(-0.3*arm+0.3*cut, 0.3*arm-1.2*go, 0.25*arm-0.25*go), pitch=-5*arm+3*go, twist=26*arm-34*cut, neck_yaw=82*arm-70*cut, head_yaw=30*arm-36*cut, head_roll=-22*arm+28*cut, neck=12*arm-16*go, head=-8*arm+6*go,
-        gape=track([(0,4),(t-500,6),(t-200,52),(t,54),(e,4),(end,4)], ms), tail_yaw=50*arm-55*cut, tail=8*arm, sway=6*go), b.keep(0.9*go))
-b.play('happe', snap)
-def stare(ms, a):  # il se dresse sur les pattes avant, immobile, les yeux grands, puis souffle en balayant lentement
-    t0, t1 = a['active'][0]; end = a['end']; up = track([(0,0),(t0*0.6,1),(t1+200,1),(end-300,0),(end,0)], ms); k = clamp((ms-t0)/(t1-t0))
-    s = (track([(0,0),(t0*0.6,1),(t0,1)], ms) - 2*k) if ms < t1 else track([(t1,-1),(t1+300,-0.85),(end,0)], ms); hyp = bump(ms, 250, 600, t0-200, t0)
-    legs = {f'leg1_{n}': (0.3*up*sn, 0.2*up, 0) for n, sn in (('L',1),('R',-1))}
-    return add(dict(pitch=-19*up, hips=(0, 0.3*up, 0.75*up), chest=-6*up, neck=22*up, head=12*up, neck_yaw=34*s+10*wave(ms,330)*hyp, head_roll=26*wave(ms,660)*hyp, root=8*s, gape=track([(0,4),(t0-450,6),(t0-60,44),(t1,44),(t1+200,8),(end,4)], ms), tail=-6*up, tail_yaw=-22*s, sway=20*bump(ms,200,500,t0-200,t0)), legs)
+def lurch(ms, a):  # le cou se replie en S, tout le poids recule ; puis la tête part droit devant, au ras du sol
+    t, e = a['active'][0]; end = a['end']; coil = track([(60,0),(t-280,1),(t-90,1.08),(t,0)], ms); go = track([(t-90,0),(t+10,1),(e+320,0.95),(end,0)], ms); chew = wave(ms,240)*bump(ms, e+120, e+220, e+500, e+650)
+    return add(dict(hips=(0,0.55*coil-1.35*go,-0.2*coil-0.35*go), pitch=-7*coil+5*go, chest=-6*coil+6*go, neck=20*coil-20*go, curl=30*coil-6*go, head=-6*coil+8*go, head_roll=8*coil+4*chew, gape=track([(0,4),(t-330,8),(t-110,50),(t-10,52),(e,5),(end,4)], ms)+3*chew, tail=12*coil-4*go, tail_yaw=26*coil-16*go, sway=6*go), b.keep(1.1*go))
+b.play('croc', lurch)
+def scythe(ms, beats, end, shiver=0.0, hold=None):
+    """La tête part très loin sur un côté (s : 1 = sa gauche), puis fauche de travers en claquant ; elle peut recommencer de l'autre. hold : elle reste armée de… à…"""
+    arm = track([(0,0)]+[k for i, (t, e, s) in enumerate(beats) for k in (((hold[0] if hold else t-330), s), (t-60, 1.08*s), (t+20, 0))]+[(end,0)], ms)
+    t, e, s = beats[-1]; cuts = [(0,0)]
+    for t, e, s in beats: cuts += [(t-60, cuts[-1][1]*(0 if len(cuts) > 1 else 1)), (t+60,-0.5*s), (e,-s), (e+200,-0.95*s)]
+    cut = track(cuts+[(beats[-1][1]+350,-0.95*beats[-1][2]),(end,0)], ms); go = max(bump(ms, t-100, t+30, e+200, e+700) for t, e, s in beats); up = abs(arm)
+    mouth = [(0,4)]
+    for t, e, s in beats: mouth += [(max(mouth[-1][0]+20, (hold[0] if hold else t-500)), 6), (max(mouth[-1][0]+60, t-200), 52), (t,54), (e,4)]
+    return add(dict(hips=(-0.3*arm-0.3*cut, 0.3*up-1.2*go, 0.25*up-0.25*go), pitch=-5*up+3*go, twist=26*arm+34*cut, neck_yaw=82*arm+70*cut, head_yaw=30*arm+36*cut, head_roll=-22*arm-28*cut+5*shiver, neck=12*up-16*go+3*shiver, head=-8*up+6*go,
+        gape=track(mouth+[(end,4)], ms)+(9+4*shiver)*bool(shiver), tail_yaw=50*arm+55*cut, tail=8*up, sway=6*go), b.keep(0.9*go))
+b.play('happe', lambda ms, a: scythe(ms, [(*a['active'][0], 1)], a['end']))
+b.play('double', lambda ms, a: scythe(ms, [(*a['active'][0], 1), (*a['active'][1], -1)], a['end']))
+def held(ms, a):  # le même départ ; il reste tordu et siffle, la tête tremble, puis elle fauche
+    t, e = a['active'][0]; on = bump(ms, 900, 1000, t-160, t-70)
+    return scythe(ms, [(t, e, 1)], a['end'], shiver=wave(ms, 130)*on, hold=(670, t))
+b.play('retenue', held)
+def stamp(ms, a):  # il se soulève sur ses six pattes, puis les abat toutes, bien écartées
+    t = a['active'][0][0]; end = a['end']; up = track([(100,0),(t-260,1),(t-90,1.1),(t,0)], ms); down = track([(t-60,0),(t+20,1),(t+380,0.8),(end,0)], ms); legs = {}
+    for i in (1,2,3):
+        for n, sn in (('L',1),('R',-1)): beat = max(0, wave(ms, 260, 0.17*i + (0.5 if n == 'R' else 0)))*bump(ms, 80, 200, t-420, t-280); legs[f'leg{i}_{n}'] = (sn*(0.3*up+0.55*down), 0, 1.0*up+0.3*beat)
+    return add(dict(hips=(0,0,0.45*up-0.45*down), chest=-5*up+4*down, neck=14*up-14*down, head=-6*up+6*down, gape=10*up+26*down, tail=22*up-6*down, whip=8*wave(ms,200)*up, sway=14*up), legs)
+b.play('pietine', stamp)
+b.sweep_tail('fouet', first=1, coil=85, lash=95, low=16, extra=lambda ms, a: {'gape': 14*bump(ms, 150, 500, 900, 1200)})
+def about(ms, a):  # il se redresse et piétine sur place, d'un bloc : le jeu le tourne vers sa cible
+    k = bump(ms, 60, 220, 880, 1080); legs = {}
+    for i in (1,2,3):
+        for n, sn in (('L',1),('R',-1)): legs[f'leg{i}_{n}'] = (sn*0.15*k, 0.35*wave(ms, 270, 0.5*((i+(n=='R'))%2))*k, 0.65*max(0, wave(ms, 270, 0.25+0.5*((i+(n=='R'))%2)))*k)
+    return add(dict(hips=(0,0,0.22*k), chest=-8*k, neck=16*k, head=-4*k, gape=16*k, head_yaw=6*wave(ms,270)*k, tail=14*k, whip=10*wave(ms,540)*k, sway=10*k), legs)
+b.play('volte', about)
+def stare(ms, a):  # il se dresse sur les pattes arrière, tout se fige et se tend ; puis la tête se jette en avant, gueule grande ouverte
+    t = a['gaze']['at']; end = a['end']; up = track([(0,0),(t*0.45,1),(t+350,1),(end-500,0),(end,0)], ms); tense = track([(t*0.45,0),(t-120,1),(t-20,0)], ms); out = track([(t-90,0),(t+20,1),(t+420,0.85),(end-500,0),(end,0)], ms); tremble = wave(ms, 85)*tense
+    legs = {f'leg1_{n}': (0.45*up*sn, 0.35*up-0.5*out, 0.5*up-0.3*out) for n, sn in (('L',1),('R',-1))}
+    return add(dict(pitch=-20*up+7*out, hips=(0, 0.45*up-0.5*out, 0.7*up-0.15*out), chest=-8*up+4*out, neck=26*up-22*out, curl=16*tense, head=2*up+2*out, head_roll=2.5*tremble, neck_yaw=1.5*tremble, gape=track([(0,4),(t*0.5,3),(t-80,2),(t+20,48),(t+400,36),(end-600,4),(end,4)], ms), tail=-6*up+10*out, tail_yaw=8*wave(ms,900)*up, whip=5*tremble, sway=16*tense), legs)
 b.play('regard', stare)
 def barrel(ms, a):  # il se ramasse, puis roule sur lui-même comme un crocodile, pattes écartées
     t, e = a['active'][0]; end = a['end']; coil = bump(ms, 100, t-500, t-330, t-150); k = clamp((ms-(t-300))/(e+250-(t-300))); k = k*k*(3-2*k); turn = 360*k; th = math.radians(turn); h = 1.35; run = math.sin(math.pi*k)
@@ -111,4 +137,16 @@ def rush(ms, a):  # il part en serpentant de tout le corps, ventre au ras du sol
     return add(dict(yaw=20*s*run+26*coil, side=0.6*c*run, twist=-12*s*run-30*coil, neck_yaw=-30*s*run-20*coil, head_yaw=10*s*run, neck=-14*run+10*coil, head=6*run, hips=(0, 0.6*coil+0.3*skid, -0.25*run-0.35*coil),
         gape=30*run+10*skid, tail_yaw=-85*c*run+70*coil, whip=26*wave(ms-t0,560,0.5)*run, sway=10*run), p)
 b.play('ondulation', rush)
+def dazed(ms, a):  # la tête dans le bloc : elle rebondit, puis il s'affale, pattes écartées, et dodeline
+    end = a['end']; hit = bump(ms, -1, 60, 140, 420); down = track([(120,0),(430,1),(end-650,1),(end-150,0),(end,0)], ms); shake = wave(ms,150)*bump(ms, end-560, end-440, end-240, end-120); s = wave(ms, 1100)*down
+    legs = {f'leg{i}_{n}': (sn*0.6*down, 0.3*down*(i-2), 0) for i in (1,2,3) for n, sn in (('L',1),('R',-1))}
+    return add(dict(hips=(0, 0.9*hit+0.2*down, 0.25*hit-0.6*down), pitch=-14*hit+3*down, chest=-12*hit+4*down, neck=40*hit-26*down+4*s, head=-22*hit+6*down, head_roll=20*hit+16*s, neck_yaw=22*s+26*shake, gape=44*hit+16*down+4*wave(ms,370)*down, tail=26*hit-10*down, tail_yaw=20*s, roll=5*s+4*shake, sway=18*down), legs)
+b.play('sonne', dazed)
+def quake(ms, a):  # il se dresse et abat ses pattes avant, une fois par vague ; à la fin il est vidé
+    end = a['end']; vs = [v['at'] for v in a['shoots']['volleys']]; ups = [(0,0)]; downs = [(0,0)]
+    for i, t in enumerate(vs): ups += [(t-(330 if i == 0 else 400),1), (t-120,1.08), (t,0)]; downs += [(t-60,0), (t+20,1), (t+(180 if i < len(vs)-1 else 500),0.7)]
+    up = track(ups, ms); down = track(downs+[(end-900,0.35),(end,0)], ms); pant = wave(ms,520)*bump(ms, vs[-1]+500, vs[-1]+750, end-450, end-100)
+    legs = add({f'leg1_{n}': (0.4*(up+down)*sn, 0.5*up-0.25*down, 1.5*up) for n, sn in (('L',1),('R',-1))}, {f'leg2_{n}': (0.25*down*sn, 0, 0.35*up) for n, sn in (('L',1),('R',-1))})
+    return add(dict(pitch=-21*up+7*down, hips=(0, 0.45*up-0.2*down, 0.8*up-0.4*down), chest=-9*up+5*down+2*pant, neck=22*up-20*down, head=-16*up+12*down+3*pant, gape=44*up+18*down+5*pant, tail=-8*up+20*down, whip=6*down, sway=12*up), legs)
+b.play('avalanche', quake)
 b.finish(('head','tail3','tail6','leg2_L'))

@@ -2,10 +2,12 @@
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { ARENA, type Boss, type Prey, beginAttack, bodyRadius, createBoss, hurtBoss, moveBoss, rushing, tickAttack, tickShots } from '../src/boss.ts';
+import { ARENA, type Boss, type Prey, beginAttack, bodyRadius, createBoss, damageOf, gazed, hurtBoss, moveBoss, rushing, tickAttack, tickShots } from '../src/boss.ts';
 import { ARMS } from '../src/content/arsenal.ts';
 import { type BossAttack, BOSSES } from '../src/content/bosses.ts';
 import { MATERIALS, gemOf } from '../src/content/materials.ts';
+import { GREATSWORD } from '../src/content/greatsword.ts';
+import { BASILIC } from '../src/content/monstres/basilic.ts';
 import { COCATRIX } from '../src/content/monstres/cocatrix.ts';
 import { CRAPAUD } from '../src/content/monstres/crapaud.ts';
 import { MINOTAURE } from '../src/content/monstres/minotaure.ts';
@@ -13,9 +15,9 @@ import { TIGRE } from '../src/content/monstres/tigre.ts';
 import { MONSTRES } from '../src/content/monstres/index.ts';
 import { WEAPONS } from '../src/content/weapons.ts';
 import { angleDiff } from '../src/math.ts';
-import { packShot, unpackShot } from '../src/protocol.ts';
-import { BOLT, POOL, type Shot, shotAt } from '../src/shots.ts';
-import { corrode, createSlayer } from '../src/slayer.ts';
+import { pack, packShot, unpack, unpackShot, validPose } from '../src/protocol.ts';
+import { BLOCK, BOLT, POOL, type Shot, aroundBlocks, planted, shotAt } from '../src/shots.ts';
+import { STONE, corrode, createSlayer, petrify, stepSlayer } from '../src/slayer.ts';
 
 const ASSETS = new URL('../../client/src/maquette3d/assets/', import.meta.url);
 
@@ -60,21 +62,22 @@ test('monstres : chaque attaque prévient, et laisse le temps de frapper après'
 test('monstres : en trois minutes de combat, chacun se sert de toutes ses attaques et reste dans l’arène', () => {
   for (const { sheet } of MONSTRES) {
     const used = new Set<string>();
-    for (const seed of [1, 2, 3]) { // le troisième chasseur ne le suit pas : une ruée le laisse dans son dos
+    for (const seed of [1, 2, 3, 4]) { // le troisième chasseur ne le suit pas : une ruée le laisse dans son dos ; le quatrième se glisse sur son flanc ou derrière lui
       const stay = { x: 9, y: 9 };
       const b = createBoss(sheet, seed);
       for (let t = 0; t < 90_000; t += 1000 / 60) {
         if (t > 45_000) b.hp = Math.min(b.hp, 0.4 * b.full);
         const [a, d] = [t / 4000, 12 + 11 * Math.sin(t / 2600)]; // il tourne autour, tantôt près, tantôt loin
         if (seed === 3 && t % 9000 < 17) Object.assign(stay, { x: b.x * 0.5 + 14 * Math.sin(t), y: b.y * 0.5 + 14 * Math.cos(t) });
-        const prey = seed === 3 ? [{ id: 1, ...stay, alive: true }] : [{ id: 1, x: Math.max(-40, Math.min(40, b.x + Math.sin(a) * d)), y: Math.max(-40, Math.min(40, b.y + Math.cos(a) * d)), alive: true }];
+        if (seed === 4 && t % 2500 < 17) { const side = b.facing + (Math.floor(t / 2500) % 2 ? 1.4 : 2.6); Object.assign(stay, { x: b.x + 6 * Math.sin(side), y: b.y + 6 * Math.cos(side) }); }
+        const prey = seed >= 3 ? [{ id: 1, ...stay, alive: true }] : [{ id: 1, x: Math.max(-40, Math.min(40, b.x + Math.sin(a) * d)), y: Math.max(-40, Math.min(40, b.y + Math.cos(a) * d)), alive: true }];
         moveBoss(b, prey, 1000 / 60);
         if (b.attack) { used.add(b.attack.id); tickAttack(b, 1000 / 60, prey); }
         tickShots(b, 1000 / 60);
         assert.ok(Math.hypot(b.x, b.y) <= ARENA + 1 && Number.isFinite(b.facing), sheet.id);
       }
     }
-    const wrecks = sheet.attacks.flatMap((a) => [a.crash, a.swell?.into]); // il faut l'attirer dans le mur, ou le crever : tests à part
+    const wrecks = sheet.attacks.flatMap((a) => [a.crash, a.smash, a.swell?.into]); // il faut l'attirer dans le mur ou dans un bloc, ou le crever : tests à part
     assert.deepEqual(sheet.attacks.map((a) => a.id).filter((id) => !used.has(id) && !wrecks.includes(id)), [], `${sheet.id} : attaques jamais lancées`);
   }
 });
@@ -425,4 +428,106 @@ test('Tigre : au calme deux coups au plus, en rage jusqu’à quatre ; sabres br
     }
     assert.equal(best, angry ? 4 : 2);
   }
+});
+
+// ---- Basilic : les blocs de pierre et le regard ----
+const T60 = 1000 / 60;
+/** Le Basilic en (0, 0), tourné vers +y, lance cette attaque ; `look` est appelé à chaque pas. */
+function basilisk(id: string, p: Prey, look: (b: Boss) => void = () => {}, set: (b: Boss) => void = () => {}): Boss {
+  const b = createBoss(BASILIC.sheet, 3);
+  Object.assign(b, { x: 0, y: 0, facing: 0, target: p.id });
+  set(b);
+  beginAttack(b, id);
+  b.keep = 1;
+  const { serial } = b;
+  for (let t = 0; t < 7000 && b.attack && b.serial <= serial + 1; t += T60) {
+    tickShots(b, T60);
+    moveBoss(b, [p], T60, false);
+    look(b);
+    tickAttack(b, T60, [p]);
+  }
+  return b;
+}
+const block = (id: number, x: number, y: number): Shot => ({ id, from: 'crachat', kind: 'block', x, y: y - 1, tx: x, ty: y, age: 1000 });
+const upright = (b: Boss) => b.shots.filter(planted);
+
+test('Basilic : chaque crachat plante deux blocs derrière sa cible, quatre au plus dans l’arène', () => {
+  const p: Prey = { id: 1, x: 0, y: 20, alive: true };
+  const b = basilisk('crachat', p);
+  assert.equal(upright(b).length, 2);
+  for (const s of upright(b)) assert.ok(Math.hypot(s.tx - p.x, s.ty - p.y) > BLOCK.r + 1, 'pas sur le chasseur');
+  b.shots = [1, 2, 3, 4, 5].map((i) => block(i, 6 * i - 18, 30));
+  tickShots(b, T60);
+  assert.deepEqual(upright(b).map((s) => s.id), [2, 3, 4, 5], 'le plus vieux s’effrite');
+  tickShots(b, 60_000);
+  assert.equal(upright(b).length, 4, 'ils restent');
+  const seen = unpackShot(packShot(upright(b)[0]), 0);
+  assert.ok(planted(seen), 'les autres pages le voient planté');
+});
+
+test('Basilic : un bloc arrête ses tirs', () => {
+  const p: Prey = { id: 1, x: 0, y: 24, alive: true };
+  const touched = (set: (b: Boss) => void) => { let hit = false; basilisk('crachat', p, (b) => { hit ||= b.shots.some((s) => { const at = shotAt(s); return at.live && Math.hypot(at.x - p.x, at.y - p.y) < at.r + 0.3; }); }, set); return hit; };
+  assert.equal(touched(() => {}), true);
+  assert.equal(touched((b) => { b.shots = [block(1, 0, 21)]; }), false);
+});
+
+test('Basilic : on ne traverse pas un bloc, on glisse le long', () => {
+  const at = aroundBlocks([block(1, 0, 0)], { x: 0.5, y: 0 }, 0.3);
+  assert.ok(Math.abs(Math.hypot(at.x, at.y) - BLOCK.r - 0.3) < 1e-9);
+  assert.deepEqual(aroundBlocks([block(1, 0, 0)], { x: 5, y: 0 }, 0.3), { x: 5, y: 0 });
+});
+
+test('Basilic : attiré dans un bloc, il le brise et reste sonné plus de deux secondes ; à côté, il passe', () => {
+  const p: Prey = { id: 1, x: 0, y: 25, alive: true };
+  const run = (x: number) => { let dazed = false; const b = basilisk('ondulation', p, (b) => { dazed ||= b.attack?.id === 'sonne'; }, (b) => { b.shots = [block(1, x, 16)]; }); return { dazed, left: b.shots.length }; };
+  assert.deepEqual(run(0), { dazed: true, left: 0 });
+  assert.deepEqual(run(5), { dazed: false, left: 1 });
+  const daze = BASILIC.sheet.attacks.find((a) => a.id === 'sonne')!;
+  assert.ok(daze.total >= 2500 && !daze.damage);
+});
+
+test('Basilic : son regard ne prend que qui le regarde, à portée, sans bloc entre eux ; couronne brisée, il porte à 10 m', () => {
+  const b = createBoss(BASILIC.sheet, 3);
+  Object.assign(b, { x: 0, y: 0, facing: 0 });
+  beginAttack(b, 'regard');
+  const [toward, away] = [-Math.PI / 2, Math.PI / 2]; // cap d'un chasseur placé devant lui, en +y
+  assert.equal(gazed(b, { x: 0, y: 15, facing: toward }), true);
+  assert.equal(gazed(b, { x: 0, y: 15, facing: away }), false, 'de dos');
+  assert.equal(gazed(b, { x: 0, y: 26, facing: toward }), false, 'trop loin');
+  assert.equal(gazed(b, { x: 0, y: -8, facing: away }), false, 'derrière lui');
+  b.shots = [block(1, 0, 12)];
+  assert.equal(gazed(b, { x: 0, y: 15, facing: toward }), false, 'caché');
+  assert.equal(gazed(b, { x: 6, y: 12, facing: toward }), true, 'mal caché');
+  b.shots = [];
+  b.wear['tête'] = 1;
+  assert.equal(gazed(b, { x: 0, y: 12, facing: toward }), false);
+  assert.equal(gazed(b, { x: 0, y: 9, facing: toward }), true);
+});
+
+test('Basilic : pétrifié, on marche deux fois moins vite pendant 3 s ; une roulade en retire une', () => {
+  const still = { mx: 1, my: 0, aim: 0, roll: false, left: false, right: false, leftHeld: false, rightHeld: false, sprint: false };
+  const walked = (stone: boolean) => { const s = createSlayer(GREATSWORD, 0, 0); if (stone) petrify(s); for (let i = 0; i < 60; i++) stepSlayer(s, still); return s.x; };
+  assert.ok(Math.abs(walked(true) / walked(false) - STONE.speed) < 0.01);
+  const s = createSlayer(GREATSWORD, 0, 0);
+  petrify(s);
+  assert.equal(s.stone, 180);
+  stepSlayer(s, { ...still, roll: true });
+  assert.ok(s.stone <= 120 && s.stone > 110);
+  const ally = createSlayer(GREATSWORD, 0, 0);
+  const pose = pack(s, 0, 0, false, 0);
+  assert.ok(validPose(JSON.parse(JSON.stringify(pose))));
+  unpack(ally, pose);
+  assert.equal(ally.stone, s.stone, 'les alliés le voient');
+});
+
+test('Basilic : épines brisées, le tonneau fait moins mal et l’avalanche n’a plus qu’une vague ; volte : il finit de face', () => {
+  const p: Prey = { id: 1, x: 0, y: 20, alive: true };
+  const barrel = BASILIC.sheet.attacks.find((a) => a.id === 'tonneau')!;
+  const drops = (worn: number) => { const b = basilisk('avalanche', p, () => {}, (x) => { x.wear.dos = worn; }); assert.equal(damageOf(b, barrel) < barrel.damage, worn === 1); return b.shotId; };
+  assert.equal(drops(0), 3 + 3 + 4);
+  assert.equal(drops(1), 3);
+  const behind: Prey = { id: 1, x: 1, y: -7, alive: true };
+  const b = basilisk('volte', behind);
+  assert.ok(Math.abs(angleDiff(Math.atan2(behind.x - b.x, behind.y - b.y), b.facing)) < 0.1);
 });

@@ -1,12 +1,12 @@
 // Le feu (et l'eau, la foudre, le venin… : flammes.ts) : boules, braises qui retombent, jet. Tout est dessiné avec des boules de couleur, en un seul ordre
 // d'affichage. Chaque flamme se déduit de l'âge du projectile : rien à synchroniser, et ce qu'on voit est ce qui brûle.
 import * as THREE from 'three';
-import { BOLT, DROP, POOL, type Shot, shotAt } from '../../../shared/src/shots.ts';
+import { BOLT, DROP, POOL, type Shot, planted, shotAt } from '../../../shared/src/shots.ts';
 import { type Flame, flameColor, flameHue } from './flammes.ts';
 import type { Disc } from './foes.ts';
 
 const MAX = 900;
-const MOUTH = { ball: 4.2, drop: 15.4, pool: 0 }; // hauteur de la gueule (m), pour un projectile qu'on n'a pas vu partir
+const MOUTH = { ball: 4.2, block: 4.2, drop: 15.4, pool: 0 }; // hauteur de la gueule (m), pour un projectile qu'on n'a pas vu partir
 const noise = (n: number) => { const v = Math.sin(n * 127.1) * 43758.5453; return v - Math.floor(v); };
 
 export class Fire {
@@ -49,6 +49,7 @@ export class Fire {
     }
     let shade = 0;
     for (const s of shots) {
+      if (planted(s)) continue; // blocs.ts
       this.flame = s.kind === 'bolt' ? 'foudre' : kinds(s.from);
       const hue = flameHue(this.flame);
       if (s.kind === 'pool') { shade = this.pool(s, shade, hue); continue; }
@@ -58,7 +59,7 @@ export class Fire {
         this.from.set(s.id, s.age < 120 ? throat.y : MOUTH[s.kind]);
       }
       const mouth = this.from.get(s.id)!;
-      if (s.kind === 'ball') {
+      if (s.kind === 'ball' || s.kind === 'block') {
         for (let i = 0; i < 9; i++) { // la tête, puis sa traînée
           const age = s.age - i * 26;
           if (age < 0) break;

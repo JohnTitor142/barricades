@@ -108,6 +108,7 @@ try {
       const shares = {}; // dégâts par niveau de charge, Rupture et coup ultime à part
       let clashing = -1; // il charge pour un duel de force
       let reeling = 0;
+      let [stoned, petrified] = [0, 0];
       const moods = { rages: 0, calm: 0, rage: 0, tired: 0 };
       let was = false;
       let swept = { id: null, time: 0, facing: 0 };
@@ -142,9 +143,12 @@ try {
           if (x.kind === 'pool') return Infinity; // une nappe ne s'esquive pas : on en sort
           if (x.kind === 'bolt') return Math.hypot(pos.x - x.tx, pos.z - x.ty) < 2.8 ? 1000 - x.age : Infinity;
           if (x.kind === 'drop') return Math.hypot(pos.x - x.tx, pos.z - x.ty) < 2.8 ? 1300 - x.age : Infinity;
+          if (x.planted) return Infinity; // un bloc de pierre : il gêne, c'est tout
           const [dx, dz] = [pos.x - x.now.x, pos.z - x.now.y];
-          const along = dx * x.tx + dz * x.ty;
-          return along > -0.5 && Math.abs(dx * x.ty - dz * x.tx) < 1.4 ? ((along - 1.2) / 17) * 1000 : Infinity;
+          const far = x.kind === 'block' ? Math.hypot(x.tx - x.x, x.ty - x.y) : 1; // un bloc connaît son point de chute, une boule sa direction
+          const [ux, uz] = x.kind === 'block' ? [(x.tx - x.x) / far, (x.ty - x.y) / far] : [x.tx, x.ty];
+          const along = dx * ux + dz * uz;
+          return along > -0.5 && Math.abs(dx * uz - dz * ux) < 1.4 ? ((along - 1.2) / 17) * 1000 : Infinity;
         };
         const flights = s.shots.filter((x) => !s.burned.includes(x.id)).map(arrival).filter((x) => x > -60);
         // Prochain départ : une braise met 1,3 s à tomber, une boule le temps du trajet (sous la gueule, elle passe au-dessus).
@@ -154,7 +158,8 @@ try {
         if (reel) reeling += T;
         const melee = s.stun > 0 ? s.stun + 1200 + FIRST : reel ? reel.ms - reel.t + Math.max(0, s.cooldown) + FIRST : (s.shoots ? undefined : s.active?.map(([a]) => a - s.time).find((x) => x > -60)) ?? after;
         const struck = (w.id === 'arc' && lore.direct[s.attack]?.map(([a]) => a - s.time).find((x) => x > -60)) || Infinity; // de loin, ce choc-là compte autant que les projectiles
-        let danger = Math.min(melee, struck, ...flights, ...next);
+        const stare = s.gaze > s.time - 30 ? s.gaze - s.time : Infinity; // son regard : il faut lui tourner le dos à cet instant
+        let danger = Math.min(melee, struck, stare, ...flights, ...next);
         if (s.attack !== swept.id || s.time < swept.time) swept = { id: s.attack, time: s.time, facing: m.sim.facing };
         swept.time = s.time;
         const spin = lore.spin[s.attack];
@@ -250,6 +255,9 @@ try {
         if (input.cast) casts[input.cast] = (casts[input.cast] ?? 0) + 1;
         if (human && m.sim.serial !== turn) { turn = m.sim.serial; bold = Math.random() < 0.33; }
         if (human && !bold && !s.stun && !reel && !m.sim.tired) Object.assign(input, { left: false, right: false, leftHeld: false, burst: false });
+        if (stare < 170 && !busy && h.action !== 'roll') Object.assign(input, { left: false, right: false, leftHeld: false, rightHeld: false, burst: false, roll: false, mx: 0, my: 0, aim: Math.atan2(pos.z - boss.z, pos.x - boss.x) });
+        if (h.stone > stoned) petrified++;
+        stoned = h.stone;
         const n = m.struck.length;
         const gash = m.sim.wounds.open;
         if (h.action === 'duel') Object.assign(input, { roll: false, burst: false, rightHeld: false, left: Math.floor(t / 150) !== Math.floor((t - T) / 150) }); // bras de fer : 6,7 appuis par seconde
@@ -274,7 +282,7 @@ try {
         if (x.part === 'tête') by[id].head++;
         zones[x.part] = (zones[x.part] ?? 0) + x.damage;
       }
-      return { moods, hurts, style, seconds: t / 1000, full, taken, seen, by, zones, broke, casts, sores, reeling, levels, moves, shares, quivers, duels: m.tally.perfect, end: m.state(), top: Math.max(0, ...m.struck.map((x) => x.damage)), drunk: 10 - m.hero.h.flasks.petite };
+      return { petrified, moods, hurts, style, seconds: t / 1000, full, taken, seen, by, zones, broke, casts, sores, reeling, levels, moves, shares, quivers, duels: m.tally.perfect, end: m.state(), top: Math.max(0, ...m.struck.map((x) => x.damage)), drunk: 10 - m.hero.h.flasks.petite };
     }, { human, gear, foe, lore: loreOf(foe), seconds, style, w: weapon, target, spells, potions, calm, whole, plain, meek, duels, modest, coat }) });
     }
   }));
@@ -297,6 +305,7 @@ try {
     console.log(`   part des dégâts : ${Object.entries(r.shares).sort().map(([id, x]) => `${id} ${Math.round((100 * x) / dealt)} %`).join(', ')}${weapon.clash ? ` · duels de force gagnés : ${r.duels}` : ''}`);
     if (weapon.quiver) console.log(`   carquois : ${Object.entries(r.quivers).map(([id, x]) => `${id} ${x}`).join(', ')}`);
     console.log(`   touché par : ${Object.entries(r.hurts).map(([id, at]) => `${id} ${r.seen[id] ? `(vue ${r.seen[id]} fois) ` : ''}à ${at.join(', ')} ms`).join(' ; ') || 'rien'}`);
+    if (r.petrified) console.log(`   pétrifié ${r.petrified} fois`);
     console.log(`   dégâts par coup : ${Object.entries(r.moves).map(([id, x]) => `${id} ${x}`).join(', ')}`);
     console.log(`   dégâts par zone : ${Object.entries(r.zones).map(([id, x]) => `${id} ${x}`).join(', ')} · cassé : ${Object.entries(r.broke).map(([id, s]) => `${id} à ${s} s`).join(', ') || 'rien'}${potions ? ` · potions bues : ${r.drunk}` : ''}${spells ? ` · sorts : ${JSON.stringify(r.casts)}` : ''}`);
     console.log(`   plaies : ${r.sores.map((x) => `${x.zone} à ${x.at} s (${x.damage} dégâts dedans, ${x.burst === undefined ? 'pas éclatée' : `éclatée après ${x.burst} s`})`).join(', ') || 'aucune'} · chancelle ${(r.reeling / 1000).toFixed(1)} s`);

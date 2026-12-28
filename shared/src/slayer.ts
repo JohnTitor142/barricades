@@ -79,6 +79,7 @@ export interface Slayer {
   duel: Duel | null; // il tient le monstre au bout de sa lame
   settled: { won: boolean; lost: number } | null; // le duel vient de finir, à ce pas ; lost : points de vie perdus
   shell: number; // ticks restants d'Écailles
+  stone: number; // ticks restants à moitié pétrifié : il marche deux fois moins vite
   rest: Record<Slot, number>; // ticks avant de pouvoir relancer chaque sort
   flasks: Record<Flask, number>; // potions restantes
   thirst: Flask | null; // celle qu'il boit, ou qu'il boira une fois l'arme rangée
@@ -96,7 +97,7 @@ export interface Slayer {
 
 export function createSlayer(weapon: Weapon, x: number, y: number, facing = 0, kit: Kit = kitOf(LEATHER)): Slayer {
   return { weapon, kit, x, y, facing, pitch: 0, hp: SLAYER.hp, stamina: kit.stamina, staminaWait: 0, drawn: false, action: 'idle', t: 0, move: null, charge: 0,
-    after: '', struck: [], dirX: 1, dirY: 0, grace: 0, guardRest: 0, parried: false, slide: 0, riposte: 0, reply: 0, meter: 0, fury: false, lull: 0, slice: false, quiver: weapon.quiver ? { left: weapon.quiver.size, coat: 'simple', wish: 'simple', stock: weapon.quiver.stock, calm: 0 } : null, trace: 1, primed: 0, clashed: false, duel: null, settled: null, shell: 0,
+    after: '', struck: [], dirX: 1, dirY: 0, grace: 0, guardRest: 0, parried: false, slide: 0, riposte: 0, reply: 0, meter: 0, fury: false, lull: 0, slice: false, stone: 0, quiver: weapon.quiver ? { left: weapon.quiver.size, coat: 'simple', wish: 'simple', stock: weapon.quiver.stock, calm: 0 } : null, trace: 1, primed: 0, clashed: false, duel: null, settled: null, shell: 0,
     rest: { casque: 0, plastron: 0, bottes: 0 }, flasks: { petite: POTIONS.petite.count, grande: POTIONS.grande.count }, thirst: null, gear: fullGear(), tool: null, knife: false, grazed: false, rolls: 0, calm: 0, tired: false, fling: 0, steed: null, buffer: null };
 }
 
@@ -411,7 +412,7 @@ function consume(s: Slayer, input: SlayerInput): void {
     spend(s, dodgeOf(s).stamina);
     leaveGuard(s);
     const worn = weariness(s);
-    Object.assign(s, { action: worn > 1 ? 'stumble' : 'roll', t: 0, move: null, charge: 0, struck: [], slice: false, grazed: false, tired: worn === 1, rolls: s.rolls + 1, calm: ticks(TIRED.restMs) });
+    Object.assign(s, { action: worn > 1 ? 'stumble' : 'roll', t: 0, move: null, charge: 0, struck: [], slice: false, grazed: false, tired: worn === 1, rolls: s.rolls + 1, calm: ticks(TIRED.restMs), stone: Math.max(0, s.stone - ticks(STONE.rollMs)) });
   } else if (press === 'petite' || press === 'grande') {
     if (!canDrink(s, press)) return;
     drink(s, press);
@@ -443,9 +444,13 @@ function consume(s: Slayer, input: SlayerInput): void {
   s.buffer = null;
 }
 
+/** Le regard du Basilic. Une roulade fait tomber une partie de la pierre. */
+export const STONE = { ms: 3000, speed: 0.5, rollMs: 1000 };
+export function petrify(s: Slayer): void { s.stone = ticks(STONE.ms); }
 function walk(s: Slayer, input: SlayerInput, speed: number): void {
   const len = Math.hypot(input.mx, input.my);
   if (!len) return;
+  if (s.stone > 0) speed *= STONE.speed;
   s.x += (input.mx / len) * speed * s.kit.speed * DT;
   s.y += (input.my / len) * speed * s.kit.speed * DT;
 }
@@ -483,6 +488,7 @@ export function stepSlayer(s: Slayer, input: SlayerInput): void {
   if (s.riposte > 0) s.riposte--;
   if (s.reply > 0) s.reply--;
   if (s.shell > 0) s.shell--;
+  if (s.stone > 0) s.stone--;
   if (w.quiver && ++s.quiver!.calm > ticks(w.quiver.calmMs)) s.quiver!.stock = Math.min(w.quiver.stock, s.quiver!.stock + (1000 * DT) / w.quiver.restMs);
   if (w.trace) s.trace = Math.min(1, s.trace + (1000 * DT) / w.trace.restMs);
   if (s.action !== 'sheathe' && s.action !== 'drink') s.thirst = null; // un autre geste : il ne boira plus
