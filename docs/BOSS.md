@@ -785,7 +785,7 @@ Idée : un glouton à l'affût. Tassé, presque immobile, il te suit des yeux pu
 - Le robot ne cherche pas à crever le ventre : il y arrive de 0 à 6 fois par combat. La ruade est rare, il se retourne le plus souvent.
 - `PROTOCOL` 29.
 
-### Le Tigre-foudre (codé le 28/12/2026 sur la branche, pas encore en ligne)
+### Le Tigre-foudre (mis en ligne le 28/12/2026, en attente d’avis)
 Idée : le chasseur, c'est lui. Il rampe, la tête plus basse que les épaules, rôde, puis tout part d'un coup.
 - 12 attaques (5 avant) : coup de patte, double griffe, sabres, sabres retenus (même départ, 0,7 s plus tard), pas de côté, fouet de queue (il se retourne en fauchant), saut arrière et rôdeur (sans dégâts),
   ruée éclair (22 à 70 m/s), bond foudroyant, crinière d'orage (rare), chasse à l'orage (trois ruées croisées, après la première rage).
