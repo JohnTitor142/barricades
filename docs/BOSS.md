@@ -876,7 +876,7 @@ Idée : rester mobile et garder sa distance. Réglages : `content/bow.ts` ; règ
 - Coop : `PROTOCOL` 26 (la pose porte l'enduit, un coup porte sa dose ; le serveur n'accepte une dose que d'un arc, et la borne). Trois leçons propres : traçante, enduit, baliste. Animations `tracer`, `ballista`, `reload` dans `arc.py`.
 - `tactile.mjs` coupe l'ambiance et les décors, comme `coop.mjs` : sans carte graphique, un appui n'aboutissait pas toujours, sur `main` aussi.
 
-### Mouvements du chasseur (28/12/2026, sur la branche, en attente d'avis)
+### Mouvements du chasseur (mis en ligne le 28/12/2026, en attente d'avis)
 Demande : des gestes « abusés », où tout le corps sert au coup. Règle retenue : trois poses reconnaissables à l'arrêt, **anticipation, exécution, récupération**. Aucune règle ne change (temps, dégâts, portées) : seuls les clips changent.
 - **Grande épée, charge** : palier 1, lame derrière la tête ; palier 2, il l'abaisse derrière lui et se ramasse ; palier 3, roulé en boule, pointe au ras du sol. Entaille : elle décrit tout le cercle. Entaille puissante chargée et balayage :
   l'élan lui fait faire un tour. Vraie entaille chargée : un tour en l'air. Brise-montagne : saut périlleux avec la lame.
