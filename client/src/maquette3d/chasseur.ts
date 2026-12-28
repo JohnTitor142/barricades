@@ -1,5 +1,6 @@
 // Un chasseur de la maquette : règles de shared/src/slayer.ts, modèle et animations de tools/blender/ (voir hero.py).
 import { ROAR, VAULT } from '../../../shared/src/content/spells.ts';
+import { SMOKE, TRAPS } from '../../../shared/src/content/traps.ts';
 import { CARVE } from '../../../shared/src/content/harvest.ts';
 import { DRINK, type Flask } from '../../../shared/src/content/potions.ts';
 import { STEED } from '../../../shared/src/content/steed.ts';
@@ -83,6 +84,7 @@ export class Chasseur {
   private sip = 0; // de 0 à 1 : main à la bouche
   private readonly bottle = new THREE.Mesh(BULB, GLASS.petite);
   private readonly knife = skinner();
+  private readonly bomb = new THREE.Mesh(new THREE.IcosahedronGeometry(0.17, 1), toon(0x7a4fa8)); // la fumigène, tant qu'il la tient
   private readonly joints: { bone: THREE.Object3D; next: THREE.Object3D; way: THREE.Vector3; turn: THREE.Quaternion }[];
   private seat = { before: 0, now: 0 }; // 0 à pied, 1 en selle
   horse: Cheval | null = null;
@@ -105,7 +107,9 @@ export class Chasseur {
     this.bottle.add(new THREE.Mesh(NECK, this.bottle.material));
     this.bottle.visible = false;
     for (const m of [this.bottle, this.bottle.children[0]]) m.renderOrder = 2; // après la silhouette « cachée », comme lui
-    root.add(this.bottle, this.knife);
+    this.bomb.visible = false;
+    this.bomb.renderOrder = 2;
+    root.add(this.bottle, this.knife, this.bomb);
     this.mixer = new THREE.AnimationMixer(root);
     for (const clip of clips) this.actions.set(clip.name, this.mixer.clipAction(clip));
     // Ranger l'arme en marchant : les jambes d'une animation, le reste d'une autre.
@@ -122,7 +126,7 @@ export class Chasseur {
     for (const name of ['winded', 'winded_drawn']) { this.actions.set(`${name}_legs`, only(name, true)); this.actions.set(name, only(name, false)); }
     for (const clip of clips) if (clip.name.endsWith('_walk') && clip.name !== 'block_walk') this.actions.set(clip.name, only(clip.name, false)); // il tire en marchant
     for (const [id, m] of Object.entries(weapon.moves)) if (m.walk) this.get(`${id}_walk`);
-    for (const name of ['idle', 'guard', 'run', 'sprint', 'carry', 'roll', 'roll_drawn', 'hurt', 'hurt_drawn', 'dead', 'cast', 'cast_drawn', 'vault', 'vault_drawn', 'stumble', 'stumble_drawn', 'winded', 'winded_drawn', 'felled', 'felled_drawn', ...(weapon.guard ? ['block', 'block_walk', 'block_hit', 'parry', 'carve'] : [])]) this.get(name);
+    for (const name of ['idle', 'guard', 'run', 'sprint', 'carry', 'roll', 'roll_drawn', 'hurt', 'hurt_drawn', 'dead', 'cast', 'cast_drawn', 'vault', 'vault_drawn', 'stumble', 'stumble_drawn', 'winded', 'winded_drawn', 'felled', 'felled_drawn', 'trap', 'throw', ...(weapon.guard ? ['block', 'block_walk', 'block_hit', 'parry', 'carve'] : [])]) this.get(name);
     for (const [id, m] of Object.entries(weapon.moves)) { // un clip dont la durée ne colle pas serait joué de travers
       for (const name of [id, `${id}_full`, `${id}_walk`, `${id}_full_walk`]) {
         if (name !== id && !this.actions.has(name)) continue;
@@ -160,11 +164,11 @@ export class Chasseur {
   kit: Kit = kitOf(LEATHER); // ce que donne son armure ; vaut à la prochaine remise en place
   get seen(): THREE.Vector3 { return this.root.position; }
 
-  /** tired : il se relève en plein combat, ses sorts continuent de se recharger et ses potions bues le restent. */
+  /** tired : il se relève en plein combat, ses sorts continuent de se recharger et ses potions bues et ses pièges posés le restent. */
   reset(tired = false): void {
-    const { rest, flasks, quiver, trace } = this.h;
+    const { rest, flasks, gear, quiver, trace } = this.h;
     this.h = createSlayer(this.weapon, this.pos.x, this.pos.z, this.h.facing, this.kit);
-    if (tired) Object.assign(this.h, { rest, flasks, quiver, trace });
+    if (tired) Object.assign(this.h, { rest, flasks, gear, quiver, trace });
   }
   show(on: boolean): void { this.root.visible = on; if (!on) this.unhorse(); }
   /** Son cheval disparaît d'un coup, avec lui. */
@@ -288,6 +292,8 @@ export class Chasseur {
     } else if (h.action === 'stumble') at = (ms / TIRED.stumbleMs) * length;
     else if (h.action === 'felled') at = (ms / FELLED.ms) * length;
     else if (h.action === 'carve') at = (ms / CARVE.ms) * length;
+    else if (h.action === 'trap') at = (ms / TRAPS[h.tool === 'foudre' ? 'foudre' : 'fosse'].ms) * length;
+    else if (h.action === 'throw') at = (ms / SMOKE.ms) * length;
     else if (h.action === 'reload') at = (ms / this.weapon.quiver!.ms) * length;
     else if (h.action === 'cast') at = (ms / ROAR.castMs) * length;
     else if (h.action === 'vault') at = (ms / VAULT.ms) * length;
@@ -317,6 +323,8 @@ export class Chasseur {
       }
     }
     this.holdKnife(h.action === 'carve' && ms > 180 && ms < CARVE.ms - 200);
+    this.bomb.visible = h.action === 'throw' && ms < SMOKE.atMs;
+    if (this.bomb.visible) { this.root.updateMatrixWorld(true); this.bomb.position.copy(this.root.worldToLocal(this.arm[2].bone.localToWorld(new THREE.Vector3(0, 0.2, 0)))); }
     this.raiseFlask(h.action === 'drink' ? Math.min(1, ms / 250, (DRINK.ms - ms) / 250) : 0);
   }
 

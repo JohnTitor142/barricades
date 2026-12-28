@@ -179,6 +179,7 @@ export const TOUCH_HELP = (weapon: string[], spells: string[]): string[] => [
   ...spells,
   'Fer à cheval, en haut à gauche : ton cheval arrive en 1,5 s et tu montes. Joystick à fond pour galoper ; attaquer ou rouler fait descendre',
   'Potions, en haut à gauche : 2 s, l’arme se range ; un coup reçu interrompt',
+  'Dessous : fosse, piège électrique, fumigène. Attire le monstre sur un piège ; pris et sous un quart de sa vie, une fumigène le capture',
   'Un gros coup te renverse : intouchable, le temps de te relever',
   'Barre jaune sous ses PV : pleine, un coup à la tête l’étourdit',
   'iPhone : Partager, puis « Sur l’écran d’accueil », pour jouer en plein écran',

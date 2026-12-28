@@ -1,13 +1,17 @@
 // Poison, paralysie, sommeil et explosion à l'écran : jauges sous sa barre de vie, éclat quand ça se déclenche, et ce qui flotte autour de lui ensuite.
-import type { Ailing, AilingView } from '../../../shared/src/ailments.ts';
+import type { Ailing, AilingView, Hold } from '../../../shared/src/ailments.ts';
 import { type Ailment, auraOf } from '../../../shared/src/content/elements.ts';
+import { TRAPS } from '../../../shared/src/content/traps.ts';
 import type { Spot, Volumes } from './volumes.ts';
 
 const hex = (kind: Ailment) => Number(`0x${auraOf(kind).color.slice(1)}`);
 
+/** Le nom et la couleur de ce qui le tient : une altération, ou un piège. */
+const badge = (kind: Ailment | Hold): { name: string; color: string } => (kind === 'fosse' ? { name: TRAPS.fosse.name, color: '#c9a46a' } : kind === 'foudre' ? { name: TRAPS.foudre.name, color: '#ffe34a' } : auraOf(kind));
+
 /** Une jauge par altération en cours ; pleine, elle montre le temps qu'il reste. */
 export function showAilments(box: HTMLElement, view: AilingView | null): void {
-  const rows = new Map<Ailment, [share: number, on: boolean]>(view?.gauges.map(([kind, share]) => [kind, [share, false]]));
+  const rows = new Map<Ailment | Hold, [share: number, on: boolean]>(view?.gauges.map(([kind, share]) => [kind, [share, false]]));
   if (view?.poison) rows.set('poison', [Math.min(1, view.poison / 15_000), true]);
   if (view?.held) rows.set(view.held[0], [view.held[1] / view.held[2], true]);
   const names = [...rows.keys()].join();
@@ -15,8 +19,8 @@ export function showAilments(box: HTMLElement, view: AilingView | null): void {
     box.dataset.shown = names;
     box.replaceChildren(...[...rows.keys()].map((kind) => {
       const chip = document.createElement('span');
-      chip.style.setProperty('--tint', auraOf(kind).color);
-      chip.append(auraOf(kind).name, document.createElement('i'));
+      chip.style.setProperty('--tint', badge(kind).color);
+      chip.append(badge(kind).name, document.createElement('i'));
       return chip;
     }));
   }

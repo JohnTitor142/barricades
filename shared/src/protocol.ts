@@ -6,15 +6,17 @@ import type { Shot } from './shots.ts';
 import type { Slayer } from './slayer.ts';
 import type { Ailment } from './content/elements.ts';
 import { type Steed, type SteedView, packSteed, unpackSteed, validSteed } from './steed.ts';
+import type { Smoke } from './gear.ts';
+import type { TrapKind } from './content/traps.ts';
 import type { Hunter, Own } from './tally.ts';
 
-export const PROTOCOL = 29;
+export const PROTOCOL = 30;
 
 /** Ce que les autres voient de mon chasseur, en tableau pour rester court (30 fois par seconde). */
 export type Pose = [x: number, y: number, facing: number, hp: number, stamina: number, drawn: number, action: number, t: number, move: string,
   charge: number, fury: number, riposte: number, slide: number, dirX: number, dirY: number, mx: number, my: number, sprint: number, lifting: number, shell: number, pitch: number, push: number, coat: number, ...steed: SteedView]; // push : duel de force ; coat : enduit de ses flèches
 const POSE = 23; // avant la monture
-const ACTIONS: Slayer['action'][] = ['idle', 'roll', 'attack', 'guard', 'sheathe', 'hurt', 'dead', 'cast', 'vault', 'drink', 'stumble', 'winded', 'felled', 'carve', 'mount', 'duel', 'reload'];
+const ACTIONS: Slayer['action'][] = ['idle', 'roll', 'attack', 'guard', 'sheathe', 'hurt', 'dead', 'cast', 'vault', 'drink', 'stumble', 'winded', 'felled', 'carve', 'mount', 'duel', 'reload', 'trap', 'throw'];
 const round = (v: number) => Math.round(v * 100) / 100;
 
 /** lifting : identifiant de l'allié que je relève, 0 sinon. */
@@ -61,6 +63,8 @@ export type ToServer =
   | { t: 'duel'; serial: number } // duel de force contre cette attaque
   | { t: 'settle'; won: boolean } // il est fini
   | { t: 'roar' }
+  | { t: 'trap'; kind: TrapKind; x: number; y: number } // je viens de poser un piège
+  | { t: 'smoke'; x: number; y: number } // je viens de lancer une fumigène, qui tombera là
   | { t: 'own'; own: Own } // pour le bilan : ce que seule ma page sait
   | { t: 'done' } // j'ai fini de récolter
   | { t: 'shove'; to: number; x: number; y: number } // déplacement en mètres
@@ -78,6 +82,7 @@ export interface World {
     stun: number, gauge: number, whole: number, wear: number[], pivot: [by: number, t: number, ms: number] | 0, rage: 0 | 1 | 2, keep: number, wound: [zone: string, left: number, sore: number], reel: [t: number, ms: number] | 0, ailing: AilingView]; // wound : voir woundView ; keep : part gardée du repos de cette attaque ; pivot : à-coup en cours ; stun : ms restantes sur whole ; gauge : de 0 à 1 ; wear : usure des parties, dans l'ordre de la fiche
   // rage : 1 en rage, 2 épuisé
   shots: PackedShot[];
+  traps: [id: number, kind: TrapKind, x: number, y: number][];
   players: [id: number, pose: Pose, down: number, lift: number][]; // down : ms restantes à terre ; lift : relevé de 0 à 1
   lives: number;
   duel: [by: number, won: number]; // by : qui le tient, 0 sinon ; won : duels qu'il a perdus
@@ -92,9 +97,10 @@ export type ToClient =
   | { t: 'duel'; by: number }
   | { t: 'settle'; by: number; won: boolean }
   | { t: 'roar'; by: number; heard: boolean } // heard : à portée du monstre
+  | { t: 'smoke'; by: number } & Pick<Smoke, 'x' | 'y'>
   | { t: 'shove'; by: number; x: number; y: number }
   | { t: 'up'; hp: number; x: number; y: number; lifted: boolean } // debout : relevé sur place, ou revenu à distance
-  | { t: 'end'; won: boolean; team: Hunter[] } // gagné : la récolte commence ; perdu : le salon est de nouveau libre
+  | { t: 'end'; won: boolean; caught: boolean; team: Hunter[] } // gagné : la récolte commence ; perdu : le salon est de nouveau libre
   | { t: 'harvest'; left: number; votes: number[]; players: World['players'] } // left : ms restantes ; votes : ceux qui ont fini
   | { t: 'over' } // fin de la récolte
   | { t: 'pong'; at: number }

@@ -1,6 +1,6 @@
 // Deux vraies pages et un vrai serveur, avec de la latence simulée : se voir, se pousser, frapper, se relever, esquiver.
-// node tools/coop.mjs [aller-retour ajouté en ms, 100 par défaut] [prefixe_captures, ou -] [corps|feu]     (Playwright requis)
-// corps : bousculade, coups, relève (Minotaure) ; feu : projectiles et étourdissement (Vouivre). Sans précision : corps.
+// node tools/coop.mjs [aller-retour ajouté en ms, 100 par défaut] [prefixe_captures, ou -] [corps|feu|piege]     (Playwright requis)
+// corps : bousculade, coups, relève (Minotaure) ; feu : projectiles et étourdissement (Vouivre) ; piege : piège et capture. Sans précision : corps.
 import { createRequire } from 'node:module';
 import { createServer } from 'vite';
 import { createApp } from '../server/src/app.ts';
@@ -80,6 +80,7 @@ try {
   check('latence proche de celle demandée', Math.abs(ping - lag) < 60, `${Math.round(ping)} ms`);
 
   if (part === 'feu') await flames(a, b, code);
+  else if (part === 'piege') await snare(a, b);
   else await bodies(a, b);
   await b.close();
   const alone = (timeout) => a.waitForFunction(() => document.getElementById('members').children.length === 1 && window.maquette3d.allies.length === 0, null, { timeout }).then(() => true, () => false);
@@ -385,6 +386,29 @@ async function flames(a, b, code) {
   const all = await bags(a, b, c);
   check('butin : la victoire paie les trois', all.join() === '{"aiguillon":1,"ecaille":3},{"aiguillon":1,"ecaille":3},{"ecaille":3}', all.join(' ; '));
   await c.close();
+}
+
+/** A pose un piège, B voit le monstre y tomber et le capture : le butin tombe chez les deux. */
+async function snare(a, b) {
+  const { boss } = [...game.rooms.all.values()][0];
+  boss.cooldown = 1e9;
+  Object.assign(boss, { attack: null, eager: null });
+  for (const [p, x] of [[a, 0], [b, 6]]) await p.evaluate(([x]) => { const m = window.maquette3d; window.each = () => { m.hero.h.hp = 100; }; m.hero.pos.set(x, 0, 60); m.play({ aim: Math.PI }); m.hero.h.facing = Math.PI; }, [x]);
+  Object.assign(boss, { x: 0, y: -40 });
+  await sleep(400);
+  await a.evaluate(() => window.maquette3d.play({ aim: Math.PI, tool: 'foudre' }));
+  await a.waitForFunction(() => window.maquette3d.sim.traps.length === 1, null, { timeout: 6000 });
+  check('le piège de A est au même endroit chez B', await b.evaluate(() => window.maquette3d.sim.traps.length === 1 && Math.abs(window.maquette3d.sim.traps[0].y - 60) < 1));
+  const [trap] = boss.traps;
+  Object.assign(boss, { x: trap.x, y: trap.y, hp: Math.round(0.2 * boss.full) });
+  const caught = await Promise.all([a, b].map((p) => p.waitForFunction(() => window.maquette3d.sim.ailing.held?.kind === 'foudre', null, { timeout: 4000, polling: 16 }).then(() => true, () => false)));
+  check('le monstre est pris chez les deux', caught.every(Boolean), caught.join());
+  await b.evaluate(() => window.maquette3d.play({ aim: Math.PI, tool: 'fumi' })); // il est à 6 m, sur le chemin
+  const won = await Promise.all([a, b].map((p) => p.waitForFunction(() => window.maquette3d.state().over === 'won' && window.maquette3d.sim.caught, null, { timeout: 4000 }).then(() => true, () => false)));
+  check('la fumigène de B le capture chez les deux', won.every(Boolean), won.join());
+  await sleep(600);
+  const gained = await Promise.all([a, b].map((p) => p.evaluate(() => Object.values(window.maquette3d.bag).reduce((x, y) => x + y, 0))));
+  check('chacun a son trophée et quatre morceaux', gained.every((n) => n >= 5), gained.join(' et '));
 }
 
 /** Se voir, se pousser, frapper, se relever, vaincre. */

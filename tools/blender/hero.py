@@ -246,6 +246,19 @@ class Hero:
             (2200, dict(chest=2, pitch=0, head=0, hips=(0,0,-0.02), foot_L=(0.02,-0.06,0), foot_R=(-0.02,0.06,0), heel_R=0, hand_R=(-0.44,-0.06,-0.64), hand_L=(0.44,-0.06,-0.64)))]
         self.keyed('carve', 2200, keys, **self.sheathed, flow=14, wind=7)
 
+    def gear(self):
+        """Pièges et fumigène, arme rangée. Temps : TRAPS (le clip est étiré) et SMOKE de shared/src/content/traps.ts."""
+        rest = dict(chest=2, pitch=0, head=0, twist=0, yaw=0, hips=(0,0,-0.02), foot_L=(0.02,-0.06,0), foot_R=(-0.02,0.06,0), heel_R=0, heel_L=0, hand_R=(-0.44,-0.06,-0.64), hand_L=(0.44,-0.06,-0.64))
+        knee = dict(hips=(0,-0.1,-0.62), chest=44, pitch=24, head=-14, foot_L=(0.14,-0.4,0), foot_R=(-0.12,0.54,0), heel_R=62)
+        # il lève l'engin à bout de bras, l'abat au sol de tout son poids, le verrouille d'un tour, et l'arme d'un coup de poing
+        self.keyed('trap', 1000, [(0, rest), (150, dict(hips=(0,0.06,-0.04), chest=-22, head=-20, hand_R=(-0.2,-0.3,0.66), hand_L=(0.2,-0.3,0.66), foot_L=(0.08,-0.3,0), foot_R=(-0.1,0.26,0), heel_R=30)),
+            (290, knee | dict(hand_R=(-0.2,-0.7,-0.6), hand_L=(0.2,-0.7,-0.6))), (430, dict(twist=26, hand_R=(-0.1,-0.82,-0.56), hand_L=(0.22,-0.46,-0.58))), (560, dict(twist=-24, hand_R=(-0.26,-0.46,-0.58), hand_L=(0.06,-0.82,-0.56))),
+            (690, dict(twist=20, chest=26, hand_R=(-0.44,0.0,0.24), hand_L=(0.2,-0.66,-0.6))), (790, dict(twist=-16, chest=50, hand_R=(-0.06,-0.74,-0.62))), (1000, rest)], **self.sheathed, flow=16, wind=10)
+        # il arme son bras loin derrière, jambe avant levée, puis lance par-dessus l'épaule et son corps suit
+        self.keyed('throw', 700, [(0, rest), (190, dict(hips=(0,0.22,-0.16), chest=-26, twist=-46, yaw=-24, head=-6, foot_L=(0.06,-0.5,0.34), foot_R=(-0.12,0.24,0), hand_R=(-0.56,0.5,0.2), hand_L=(0.3,-0.66,0.1))),
+            (330, dict(hips=(0,-0.24,-0.24), chest=26, twist=40, yaw=20, foot_L=(0.12,-0.56,0), foot_R=(-0.12,0.44,0.02), heel_R=50, hand_R=(-0.16,-0.8,0.24), hand_L=(0.5,0.1,-0.3))),
+            (450, dict(hips=(0,-0.26,-0.36), chest=46, twist=52, hand_R=(0.2,-0.6,-0.5), hand_L=(0.6,0.3,-0.2))), (700, rest)], **self.sheathed, flow=22, wind=14)
+
     def rolls(self, ms, drawn):
         """Roulade arme rangée, puis arme sortie (`drawn` = comment il la tient)."""
         rig = self.rig; q = ms/500

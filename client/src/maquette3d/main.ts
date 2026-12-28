@@ -11,10 +11,12 @@ import { BOW } from '../../../shared/src/content/bow.ts';
 import { DEG, SLAYER } from '../../../shared/src/content/weapon.ts';
 import { COATS, COAT_IDS, type Coat, coated, fromQuiver } from '../../../shared/src/content/coats.ts';
 import { ROAR, SLOTS, SPELLS, type Slot } from '../../../shared/src/content/spells.ts';
-import { type SlayerInput, airborne, blade, canCast, carves, chargeLevel, corrode, currentHit, feed, feedSweet, grazeSlayer, hurtSlayer, moveOf, noInput, options, riding, roars, canDrink, slayerInvincible, slayerPhase, sweep, weariness, winDuel, canLoad, dry, earn, nextCoat } from '../../../shared/src/slayer.ts';
+import { canUse, lays, lobs, type SlayerInput, airborne, blade, canCast, carves, chargeLevel, corrode, currentHit, feed, feedSweet, grazeSlayer, hurtSlayer, moveOf, noInput, options, riding, roars, canDrink, slayerInvincible, slayerPhase, sweep, weariness, winDuel, canLoad, dry, earn, nextCoat } from '../../../shared/src/slayer.ts';
 import { angleDiff, clamp, msOf, ticks } from '../../../shared/src/math.ts';
 import { DUEL } from '../../../shared/src/content/duel.ts';
 import { ARENA, type Boss, beginAttack, beginDuel, bodyRadius, clipTime, createBoss, enrage, flying as isFlying, hearRoar, helpless, hurtBoss, isBroken, moveBoss, paced, parry, pauseOf, repels, rushing, safeDistance, settleDuel, tickAttack, tickShots, toughness, twist } from '../../../shared/src/boss.ts';
+import { CAPTURE, SMOKE, TOOLS, TRAP, TRAPS, type Tool, fullGear, toolName } from '../../../shared/src/content/traps.ts';
+import { setTrap, smokeSpot, throwSmoke, tickGear, trapped } from '../../../shared/src/gear.ts';
 import { type Ailing, ailingView, ailmentNeed, elementDamage, wakeFactor } from '../../../shared/src/ailments.ts';
 import { type Ailment, auraOf, isElement } from '../../../shared/src/content/elements.ts';
 import { showAilments, showFlare, wisps } from './alterations.ts';
@@ -23,7 +25,7 @@ import { type Member, type ToClient, type World, isStruck, pack, unpackShot } fr
 import { DROP, POOL, shotAt, shotOver } from '../../../shared/src/shots.ts';
 import { gauge, needed, stunned } from '../../../shared/src/stagger.ts';
 import { LEATHER, type Worn, kitOf } from '../../../shared/src/content/armor.ts';
-import { type Cut, carve, fleshOf, claim, gemsOf, lucky, owed, wear as equip } from '../../../shared/src/loot.ts';
+import { type Cut, carve, haul, fleshOf, claim, gemsOf, lucky, owed, wear as equip } from '../../../shared/src/loot.ts';
 import { CARVE } from '../../../shared/src/content/harvest.ts';
 import { gemOf } from '../../../shared/src/content/materials.ts';
 import { mealOf } from '../../../shared/src/content/repas.ts';
@@ -61,6 +63,7 @@ import { type WoundView, seenWounds, woundFactor, woundView } from '../../../sha
 import { createSound, heroSounds } from './sons.ts';
 import { Effects } from './effets.ts';
 import { icon } from './icones.ts';
+import { Gear, type Prisoner } from './pieges.ts';
 import { sign } from './signatures.ts';
 import { Trails } from './traine.ts';
 import { Impacts } from './impact.ts';
@@ -334,6 +337,7 @@ class Actor {
   /** Paralysé : figé dans un sursaut, il tremble. Endormi : il s'écroule et ne bouge plus. */
   hold({ kind, left, whole }: NonNullable<Ailing['held']>, dt: number): void {
     if (kind === 'sommeil') this.daze(whole - left, whole, dt);
+    else if (kind === 'fosse') this.fall('reel', 0.2 + 0.1 * Math.sin(left / 110) + 0.03 * Math.sin(left / 37), 0.08, dt); // il se débat dans le trou
     else this.fall('reel', 0.21 + 0.05 * Math.sin(left / 13), 0.08, dt);
   }
   /** Il chancelle : le recul est joué à sa vraie vitesse, puis il se reprend dans le temps qui reste. */
@@ -394,6 +398,13 @@ class Actor {
     }
   }
 
+  /** Pris dans une fosse, il s'y enfonce ; libre, il en ressort. */
+  sink(dt: number): void {
+    const goal = this.sim.ailing.held?.kind === 'fosse' && !this.sim.caught ? 0.55 * this.sim.size : 0;
+    this.sunk += (goal - this.sunk) * (1 - Math.exp(-dt / (goal ? 0.06 : 0.16)));
+  }
+  private sunk = 0;
+
   /** Un gros coup le bouscule d'un rien (m), à l'image seulement ; il revient en tremblant. */
   readonly jolt = new THREE.Vector3();
   private knock = { x: 0, z: 0, left: 0 };
@@ -409,6 +420,7 @@ class Actor {
     const root = this.foe.model.scene;
     blend(root.position, this.was, this.pos.set(this.sim.x, 0, this.sim.y));
     root.position.add(this.jolt).add(this.strain);
+    root.position.y -= this.sunk;
     root.rotation.set(this.lean, this.sim.facing, 0, 'YXZ');
     root.scale.setScalar(size);
   }
@@ -488,6 +500,9 @@ async function start(): Promise<void> {
 
   const fire = new Fire(scene);
   const gashes = new Gashes(scene);
+  let sprung = ''; // le piège qui le tient, au dernier pas
+  let frail = false; // assez affaibli pour être capturé
+  let slept = 0; // ms depuis la capture
   const shocks = new Shocks(scene);
   let flared = 0; // dernière altération affichée
   let gashed = ''; // zone de la plaie affichée
@@ -511,6 +526,7 @@ async function start(): Promise<void> {
   let arrived = false; // en salon : a-t-on déjà vu l'état du monstre ? Ce qui était cassé avant ne rapporte rien
   const effects = new Effects(scene);
   const volumes = new Volumes(scene);
+  const gear = new Gear(scene, volumes);
   const impacts = new Impacts(volumes);
   const trails = new Trails(scene);
   let debris: { piece: THREE.Group; v: THREE.Vector3; spin: THREE.Vector3; floor: number; skin?: THREE.Vector3[] }[] = []; // morceaux tombés du monstre ; skin : il peut encore être dépecé
@@ -923,9 +939,23 @@ async function start(): Promise<void> {
     spoils.vivres = addLoot(spoils.vivres, food);
     spoils[meat.cut] = addLoot(spoils[meat.cut], { [id]: 1 });
   }
+  /** Capturé : pas de couteau, tous les morceaux d'un coup. */
+  function bringHome(): void {
+    const { sheet } = boss.sim;
+    const got = haul(sheet, Array.from({ length: CAPTURE.cuts }, Math.random), !gemmed && owed(vault.save, sheet.id));
+    Object.assign(gather!, { cuts: 0, haul: got.length });
+    if (got.includes(gemOf(sheet.id))) { gemmed = true; vault.save = lucky(vault.save, sheet.id); }
+    if (got.some((id) => gemsOf(sheet).includes(id))) { sound.play('gemme'); popup('GEMME !', hero.pos.clone().setY(3.4), 'perfect'); }
+    const pile = got.reduce((all, id) => addLoot(all, { [id]: 1 }), {});
+    const food = Object.fromEntries(Object.entries(fleshOf(sheet.id)).map(([id, n]) => [id, n * CARVE.body]));
+    satchel.earn(pile, food);
+    spoils.corps = addLoot(spoils.corps, pile);
+    spoils.vivres = addLoot(spoils.vivres, food);
+  }
   function startHarvest(): void {
     gather = new Harvest();
     skinned = null;
+    if (boss.sim.caught) bringHome();
     if (hero.h.action === 'dead') hero.reset(true); // le poison l'a achevé pendant qu'il était à terre
     document.body.classList.add('gather');
   }
@@ -948,7 +978,7 @@ async function start(): Promise<void> {
     openMenu();
     const crew = team.length ? team.map((p) => ({ ...p, me: p.id === me, color: TEAM_COLORS[Math.max(0, members.findIndex((m) => m.id === p.id)) % 4] })) : [{ id: 0, name: '', tally, me: true }];
     for (const p of crew) if (p.me) takeOwn(p.tally, ownOf(tally)); // mes derniers gestes n'étaient peut-être pas arrivés
-    showReport({ foe: boss.foe.sheet.id, won: over === 'won', ms: fought(), left: boss.sim.hp / full, before: entered, after: vault.save, spoils, team: crew });
+    showReport({ foe: boss.foe.sheet.id, won: over === 'won', caught: boss.sim.caught, ms: fought(), left: over === 'won' ? 0 : boss.sim.hp / full, before: entered, after: vault.save, spoils, team: crew });
     $('report-close').textContent = home ? 'Au bourg' : 'Menu';
   }
   const fought = () => (link && world ? world.clock : lasted);
@@ -956,7 +986,7 @@ async function start(): Promise<void> {
   /** L'expérience et les records de cette chasse. */
   function remember(won: boolean): void {
     if (!earns) return;
-    vault.save = record(vault.save, { foe: boss.foe.sheet.id, won, share: 1 - boss.sim.hp / full, ms: fought(), gem: gemmed });
+    vault.save = record(vault.save, { foe: boss.foe.sheet.id, won, share: won ? 1 : 1 - boss.sim.hp / full, ms: fought(), gem: gemmed });
     showProgress();
   }
   function end(result: 'won' | 'lost'): void {
@@ -969,17 +999,19 @@ async function start(): Promise<void> {
       boss.sim.attack = attack = null;
       boss.sim.shots = [];
       boss.fly(false);
-      boss.die();
+      slept = 0;
+      const { caught } = boss.sim;
+      if (caught) boss.end(); else boss.die();
       setTimeout(() => { if (over === 'won') volumes.roll(boss.pos, 2 * size(), 5 * size(), 40, { r: 0.75 * size(), life: 1300 }); }, 1500); // quand il s'affale
-      voice('mort');
+      if (caught) mutter('grogne', 0.7); else voice('mort');
       freeze = 220;
     }
     const fresh = serial; // un autre combat a pu commencer entre-temps
     if (result === 'won' && earns) startHarvest();
     else setTimeout(() => { if (over === result && serial === fresh) { if (earns) openReport(); else goHome(); } }, 2600);
-    $('banner').textContent = result === 'won' ? 'VICTOIRE' : 'VAINCU';
+    $('banner').textContent = result === 'won' ? (boss.sim.caught ? 'CAPTURÉ' : 'VICTOIRE') : 'VAINCU';
     $('banner').className = result;
-    $('name').textContent = result === 'won' ? `Tu as terrassé ${boss.foe.name}` : `${boss.foe.name.replace(/^l/, 'L')} t’a vaincu`;
+    $('name').textContent = result === 'won' ? `Tu as ${boss.sim.caught ? 'capturé' : 'terrassé'} ${boss.foe.name}` : `${boss.foe.name.replace(/^l/, 'L')} t’a vaincu`;
   }
 
   let duelMs = 0; // depuis le début du duel, le mien ou celui d'un allié
@@ -1225,6 +1257,22 @@ async function start(): Promise<void> {
         if (kind === 'explosion') shake = Math.max(shake, 260);
       }
     }
+    const snare = trapped(sim) ? sim.ailing.held!.kind : '';
+    if (snare !== sprung) {
+      sprung = snare;
+      if (snare) {
+        popup('PRIS AU PIÈGE !', boss.pos.clone().setY(Math.max(6, 3 * size())), 'pre');
+        sound.play(snare === 'fosse' ? 'ecrasement' : 'parfaite', { at: boss.pos });
+        mutter('mal');
+        shake = Math.max(shake, 320);
+        if (snare === 'fosse') { volumes.rocks(boss.pos, 26, { speed: 9, spread: 1.6 * size() }); volumes.roll(boss.pos, size(), 4 * size(), 26); } else volumes.sparks(boss.pos.clone().setY(1.2 * size()), 44, 15, 0.13, 0xffe34a, 700);
+      }
+    }
+    if (!frail && playing && !over && sim.hp > 0 && sim.hp <= CAPTURE.below * full) {
+      frail = true;
+      popup('AFFAIBLI : TU PEUX LE CAPTURER', boss.pos.clone().setY(Math.max(6, 3 * size())), 'pre');
+      sound.play('essouffle', { at: boss.pos, rate: 0.6 });
+    }
     const { open: gash } = sim.wounds;
     if ((gash?.zone ?? '') !== gashed) {
       gashed = gash?.zone ?? '';
@@ -1249,7 +1297,7 @@ async function start(): Promise<void> {
   /** Le butin tombe dans le sac dès qu'il est gagné : il reste même si le combat est perdu ensuite. */
   function collect(): void {
     if (online() && !world) return;
-    const loot = claim(boss.sim.sheet, (part) => boss.broken(part), boss.sim.hp <= 0, paid);
+    const loot = claim(boss.sim.sheet, (part) => boss.broken(part), boss.sim.hp <= 0 || boss.sim.caught, paid);
     const late = online() && !arrived;
     arrived = true;
     if (!earns || late || !Object.keys(loot).length) return;
@@ -1314,7 +1362,7 @@ async function start(): Promise<void> {
   }
   function showControls(): void {
     const style = WEAPONS[ARMS[satchel.shown].kind].help.split(' · ');
-    const lines = touch.on ? TOUCH_HELP(style, SLOTS.filter((slot) => satchel.kit($('training').checked).spells.includes(slot)).map((slot) => `${SPELLS[slot].name} : ${SPELLS[slot].help}`)) : ['ZQSD ou flèches : bouger', ...(free() ? ['Souris : tourner la vue, tu frappes droit devant', 'Tab : libérer la souris'] : ['Souris : viser']), ...style, 'Espace : roulade ; d’affilée, elle protège moins, puis tu trébuches (1 s de repos suffit)', 'Un gros coup te renverse : intouchable, le temps de te relever', ...SLOTS.flatMap((slot, i) => (satchel.kit($('training').checked).spells.includes(slot) ? [`${WEAPONS[ARMS[satchel.shown].kind].quiver && slot === 'bottes' ? 'T' : 'AER'[i]} : ${SPELLS[slot].name}. ${SPELLS[slot].help}`] : [])), '1 et 2 : boire une petite ou une grande potion (2 s, l’arme se range ; un coup reçu interrompt)', 'Maj : ranger l’arme et sprinter', 'C : appeler ton cheval ; il arrive en 1,5 s et tu montes. Maj pour galoper ; C, attaquer ou rouler fait descendre. On boit en selle, mais on y reste vulnérable', ...(free() ? [] : ['W / X : tourner la caméra']), 'M : couper le son', 'F ou clic molette : Rupture. Sur une plaie ouverte, elle la fait éclater : énormes dégâts et le monstre chancelle ; sans plaie à portée et jauge pleine, c’est le coup ultime de l’arme', 'F maintenu : relever un allié', 'Barre jaune sous ses PV : pleine, un coup à la tête l’étourdit', 'Cornes, ailes, queue de la Vouivre : frappe-les assez et elles cassent, chacune donne ses matériaux', 'Échap : pause'];
+    const lines = touch.on ? TOUCH_HELP(style, SLOTS.filter((slot) => satchel.kit($('training').checked).spells.includes(slot)).map((slot) => `${SPELLS[slot].name} : ${SPELLS[slot].help}`)) : ['ZQSD ou flèches : bouger', ...(free() ? ['Souris : tourner la vue, tu frappes droit devant', 'Tab : libérer la souris'] : ['Souris : viser']), ...style, 'Espace : roulade ; d’affilée, elle protège moins, puis tu trébuches (1 s de repos suffit)', 'Un gros coup te renverse : intouchable, le temps de te relever', ...SLOTS.flatMap((slot, i) => (satchel.kit($('training').checked).spells.includes(slot) ? [`${WEAPONS[ARMS[satchel.shown].kind].quiver && slot === 'bottes' ? 'T' : 'AER'[i]} : ${SPELLS[slot].name}. ${SPELLS[slot].help}`] : [])), '1 et 2 : boire une petite ou une grande potion (2 s, l’arme se range ; un coup reçu interrompt)', `3 et 4 : poser une fosse (elle le tient ${TRAPS.fosse.holdMs / 1000} s) ou un piège électrique (posé deux fois plus vite, il l’étourdit à moitié). Attire-le dessus ; un de chaque par chasse`, `5 : lancer une fumigène devant toi. Monstre pris au piège et sous ${100 * CAPTURE.below} % de sa vie : il est capturé, et tu gagnes un morceau de plus qu’au couteau`, 'Maj : ranger l’arme et sprinter', 'C : appeler ton cheval ; il arrive en 1,5 s et tu montes. Maj pour galoper ; C, attaquer ou rouler fait descendre. On boit en selle, mais on y reste vulnérable', ...(free() ? [] : ['W / X : tourner la caméra']), 'M : couper le son', 'F ou clic molette : Rupture. Sur une plaie ouverte, elle la fait éclater : énormes dégâts et le monstre chancelle ; sans plaie à portée et jauge pleine, c’est le coup ultime de l’arme', 'F maintenu : relever un allié', 'Barre jaune sous ses PV : pleine, un coup à la tête l’étourdit', 'Cornes, ailes, queue de la Vouivre : frappe-les assez et elles cassent, chacune donne ses matériaux', 'Échap : pause'];
     $('controls').replaceChildren(...lines.map((line) => {
       const [key, ...what] = line.split(' : ');
       const [li, b] = [document.createElement('li'), document.createElement('b')];
@@ -1362,6 +1410,9 @@ async function start(): Promise<void> {
     dazed = false;
     gashed = '';
     flared = 0;
+    sprung = '';
+    frail = false;
+    gear.clear();
     chain = 0;
     cut = -1;
     shocks.clear();
@@ -1397,7 +1448,7 @@ async function start(): Promise<void> {
     faceFoe();
     ember = 0;
     for (const mark of document.querySelectorAll('#boss-bar u')) mark.remove();
-    $('boss-hp').after(...(boss.foe.sheet.rage?.below ?? []).map((x) => Object.assign(document.createElement('u'), { style: `left:${100 * x}%` })));
+    $('boss-hp').after(...(boss.foe.sheet.rage?.below ?? []).map((x) => Object.assign(document.createElement('u'), { style: `left:${100 * x}%` })), Object.assign(document.createElement('u'), { className: 'cage', title: 'En dessous, on peut le capturer', style: `left:${100 * CAPTURE.below}%` }));
     weary = false;
     $('rage').parentElement!.hidden = !boss.foe.sheet.rage;
     $('boss-name').textContent = boss.foe.name.replace(/^l[ae] /, '');
@@ -1588,7 +1639,7 @@ async function start(): Promise<void> {
         if (id === 'forge') return { text: 'Fabriquer armes, armures et accessoires.', act: `${key}ouvrir la forge` };
         if (id === 'coffre') return { text: 'Changer d’équipement.', act: `${key}ouvrir ton coffre` };
         if (id === 'taverne') { const { meal } = vault.save; return { text: meal ? `Repas pris : ${mealOf(meal)!.help}, pour la prochaine chasse.` : 'Un repas donne des forces pour la prochaine chasse.', act: `${key}voir la carte` }; }
-        if (id === 'echoppe') return { text: `Ta sacoche est remplie à chaque chasse : ${POTIONS.petite.count} petites et ${POTIONS.grande.count} grandes potions. Ici, légumes et épices pour cuisiner.`, act: `${key}voir l’étal` };
+        if (id === 'echoppe') return { text: `Ta sacoche est remplie à chaque chasse : ${POTIONS.petite.count} petites et ${POTIONS.grande.count} grandes potions, une fosse, un piège électrique et ${SMOKE.count} fumigènes. Ici, légumes et épices pour cuisiner.`, act: `${key}voir l’étal` };
         if (id === 'primes') {
           const { save } = vault;
           const held = pending(save);
@@ -1877,7 +1928,7 @@ async function start(): Promise<void> {
 
   let stopped = false; // les mesures automatiques avancent le temps elles-mêmes
   const keys = new Set<string>();
-  const pressed: { roll: boolean; left: boolean; right: boolean; burst: boolean; mark: boolean; call: boolean; load: Coat | 'same' | null; cast: Slot | null; drink: Flask | null } = { roll: false, left: false, right: false, burst: false, mark: false, call: false, load: null, cast: null, drink: null }; // appuis gardés jusqu'au prochain pas
+  const pressed: { roll: boolean; left: boolean; right: boolean; burst: boolean; mark: boolean; call: boolean; load: Coat | 'same' | null; cast: Slot | null; drink: Flask | null; tool: Tool | null } = { roll: false, left: false, right: false, burst: false, mark: false, call: false, load: null, cast: null, drink: null, tool: null }; // appuis gardés jusqu'au prochain pas
   const mouse = { x: 0, y: 0, seen: false, left: false, right: false };
   let script: Partial<SlayerInput> | null = null; // les mesures automatiques jouent à la place du clavier
   function sip(flask: Flask): void {
@@ -1885,6 +1936,11 @@ async function start(): Promise<void> {
     if (!h.flasks[flask]) popup('plus de potion', hero.pos.clone().setY(2.6), '');
     else if (h.hp >= SLAYER.hp) popup('tu es en pleine forme', hero.pos.clone().setY(2.6), '');
     else pressed.drink = flask;
+  }
+  /** Poser un piège, ou lancer une fumigène. */
+  function ply(tool: Tool): void {
+    if (hero.h.gear[tool]) pressed.tool = tool;
+    else popup(tool === 'fumi' ? 'plus de fumigène' : 'plus de piège', hero.pos.clone().setY(2.6), '');
   }
   addEventListener('keydown', (e) => {
     if (e.target instanceof HTMLInputElement && ['text', 'password'].includes(e.target.type)) return; // il écrit son nom
@@ -1923,6 +1979,8 @@ async function start(): Promise<void> {
     if (spell >= 0) pressed.cast = SLOTS[spell];
     const flask = ['Digit1', 'Digit2'].indexOf(e.code); // sans Maj, même sur un clavier français
     if (flask >= 0) sip(FLASKS[flask]);
+    const tool = ['Digit3', 'Digit4', 'Digit5'].indexOf(e.code);
+    if (tool >= 0) ply(TOOLS[tool]);
   });
   addEventListener('keyup', (e) => {
     keys.delete(e.code);
@@ -1940,6 +1998,7 @@ async function start(): Promise<void> {
     $('harvest-done').addEventListener(type, () => { if (down) keys.add('KeyG'); else keys.delete('KeyG'); });
   [...$('spells').children].forEach((el, i) => el.addEventListener('pointerdown', () => { if (touch.on) pressed.cast = SLOTS[i]; }));
   [...$('flasks').children].forEach((el, i) => el.addEventListener('pointerdown', () => { if (touch.on) sip(FLASKS[i]); }));
+  [...$('tools').children].forEach((el, i) => el.addEventListener('pointerdown', () => { if (touch.on) ply(TOOLS[i]); }));
   $('steed').addEventListener('pointerdown', () => { if (touch.on) pressed.call = true; });
   $('pad-menu').onclick = () => openMenu();
   $('trainer-title').onclick = () => { $('trainer').classList.toggle('folded'); };
@@ -2046,8 +2105,8 @@ async function start(): Promise<void> {
     if (friend) input = noInput(Math.atan2(friend.hero.pos.z - hero.pos.z, friend.hero.pos.x - hero.pos.x)); // penché sur lui, sans défense
     sent = input;
     pressed.roll = pressed.left = pressed.right = pressed.burst = pressed.mark = pressed.call = false;
-    pressed.cast = pressed.drink = pressed.load = null;
-    if (script) script = { ...script, cast: null, drink: null, load: null, roll: false, left: false, right: false, burst: false, mark: false, call: false };
+    pressed.cast = pressed.drink = pressed.load = pressed.tool = null;
+    if (script) script = { ...script, cast: null, drink: null, tool: null, load: null, roll: false, left: false, right: false, burst: false, mark: false, call: false };
     return input;
   }
 
@@ -2098,6 +2157,7 @@ async function start(): Promise<void> {
     const [holder, beaten] = world.duel;
     const now = holder ? at : at + late; // pendant un duel, son attaque est figée
     sim.shots = world.shots.map((s) => unpackShot(s, late)).filter((s) => !shotOver(s));
+    sim.traps = world.traps.map(([id, kind, x, y]) => ({ id, kind, x, y, age: TRAP.armMs + 1 }));
     sim.wear = Object.fromEntries(sim.sheet.parts.map((p, i) => [p.id, wear[i]]));
     const falling = !stun && cut >= 0 && performance.now() - duelAt < 700 && sim.stagger.left > 0; // je viens de le renverser
     sim.stagger = { stuns: 0, whole: falling ? DUEL.downMs : whole, left: falling ? sim.stagger.left - ms : stun && Math.max(0, stun - late), buildup: full * needed({ ...sim.stagger, stuns: 0 }, sim.rules) };
@@ -2231,6 +2291,9 @@ async function start(): Promise<void> {
     } else if (m.t === 'roar') {
       const by = m.by === me ? hero : allies.list.get(m.by)?.hero;
       if (by) roared(by.pos, m.heard);
+    } else if (m.t === 'smoke') {
+      const by = allies.list.get(m.by)?.hero;
+      if (by && !document.hidden) gear.toss(by.pos, m);
     } else if (m.t === 'shove') {
       if (slayerInvincible(hero.h) && hero.h.action !== 'dead') return; // une roulade passe au travers
       const k = shoveTaken(hero.h, 1);
@@ -2244,7 +2307,8 @@ async function start(): Promise<void> {
       pushes = [];
     } else if (m.t === 'end') {
       if (world) boss.sim.wear = Object.fromEntries(boss.sim.sheet.parts.map((p, i) => [p.id, world!.boss[13][i]])); // le dernier coup a pu casser une partie
-      if (m.won) boss.sim.hp = 0;
+      if (m.caught) Object.assign(boss.sim, { caught: true, traps: [] });
+      else if (m.won) boss.sim.hp = 0;
       team = m.team;
       end(m.won ? 'won' : 'lost');
     }
@@ -2323,6 +2387,21 @@ async function start(): Promise<void> {
   try { $('pseudo').value = localStorage.getItem('pseudo') ?? ''; } catch { /* stockage interdit */ }
 
   const prey = () => [{ id: 0, x: hero.pos.x, y: hero.pos.z, alive: hero.h.action !== 'dead', drinks: hero.h.action === 'drink', struck: isStruck(hero.h), reeling: hero.h.action === 'hurt' }];
+  /** Le piège touche le sol, ou la fumigène quitte la main. */
+  function useGear(): void {
+    const { h, pos } = hero;
+    const kind = lays(h);
+    if (kind) {
+      const [x, y] = [pos.x + Math.cos(h.facing) * TRAP.ahead, pos.z + Math.sin(h.facing) * TRAP.ahead];
+      sound.play('ecu', { at: pos, rate: 0.7 });
+      if (online()) link!.send({ t: 'trap', kind, x, y }); else if (!over) setTrap(boss.sim, kind, x, y);
+    }
+    if (!lobs(h)) return;
+    const spot = smokeSpot(boss.sim, pos.x, pos.z, h.facing);
+    gear.toss(pos, spot);
+    sound.play('air_lames', { at: pos, rate: 0.8 });
+    if (online()) link!.send({ t: 'smoke', ...spot }); else if (!over) throwSmoke(boss.sim, spot.x, spot.y);
+  }
   /** Un pas de 1/60 s au plus : à 500°/s, la queue sauterait par-dessus le chasseur avec des pas plus longs. */
   function step(ms: number): void {
     const dt = ms / 1000;
@@ -2340,7 +2419,9 @@ async function start(): Promise<void> {
       const { flasks } = hero.h;
       if (flasks.petite + flasks.grande < sipped) tally.potions++;
       sipped = flasks.petite + flasks.grande;
+      if ($('training').checked && hero.h.action === 'idle') hero.h.gear = fullGear(); // de quoi s'entraîner autant qu'on veut
       if (carves(hero.h)) takeMeat();
+      useGear();
       if (roars(hero.h)) {
         if (online()) link!.send({ t: 'roar' });
         else roared(hero.pos, !over && hearRoar(boss.sim, hero.pos.x, hero.pos.z));
@@ -2383,13 +2464,15 @@ async function start(): Promise<void> {
     if (gather?.step(ms, keys.has('KeyG'), !gather.cuts && !debris.some((d) => d.skin) && hero.h.action === 'idle')) { if (joined()) link!.send({ t: 'done' }); else stopHarvest(); }
     if (gather && !gather.left && !joined()) stopHarvest();
     if (gather?.ready && $('banner').textContent) $('banner').textContent = '';
-    if (over === 'won') boss.advance(dt);
+    if (over === 'won' && sim.caught) { slept += ms; boss.hold({ kind: 'sommeil', left: Infinity, whole: slept }, dt); }
+    else if (over === 'won') boss.advance(dt);
     else {
       if (online()) follow(ms);
       else {
         if (!paused) tickShots(sim, ms);
         moveBoss(sim, course && !course.lively ? [] : prey(), ms, $('auto').checked && !over);
-        if (!sim.hp && !over) end('won'); // le poison l'a achevé
+        const taken = !over && tickGear(sim, ms);
+        if ((!sim.hp || taken) && !over) end('won'); // le poison l'a achevé, ou il est capturé
       }
       sync();
       if (dazed) boss.daze(sim.stagger.whole - sim.stagger.left, sim.stagger.whole, dt);
@@ -2413,6 +2496,9 @@ async function start(): Promise<void> {
     for (const ally of allies.list.values()) if (ally.seen) plough(ally.hero, false);
     heard();
 
+    boss.sink(dt);
+    const held = trapped(sim) && !over ? sim.ailing.held!.kind as Prisoner['kind'] : null;
+    for (const at of gear.step(ms, over ? [] : sim.traps, held && { kind: held, x: sim.x, z: sim.y, r: 1.25 * bodyRadius(sim), size: sim.size })) sound.play('souffle', { at, rate: 1.5, gain: 0.7 });
     burn(ms);
     if (attack && sim.attack && !paused && !sim.duel) {
       const pass = window(time);
@@ -2501,7 +2587,7 @@ async function start(): Promise<void> {
       if (small.textContent !== more) small.textContent = more;
     };
     $('move').textContent = m ? m.name + (m.charges ? ` ${'◆'.repeat(level)}${'◇'.repeat(3 - level)}` : '')
-      : riding(h) ? 'En selle' : h.action === 'mount' ? 'Il monte' : h.action === 'dead' ? 'À terre' : h.action === 'duel' ? 'Duel de force' : h.action === 'guard' ? 'Garde' : h.action === 'roll' ? (h.tired ? 'Roulade fatiguée' : 'Roulade') : h.action === 'stumble' ? 'Faux pas' : h.action === 'winded' ? 'À bout de souffle' : h.action === 'felled' ? 'Renversé' : h.action === 'cast' ? SPELLS.casque.name : h.action === 'vault' ? SPELLS.bottes.name : h.action === 'drink' ? `${POTIONS[h.thirst ?? 'petite'].name} · ${Math.ceil((DRINK.ms - msOf(h.t)) / 1000)} s` : h.drawn ? 'Arme sortie' : 'Arme rangée';
+      : riding(h) ? 'En selle' : h.action === 'mount' ? 'Il monte' : h.action === 'dead' ? 'À terre' : h.action === 'duel' ? 'Duel de force' : h.action === 'guard' ? 'Garde' : h.action === 'roll' ? (h.tired ? 'Roulade fatiguée' : 'Roulade') : h.action === 'stumble' ? 'Faux pas' : h.action === 'winded' ? 'À bout de souffle' : h.action === 'felled' ? 'Renversé' : h.action === 'trap' || h.action === 'throw' ? toolName(h.tool ?? 'fumi') : h.action === 'cast' ? SPELLS.casque.name : h.action === 'vault' ? SPELLS.bottes.name : h.action === 'drink' ? `${POTIONS[h.thirst ?? 'petite'].name} · ${Math.ceil((DRINK.ms - msOf(h.t)) / 1000)} s` : h.drawn ? 'Arme sortie' : 'Arme rangée';
     $('move').style.color = `#${LEVEL_COLORS[hero.heat].toString(16).padStart(6, '0')}`;
     const refill = left?.move && dry(h, left.move);
     if (charging) row('way-left', true, 'Relâche pour frapper', level < 3 ? 'tiens encore : plus fort' : 'charge pleine !', level === 3);
@@ -2600,6 +2686,16 @@ async function start(): Promise<void> {
     });
   }
 
+  function showTools(): void {
+    const { h } = hero;
+    [...$('tools').children].forEach((el, i) => {
+      const tool = TOOLS[i];
+      el.className = `spell${h.tool === tool ? ' on' : ''}${canUse(h, tool) ? ' ready' : ''}`;
+      const count = el.querySelector('b')!;
+      if (count.textContent !== String(h.gear[tool])) count.textContent = String(h.gear[tool]);
+    });
+  }
+
   /** Viseur de l'arc : l'anneau se resserre en bandant ; doré, la cible est à la bonne distance. */
   function showReticle(): void {
     const { h, weapon } = hero;
@@ -2679,6 +2775,7 @@ async function start(): Promise<void> {
     const { steed } = h;
     if (steed?.stage === 'wait' && !steed.wants && Math.hypot(steed.x - h.x, steed.y - h.y) < STEED.reach) return touch.on ? 'Ton cheval t’attend : fer à cheval pour monter' : 'Ton cheval t’attend : C pour monter';
     if (gather?.ready && gather.cuts) return 'Approche-toi du corps pour le dépecer';
+    if (frail && !over && trapped(boss.sim)) return touch.on ? 'Pris et affaibli : lance ta fumigène !' : 'Pris et affaibli : 5, lance ta fumigène !';
     if (h.riposte > 0) return 'Garde parfaite : riposte, trois fois !';
     if (h.reply > 0) return 'Coup bloqué : rends-le !';
     if (boss.sim.wounds.open && !over) return touch.on ? 'Plaie ouverte : Rupture pour la faire éclater' : 'Plaie ouverte : F pour la faire éclater';
@@ -2733,6 +2830,7 @@ async function start(): Promise<void> {
     advise();
     showSpells();
     showFlasks();
+    showTools();
     $('hint').textContent = hint();
     showDuel();
     gather?.draw(joined() ? members.length : 1, debris.some((d) => d.skin), touch.on);

@@ -398,3 +398,27 @@ test('une promenade envoyée pendant un combat ou la récolte ne compte pas ; ap
   assert.equal(room.harvest, null);
   assert.equal(bots[0].last('town')!.walks.length, 2);
 });
+
+test('pièges à plusieurs : l’un le pose, tous le voient, le monstre y tombe, et la fumigène d’un autre le capture', () => {
+  const { bots: [a, b], run, room } = fight();
+  const boss = room.boss!;
+  boss.cooldown = 1e6;
+  const spot = { x: a.h.x + 1, y: a.h.y };
+  a.say({ t: 'trap', kind: 'fosse', ...spot });
+  a.say({ t: 'trap', kind: 'fosse', x: a.h.x + 40, y: a.h.y }); // bien trop loin de lui
+  a.say({ t: 'trap', kind: 'toString', ...spot });
+  run(100);
+  assert.deepEqual(b.last('world')!.traps.map(([, kind, x]) => [kind, x]), [['fosse', spot.x]]);
+  Object.assign(boss, { ...spot, hp: Math.floor(boss.full / 5) });
+  run(600);
+  const { held } = b.last('world')!.boss[19];
+  assert.equal(held && held[0], 'fosse');
+  b.say({ t: 'smoke', x: b.h.x + 60, y: b.h.y });
+  run(600);
+  assert.ok(room.boss, 'lancée trop loin : ignorée');
+  b.say({ t: 'smoke', ...spot });
+  assert.equal(a.last('smoke')!.by, b.seat.player.id);
+  run(600, () => Boolean(room.boss));
+  for (const p of [a, b]) assert.deepEqual([p.last('end')!.won, p.last('end')!.caught], [true, true]);
+  assert.ok(room.harvest);
+});

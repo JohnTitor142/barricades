@@ -18,6 +18,7 @@ export interface Spoils { sure: Bag; corps: Bag; queue: Bag; vivres: Bag }
 export const noSpoils = (): Spoils => ({ sure: {}, corps: {}, queue: {}, vivres: {} });
 export interface Hunted {
   foe: string; won: boolean; ms: number;
+  caught: boolean; // capturé plutôt que tué
   left: number; // part de ses points de vie qui restait
   before: Save; after: Save; // le compte au début du combat, et maintenant
   spoils: Spoils;
@@ -44,9 +45,9 @@ export function showReport(h: Hunted): void {
   const best = (k: keyof Tally) => Math.max(...h.team.map((p) => p.tally[k]));
   const team = h.team.length > 1;
   const bag = (title: string, loot: Bag) => (Object.keys(loot).length ? `<h4>${title}</h4><ul class="spoils">${Object.entries(loot).map(([id, n]) => `<li${gemsOf(BOSSES[foe]).includes(id) ? ' class="gem"' : ''}>${FOODS[id] ? dish(id) : icon(id)}<span>${(MATERIALS[id] ?? FOODS[id]).name}</span><b>×${n}</b></li>`).join('')}</ul>` : '');
-  const loot = bag(won ? 'Sûr' : 'Parties cassées', h.spoils.sure) + bag('Au couteau, sur le corps', h.spoils.corps) + bag('Sur la queue', h.spoils.queue) + bag('Vivres', h.spoils.vivres);
+  const loot = bag(won ? 'Sûr' : 'Parties cassées', h.spoils.sure) + bag(h.caught ? 'Prime de capture' : 'Au couteau, sur le corps', h.spoils.corps) + bag('Sur la queue', h.spoils.queue) + bag('Vivres', h.spoils.vivres);
   find('report-body').innerHTML = `
-    <header>${portrait(foe)}<div><h2 class="${won ? 'won' : 'lost'}">${won ? 'Chasse réussie' : 'Chasse perdue'}</h2>
+    <header>${portrait(foe)}<div><h2 class="${won ? 'won' : 'lost'}">${h.caught ? 'Capture réussie' : won ? 'Chasse réussie' : 'Chasse perdue'}</h2>
       <p>${foeName(foe)} · ${clock(h.ms)}${record ? ` <em>${before.best[foe] ? `record battu (${clock(before.best[foe])})` : 'première victoire'}</em>` : won ? ` · record ${clock(after.best[foe] ?? h.ms)}` : ` · il lui restait ${Math.max(1, Math.round(100 * h.left))} %`}</p></div>
       <div class="xp"><b>Niveau ${level}${level > was ? ' <em>niveau gagné !</em>' : ''}</b><div class="bar"><i style="width:${(100 * (after.xp % LEVEL_XP)) / LEVEL_XP}%"></i></div><small>+${gained} d’expérience · <em>+${payOf({ foe, won, share: 1 - h.left })} écus</em>${before.meal ? `<br>Repas digéré : ${mealOf(before.meal)!.name}` : ''}</small></div></header>
     <section class="deeds"><table>${team ? `<thead><tr><th></th>${h.team.map((p) => `<th style="color:${p.color}">${clean(p.name)}</th>`).join('')}</tr></thead>` : ''}<tbody>${LINES.map(([k, name, good]) => `<tr><th>${name}</th>${h.team.map((p) => `<td${team && good && p.tally[k] && p.tally[k] === best(k) ? ' class="best"' : ''}>${Math.round(p.tally[k])}</td>`).join('')}</tr>`).join('')}</tbody></table></section>

@@ -9,6 +9,8 @@ import type { Worn } from '../../shared/src/content/armor.ts';
 import { armorOf } from '../../shared/src/loot.ts';
 import { ARMS } from '../../shared/src/content/arsenal.ts';
 import { HARVEST } from '../../shared/src/content/harvest.ts';
+import { setTrap, throwSmoke, tickGear } from '../../shared/src/gear.ts';
+import { SMOKE, TRAP, TRAPS, type TrapKind } from '../../shared/src/content/traps.ts';
 import { gauge } from '../../shared/src/stagger.ts';
 import { COOP, roomCode } from '../../shared/src/coop.ts';
 import { type Charge, ailingView } from '../../shared/src/ailments.ts';
@@ -158,6 +160,12 @@ export class Rooms {
       if (settleDuel(room.boss, player.id, m.won === true)) this.toAll(room, { t: 'settle', by: player.id, won: m.won === true }, player);
     } else if (m.t === 'roar' && room.boss && player.pose && !player.down) {
       this.toAll(room, { t: 'roar', by: player.id, heard: hearRoar(room.boss, player.pose[0], player.pose[1]) });
+    } else if (m.t === 'trap' && room.boss && player.pose && !player.down && finite(m.x, m.y) && Object.hasOwn(TRAPS, String(m.kind))) {
+      if (Math.hypot((m.x as number) - player.pose[0], (m.y as number) - player.pose[1]) < TRAP.ahead + 3) setTrap(room.boss, m.kind as TrapKind, m.x as number, m.y as number);
+    } else if (m.t === 'smoke' && room.boss && player.pose && !player.down && finite(m.x, m.y)) {
+      if (Math.hypot((m.x as number) - player.pose[0], (m.y as number) - player.pose[1]) > SMOKE.range + 3) return;
+      throwSmoke(room.boss, m.x as number, m.y as number);
+      this.toAll(room, { t: 'smoke', by: player.id, x: m.x as number, y: m.y as number }, player);
     } else if (m.t === 'shove' && room.boss && finite(m.x, m.y)) {
       const other = room.players.find((p) => p.id === m.to && p !== player);
       const k = Math.min(1, 5 / (Math.hypot(m.x as number, m.y as number) || 1));
@@ -167,6 +175,7 @@ export class Rooms {
 
   private end(room: Room, won: boolean): void {
     this.snapshot(room); // les derniers points de vie
+    const { caught } = room.boss!;
     room.boss = null;
     if (won) {
       room.harvest = { left: HARVEST.ms, votes: new Set() };
@@ -175,7 +184,7 @@ export class Rooms {
         Object.assign(p, { down: 0, lift: 0 });
       }
     }
-    this.toAll(room, { t: 'end', won, team: room.players.map(({ id, name, tally }) => ({ id, name, tally })) });
+    this.toAll(room, { t: 'end', won, caught, team: room.players.map(({ id, name, tally }) => ({ id, name, tally })) });
     this.tell(room);
   }
 
@@ -245,7 +254,7 @@ export class Rooms {
     const prey: Prey[] = here.map((p) => ({ id: p.id, x: p.pose![0], y: p.pose![1], alive: !p.down, drinks: isDrinking(p.pose!), struck: wasStruck(p.pose!), reeling: isReeling(p.pose!) }));
     tickShots(boss, TICK);
     moveBoss(boss, prey, TICK);
-    if (!boss.hp) { this.end(room, true); return; } // le poison l'a achevé
+    if (!boss.hp || tickGear(boss, TICK)) { this.end(room, true); return; } // le poison l'a achevé, ou il est capturé
     tickAttack(boss, TICK, prey);
 
     for (const p of here) {
@@ -279,6 +288,6 @@ export class Rooms {
     const gash = woundView(b.wounds);
     const players = room.players.filter((p) => p.pose).map((p): [number, Pose, number, number] => [p.id, p.pose!, Math.round(p.down), r(p.lift)]);
     this.toAll(room, { t: 'world', clock: Math.round(room.tick * TICK), boss: [r(b.x), r(b.y), r(b.facing), b.hp, b.attack?.id ?? '', b.serial, Math.round(b.time), r(b.near), r(b.walking), b.target, Math.round(b.stagger.left), r(gauge(b.stagger, b.rules)), b.stagger.whole, b.sheet.parts.map((p) => r(Math.floor(b.wear[p.id] * 1000) / 1000)), b.pivot ? [r(b.pivot.by), Math.round(b.pivot.t), b.pivot.ms] : 0, b.rage ? 1 : b.tired ? 2 : 0, b.keep, [gash.zone, Math.round(gash.left), r(gash.sore)], b.reel ? [Math.round(b.reel.t), b.reel.ms] : 0, ailingView(b.ailing, (k) => b.sheet.frail[k], toughness(b))],
-      shots: b.shots.map(packShot), players, lives: room.lives, duel: [b.duel?.by ?? 0, b.duels] });
+      shots: b.shots.map(packShot), traps: b.traps.map((t) => [t.id, t.kind, r(t.x), r(t.y)]), players, lives: room.lives, duel: [b.duel?.by ?? 0, b.duels] });
   }
 }
