@@ -17,6 +17,10 @@ avance par petites étapes testables, mesure avant de conclure. On parle frança
 
 ## Graphismes : étude, ambiance, impact et décors : [docs/GRAPHISMES.md](docs/GRAPHISMES.md)
 
+## Rendu Three.js : ouvrir le skill avant de coder
+Avant de modifier l'affichage dans `client/`, ouvrir de soi-même le skill qui correspond, sans que l'utilisateur le demande :
+`threejs-animation`, `threejs-shaders`, `threejs-lighting`, `threejs-geometry`, `threejs-performance` (`.claude/skills/`).
+
 ## Architecture (TypeScript partout)
 - `shared/` : simulation PURE (aucune entrée-sortie, ni horloge, ni affichage), 60 ticks/s ; valeurs de jeu dans
   `src/content/`. `client/` : Three.js + Vite (`index.html` = le jeu,
