@@ -13,6 +13,7 @@ import { type Slayer, type SlayerInput, chargeLevel, createSlayer, dodgeOf, heig
 
 /** Teinte de l'arme et des effets selon le niveau de charge. */
 export const LEVEL_COLORS = [0x5adcff, 0xf4f0d0, 0xffb638, 0xff4a26];
+const COILED = { level: 2, ms: 1050 }; // à partir de ce palier, le coup part de la pose ramassée (clip « _full ») ; elle est prise à cet instant de la charge
 const LEGS = /^(hips|thigh|shin|foot)/;
 
 /** Instants du coup dans les règles, et les mêmes dans le clip (segments fixes, voir hero.py). */
@@ -119,11 +120,15 @@ export class Chasseur {
     this.actions.set('rest', only('idle', true));
     if (weapon.quiver) this.actions.set('reload', only('reload', false));
     for (const name of ['winded', 'winded_drawn']) { this.actions.set(`${name}_legs`, only(name, true)); this.actions.set(name, only(name, false)); }
-    for (const [id, m] of Object.entries(weapon.moves)) if (m.walk) { this.get(id); this.actions.set(id, only(id, false)); } // il tire en marchant
+    for (const clip of clips) if (clip.name.endsWith('_walk') && clip.name !== 'block_walk') this.actions.set(clip.name, only(clip.name, false)); // il tire en marchant
+    for (const [id, m] of Object.entries(weapon.moves)) if (m.walk) this.get(`${id}_walk`);
     for (const name of ['idle', 'guard', 'run', 'sprint', 'carry', 'roll', 'roll_drawn', 'hurt', 'hurt_drawn', 'dead', 'cast', 'cast_drawn', 'vault', 'vault_drawn', 'stumble', 'stumble_drawn', 'winded', 'winded_drawn', 'felled', 'felled_drawn', ...(weapon.guard ? ['block', 'block_walk', 'carve'] : [])]) this.get(name);
     for (const [id, m] of Object.entries(weapon.moves)) { // un clip dont la durée ne colle pas serait joué de travers
-      const [want, found] = [marks(m).clip.at(-1)!, this.get(id).getClip().duration * 1000];
-      if (Math.abs(want - found) > 20) throw new Error(`${weapon.id}/${id} : clip de ${Math.round(found)} ms au lieu de ${want}`);
+      for (const name of [id, `${id}_full`, `${id}_walk`, `${id}_full_walk`]) {
+        if (name !== id && !this.actions.has(name)) continue;
+        const [want, found] = [marks(m).clip.at(-1)!, this.get(name).getClip().duration * 1000];
+        if (Math.abs(want - found) > 20) throw new Error(`${weapon.id}/${name} : clip de ${Math.round(found)} ms au lieu de ${want}`);
+      }
     }
     this.rearm();
     this.shell.add(new THREE.Mesh(SCALE_SHELL, new THREE.MeshBasicMaterial({ color: 0x7fe3a8, transparent: true, opacity: 0.2, depthWrite: false })),
@@ -214,10 +219,22 @@ export class Chasseur {
     this.animate(sprint);
   }
 
+  private coiled = false; // déjà ramassé pendant la préparation (charge gardée d'un coup à l'autre) : il ne se redresse pas pour se tasser de nouveau
+  /** Le clip du coup en cours : bouton tenu, il se tasse palier après palier ; chargé, la frappe part de cette pose. En marchant, sans les jambes. */
+  private gesture(): string {
+    const { h } = this;
+    const id = h.move!;
+    const phase = slayerPhase(h);
+    const full = chargeLevel(h) >= COILED.level && this.actions.has(`${id}_full`);
+    if (phase === 'windup') this.coiled = full;
+    const name = phase === 'charge' && this.actions.has(`${id}_charge`) ? `${id}_charge` : full ? `${id}_full` : id;
+    return this.weapon.moves[id].walk && this.moving ? `${name}_walk` : name;
+  }
+
   private animate(sprint: boolean): void {
     const h = this.h;
     const suffix = h.drawn ? '_drawn' : '';
-    const name = h.action === 'attack' ? h.move! : ['roll', 'hurt', 'cast', 'vault', 'stumble', 'winded', 'felled'].includes(h.action) ? h.action + suffix
+    const name = h.action === 'attack' ? this.gesture() : ['roll', 'hurt', 'cast', 'vault', 'stumble', 'winded', 'felled'].includes(h.action) ? h.action + suffix
       : h.action === 'guard' ? (this.moving ? 'block_walk' : 'block') : h.action !== 'idle' && h.action !== 'mount' ? h.action
       : this.moving ? (h.drawn ? 'carry' : sprint ? 'sprint' : 'run') : h.drawn ? 'guard' : 'idle';
     const next = this.get(name);
@@ -228,7 +245,7 @@ export class Chasseur {
       this.action = next;
     }
     const walks = h.action === 'attack' ? this.weapon.moves[h.move!].walk : h.action === 'drink' ? DRINK.speed : h.action === 'winded' ? TIRED.windedSpeed : h.action === 'reload' ? this.weapon.quiver!.speed : undefined;
-    const under = h.action === 'winded' && !this.moving ? this.get(`${name}_legs`) : h.action === 'drink' && !this.moving ? this.get('rest') : name === 'sheathe' || (walks && this.moving) ? this.get('legs') : walks ? this.get('stand') : null;
+    const under = h.action === 'winded' && !this.moving ? this.get(`${name}_legs`) : h.action === 'drink' && !this.moving ? this.get('rest') : name === 'sheathe' || (walks && this.moving) ? this.get('legs') : walks && h.action !== 'attack' ? this.get('stand') : null;
     if (under !== this.under) {
       this.under?.fadeOut(fade);
       under?.reset().setEffectiveWeight(1).setEffectiveTimeScale(walks ? walks / this.weapon.drawnSpeed : 1).fadeIn(0.05).play();
@@ -246,7 +263,7 @@ export class Chasseur {
       const i = Math.max(1, rule.findIndex((x) => ms < x));
       const k = Math.min(1, (ms - rule[i - 1]) / (rule[i] - rule[i - 1]));
       at = clip[i - 1] + (clip[i] - clip[i - 1]) * (this.weapon.heavy && i % 2 === 0 && i < rule.length - 1 ? k ** 1.7 : k); // une frappe lourde part lentement, puis s'abat
-      if (slayerPhase(h) === 'charge') at = 500 - (4 + 5 * chargeLevel(h)) * (1 + Math.sin(this.tick * 1.9)); // il tremble de plus en plus
+      if (slayerPhase(h) === 'charge') at = name.includes('_charge') ? Math.max(this.coiled ? COILED.ms : 0, msOf(h.charge)) : 500 - (4 + 5 * chargeLevel(h)) * (1 + Math.sin(this.tick * 1.9)); // il tremble de plus en plus
     } else if (h.action === 'roll') { // fatigué, il fait la même roulade mais peine à se redresser
       const slow = h.tired ? TIRED.slowMs : 0;
       const whole = dodgeOf(h).ms;

@@ -862,3 +862,12 @@ Idée : rester mobile et garder sa distance. Réglages : `content/bow.ts` ; règ
 - Défaut ancien corrigé : la traînée des flèches était dessinée devant elles.
 - Coop : `PROTOCOL` 26 (la pose porte l'enduit, un coup porte sa dose ; le serveur n'accepte une dose que d'un arc, et la borne). Trois leçons propres : traçante, enduit, baliste. Animations `tracer`, `ballista`, `reload` dans `arc.py`.
 - `tactile.mjs` coupe l'ambiance et les décors, comme `coop.mjs` : sans carte graphique, un appui n'aboutissait pas toujours, sur `main` aussi.
+
+### Mouvements du chasseur (28/12/2026, sur la branche, en attente d'avis)
+Demande : des gestes « abusés », où tout le corps sert au coup. Règle retenue : trois poses reconnaissables à l'arrêt, **anticipation, exécution, récupération**. Aucune règle ne change (temps, dégâts, portées) : seuls les clips changent.
+- **Grande épée, charge** : palier 1, lame derrière la tête ; palier 2, il l'abaisse derrière lui et se ramasse ; palier 3, roulé en boule, pointe au ras du sol. Entaille : elle décrit tout le cercle. Entaille puissante chargée et balayage :
+  l'élan lui fait faire un tour. Vraie entaille chargée : un tour en l'air. Brise-montagne : saut périlleux avec la lame.
+- **Arc** : tir puissant, perforant et baliste partent d'un tour à 360° ; la salve finit en salto arrière ; bander l'enfonce jusqu'au genou. En marchant, seul le haut du corps joue le geste.
+- **Lames** : genou levé puis grande fente à chaque entaille, bond en vrille. **Lance** : tout le corps passe dans la pointe, l'Empalement part d'un tour et soulève.
+- **Technique** : `<coup>_charge` (joué bouton tenu), `<coup>_full` (frappe des paliers 2 et 3), `_walk` (sans les jambes), choisis par `gesture()` dans `chasseur.ts`. `flowing()` (`hero.py`) garde l'élan d'une pose à l'autre : avant, le geste s'arrêtait à chaque clé.
+- **Contrôles** : `node tools/gestes.mjs <arme> sortie.png [coups]` (planche des poses) ; `node tools/allonge.mjs` mesure aussi les coups chargés : pointe et portée d'accord à 15 cm près, sauf la Furie des lames (31 cm trop courte, 38 avant).

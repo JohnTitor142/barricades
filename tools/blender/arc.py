@@ -92,35 +92,56 @@ clip('carry', 520, lambda t: hero.run(t, 520, 0.46, 0.28, 16, 10, gripB=(0.44,-0
 keyed('sheathe', 350, [(0, READY | dict(chest=10)), (150, dict(gripB=(0.4,0,-0.2), azB=60, elB=70)), (290, dict(heldB=0)), (350, dict(grab_L=0, chest=4))], wind=6)
 hero.rolls(420, dict(gripB=(0.42,-0.16,-0.36), azB=80, elB=10)); hero.falls({}, (READY, dict(azB=60), READY))
 
-# --- tirs. Il prend une flèche dans son dos (0-170), l'encoche (290), bande jusqu'à la joue (500), lâche.
-SIDE = dict(hips=(0,0.04,-0.14), chest=2, twist=-58, yaw=-14, foot_L=(0.02,-0.34,0), foot_R=(-0.12,0.3,0), heel_R=0, head=0)
-REACH = dict(gripB=(0.3,-0.56,-0.18), azB=4, elB=78, hand_R=(-0.3,0.16,0.26), grab_R=0, twist=-34, chest=4)
-AIM = SIDE | dict(gripB=(0.12,-0.84,0.0), azB=0, elB=84, nock=(-0.03,-0.02,0.03))
-def shot(name, more={}, after={}):
-    keyed(name, 1500, [(0, READY | LOW | dict(yaw=0)), (170, REACH), (171, dict(heldA=0)), (270, dict(gripB=(0.2,-0.7,-0.1), hand_R=(-0.1,-0.5,-0.08))), (300, dict(grab_R=1, heldA=1, draw=0.1) | dict(nock=AIM['nock'])), (500, AIM | dict(draw=1) | more),
-        (512, dict(draw=0, heldA=0, grab_R=0, hand_R=(-0.22,0.1,0.02))), (600, dict(gripB=(0.12,-0.88,-0.03), hand_R=(-0.42,0.24,0.0), azB=-6) | after), (750, {}), (1000, dict(twist=-50)), (1500, READY | LOW | dict(yaw=0))], flow=8, wind=12)
-shot('shot')
-shot('power', dict(elB=70, chest=-4), dict(chest=-8))
-# salve : arc à plat, il saute en arrière en lâchant l'éventail
-BACK = dict(root=(0,0,0.3), hips=(0,0.1,-0.1), chest=22, foot_L=(0.06,-0.4,0.16), foot_R=(-0.06,-0.1,0.3), heel_L=-10, heel_R=20)
-keyed('volley', 1500, [(0, READY | LOW | dict(yaw=0)), (180, dict(hand_R=(-0.3,0.16,0.26), hips=(0,0.06,-0.36), chest=26)), (300, dict(gripB=(0.12,-0.6,-0.12), azB=80, elB=10, edgeB=-90, hand_R=(-0.04,-0.4,-0.12))), (320, dict(grab_R=1, heldA=1, nock=(-0.02,-0.06,-0.1))), (500, dict(draw=0.9, gripB=(0.04,-0.78,-0.1), azB=86, elB=4, twist=-20, hips=(0,0.1,-0.42), chest=16)),
-    (512, dict(draw=0, heldA=0, grab_R=0, hand_R=(-0.3,0.0,-0.1))), (620, BACK), (750, dict(root=(0,0,0.02), foot_L=(0.08,-0.34,0), foot_R=(-0.1,0.26,0), hips=(0,0.1,-0.4), chest=26, heel_L=0, heel_R=10)), (980, dict(azB=50, elB=40, edgeB=-30)), (1500, READY | LOW | dict(yaw=0))], flow=36, wind=16)
-# trait perforant : un genou à terre, il bande lentement au-delà de la joue, l'arc tremble ; le recul le repousse
-KNEEL = dict(hips=(0,0.1,-0.46), foot_L=(0.04,-0.42,0), foot_R=(-0.12,0.46,0), heel_R=46)
-keyed('pierce', 1500, [(0, READY | LOW | dict(yaw=0)), (90, REACH | dict(hips=(0,0.06,-0.3))), (160, dict(gripB=(0.2,-0.66,-0.1), hand_R=(-0.08,-0.46,-0.06))), (175, dict(grab_R=1, heldA=1, nock=(-0.02,-0.1,0.0))), (330, AIM | KNEEL | dict(draw=0.75, elB=70)), (500, dict(draw=1, nock=(-0.08,0.08,0.03), chest=-6)),
-    (512, dict(draw=0, heldA=0, grab_R=0, hand_R=(-0.36,0.2,0.02))), (580, dict(chest=-24, hips=(0,0.26,-0.36), gripB=(0.12,-0.8,0.12), azB=-10, elB=98, head=8)), (750, {}), (1050, dict(chest=8, hips=(0,0.1,-0.4), elB=70)), (1500, READY | LOW | dict(yaw=0, head=0))], flow=24, wind=20)
-# rupture : campé, il bande à fond en visant longuement, puis un trait lourd qui le repousse
-FIRM = dict(hips=(0,0.1,-0.3), foot_L=(0.02,-0.48,0), foot_R=(-0.14,0.44,0), heel_R=0)
-keyed('rupture', 1500, [(0, READY | LOW | dict(yaw=0)), (110, REACH | dict(hips=(0,0.06,-0.2))), (190, dict(gripB=(0.2,-0.66,-0.1), hand_R=(-0.08,-0.46,-0.06))), (205, dict(grab_R=1, heldA=1, draw=0.1, nock=(-0.02,-0.1,0.02))), (380, AIM | FIRM | dict(draw=0.9)), (500, dict(draw=1, nock=(-0.07,0.05,0.03), chest=-4)),
-    (512, dict(draw=0, heldA=0, grab_R=0, hand_R=(-0.34,0.2,0.02))), (590, dict(chest=-16, hips=(0,0.22,-0.24), gripB=(0.12,-0.82,0.08), azB=-8, elB=94)), (750, {}), (1050, dict(chest=4, hips=(0,0.06,-0.2), elB=74)), (1500, READY | LOW | dict(yaw=0, head=0))], flow=20, wind=18)
+# --- tirs. Il prend une flèche dans son dos (0-170), l'encoche (290), bande jusqu'à la joue (500), lâche : la corde le jette en arrière, bras ouverts.
+# Trois poses, comme pour les lames : tassé et ouvert de profil, puis le recul de tout le corps, puis il retombe sur ses appuis.
+SIDE = dict(hips=(0,0.1,-0.26), chest=-4, pitch=0, roll=0, twist=-64, yaw=-24, foot_L=(0.04,-0.5,0), foot_R=(-0.14,0.42,0), heel_L=0, heel_R=0, head=0)
+REACH = dict(gripB=(0.3,-0.56,-0.18), azB=4, elB=78, hand_R=(-0.3,0.16,0.26), grab_R=0, twist=-40, chest=14, hips=(0,0.04,-0.32))
+AIM = SIDE | dict(gripB=(0.12,-0.84,0.0), azB=0, elB=84, edgeB=0, nock=(-0.03,-0.02,0.03))
+LOOSE = dict(draw=0, heldA=0, grab_R=0, hand_R=(-0.22,0.1,0.02)); HOME = READY | LOW | dict(yaw=0, head=0, pitch=0, heel_L=0, root=(0,0,0))
+WALK = dict(hips=(0,0,-0.1), yaw=0, pitch=5, roll=0, root=(0,0,0), shake=0)  # hanches de la marche : l'arc et les mains doivent tomber juste au-dessus des jambes de `carry`
+def tir(name, ms, keys, walk=False, **k):
+    keyed(name, ms, keys, **k)
+    if walk: keyed(name+'_walk', ms, [(t, {n: v for n, v in p.items() if n not in WALK}) for t, p in keys], **k, **WALK)
+# bandé, palier après palier : il s'enfonce sur ses appuis et se renverse derrière la flèche, jusqu'au genou ; l'arc tremble
+def charge(name, tilt):
+    tir(name+'_charge', 1900, [(0, AIM | dict(draw=1, heldA=1, elB=tilt, shake=0)), (350, dict(shake=0.003)), (500, dict(hips=(0,0.12,-0.34), nock=(-0.05,0.04,0.03), foot_L=(0.04,-0.56,0))), (750, {}), (920, dict(hips=(0,0.16,-0.42), chest=-12, twist=-70, nock=(-0.07,0.1,0.04), foot_L=(0.04,-0.62,0), foot_R=(-0.16,0.48,0), heel_R=26, shake=0.007)),
+        (1200, {}), (1360, FULL | dict(shake=0.012)), (1900, dict(shake=0.02))], True, flow=16, wind=16)
+FULL = dict(hips=(0,0.22,-0.54), chest=-20, pitch=-4, twist=-74, yaw=-30, nock=(-0.09,0.16,0.05), foot_L=(0.04,-0.7,0), foot_R=(-0.18,0.54,0), heel_R=48, head=8)
+KICK = dict(gripB=(0.14,-0.88,0.0), hand_R=(-0.5,0.3,0.06), azB=-14, chest=-16, twist=-76, hips=(0,0.2,-0.18), heel_L=-14)
+BLAST = dict(gripB=(0.18,-0.78,0.26), hand_R=(-0.6,0.34,0.24), azB=-26, elB=100, chest=-36, pitch=-10, twist=-84, hips=(0,0.4,-0.3), foot_L=(0.06,-0.5,0.2), heel_L=-26, heel_R=0, head=18)
+def end(kick): return [(512, LOOSE), (600, kick), (750, {}), (960, dict(chest=10, pitch=0, hips=(0,0.06,-0.34), foot_L=(0.06,-0.4,0), heel_L=0, twist=-44, hand_R=(-0.5,0.14,-0.3), gripB=(0.3,-0.6,-0.24), azB=6, elB=70)), (1500, HOME)]
+nockit = [(170, REACH), (171, dict(heldA=0)), (270, dict(gripB=(0.2,-0.7,-0.1), hand_R=(-0.1,-0.5,-0.08))), (300, dict(grab_R=1, heldA=1, draw=0.1, nock=AIM['nock']))]
+tir('shot', 1500, [(0, HOME), *nockit, (500, AIM | dict(draw=1)), *end(KICK)], True, flow=14, wind=12)
+tir('shot_full', 1500, [(0, HOME), *nockit, (440, AIM | FULL | dict(draw=1)), (500, {}), *end(BLAST)], True, flow=34, wind=16)
+# tir puissant : une pirouette complète, la flèche prise au vol dans le dos, et il s'arrête net, bandé
+def pirouette(tilt, pose): return [(0, HOME | dict(spin=0)), (60, dict(spin=-14, hips=(0,0.02,-0.34), chest=24, twist=-40)), (170, REACH | dict(spin=110, hips=(0,0,-0.16), chest=2, foot_L=(-0.04,-0.12,0.04), foot_R=(0.0,0.16,0.2), heel_L=40, heel_R=30)), (171, dict(heldA=0)),
+    (270, dict(spin=265, gripB=(0.2,-0.6,-0.1), hand_R=(-0.1,-0.4,-0.08), hips=(0,0,-0.1), foot_R=(-0.12,0.3,0.12))), (300, dict(grab_R=1, heldA=1, draw=0.1, nock=AIM['nock'])), (400, dict(spin=360)), (470, AIM | dict(draw=1, elB=tilt) | pose), (500, {})]
+keep = lambda keys: [(t, k | dict(spin=360)) for t, k in keys]
+tir('power', 1500, pirouette(70, {}) + keep(end(KICK)), True, flow=36, wind=14)
+tir('power_full', 1500, pirouette(70, FULL) + keep(end(BLAST)), True, flow=44, wind=16)
+charge('shot', 84); charge('power', 70)
+# salve : arc à plat, tapi ; il lâche l'éventail et part en salto arrière
+keyed('volley', 1500, [(0, HOME | dict(tumble=0, belly=1.0)), (180, dict(hand_R=(-0.3,0.16,0.26), hips=(0,0.06,-0.46), chest=34, foot_L=(0.08,-0.36,0), foot_R=(-0.1,0.3,0))), (300, dict(gripB=(0.12,-0.6,-0.12), azB=80, elB=10, edgeB=-90, hand_R=(-0.04,-0.4,-0.12))), (320, dict(grab_R=1, heldA=1, draw=0.1, nock=(-0.02,-0.06,-0.1))), (460, dict(draw=0.9, gripB=(0.04,-0.78,-0.1), azB=86, elB=4, twist=-24, hips=(0,0.12,-0.56), chest=20)), (500, {}),
+    (512, LOOSE), (600, dict(hand_R=(-0.56,0.1,0.1), chest=-20, head=16, hips=(0,0.04,0.0), root=(0,0,0.3), tumble=-20, foot_L=(0.06,-0.3,0.14), foot_R=(-0.06,0.06,0.02), heel_L=20, heel_R=50)), (750, dict(root=(0,0,0.95), tumble=-120, chest=36, hips=(0,0,-0.1), foot_L=(0.06,-0.22,0.46), foot_R=(-0.06,-0.1,0.4), gripB=(0.4,-0.4,-0.2), azB=60, elB=30, edgeB=-60)),
+    (920, dict(root=(0,0,0.75), tumble=-290, head=0)), (1040, dict(root=(0,0,0.04), tumble=-360, chest=30, hips=(0,0.02,-0.3), foot_L=(0.1,-0.4,0), foot_R=(-0.12,0.34,0), heel_L=0, heel_R=0)), (1130, dict(root=(0,0,0), hips=(0,0.04,-0.56), chest=44, foot_L=(0.12,-0.5,0), foot_R=(-0.14,0.46,0), heel_R=30, hand_R=(-0.6,0.16,-0.1), azB=30, elB=50, edgeB=0)), (1240, {}), (1500, HOME | dict(tumble=-360))], flow=40, wind=16)
+# trait perforant : il tourne une fois sur lui-même au ras du sol, se plante un genou à terre, bande lentement au-delà de la joue ; le recul le fait déraper
+KNEEL = dict(hips=(0,0.16,-0.54), foot_L=(0.04,-0.6,0), foot_R=(-0.16,0.52,0), heel_R=52, chest=0)
+turned = [(0, HOME | dict(spin=0)), (40, dict(spin=-20, chest=26, hips=(0,0.04,-0.4), twist=-34)), (110, REACH | dict(spin=140, hips=(0,0,-0.34), chest=20, foot_L=(0.12,-0.3,0), foot_R=(-0.2,0.4,0.08), heel_L=30)), (170, dict(spin=290, gripB=(0.2,-0.66,-0.1), hand_R=(-0.08,-0.46,-0.06)))]
+keyed('pierce', 1500, turned + keep([(190, dict(grab_R=1, heldA=1, draw=0.05, nock=(-0.02,-0.1,0.0))), (225, dict(foot_R=KNEEL['foot_R'], heel_L=0)), (330, AIM | KNEEL | dict(draw=0.75, elB=70, shake=0.004)), (500, dict(draw=1, nock=(-0.1,0.16,0.04), chest=-16, twist=-74, hips=(0,0.24,-0.58), head=8, shake=0.016)),
+    (512, LOOSE | dict(shake=0)), (580, BLAST | dict(chest=-42, hips=(0,0.46,-0.4), elB=104)), (750, {}), (960, dict(chest=26, pitch=6, hips=(0,0.1,-0.58), foot_L=(0.06,-0.6,0), heel_L=0, heel_R=52, elB=66, azB=10, gripB=(0.26,-0.6,-0.2), hand_R=(-0.44,0.0,-0.6), head=-10)), (1130, {}), (1500, HOME)]), flow=40, wind=20)
+# rupture : il saute sur ses appuis, bande à fond en visant longuement, puis un trait lourd le soulève du sol
+FIRM = dict(hips=(0,0.16,-0.48), foot_L=(0.02,-0.66,0), foot_R=(-0.18,0.54,0), heel_R=0, heel_L=0, root=(0,0,0))
+keyed('rupture', 1500, [(0, HOME), (70, dict(hips=(0,0.04,-0.4), chest=30)), (140, REACH | dict(hips=(0,0,0), chest=-8, root=(0,0,0.45), foot_L=(0.06,-0.2,0.2), foot_R=(-0.08,0.24,0.24), heel_R=50, heel_L=30)), (220, dict(root=(0,0,0.1), gripB=(0.2,-0.66,-0.1), hand_R=(-0.08,-0.46,-0.06), foot_L=(0.04,-0.6,0), foot_R=(-0.16,0.5,0))), (235, dict(grab_R=1, heldA=1, draw=0.1, nock=(-0.02,-0.1,0.02))), (270, FIRM | dict(hips=(0,0.08,-0.6), chest=24)), (390, AIM | FIRM | dict(draw=0.9, shake=0.004)), (500, dict(draw=1, nock=(-0.09,0.14,0.04), chest=-16, twist=-76, shake=0.016)),
+    (512, LOOSE | dict(shake=0)), (580, BLAST | dict(root=(0,0,0.16), foot_L=(0.06,-0.5,0.24), foot_R=(-0.14,0.3,0.06))), (750, dict(root=(0,0,0))), (960, dict(FIRM, chest=30, pitch=4, hips=(0,0.12,-0.54), elB=66, azB=10, gripB=(0.26,-0.6,-0.2), hand_R=(-0.5,0.06,-0.5), head=-8)), (1100, {}), (1500, HOME)], flow=30, wind=18)
 # traçante : fente avant, l'arc levé vers le ciel puis abaissé sur la cible ; le trait part, il reste bras ouverts
-LUNGE = dict(hips=(0,-0.1,-0.26), foot_L=(0.04,-0.62,0), foot_R=(-0.12,0.42,0), heel_R=24)
-keyed('tracer', 1500, [(0, READY | LOW | dict(yaw=0)), (110, REACH | dict(chest=-10, head=-14)), (200, dict(gripB=(0.2,-0.5,0.36), elB=60, hand_R=(-0.06,-0.34,0.3))), (215, dict(grab_R=1, heldA=1, draw=0.1, nock=(-0.02,-0.02,0.24))), (330, AIM | dict(gripB=(0.12,-0.66,0.42), elB=56, chest=-14, draw=0.8, nock=(-0.03,0.02,0.16))), (500, AIM | LUNGE | dict(draw=1, nock=(-0.07,0.05,0.03), head=0)),
-    (512, dict(draw=0, heldA=0, grab_R=0, hand_R=(-0.34,0.2,0.1))), (600, dict(chest=-14, gripB=(0.16,-0.84,0.16), azB=-14, elB=98, hand_R=(-0.54,0.3,0.24))), (750, {}), (1050, dict(chest=4, hips=(0,0.02,-0.2), elB=74)), (1500, READY | LOW | dict(yaw=0, head=0))], flow=26, wind=20)
-# baliste : il plante un genou, lève l'arc à plat, bande des deux bras en se renversant, l'arc tremble ; le départ le couche presque en arrière
-BRACED = dict(hips=(0,0.14,-0.52), foot_L=(0.02,-0.56,0), foot_R=(-0.16,0.5,0), heel_R=50)
-keyed('ballista', 1500, [(0, READY | LOW | dict(yaw=0)), (70, REACH | dict(hips=(0,0.08,-0.34))), (130, dict(gripB=(0.2,-0.62,0.02), hand_R=(-0.06,-0.44,0.06))), (145, dict(grab_R=1, heldA=1, draw=0.1, nock=(-0.02,-0.1,0.04))), (260, AIM | BRACED | dict(draw=0.6, azB=-30, elB=40, gripB=(0.14,-0.76,0.1), nock=(-0.04,0.0,0.08))), (400, dict(draw=0.9, chest=-12, nock=(-0.08,0.1,0.08))), (500, dict(draw=1, nock=(-0.1,0.18,0.08), chest=-18, head=6)),
-    (512, dict(draw=0, heldA=0, grab_R=0, hand_R=(-0.44,0.3,0.12))), (600, dict(chest=-38, hips=(0,0.36,-0.4), gripB=(0.16,-0.7,0.42), elB=100, head=16)), (750, {}), (1100, dict(chest=12, hips=(0,0.1,-0.42), elB=66, gripB=(0.24,-0.56,-0.1))), (1500, READY | LOW | dict(yaw=0, head=0))], flow=34, wind=24)
+LUNGE = dict(hips=(0,-0.2,-0.44), foot_L=(0.04,-0.84,0), foot_R=(-0.14,0.5,0), heel_L=0, heel_R=46)
+tir('tracer', 1500, [(0, HOME), (110, REACH | dict(chest=-22, head=-24, hips=(0,0.16,-0.16), foot_L=(0.04,-0.3,0.2), heel_L=-10)), (200, dict(gripB=(0.2,-0.5,0.36), elB=60, hand_R=(-0.06,-0.34,0.3))), (215, dict(grab_R=1, heldA=1, draw=0.1, nock=(-0.02,-0.02,0.24))), (330, AIM | dict(gripB=(0.12,-0.62,0.46), elB=50, chest=-28, draw=0.8, nock=(-0.03,0.02,0.16), hips=(0,0.2,-0.2), foot_L=(0.04,-0.36,0.26), heel_L=-16)), (470, AIM | LUNGE | dict(draw=1, nock=(-0.07,0.05,0.03))), (500, {}),
+    (512, LOOSE), (600, dict(chest=-26, gripB=(0.2,-0.8,0.26), azB=-22, elB=104, hand_R=(-0.6,0.32,0.34), head=10)), (750, {}), (1050, dict(chest=8, hips=(0,0.0,-0.3), foot_L=(0.06,-0.5,0), heel_R=20, elB=74, hand_R=(-0.5,0.1,-0.3))), (1500, HOME)], True, flow=30, wind=20)
+# baliste : un tour complet pour lancer l'arc à plat, il se plante, bande des deux bras en se renversant jusqu'à terre, l'arc tremble ; le départ le soulève et le couche presque en arrière
+BRACED = dict(hips=(0,0.2,-0.58), foot_L=(0.02,-0.68,0), foot_R=(-0.2,0.56,0), heel_L=0, heel_R=54)
+tir('ballista', 1500, [(0, HOME | dict(spin=0)), (30, dict(spin=-24, chest=30, hips=(0,0.06,-0.44))), (90, REACH | dict(spin=170, hips=(0,0,-0.1), chest=-6, root=(0,0,0.22), foot_L=(0.08,-0.2,0.12), foot_R=(-0.1,0.3,0.2), heel_L=30, heel_R=40)), (130, dict(spin=320, gripB=(0.2,-0.62,0.02), hand_R=(-0.06,-0.44,0.06)))] + keep([(145, dict(grab_R=1, heldA=1, draw=0.05, nock=(-0.02,-0.1,0.04), root=(0,0,0))),
+    (165, BRACED | dict(hips=(0,0.1,-0.66), chest=22)), (260, AIM | BRACED | dict(draw=0.6, azB=-30, elB=40, gripB=(0.14,-0.76,0.1), nock=(-0.04,0.0,0.08), shake=0.004)), (400, dict(draw=0.9, chest=-20, nock=(-0.08,0.12,0.08), shake=0.01)), (500, dict(draw=1, nock=(-0.12,0.22,0.08), chest=-30, twist=-76, hips=(0,0.34,-0.64), head=14, shake=0.024)),
+    (512, LOOSE | dict(shake=0)), (590, dict(chest=-52, pitch=-16, hips=(0,0.5,-0.34), root=(0,0,0.3), gripB=(0.2,-0.66,0.46), elB=112, azB=-20, hand_R=(-0.62,0.34,0.3), foot_L=(0.06,-0.66,0.4), foot_R=(-0.16,0.2,0.16), heel_L=-30, heel_R=0, head=24)), (700, {}), (840, dict(root=(0,0,0), foot_L=(0.06,-0.5,0), foot_R=(-0.2,0.6,0), heel_L=0, heel_R=50, chest=34, pitch=8, hips=(0,0.14,-0.62), head=-12, elB=66, azB=10, gripB=(0.24,-0.56,-0.2), hand_R=(-0.46,-0.1,-0.7))), (1060, {}), (1500, HOME)]), True, flow=44, wind=24)
 # recharger : l'arc baissé, la main puise dans le carquois, trempe les pointes à la ceinture, puis les range d'un geste
 keyed('reload', 900, [(0, READY | LOW | dict(yaw=0)), (190, dict(gripB=(0.34,-0.4,-0.34), hand_R=(-0.28,0.18,0.3), chest=12, head=8)), (290, dict(hand_R=(-0.24,0.16,0.2))), (470, dict(hand_R=(0.06,-0.34,-0.34), chest=22, head=26, twist=-10)), (600, dict(hand_R=(0.1,-0.3,-0.42))), (760, dict(hand_R=(-0.28,0.18,0.28), chest=6, head=4, twist=-24)), (900, READY | LOW | dict(yaw=0, head=0))], flow=10, wind=10)
 hero.export(sys.argv[1])

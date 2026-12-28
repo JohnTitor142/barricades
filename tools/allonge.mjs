@@ -22,29 +22,31 @@ try {
       const { weapon } = m.hero;
       for (const [name, move] of Object.entries(weapon.moves)) {
         if (name === 'tackle') continue; // coup d'épaule
-        m.place(0, 0, 0, 40, 0);
-        const { hero } = m;
-        const row = { coup: `${id}/${name}`, portee: move.reach, pointe: 0, 'plus bas': 9 };
-        Object.assign(hero.h, { action: 'attack', move: name, drawn: true, facing: 0, t: 0 });
-        for (let i = 0; i < 30; i++) hero.mimic(0, 0, false);
-        for (const hit of move.hits) {
-          for (let ms = move.windup + hit.from; ms <= move.windup + hit.to; ms += 1000 / 60) {
-            hero.h.t = Math.round((ms * 60) / 1000);
-            hero.mimic(0, 0, false);
-            hero.place();
-            hero.root.updateMatrixWorld(true);
-            hero.root.traverse((o) => {
-              if (!o.isBone || !lengths[o.name]) return;
-              const tip = o.localToWorld(o.position.clone().set(0, lengths[o.name], 0));
-              row.pointe = Math.max(row.pointe, Math.hypot(tip.x - hero.pos.x, tip.z - hero.pos.z));
-              row['plus bas'] = Math.min(row['plus bas'], tip.y);
-            });
+        for (const charge of move.charges ? [0, 90] : [0]) { // 90 ticks : dernier palier, la frappe part d'une autre pose
+          m.place(0, 0, 0, 40, 0);
+          const { hero } = m;
+          const row = { coup: `${id}/${name}${charge ? ' chargé' : ''}`, portee: move.reach, pointe: 0, 'plus bas': 9 };
+          Object.assign(hero.h, { action: 'attack', move: name, drawn: true, facing: 0, t: 0, charge });
+          for (let i = 0; i < 30; i++) hero.mimic(0, 0, false);
+          for (const hit of move.hits) {
+            for (let ms = move.windup + hit.from; ms <= move.windup + hit.to; ms += 1000 / 60) {
+              hero.h.t = Math.round((ms * 60) / 1000);
+              hero.mimic(0, 0, false);
+              hero.place();
+              hero.root.updateMatrixWorld(true);
+              hero.root.traverse((o) => {
+                if (!o.isBone || !lengths[o.name]) return;
+                const tip = o.localToWorld(o.position.clone().set(0, lengths[o.name], 0));
+                row.pointe = Math.max(row.pointe, Math.hypot(tip.x - hero.pos.x, tip.z - hero.pos.z));
+                row['plus bas'] = Math.min(row['plus bas'], tip.y);
+              });
+            }
           }
+          row.manque = +(row.portee - row.pointe).toFixed(2);
+          row.pointe = +row.pointe.toFixed(2);
+          row['plus bas'] = +row['plus bas'].toFixed(2);
+          out.push(row);
         }
-        row.manque = +(row.portee - row.pointe).toFixed(2);
-        row.pointe = +row.pointe.toFixed(2);
-        row['plus bas'] = +row['plus bas'].toFixed(2);
-        out.push(row);
       }
     }
     return out;

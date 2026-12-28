@@ -2,6 +2,10 @@
 # Les coups sont propres à chaque arme : voir chasseur.py (grande épée), lames.py, lance.py.
 # Clip d'un coup : préparation 0-500 ms, puis pour chaque frappe 250 ms, séparées de 500 ms, puis récupération 750 ms.
 # Le jeu étire chaque segment sur les temps de shared/src/content/.
+# Chaque coup a TROIS poses qu'on doit reconnaître arrêtées : l'anticipation (à 500 ms, le corps part à l'opposé du coup), l'exécution (fin de la
+# frappe, tout le corps est passé dedans) et la récupération (il subit l'élan, puis se reprend).
+# Un coup qui se charge peut avoir deux clips de plus : <coup>_charge, joué bouton tenu (1 ms de clip = 1 ms de charge, il se tasse à chaque palier),
+# et <coup>_full, qui part de la pose des paliers 2 et 3. Un coup tiré en marchant a une variante _walk, sans les jambes (voir arc.py).
 import sys, os; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from kit import *
 
@@ -147,10 +151,27 @@ def mirror(d):
         out[name] = (-v[0], v[1], v[2]) if hasattr(v, '__len__') else -v if k.rstrip('RLS').rstrip('_') in ('az', 'edge', 'twist', 'yaw', 'look', 'roll', 'tip', 'spin') else v
     return out
 
+def flowing(keys):
+    """Courbe lisse entre des clés [(ms, valeur ou liste)] : elle traverse une clé sans s'y arrêter si le mouvement continue dans le même sens, et
+    ne dépasse jamais une pose tenue (cubique monotone de Fritsch-Carlson). Un coup garde ainsi son élan d'une pose à l'autre."""
+    many = hasattr(keys[0][1], '__len__'); T = [ms for ms, _ in keys]; lines = []
+    for Y in zip(*[v for _, v in keys]) if many else [[v for _, v in keys]]:
+        rate = [(b-a)/(v-u) for a, b, u, v in zip(Y, Y[1:], T, T[1:])]; slope = [0.0]*len(Y)
+        for i in range(1, len(Y)-1):
+            a, b = rate[i-1], rate[i]
+            if a*b > 0: u, v = T[i]-T[i-1], T[i+1]-T[i]; slope[i] = 3*(u+v)/((2*v+u)/a + (v+2*u)/b)
+        lines.append((Y, slope))
+    def at(ms):
+        i = max(0, min(len(T)-2, sum(t <= ms for t in T) - 1)); d = T[i+1]-T[i]; x = max(0, min(1, (ms-T[i])/d))
+        out = [(1+2*x)*(1-x)**2*Y[i] + x*(1-x)**2*d*m[i] + x*x*(3-2*x)*Y[i+1] + x*x*(x-1)*d*m[i+1] for Y, m in lines]
+        return out if many else out[0]
+    return at
+
 class Hero:
     """weapons : os -> (suffixe des réglages, repère de l'arme rangée, {main: place de la main le long de l'arme}).
     grip<suffixe> = poignée mesurée depuis le milieu des épaules (axes du monde) : ainsi elle reste à portée de bras.
     tips : os -> (longueur de la poignée à la pointe, hauteur minimale de la pointe) ; l'arme se redresse plutôt que d'entrer dans le sol.
+    belly : hauteur (m) du point autour duquel `tumble` le fait culbuter (0 = les pieds). shake : il tremble d'effort (m).
     held<suffixe> 0 = l'arme est rangée ; grab_R / grab_L 1 = la main suit son arme, 0 = elle va en hand_R / hand_L."""
     def __init__(self, bones, ik, weapons, tips, **stand):
         self.weapons, self.tips = weapons, tips
@@ -158,14 +179,14 @@ class Hero:
         self.rig = Rig(bones, ik); self.rig.skin()
         self.stand = dict(hips=(0,0,0), pitch=0, yaw=0, roll=0, chest=0, twist=0, tip=0, head=0, look=0, grab_R=1, grab_L=1,
             hand_R=(-0.42,-0.1,-0.62), hand_L=(0.42,-0.1,-0.62), foot_L=(0.06,-0.2,0), foot_R=(-0.06,0.2,0), heel_L=0, heel_R=0,
-            flow=0, wind=0, root=(0,0,0), spin=0, tumble=0) | {f'held{key}': 1 for key, _, _ in weapons.values()} | stand
+            flow=0, wind=0, root=(0,0,0), spin=0, tumble=0, belly=0, shake=0) | {f'held{key}': 1 for key, _, _ in weapons.values()} | stand
         self.sheathed = {f'held{key}': 0 for key, _, _ in weapons.values()} | dict(grab_R=0, grab_L=0)
         self.rests = {n: self.rig.arm.bones[n].matrix_local.copy() for n in weapons}; self.gaps = {}; self.name = ''
 
     def pose(self, ms=0, **changes):
         rig = self.rig; p = {**self.stand, **changes}; up = bpy.context.view_layer.update
-        rig.turn('root', p['tumble'], p['spin']); rig.move('root', p['root'])
-        rig.move('hips', p['hips']); rig.turn('hips', p['pitch'], p['yaw'], p['roll'])
+        a = math.radians(p['tumble']); rig.turn('root', p['tumble'], p['spin']); rig.move('root', V(p['root']) + V((0,math.sin(a),1-math.cos(a)))*p['belly'])
+        rig.move('hips', V(p['hips']) + V((math.sin(ms*0.115),math.sin(ms*0.083),math.sin(ms*0.097)*0.6))*p['shake']); rig.turn('hips', p['pitch'], p['yaw'], p['roll'])
         rig.turn('spine', p['chest']*0.45, p['twist']*0.45, p['tip']*0.5); rig.turn('chest', p['chest']*0.55, p['twist']*0.55, p['tip']*0.5)
         back = p['pitch'] + p['chest']; rig.turn('neck', -back*0.35); rig.turn('head', p['head'] - back*0.35, p['look'] - (p['twist']+p['yaw'])*0.75)
         w = lambda k: math.sin(2*math.pi*ms/700 - k)
@@ -175,7 +196,7 @@ class Hero:
         spin = lead.to_3x3()
         for bone, (key, stow, hands) in self.weapons.items():
             hold = mid + spin @ V(p['grip'+key]); el = p['el'+key]
-            if bone in self.tips and abs(p['tumble']) < 1:
+            if bone in self.tips and abs((p['tumble']+180) % 360 - 180) < 1:
                 size, floor = self.tips[bone]; least = max(-1, min(1, (floor - hold.z)/size))
                 if math.sin(math.radians(el)) < least: low = math.degrees(math.asin(least)); el = low if math.cos(math.radians(el)) > 0 else 180 - low
             want = Matrix.Translation(hold) @ spin.to_4x4() @ blade((0,0,0), p['az'+key], el, p['edge'+key])
@@ -194,7 +215,8 @@ class Hero:
         """keys : [(ms, changements)] ; chaque réglage garde sa dernière valeur jusqu'à la clé suivante qui le change."""
         names = {n for _, k in keys for n in k}; full = []; state = {n: always.get(n, self.stand[n]) for n in names}
         for t, k in keys: state = {**state, **k}; full.append((t, dict(state)))
-        self.clip(name, ms, lambda t: self.pose(t, **{**always, **{n: track([(a, k[n]) for a, k in full], t) for n in names}}), every)
+        lines = {n: flowing([(a, k[n]) for a, k in full]) for n in names}
+        self.clip(name, ms, lambda t: self.pose(t, **{**always, **{n: line(t) for n, line in lines.items()}}), every)
 
     def run(self, t, period, reach, lift, lean, sway, **k):
         a = wave(t, period); self.pose(t, **{**stride(t, period, reach, lift), 'hips': (0,0,-0.1+0.07*abs(wave(t, period, 0.1))), 'chest': lean, 'pitch': 5, 'twist': sway*a, 'yaw': -sway*0.5*a, **k})
