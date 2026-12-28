@@ -772,7 +772,7 @@ Idée : un coq de combat. Au repos le cou est bas, tendu vers toi, la tête à h
 - `PROTOCOL` 28 (nappes). La règle « plus de la moitié des attaques met à terre » ne compte plus que les attaques qui blessent.
 - Outils corrigés : le robot attend la queue d'une volte au bon moment et quitte les ruées de côté à l'arc aussi ; `dodge.mjs` rend ses points de vie au monstre à chaque essai.
 
-### Le Crapaud (fait le 28/12/2026, PAS ENCORE EN LIGNE)
+### Le Crapaud (mis en ligne le 28/12/2026, en attente d’avis)
 Idée : un glouton à l'affût. Tassé, presque immobile, il te suit des yeux puis explose d'un coup ; il t'attire à lui.
 - 12 attaques (5 avant) : coup de tête, gifle palmée (deux pattes), goulée, goulée retenue (même départ, 0,7 s plus tard), ruade, coup de langue, langue balayée,
   saut de côté (sans dégâts), ventre gonflé, plat ventre, crachats (trois boules, puis en cloche), trois bonds (après la première rage).
