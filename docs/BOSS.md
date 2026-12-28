@@ -759,7 +759,7 @@ Un bourreau qui traque : 14 gestes au lieu de 5. Réglages : `content/monstres/m
   (avant 4 min 08), car sa tête se frappe bien plus souvent. Points de vie 8000 (7800).
 - `duel.mjs` : le robot à la grande épée ou aux lames quitte une ruée de côté (il roulait dessous). `dodge.mjs` : une toupie qui avance se mesure coup par coup, et ses coups à la file.
 
-### Le Cocatrix (27/12/2026, PAS EN LIGNE, en attente d’avis)
+### Le Cocatrix (mis en ligne le 28/12/2026, en attente d’avis)
 Idée : un coq de combat. Au repos le cou est bas, tendu vers toi, la tête à hauteur d'épée ; il se dresse pour annoncer. Il pique, feinte, saute sur ton flanc.
 - 12 attaques (5 avant) : coup de bec, bec retenu (même départ, frappe 0,7 s plus tard), picorage en trois coups qui avance, coup d'ergot, gifle d'ailes (flancs),
   volte-fouet, pas de côté (sans dégâts), battement (devenu rare ; suivi des éperons), course folle, éperons sautés, souffle, danse des ergots (après la première rage).
